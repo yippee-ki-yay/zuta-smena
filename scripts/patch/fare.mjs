@@ -184,7 +184,7 @@ try{
   await waitStage('riding')
   await page.keyboard.up('s')
   const pilot=await page.evaluateHandle(drive,{cruise:+(process.env.WISH||10.5),headway:+(process.env.HEADWAY||0)})
-  let honk=false,shot=0,count=0,prior=-3,rainSince=0,shower=false
+  let flashed=false,honk=false,shot=0,count=0,prior=-3,rainSince=0,shower=false
   while(now()<250000){
     const {rows,done}=await pilot.evaluate((p,n)=>({rows:p.log.slice(n),done:p.done}),count)
     records.push(...rows);count+=rows.length
@@ -200,6 +200,12 @@ try{
     if(!honk&&hud.label?.toLowerCase().includes('honk')){
       await page.keyboard.press('h');honk=true
       await frame(190);await mark('04-honk')
+    }
+    // Couriers can be on the curb approach. Signal early and let the
+    // normal traffic simulation choose whether there is room to yield.
+    if(!flashed&&p&&p[1]>386){
+      await page.keyboard.press('f')
+      flashed=true
     }
     if(p&&p[1]>[145,320,398][shot])await mark(['05-boulevard','06-square','07-curb'][shot++])
     await frame(220)

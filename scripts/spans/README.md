@@ -8,7 +8,7 @@ The [Savamala approach](../../src/spans/savamala.ts) places both branches of Kar
 
 The [Savamala anchorage](../../src/spans/branko-east.ts) follows [OSM way 824633146](https://www.openstreetmap.org/way/824633146). [Zoran Cvetković’s photographs of Brankov most](https://www.srbijaplus.net/beograd-brankov-most.htm) guided the stepped masonry, triple arch, roundel and supporting steelwork. Heights, materials, service doors, lights and street furnishings are approximations for the game. The model contains no photographs.
 
-Use `node scripts/spans/branko.mjs` to launch an isolated local Vite and Chrome session. It exercises the Yugo on both levels and checks buses, sedans and headroom against the loaded scenery. `node --import tsx scripts/spans/check.mjs` runs the broader driving checks without Chrome. The [capture guide](../landmarks/README.md) documents the comparison.
+Use `node scripts/spans/branko.mjs` to launch an isolated local Vite and Chrome session. It exercises the Yugo on both levels and checks buses, sedans and headroom against the loaded scenery. `node --import tsx scripts/spans/check.mjs` runs the broader driving checks without Chrome. Run `node scripts/patch/underpass.mjs URL` against a built game to drive through with the radio on in both camera modes using only player inputs. The [capture guide](../landmarks/README.md) documents the comparison.
 
 ## Map and engineering references
 

@@ -1,5 +1,5 @@
 import {savamalaPylon} from './branko-east'
-import {westApproach} from './branko-west'
+import {westApproach} from './branko-approach'
 import type {Roads} from '../geo'
 import {SpanModel,streetlight,stick} from './model'
 import {approaches,assembly} from './sajmiste'

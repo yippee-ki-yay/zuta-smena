@@ -166,10 +166,12 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.7.1 keeps the driving changes from 0.7.0 and separates the rendered bridge structure from the road profiles. Map workers and the standalone geometry check can load the profiles without pulling in the lighting and material modules.
+
 The Patch edition includes three Narodna instrumentals, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.7.0 npm run build:patch
+PCH_VERSION=0.7.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
