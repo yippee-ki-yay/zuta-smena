@@ -1,0 +1,30 @@
+BEOGRAD / AUDIO
+
+The field recordings below were released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Borča, Belgrade street ambience recorded by NikolaSilni
+https://freesound.org/people/NikolaSilni/sounds/871728/
+
+Car Crash by squareal
+https://freesound.org/people/squareal/sounds/237375/
+
+Car peels off by therisingorder
+https://freesound.org/people/therisingorder/sounds/271337/
+
+Car idle by seth-m, a Mini Cooper four-cylinder at idle
+https://freesound.org/people/seth-m/sounds/269771/
+
+The Dyno Sessions by Chippy569, Mercedes-Benz 190E-16V engine and exhaust
+https://freesound.org/people/Chippy569/sounds/162506/
+https://freesound.org/people/Chippy569/sounds/162507/
+https://freesound.org/people/Chippy569/sounds/162509/
+https://freesound.org/people/Chippy569/sounds/162510/
+https://freesound.org/people/Chippy569/sounds/162512/
+https://freesound.org/people/Chippy569/sounds/162513/
+
+The Yugo's engine sound is an approximation. The mix combines edited
+four-cylinder recordings with synthesized firing pulses. Pitch follows the
+simulated engine speed. The recordings were filtered, levelled, resampled
+and edited for looping or impact timing. Road noise, the horn, suspension
+thumps, body resonances and mechanical clicks are synthesized in the browser.

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Žuta Smena · Belgrade street tour</title>
+<style>
+/*FONTS*/
+:root{--ink:#f3f3ee;--muted:#a8afb5;--faint:#808993;--bg:#101214;--card:#191c1f;--gold:#ffca4b;--rule:#31353a;--r:10px;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink)}
+body,input,button,a{font-family:manrope,system-ui,sans-serif}
+body{font-weight:550;-webkit-font-smoothing:antialiased;font-size:14px}
+a{color:inherit;text-decoration:none}button,input{font-size:inherit;font-weight:inherit;color:inherit}
+button,.action{cursor:pointer;appearance:none;border:0;border-radius:7px;background:transparent;transition:background .13s,color .13s}
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:hover,.action:hover{background:#ffffff12;color:white}
+button svg,a svg,.icon{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.row,header,.action,.mini{display:flex;align-items:center}
+header{height:72px;gap:20px;border-bottom:1px solid var(--rule);margin-bottom:20px}
+.brand{display:flex;align-items:center;font:italic 800 29px/.95 barlow-condensed,Impact,sans-serif;text-transform:uppercase;white-space:nowrap;letter-spacing:-.03em}
+.brand b{font-weight:800;color:var(--gold);margin-left:.11em}
+.flag{display:inline-block;width:34px;height:21px;background:conic-gradient(var(--gold) 25%, transparent 25% 50%, var(--gold) 50% 75%, transparent 75%) 0 0/14px 14px;margin:0 12px 0 4px;transform:skewX(-17deg)}
+h1{margin:0;font-size:15px;font-weight:750;letter-spacing:-.018em;padding-left:20px;border-left:1px solid #45484c}
+header .action{margin-left:auto}
+.container{width:min(1620px,95%);margin:0 auto}
+main{display:grid;grid-template-columns:minmax(288px,25%) minmax(0,1fr);align-items:stretch;gap:22px}
+main>*{min-width:0}
+aside{position:relative}
+.side{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px}
+#districts{display:flex;justify-content:space-between;border-bottom:1px solid var(--rule);min-height:39px;align-items:stretch;gap:8px}
+#districts button{flex:none;font-weight:750;color:var(--muted);font-size:clamp(12px,1.05vw,15px);padding:0 1px 9px;border-radius:0;border-bottom:2px solid transparent}
+#districts button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#districts button:hover{color:white;background:none}
+#map{display:block;width:100%;aspect-ratio:720/320;background:#1d2229;border-radius:var(--r);isolation:isolate;overflow:hidden;position:relative;background-size:cover;flex:none}
+#map button{position:absolute;width:15px;height:15px;transform:translate(-50%,-50%);display:grid;place-items:center;padding:0;border-radius:20px;z-index:1}
+#map button:after{content:"";width:6px;height:6px;background:#ebf1f6;border-radius:100%;box-shadow:0 0 0 1.5px #12161d}
+#map button[aria-current=true]{z-index:3;box-shadow:0 0 0 6px #ffca4b24;pointer-events:none}
+#map button[aria-current=true]:after,#map button:hover:after{width:11px;height:11px;background:var(--gold)}
+#map button:hover{z-index:5}
+#map button[aria-current=true]:before{content:"";position:absolute;width:19px;height:31px;transform-origin:50% 100%;transform:rotate(var(--angle));bottom:50%;background:linear-gradient(transparent,#ffcf5888);clip-path:polygon(0 0,100% 0,54% 100%,46% 100%);z-index:-1}
+#map a{position:absolute;right:0;bottom:0;font-size:9px;background:#121619c4;color:#d5d9df;padding:2px 5px;z-index:4}
+#map a:hover{text-decoration:underline}
+#map .north{position:absolute;right:11px;top:7px;font-size:10px;font-weight:800;color:#f7edd6}
+#map .north:before{content:"";display:block;margin:0 auto 2px;width:9px;height:12px;background:#f7edd6;clip-path:polygon(48% 0,100% 100%,49% 70%,0 100%)}
+#search{display:flex;align-items:center;background:#202327;color:var(--muted);gap:9px;flex:none;border-radius:7px;padding:0 12px;height:39px}
+#query{padding:0;border:0;background:transparent;width:100%;font-size:13px;font-weight:600;color:var(--ink)}
+#query::placeholder{color:#a0a6ad}
+#query:focus{outline:none}
+#search:focus-within{box-shadow:0 0 0 2px var(--gold)}
+#count{font-size:12px;font-weight:800;letter-spacing:.02em}
+#list{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#45484d transparent;min-height:0;overscroll-behavior:contain;padding:0 7px 0 0}
+#list button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;padding:8px;margin-bottom:2px}
+#list button[aria-current=true]{background:#ffce5517;box-shadow:inset 3px 0 0 var(--gold)}
+#list button[aria-current=true] strong{color:var(--gold)}
+#list button:focus-visible{outline-offset:-2px}
+#list img{width:clamp(58px,5.95vw,94px);aspect-ratio:1.6;object-fit:cover;border-radius:5px;flex:none}
+#list span{min-width:0;flex:1}
+#list small,#list strong{display:block;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#list small{margin-top:4px;font-size:11px;color:var(--muted)}
+#list strong{font-size:clamp(12px,1vw,15px);font-weight:760;letter-spacing:-.02em}
+#list p{color:var(--muted);line-height:1.6;padding:0 8px}
+#list .tiny{color:var(--gold);font-size:13px}
+article{display:flex;flex-direction:column;min-width:0}
+#photo{border-radius:var(--r);isolation:isolate;overflow:hidden;position:relative;width:100%;height:auto;aspect-ratio:1.6;background:#0b0d11}
+#photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+#photo .badge{position:absolute;top:16px;background:#0f1216db;color:white;padding:7px 12px;border-radius:6px;font-size:12px;font-weight:750;letter-spacing:.012em}
+#oldTag{left:16px}
+#newTag{right:16px}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#divider{position:absolute;height:100%;left:var(--split);width:2px;transform:translateX(-1px);background:white;box-shadow:0 0 5px #0006}
+#divider span{display:flex;align-items:center;justify-content:center;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:37px;height:37px;border:2px solid white;border-radius:50%;color:white;background:#18191acc}
+#slide{appearance:none;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+#slide::-webkit-slider-thumb{appearance:none;width:2px;height:100%}
+#slide::-moz-range-thumb{width:2px;height:100%}
+#photo:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+#photo:not(.split) .compareOnly{display:none}
+#tools{margin:14px 0 20px;gap:9px;min-height:38px;flex-wrap:wrap}
+.toggle{padding:3px;background:#222529;border-radius:9px;gap:1px}
+.toggle button,#compare,.navbtn,.action,.mini{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:750;white-space:nowrap;font-size:13px;line-height:1}
+.toggle button{padding:0 13px;height:32px;color:var(--muted)}
+.toggle button[aria-pressed=true]{background:#41464b;color:var(--ink);box-shadow:0 1px 4px #0003}
+#compare,.navbtn,.mini{height:38px;border:1px solid #3b4146;padding:0 13px}
+#compare[aria-pressed=true]{background:#ffce5517;border-color:#cca64c;color:var(--gold)}
+#prev,#next{padding:0;width:38px}
+.step{margin-left:auto;gap:9px}
+#num{font-size:12px;font-weight:700;color:var(--muted);margin-right:6px;font-variant-numeric:tabular-nums}
+#num b{color:var(--ink)}
+#address{font-size:11px;line-height:1.4;color:var(--gold);font-weight:800;text-transform:uppercase;letter-spacing:.12em}
+h2{font-size:clamp(25px,2.4vw,42px);line-height:1.09;letter-spacing:-.047em;margin:6px 0 9px;font-weight:800;text-wrap:balance}
+#caption{align-items:flex-start;gap:20px;border-top:1px solid var(--rule);padding-top:20px}
+#caption>div{min-width:0}
+#desc{font-size:clamp(13px,1.06vw,16px);line-height:1.55;color:#bec3c7;max-width:70ch;margin:0}
+.action{height:41px;gap:9px;background:var(--gold);color:#15191c;padding:0 16px;font-weight:800}
+.action:hover{background:#ffdc80;color:#18181a}
+.mini{margin-left:auto;flex:none;color:var(--ink);font-weight:700}
+#mobileDrive{display:none}
+footer{margin:26px 0 20px;padding-top:16px;display:flex;align-items:flex-start;gap:26px;color:var(--faint);font-size:11px;line-height:1.6;border-top:1px solid var(--rule)}
+footer a{text-decoration:underline;text-underline-offset:2px;color:#c6cacf}
+footer span{flex:none}footer p{margin:0;max-width:125ch}
+@media(min-width:981px){
+.container{max-width:min(95%,max(1020px,calc(213vh - 654px)))}
+#tools{margin:12px 0 14px}
+#caption{padding-top:15px}
+}
+@media(min-width:981px) and (max-height:805px){
+.container{max-width:min(95%,max(984px,calc(213vh - 484px)))}
+header{height:55px;margin-bottom:10px}
+header .action{height:35px}.brand{font-size:26px}
+#tools{margin:9px 0 11px}
+#caption{padding-top:11px}h2{font-size:25px;margin:4px 0 6px}
+#desc{font-size:13px;line-height:1.35}
+footer{margin-top:20px}
+}
+@media(max-width:1130px){main{gap:16px}.side{gap:10px}#caption{gap:14px}#tools{margin:12px 0 14px}#list button{gap:8px}#caption{padding-top:15px}}
+@media(max-width:980px){
+.container{width:min(94%,790px)}
+header{height:63px;margin-bottom:10px;gap:15px}h1{padding-left:14px}
+main{display:flex;flex-direction:column;gap:14px}
+aside,.side{display:contents}#districts{order:1;justify-content:flex-start;gap:26px;min-height:36px}#districts button{font-size:14px}
+article{order:2}#map{order:3;min-height:118px;max-height:240px;max-width:540px;align-self:center}
+#search{order:4}#list{order:5;display:grid;grid-template-columns:1fr 1fr;gap:2px 5px;padding:0;overflow:visible}
+#list button{min-width:0}#list img{width:74px}
+#desc{font-size:14px}.step{gap:7px}#caption{flex-wrap:wrap}footer{display:block}footer span{display:block;margin-bottom:5px}
+}
+@media(max-width:620px){
+.container{width:100%;padding:0 14px}header{gap:10px;height:58px}header .action{display:none}h1{margin-left:auto;border:0;font-size:13px;letter-spacing:-.03em;font-weight:700;color:#b9bec3}
+.brand{font-size:24px}.flag{width:26px;height:18px;background-size:12px 12px;margin-right:8px}
+#districts{justify-content:space-between;gap:6px}#districts button{font-size:13px}
+#photo{margin:0 -14px;width:calc(100% + 28px);border-radius:0}
+#tools{gap:6px;margin:10px 0;flex-wrap:nowrap}
+.toggle button,#compare,.navbtn{gap:5px;padding:0 9px;font-size:12px}
+#compare{height:36px}#compare svg{display:none}
+#next,#prev{width:34px;height:36px}#num{margin:0;font-size:11px;white-space:nowrap}.step{gap:5px}
+#photo .badge{font-size:11px;top:9px;padding:5px 8px}#oldTag{left:9px}#newTag{right:9px}
+#caption{display:grid;grid-template-columns:auto auto;gap:15px 7px}#caption>div{grid-column:span 2}
+#address{font-size:10px}h2{font-size:27px}
+#desc{font-size:13px}
+#mobileDrive,.mini{display:inline-flex;width:100%;height:40px;font-size:12px;padding:0 9px}
+#map{max-height:none}
+#list{grid-template-columns:1fr}#list img{width:93px}#list strong{font-size:14px}#list small{font-size:12px}
+}
+@media(max-width:410px){.toggle button svg{display:none}#tools .step{gap:4px}#num{font-size:10px}#caption .action svg{display:none}.mini,#mobileDrive{padding:0 6px}}
+@media(max-width:355px){#num{display:none}h1{font-size:11px}.container{padding:0 10px}#photo{width:calc(100% + 20px);margin:0 -10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <symbol id="launch" viewBox="0 0 24 24"><path d="M6 18 18 6m-11 0h11v11"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+</svg>
+<div class="container">
+<header>
+  <span class="brand"><i class="flag" aria-hidden="true"></i>Žuta <b>Smena</b></span>
+  <h1>Belgrade street tour</h1>
+  <a id="play" class="action" target="_blank" rel="noopener noreferrer">Drive this street <svg><use href="#launch"/></svg></a>
+</header>
+<main>
+  <aside>
+    <div class="side">
+      <nav id="districts" aria-label="District"></nav>
+      <div id="map" role="group" aria-label="Viewpoints on the street map"></div>
+      <label id="search"><svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="query" placeholder="Find a street or building" type="search" aria-label="Find a street or building across all districts" autocomplete="off">
+        <span id="count"></span>
+      </label>
+      <nav id="list" aria-label="Street views"></nav>
+    </div>
+  </aside>
+  <article>
+    <div id="photo" style="--split:50%">
+      <img id="now" alt="">
+      <img id="old" class="compareOnly" alt="">
+      <span id="oldTag" class="badge compareOnly">Previous</span>
+      <span id="newTag" class="badge compareOnly">Updated</span>
+      <span id="divider" class="compareOnly" aria-hidden="true"><span><svg class="icon" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></span></span>
+      <input class="compareOnly" id="slide" type="range" min="0" max="100" value="50" aria-label="Reveal previous build, from left to right">
+    </div>
+    <div class="row" id="tools">
+      <div class="row toggle" role="group" aria-label="Time of day">
+        <button id="night" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a8.7 8.7 0 1 0 11 11Z"/></svg>Night</button>
+        <button id="day" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/></svg>Day</button>
+      </div>
+      <button id="compare" aria-pressed="false" title="Drag across the image to compare the two in-game builds"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M12 2v20M9 6v12M6 6v12"/></svg>Compare</button>
+      <div class="row step"><span id="num"></span>
+        <button class="navbtn" id="prev" aria-label="Previous view" title="Previous view (left arrow)"><svg style="transform:rotate(180deg)"><use href="#right"/></svg></button>
+        <button class="navbtn" id="next" aria-label="Next view" title="Next view (right arrow)"><svg><use href="#right"/></svg></button>
+      </div>
+    </div>
+    <div class="row" id="caption">
+      <div aria-live="polite" aria-atomic="true"><div id="address"></div><h2></h2><p id="desc"></p></div>
+      <a id="mobileDrive" class="action" target="_blank" rel="noopener noreferrer">Drive this street <svg><use href="#launch"/></svg></a>
+      <a class="mini" id="sv" target="_blank" rel="noopener noreferrer" title="Open the nearest available Google Street View panorama"><svg><use href="#pin"/></svg>Street View <svg><use href="#launch"/></svg></a>
+    </div>
+  </article>
+</main>
+<footer><span>Žuta Smena &nbsp; / &nbsp; Street edition</span>
+  <p>Compare shows the previous and updated game from the same position. Drag the line to reveal either version. Drive opens the unlisted game on a nearby road. Google Street View opens separately and may show an older or nearby panorama. Building details and shop displays are reconstructions from maps and photographs of different dates. Map © <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+</footer>
+</div>
+<script id="data" type="application/json">/*EMBED*/</script>
+<script>
+const $=q=>document.querySelector(q)
+const {shots,districts,maps}=JSON.parse($('#data').textContent)
+const byID=new Map(shots.map((s,i)=>[s.id,i]))
+const currentHash=()=>byID.get(location.hash.slice(1))
+let active=currentHash()??0,light='night',compare=false
+const search=$('#query'),list=$('#list'),map=$('#map'),stage=$('#photo')
+const make=(type,text)=>{const el=document.createElement(type);if(text)el.textContent=text;return el}
+const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'
+const latin='a b v g d dj e z z i j k l lj m n nj o p r s t c u f h c c dz s'.split(' ')
+const fold=s=>s.toLowerCase().replace(/[а-яђјљњћџ]/g,c=>latin[alphabet.indexOf(c)]||c)
+ .replaceAll('đ','dj').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
+const pad=n=>String(n).padStart(2,'0')
+for(const [g,label] of districts.entries()){
+  const b=make('button',label)
+  b.onclick=()=>{search.value='';choose(shots.findIndex(s=>s.group===g))}
+  $('#districts').append(b)
+}
+function collection(){
+  const needle=fold(search.value)
+  return shots.filter(s=>needle?fold([s.title,s.street,districts[s.group],s.note].join(' ')).includes(needle):s.group===shots[active].group)
+}
+function offset(step){
+  const items=collection()
+  if(!items.length)return
+  const i=items.indexOf(shots[active])
+  const s=items[(i+items.length+step)%items.length]
+  choose(byID.get(s.id))
+}
+function showAtTop(i){
+  choose(i)
+  if(matchMedia('(max-width:980px)').matches)window.scrollTo(0,0)
+}
+function current(el,state){el.setAttribute('aria-current',String(state))}
+function nearby(){
+  const g=shots[active].group
+  if(map.dataset.group===String(g)){
+    for(const el of map.querySelectorAll('button')){
+      current(el,el.dataset.id===shots[active].id)
+      el.style.setProperty('--angle',shots[active].heading+'deg')
+    }
+    return
+  }
+  map.dataset.group=g
+  const pins=document.createDocumentFragment()
+  map.style.backgroundImage='url("'+maps[g]+'")'
+  const north=make('span','N')
+  north.className='north'
+  pins.append(north)
+  for(const [i,p] of shots.entries()){
+    if(p.group!==g)continue
+    const pin=make('button')
+    pin.title=p.title
+    pin.setAttribute('aria-label',p.title)
+    pin.style.left=p.map[0]/7.2+'%'
+    pin.style.top=p.map[1]/3.2+'%'
+    pin.style.setProperty('--angle',p.heading+'deg')
+    pin.onclick=e=>{
+      // When tight corners overlap, select the nearest viewpoint. Clicking
+      // the same cluster again cycles through the neighbouring addresses.
+      let target=i
+      if(e.detail){
+        const r=map.getBoundingClientRect()
+        const close=shots.filter(s=>s.group===g).map(s=>[byID.get(s.id),
+          Math.hypot(r.left+r.width*s.map[0]/720-e.clientX,r.top+r.height*s.map[1]/320-e.clientY)])
+          .filter(([,d])=>d<8.25).sort((a,b)=>a[1]-b[1]).map(a=>a[0])
+        if(close.length>1)target=close[(close.indexOf(active)+1)%close.length]
+      }
+      search.value='';showAtTop(target)
+    }
+    pin.dataset.id=p.id
+    current(pin,active===i)
+    pins.append(pin)
+  }
+  const credit=make('a','© OpenStreetMap contributors')
+  credit.href='https://www.openstreetmap.org/copyright'
+  credit.target='_blank';credit.rel='noopener noreferrer'
+  pins.append(credit)
+  map.replaceChildren(pins)
+}
+function index(){
+  const g=shots[active].group
+  for(const [i,btn] of Array.from($('#districts button').parentElement.children).entries())btn.setAttribute('aria-pressed',String(i===g))
+  const items=collection()
+  const position=items.indexOf(shots[active])
+  $('#count').textContent=String(items.length)
+  $('#num').replaceChildren(make('b',pad(position+1)),' / '+pad(items.length))
+  $('#prev').disabled=$('#next').disabled=items.length<2
+  const signature=g+'-'+search.value
+  if(list.dataset.signature!==signature){
+    list.dataset.signature=signature
+    list.replaceChildren()
+    for(const s of items){
+      const item=make('button'),picture=make('img'),labels=make('span')
+      item.dataset.id=s.id
+      picture.alt='';picture.src=s.thumb
+      labels.append(make('strong',s.title),make('small',s.street))
+      item.append(picture,labels)
+      item.onclick=()=>showAtTop(byID.get(s.id))
+      list.append(item)
+    }
+    if(!items.length){
+      const p=make('p','No matching views. ')
+      const reset=make('button','Show this district')
+      reset.className='tiny';reset.onclick=()=>{search.value='';index();search.focus()}
+      p.append(reset);list.append(p)
+    }
+    list.scrollTop=0
+  }
+  let target
+  for(const el of list.querySelectorAll('[data-id]')){
+    const is=el.dataset.id===shots[active].id
+    current(el,is)
+    if(is)target=el
+  }
+  if(target&&list.scrollHeight>list.clientHeight){
+    const delta=target.getBoundingClientRect().top-list.getBoundingClientRect().top
+    if(delta<0||delta+target.offsetHeight>list.clientHeight)list.scrollTop+=delta-12
+  }
+}
+function render(){
+  const p=shots[active]
+  $('#night').setAttribute('aria-pressed',String(light==='night'))
+  $('#day').setAttribute('aria-pressed',String(light==='day'))
+  stage.classList.toggle('split',compare)
+  $('#compare').setAttribute('aria-pressed',String(compare))
+  $('#now').src=p[light][1]
+  $('#now').alt=p.title+' in the updated game, '+light
+  if(compare)$('#old').src=p[light][0]
+  $('#old').alt=p.title+' in the previous game, '+light
+  $('#sv').href=p.sv
+  $('#play').href=$('#mobileDrive').href=p.play
+  $('#play').title=$('#mobileDrive').title='Start the taxi on the '+p.street+' route'
+  $('h2').textContent=p.title
+  $('#address').textContent=districts[p.group]+'  /  '+p.street
+  $('#desc').textContent=p.note
+}
+function choose(i,sync=true){
+  active=i
+  if(sync&&currentHash()!==active)history.replaceState(null,'','#'+shots[active].id)
+  render();index();nearby()
+}
+function split(){
+  const n=+$('#slide').value
+  stage.style.setProperty('--split',n+'%')
+  $('#oldTag').hidden=n<25;$('#newTag').hidden=n>75
+  $('#slide').setAttribute('aria-valuetext',n+' percent previous version')
+}
+$('#slide').oninput=split
+$('#compare').onclick=()=>{compare=!compare;if(compare){$('#slide').value=50;split()}render()}
+$('#prev').onclick=()=>offset(-1)
+$('#next').onclick=()=>offset(1)
+$('#day').onclick=()=>{light='day';render()}
+$('#night').onclick=()=>{light='night';render()}
+search.oninput=()=>{const a=collection();if(a.length&&!a.includes(shots[active]))choose(byID.get(a[0].id));else index()}
+search.onkeydown=e=>{if(e.key==='Enter'&&collection().length){search.blur();showAtTop(active)}}
+addEventListener('keydown',e=>{
+  if(e.target instanceof HTMLInputElement||e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();offset(e.key==='ArrowLeft'?-1:1)}
+})
+addEventListener('hashchange',()=>{if(currentHash()!==undefined){search.value='';choose(currentHash(),false)}})
+choose(active,false)
+</script></body></html>

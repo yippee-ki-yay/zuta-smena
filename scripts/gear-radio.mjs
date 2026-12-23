@@ -1,0 +1,130 @@
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+
+const base=process.env.GAME_URL||'http://127.0.0.1:4173'
+const flags=process.argv.slice(2)
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-webgl','--ignore-gpu-blocklist','--disable-renderer-backgrounding','--disable-background-timer-throttling']})
+const errors=[]
+fs.mkdirSync('artifacts',{recursive:true})
+const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1})
+await page.routeWebSocket('ws://127.0.0.1:5173/**',ws=>ws.send(JSON.stringify({type:'connected'})))
+page.setDefaultTimeout(12000)
+const remote=new Set()
+const press=key=>page.keyboard.press(key)
+const gear=g=>page.waitForFunction(expected=>document.getElementById('gear').textContent.startsWith(expected),g,{timeout:3000})
+const click=id=>page.locator('#'+id).click()
+const read=id=>page.locator('#'+id).textContent()
+const shot=name=>page.screenshot({path:'artifacts/'+name+'.jpg',quality:94})
+page.on('pageerror',e=>{errors.push(e.stack);console.error(e.stack)})
+page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(base))remote.add(new URL(r.url()).hostname)})
+page.on('response',r=>{if(r.status()>=400)console.error('HTTP',r.status(),r.url().slice(0,144))})
+page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,180))})
+const playing=async(label)=>{
+  await page.waitForFunction(()=>document.querySelector('#rx-stream')?.currentTime>.28&&!document.querySelector('#rx-stream')?.paused&&document.querySelector('#rx-status').textContent!=='Tuning…'||/signal|error|power/.test(document.querySelector('#rx-status')?.textContent),null,{timeout:22000})
+  const v=await page.evaluate(()=>document.querySelector('#rx-stream')?.currentTime)
+  const info=[await read('rx-title'),await read('rx-status'),v,Array.from(remote)]
+  console.log(label,...info)
+  if(!v){errors.push('Playback failed '+label);return false}
+  return true
+}
+try{
+  await page.goto(base,{waitUntil:'domcontentloaded'})
+  await page.locator('#splash').waitFor({state:'hidden',timeout:28000})
+  await page.locator('#speed').waitFor()
+  await page.waitForTimeout(330)
+  if(!flags.includes('--live-only')){
+    await gear('M1')
+    await press('KeyQ');await gear('MN')
+    await press('KeyQ');await gear('MR')
+    await press('Digit1')
+    await page.keyboard.down('w')
+    await page.waitForTimeout(2200)
+    await press('KeyE')
+    await page.waitForTimeout(420)
+    await page.keyboard.up('w')
+    await gear('M2')
+    assert.ok(+(await read('speed'))>7)
+    await shot('manual-shift')
+    await press('KeyR')
+    await page.waitForTimeout(640)
+    await press('KeyG')
+    await page.waitForTimeout(150)
+    await gear('MN')
+    await press('Digit1')
+    await page.waitForTimeout(80)
+    await gear('MN')
+    await press('Shift+Digit1')
+    await page.locator('#ignition').waitFor()
+    await shot('manual-stall')
+    await press('Shift+KeyI')
+    await page.keyboard.down('Shift')
+    await page.waitForTimeout(150)
+    assert.ok(await page.locator('#ignition').isHidden())
+    await press('Digit0')
+    await page.keyboard.up('Shift')
+    await press('KeyG')
+    await gear('A')
+    await press('KeyG')
+    console.log('manual shifts, clutch lockout, stall, restart, automatic OK')
+  }
+  await press('KeyV')
+  await page.locator('#receiver').waitFor()
+  await shot('radio-off')
+  assert.equal(remote.size,0)
+  if(!flags.includes('--live-only')){
+    await press('KeyK')
+    await playing('tape1')
+    await shot('radio-tape')
+    if(!flags.includes('--short')){
+    await press('BracketRight')
+    await playing('tape2')
+    await press('BracketRight')
+    await playing('tape3')
+    await press('BracketRight')
+    await playing('tape1b')
+    assert.equal(remote.size,0)
+    await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.14})
+    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Dorćol 7')
+    await playing('autoplay')
+    }
+    await press('KeyO')
+    assert.ok(await page.locator('#rx-stream').evaluate(m=>m.muted))
+    await press('KeyO')
+    await press('Escape')
+    assert.ok(await page.locator('#playing').isVisible())
+    await press('Escape')
+    assert.equal(await page.locator('#rx-stream').count(),0)
+    await press('Escape')
+    await playing('resumed')
+    await press('KeyV')
+    await page.locator('#rx-load').setInputFiles('public/audio/borca.mp3')
+    await playing('local file')
+    assert.equal(remote.size,0)
+    await click('rx-tape')
+    await playing('tape')
+  }
+  if(flags.includes('--live')||flags.includes('--live-only')){
+    for(let i=0;i<4;i++){
+      await click('rx-fm-'+i)
+      await playing('live'+i)
+      await shot('radio-fm-'+i)
+    }
+  }
+  await press('Escape')
+  // The game starts in the driver's seat.
+  await page.mouse.move(997,168)
+  await page.mouse.down()
+  await page.mouse.move(875,373,{steps:4})
+  await page.mouse.up()
+  await page.waitForTimeout(570)
+  await shot('manual-cockpit')
+  if(await page.locator('#rx-stream').count())await press('KeyK')
+  assert.equal(await page.locator('#rx-stream').count(),0)
+  console.log('errors',errors.length)
+  if(errors.length)process.exitCode=1
+}catch(e){
+  await shot('gear-error')
+  console.error(e)
+  process.exitCode=1
+}finally{await browser.close()}

@@ -1,0 +1,19 @@
+[
+  {"width":1.79, "length":4.18, "height":1.46, "mass":1265, "radius":0.313},
+  {"width":1.84, "length":4.71, "height":1.45, "mass":1510, "radius":0.319},
+  {"width":1.86, "length":4.47, "height":1.66, "mass":1610, "radius":0.344},
+  {"width":1.84, "length":4.71, "height":1.59, "mass":1510, "radius":0.319},
+  {"width":2.55, "length":11.97,"height":3.23, "mass":13200,"radius":0.504},
+  {"width":1.81, "length":4.59, "height":1.49, "mass":1465, "radius":0.317},
+  {"width":1.98, "length":5.05, "height":2.10, "mass":2070, "radius":0.349},
+  {"width":1.68, "length":3.98, "height":1.43, "mass":1040, "radius":0.290},
+  {"width":1.68, "length":3.74, "height":1.64, "mass":1150, "radius":0.343},
+  {"width":1.54, "length":4.07, "height":1.5, "mass":760, "radius":0.319},
+  {"width":1.984, "length":4.873, "height":1.979, "mass":2640, "radius":0.399},
+  {"width":1.695, "length":3.945, "height":1.51, "mass":1050, "radius":0.304},
+  {"width":1.849, "length":4.484, "height":1.585, "mass":1570, "radius":0.356},
+  {"width":1.59, "length":3.836, "height":1.372, "mass":835, "radius":0.282},
+  {"width":1.665, "length":3.985, "height":1.405, "mass":940, "radius":0.289},
+  {"width":0.642, "length":1.78, "height":1.91, "mass":97, "radius":0.345},
+  {"width":0.775, "length":1.94, "height":1.92, "mass":219, "radius":0.244}
+]

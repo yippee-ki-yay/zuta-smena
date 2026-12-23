@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict'
+import {statSync} from 'node:fs'
+import {test} from 'node:test'
+import {roads} from './roads'
+import {angle,delta,dist} from '../src/geo'
+import type {VehicleState} from '../src/physics'
+import {SlavijaRun} from '../src/slavija'
+import {stops,type TaxiStop} from '../src/taxi/stops'
+import {TaxiShift,makeFare,shiftStart,approach} from '../src/taxi/dispatch'
+import {PassengerStory,type Signals} from '../src/taxi/stories'
+import type {Clip,Voice} from '../src/audio/voices'
+import {ShiftBook} from '../src/taxi/ledger'
+import lines from '../src/taxi/dialogue.json'
+import places from '../scripts/taxi/stops-voice.json'
+
+function car(p:{x:number,z:number,heading?:number,h?:number},speed=0){
+  return {x:p.x,z:p.z,y:roads.land.at(p.x,p.z),heading:p.heading??p.h??0,speed,impacts:[]} as unknown as VehicleState
+}
+function hit(s:VehicleState,energy:number){
+  return {...s,impacts:[{energy,speed:7.3}]} as VehicleState
+}
+function move(p:TaxiStop,along:number,right=0,speed=0){
+  const c=Math.cos(p.heading),s=Math.sin(p.heading)
+  return car({...p,x:p.x+along*s+right*c,z:p.z-along*c+right*s},speed)
+}
+function pass(t:TaxiShift,s:VehicleState,duration:number,signals:Signals={}){
+  const n=Math.ceil(20*duration)
+  for(let i=0;i<n;i++)t.update(duration/n,s,false,signals)
+}
+function begin(){
+  const spoken:Clip[][]=[]
+  const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
+  const challenge=new SlavijaRun()
+  const t=new TaxiShift(roads,challenge,undefined,()=>actor)
+  t.first()
+  return {spoken,challenge,t}
+}
+function board(t:TaxiShift,s=car(shiftStart)){
+  assert.ok(t.accept(s))
+  const stop=car(t.fare.pickup)
+  pass(t,stop,.51)
+  assert.equal(t.stage,'boarding')
+  const sec=t.remaining
+  for(let i=0;i<50;i++)t.update(.1,stop,true)
+  assert.equal(t.remaining,sec)
+  pass(t,stop,3.56)
+  assert.equal(t.stage,'riding')
+  return stop
+}
+function finish(t:TaxiShift){
+  const s=car(t.fare.drop)
+  pass(t,s,.57)
+  assert.equal(t.stage,'leaving')
+  const cash=t.book.dinars
+  pass(t,s,3.7)
+  assert.equal(t.stage,'receipt')
+  assert.equal(t.book.dinars-cash,t.charge+t.tip)
+  return s
+}
+
+test('opening offer is Mila waiting at Madera, brake in the correct lane to open the door',()=>{
+  const {t,challenge}=begin()
+  assert.equal(challenge.status,'off')
+  assert.equal(t.stage,'offer')
+  assert.equal(t.fare.name,'Mila')
+  assert.equal(t.fare.pickup.id,'madera')
+  assert.equal(t.fare.drop.id,'skupstina')
+  assert.ok(dist(t.fare.pickup,shiftStart)<28)
+  t.accept(car(shiftStart))
+  const p=t.fare.pickup
+  pass(t,move(p,0,0,3),.66)
+  assert.equal(t.stopText,'Brake to a stop')
+  pass(t,move(p,-2,-4),.8)
+  assert.equal(t.stopText,'Pull right')
+  pass(t,move(p,8),.8)
+  assert.equal(t.stopText,'Zone behind you')
+  pass(t,{...car(p),y:car(p).y+5},.8)
+  assert.equal(t.pickup,true)
+  pass(t,move(p,-.5),.5)
+  assert.equal(t.locked,true)
+})
+test('a clean opening fare pays 590 including a discrete honk after the request',()=>{
+  const {t,spoken}=begin()
+  const start=board(t)
+  assert.equal(t.remaining,150)
+  assert.deepEqual(spoken,[['intro']])
+  pass(t,{...start,speed:6},7.5,{horn:true})
+  assert.equal(t.story.active,true)
+  assert.equal(t.story.bonus,0)
+  pass(t,start,.25,{horn:false})
+  pass(t,start,.1,{horn:true})
+  assert.equal(t.story.bonus,60)
+  const s=finish(t)
+  assert.deepEqual(spoken,[['intro'],['hello'],['smile'],['thanks']])
+  assert.equal(t.book.dinars,590)
+  assert.equal(t.book.rides,1)
+  assert.equal(t.resumeStop?.id,'skupstina')
+  pass(t,s,9)
+  assert.equal(t.book.dinars,590)
+  assert.equal(t.stage,'offer')
+  assert.equal(t.fare.pickup.id,'dvor')
+})
+test('a clean overtake pays once at drop-off, and a cancellation banks nothing',()=>{
+  for(const cancel of [false,true]){
+    const {t}=begin()
+    board(t)
+    const cab={x:0,y:100,z:0,heading:0,speed:15,boost:.8,impacts:[]}
+    const other={type:9,id:54,x:2.65,y:100,z:-14,heading:0,speed:9,crashed:false,parked:false}
+    for(let j=0;j<45;j++){
+      other.z+=.6
+      t.passes.update(.1,cab,[other])
+    }
+    assert.equal(t.book.dinars,0)
+    assert.equal(t.passes.tips,40)
+    if(cancel){
+      t.cancel()
+      assert.equal(t.book.dinars,0)
+      assert.equal(t.book.rides,0)
+    }else{
+      const stop=finish(t)
+      assert.equal(t.book.dinars,570)
+      pass(t,stop,9)
+      assert.equal(t.book.dinars,570)
+    }
+  }
+})
+test('the second passenger cannot skip the keys, the clock only extends once and is held at the window',()=>{
+  const {t,spoken}=begin()
+  board(t);const after=finish(t)
+  t.offer(after)
+  const before=t.fare.price,seconds=t.fare.duration
+  const s=board(t,after)
+  assert.equal(t.via,undefined)
+  assert.equal(t.target?.id,'republika')
+  pass(t,s,10.1)
+  assert.equal(t.target?.id,'skadarlija')
+  assert.ok(t.fare.price>before+150)
+  assert.ok(t.budget>seconds+130)
+  assert.deepEqual(spoken.at(-1),['keys','to-skadarlija'])
+  pass(t,car(t.fare.drop),1.2)
+  assert.equal(t.book.rides,1)
+  assert.equal(t.keys,true)
+  const keyStop=car(t.target!)
+  pass(t,{...keyStop,speed:7},.8)
+  assert.equal(t.locked,false)
+  pass(t,keyStop,.5)
+  assert.equal(t.collecting,true)
+  const clock=t.remaining
+  pass(t,keyStop,4.3,{collecting:true})
+  assert.equal(t.remaining,clock)
+  assert.equal(t.collecting,true)
+  pass(t,keyStop,.1)
+  assert.equal(t.locked,false)
+  assert.deepEqual(spoken.at(-1),['now','to-republika'])
+  assert.equal(t.exchange,undefined)
+  assert.equal(t.target?.id,'republika')
+  finish(t)
+  assert.equal(t.book.rides,2)
+  assert.equal(t.charge,t.fare.detour?.price)
+})
+test('the same second fare resumes after reload, and cancelling and retrying cannot stack the adjustment',()=>{
+  const {t}=begin()
+  board(t);const s=finish(t)
+  const b=begin().t
+  b.book=t.book
+  b.resume(s)
+  const pickup=board(b,s)
+  pass(b,pickup,11)
+  const amount=b.fare.price
+  b.cancel()
+  assert.equal(b.book.rides,1)
+  b.stage='offer'
+  board(b,pickup)
+  pass(b,pickup,11)
+  assert.equal(amount,b.fare.price)
+  assert.equal(b.fare.drop.id,'republika')
+})
+test('missed pickup, expired driving timer and manual cancellation do not award cash',()=>{
+  const {t}=begin()
+  t.accept(car(shiftStart))
+  pass(t,car(shiftStart),67)
+  assert.equal(t.reason,'Pickup timed out')
+  t.first()
+  const s=board(t)
+  pass(t,s,t.budget+2)
+  assert.equal(t.stage,'missed')
+  assert.equal(t.reason,'Time ran out')
+  t.first();board(t);t.cancel()
+  assert.equal(t.book.missed,3)
+  assert.equal(t.book.gross,0)
+})
+test('damage persists between fares and through recovery. Paid repairs, wreck and restart preserve lifetime records',()=>{
+  const {t}=begin()
+  const p=board(t)
+  t.update(.05,hit(p,.16))
+  const damage=t.book.damage
+  assert.ok(damage>0)
+  assert.equal(t.stars,4)
+  assert.equal(t.book.repair(),false)
+  t.recovered(p)
+  assert.equal(t.book.damage,damage)
+  const s=finish(t)
+  const gross=t.book.gross,price=t.book.repairPrice
+  assert.equal(t.book.repair(),true)
+  assert.equal(t.book.dinars,gross-price)
+  assert.equal(t.book.condition,100)
+  t.update(.05,hit(s,.95))
+  assert.equal(t.wrecked,false)
+  assert.equal(t.book.health,2000-Math.round((.95-.014)*1150))
+  t.update(.05,hit(s,.95))
+  assert.equal(t.wrecked,true)
+  pass(t,s,11)
+  assert.equal(t.wrecked,true)
+  assert.equal(t.book.condition,0)
+  assert.equal(t.book.repair(),false)
+  t.restart()
+  assert.equal(t.book.best,gross)
+  assert.equal(t.book.career,gross)
+  assert.equal(t.book.dinars,0)
+  assert.equal(t.book.lastStop,'')
+  assert.equal(t.book.condition,100)
+  assert.equal(t.fare.name,'Mila')
+})
+test('ledger survives denied storage access, old saves and malformed data',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  let saved=''
+  try{
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem:(_:string,s:string)=>saved=s,getItem:()=>saved}})
+    const a=new ShiftBook()
+    a.credit(400,4,'dvor');a.impact([{energy:.08}])
+    assert.deepEqual(new ShiftBook(),a)
+    const values=JSON.parse(saved)
+    delete values.lastStop
+    saved=JSON.stringify(values)
+    assert.equal(new ShiftBook().dinars,400)
+    saved=JSON.stringify({...values,damage:2001})
+    assert.equal(new ShiftBook().damage,0)
+    Object.defineProperty(globalThis,'localStorage',{get:()=>{throw Error('denied')}})
+    const b=new ShiftBook();b.credit(490,5)
+    assert.equal(b.dinars,490)
+  }finally{
+    if(old)Object.defineProperty(globalThis,'localStorage',old)
+    else Reflect.deleteProperty(globalThis,'localStorage')
+  }
+})
+test('every destination, passenger request and reaction has two playable voice files',()=>{
+  assert.deepEqual(Object.keys(places).sort(),stops.map(s=>s.id).sort())
+  for(const line of [...Object.keys(lines),...stops.map(s=>'to-'+s.id)]){
+    for(const voice of ['m-','f-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>3200)
+  }
+})
+test('thirty successive jobs have routable stops with distinct destinations and working payment',()=>{
+  const {t}=begin()
+  let s=car(shiftStart)
+  for(let i=1;i<=30;i++){
+    if(i>1)assert.ok(t.offer(s))
+    assert.notEqual(t.fare.pickup.id,t.fare.drop.id)
+    const q=board(t,s)
+    assert.ok(t.rides.route)
+    pass(t,q,11)
+    if(t.via){
+      const v=car(t.via)
+      pass(t,v,3)
+      assert.equal(t.via,undefined)
+    }
+    s=finish(t)
+    assert.equal(t.book.rides,i)
+  }
+  assert.ok(t.book.dinars>=15000)
+})
+test('rush, wedding cake and radio requests reward actual player choices',()=>{
+  const s=car(shiftStart),story=new PassengerStory()
+  story.start(3,100,false,false,()=>{})
+  story.update(8,s,{},false,50)
+  assert.equal(story.name,'deadline')
+  story.arrive()
+  assert.ok(story.bonus>0)
+  story.start(4,110,false,false,()=>{})
+  story.update(9,s,{},false,55)
+  story.update(3.5,{...s,speed:14},{},false,90)
+  assert.equal(story.bonus,0)
+  assert.equal(story.active,false)
+  story.start(5,120,true,true,()=>{})
+  story.update(33,s,{radio:true},false,80)
+  story.update(1,s,{radio:false},false,81)
+  assert.ok(story.bonus>0)
+})
+test('offers are available at every taxi stop in the service area',()=>{
+  for(const p of stops){
+    const job=makeFare(roads,car(p),3,p,3)
+    assert.ok(job,p.id)
+    assert.ok(job.duration>0&&job.price>0&&job.distance>229)
+    assert.notEqual(job.pickup.id,p.id)
+  }
+})
+test('the first two routes follow the curb lane without a mid-block or dead-end U-turn',()=>{
+  for(const [a,b] of [['madera','skupstina'],['skupstina','dvor'],['dvor','republika'],['dvor','skadarlija'],['skadarlija','republika']]){
+    const origin=stops.find(q=>q.id===a)!,dest=stops.find(q=>q.id===b)!
+    const path=approach(roads,car(origin),dest)
+    assert.ok(path)
+    let h=origin.heading
+    for(const leg of path.legs){
+      const bend=Math.abs(delta(h,angle(leg)))
+      assert.ok(bend<2.04,a+' to '+b+' turn on '+leg.seg.road.name+' '+(bend*180/Math.PI).toFixed(1))
+      h=angle(leg)
+    }
+    assert.ok(Math.abs(delta(h,dest.heading))<.1)
+  }
+})
+
+test('a pickup across the median keeps turn instructions through Terazije on screen',()=>{
+  const {t}=begin()
+  board(t)
+  const s=finish(t)
+  t.offer(s)
+  t.accept(s)
+  const median=car({x:302,z:-214,heading:-.975})
+  pass(t,median,.55)
+  assert.equal(t.fare.pickup.id,'dvor')
+  assert.ok(t.distance<40)
+  assert.ok(t.approachDistance>500)
+  assert.ok((t.line?.length??0)>10)
+  const stop=move(t.fare.pickup,-4)
+  pass(t,stop,.16)
+  assert.ok(t.approachDistance<6)
+  assert.equal(t.line?.length,1)
+})

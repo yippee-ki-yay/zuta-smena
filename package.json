@@ -1,0 +1,33 @@
+{
+  "name": "zuta-smena",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "prebuild": "node scripts/landmarks/distant.mjs",
+    "build": "tsc --noEmit && vite build",
+    "build:patch": "node scripts/landmarks/distant.mjs && tsc --noEmit && node --import tsx scripts/patch/build.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --import tsx --test tests/*.test.ts scripts/people/people.test.ts",
+    "check:drive": "node scripts/drive.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.3",
+    "@fontsource-variable/manrope": "^5.2.0",
+    "@fontsource/barlow-condensed": "^5.2.0",
+    "earcut": "^3.0.2",
+    "fflate": "^0.8.2",
+    "hls.js": "^1.7.5",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^24.1.0",
+    "@types/three": "^0.180.0",
+    "playwright-core": "^1.55.0",
+    "sharp": "^0.35.6",
+    "tsx": "^4.20.4",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.2"
+  }
+}

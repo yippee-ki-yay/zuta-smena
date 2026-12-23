@@ -1,0 +1,219 @@
+import * as T from 'three'
+import type {Lamp} from './lighting'
+import type {ShopLight} from './shop-display'
+import type {Trams} from './trams'
+import {Horizon} from './horizon'
+import earcut from 'earcut'
+import {Builder,type P} from './mesh'
+import {Palette,addBatch,addBuildings,destroy} from './materials'
+import {hasTile} from './area'
+import {TILE,SEA, tileKey, tileAt, read, Roads, Buckets, type TerrainKind, type XZ} from './geo'
+import type {TileResult} from './tile.worker'
+import {landmarks} from './landmarks'
+import {LandmarkLayer} from './landmarks/layer'
+import type {Collider} from './physics'
+import type {TerrainProps} from './terrain'
+import {addSpans} from './spans'
+import {Pavement} from './pavement'
+
+export class Block{
+  root=new T.Group()
+  lamps:Lamp[]=[]
+  readonly shopLights:ShopLight[]
+  walls=new Buckets<Collider>(28)
+  samples:Uint8Array
+  props:TerrainProps
+  materials:T.Material[]=[]
+  shell:T.Mesh[]
+  ornaments:T.Mesh[]
+  distance=Infinity
+  pavement:Pavement
+  constructor(result:TileResult,public ox:number,public oz:number,roads:Roads,palette:Palette){
+    const {buildings,ground}=result
+    this.shopLights=buildings.shopLights
+    const stone=palette.wall(buildings.signs),surface=palette.ground(ox,oz,ground.mask)
+    this.materials.push(stone,surface)
+    this.root.name='Block '+result.key
+    this.shell=addBuildings(this.root,buildings.shell,result.cells.shell,stone)
+    this.ornaments=addBuildings(this.root,buildings.details,result.cells.details,stone)
+    addBatch(this.root,ground.floor,surface)
+    addBatch(this.root,ground.edge,palette.streets)
+    addBatch(this.root,ground.water,palette.water)
+    this.samples=ground.samples;this.props=ground.props
+    for(const w of buildings.walls)this.addWall(w)
+    this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w))
+  }
+  addWall(w:Collider){
+    if(w.kind==='wall')this.walls.insert(w,w.x1,w.z1,w.x2,w.z2,1)
+    else this.walls.insert(w,w.x,w.z,w.x,w.z,w.kind==='box'?Math.max(w.width,w.length):Math.max(w.radius,1))
+  }
+  update(d:number){
+    this.distance=d
+    for(const mesh of this.ornaments){mesh.visible=d<310;mesh.castShadow=d<140}
+    for(const mesh of this.shell)mesh.castShadow=d<180
+    this.pavement.update(d)
+  }
+  sample(x:number,z:number){return this.samples[Math.floor(z-this.oz)*512+Math.floor(x-this.ox)]}
+  dispose(){destroy(this.root,this.materials)}
+}
+const distanceToTile=(tx:number,tz:number,x:number,z:number)=>Math.hypot(
+  Math.max(Math.abs((tx+.5)*512-x)-256,0),
+  Math.max(Math.abs((tz+.5)*512-z)-256,0))
+interface Request {tx:number;tz:number;key:string;d:number}
+export class City{
+  trams?:Trams
+  tiles=new Map<string,Block>()
+  private models:LandmarkLayer
+  get places(){return this.models.places}
+  exclude=new Set(landmarks.flatMap(l=>l.remove))
+  private jobs=new Map<string,Request>()
+  private backlog:Request[]=[]
+  private workers:Worker[]=[]
+  private completed:TileResult[]=[]
+  private queueErrors=new Map<string,string>()
+  private lastX=Infinity
+  private lastZ=Infinity
+  private refresh=true
+  private horizon=new Map<string,T.Object3D>()
+  private terrain:Horizon
+  radius=560
+  constructor(public scene:T.Scene,public roads:Roads,public palette:Palette){
+    for(let i=0;i<Math.min(3,Math.max(1,navigator.hardwareConcurrency-2));i++){
+      const w=new Worker(new URL('./tile.worker.ts',import.meta.url),{type:'module'})
+      w.postMessage({heights:roads.land.data,remove:[...this.exclude],base:new URL('./',document.baseURI).href})
+      w.onmessage=({data})=>{
+        if(data.error){
+          console.error(data.error)
+          this.queueErrors.set(data.key,data.error);this.jobs.delete(data.key)
+        }else this.completed.push(data)
+        this.workers.push(w)
+        this.dispatch()
+      }
+      w.onerror=e=>{console.error('World worker failed',e);this.queueErrors.set('*',e.message)}
+      this.workers.push(w)
+    }
+    this.models=new LandmarkLayer(scene,roads,palette)
+    this.terrain=new Horizon(scene,roads.land)
+    roads.cover=this.cover
+    addSpans(this.scene,this.roads,this.palette)
+  }
+  cover=(x:number,z:number):TerrainKind|undefined=>{
+    const block=this.tiles.get(tileAt(x,z))
+    if(!block)return
+    const p=block.sample(x,z)
+    return p===3?'water':p===2||p===5?'grass':'paving'
+  }
+  obstacles(x:number,z:number,r:number){
+    const out:Collider[]=[]
+    for(const block of this.tiles.values()){
+      if(Math.abs(x-block.ox-256)>r+425||Math.abs(z-block.oz-256)>r+425)continue
+      for(const c of block.walls.within(x,z,r))out.push(c)
+    }
+    return out
+  }
+  // Send only lane endpoints and widths to the surface worker. A small bleed
+  // covers the outer lanes of divided roads on the opposite side of a seam.
+  private wearPaths(job:Request){
+    const ox=job.tx*TILE,oz=job.tz*TILE,half=TILE*.5
+    const paths:number[]=[]
+    for(const s of this.roads.grid.within(ox+half,oz+half,half+22)){
+      const r=s.road
+      if(s.elevated||r.idx<2||r.lanes<1||s.length<.15)continue
+      paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes)
+    }
+    return new Float32Array(paths)
+  }
+  private dispatch(){
+    while(this.workers.length&&this.backlog.length){
+      const job=this.backlog.shift()!
+      if(this.jobs.has(job.key)||this.tiles.has(job.key))continue
+      this.jobs.set(job.key,job)
+      const wear=this.wearPaths(job)
+      this.workers.pop()!.postMessage({...job,wear},[wear.buffer])
+    }
+  }
+  async skyline(){
+    const data=await read<[number,number,number[]][]>('./map/horizon.bg')
+    const sectors=new Map<string,Builder>()
+    for(const [id,h,r] of data){
+      if(this.exclude.has(id)||r.length<6)continue
+      const key=tileAt(r[0],r[1])
+      let b=sectors.get(key)
+      if(!b){b=new Builder();sectors.set(key,b)}
+      const y=this.roads.land.at(r[0],r[1]),col=[0xc3c3be,0xc4bbb1,0xb3b5b7,0xb4b7ba][Math.abs(id)%4]
+      const roof=earcut(r)
+      const vertex=(i:number):P=>[r[i*2],y+h*.1,r[i*2+1]]
+      for(let j=0;j<roof.length;j+=3)b.tri(vertex(roof[j]),vertex(roof[j+2]),vertex(roof[j+1]),0x958e84,0,[0,1,0])
+      for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){
+        const a:P=[r[j],y-15,r[j+1]],c:P=[r[i],y+h*.1,r[i+1]]
+        b.quad(a,[a[0],c[1],a[2]],c,[c[0],a[1],c[2]],col,0,undefined,.41)
+      }
+    }
+    for(const [key,b] of sectors){
+      const root=new T.Group()
+      const [tx,tz]=key.split('_').map(Number)
+      root.userData={tx,tz}
+      addBatch(root,b.finish(),this.palette.solid,false,false)
+      this.scene.add(root);this.horizon.set(key,root)
+      root.visible=!this.tiles.has(key)&&distanceToTile(tx,tz,this.lastX,this.lastZ)<2000
+    }
+  }
+  private plan(x:number,z:number,r:number){
+    this.backlog=[]
+    for(let tx=Math.floor((x-r)/TILE);tx<=Math.floor((x+r)/TILE);tx++)for(let tz=Math.floor((z-r)/TILE);tz<=Math.floor((z+r)/TILE);tz++){
+      const d=distanceToTile(tx,tz,x,z)
+      if(d>r||!hasTile(tx,tz))continue
+      const key=tileKey(tx,tz)
+      if(!this.jobs.has(key)&&!this.tiles.has(key)&&!this.queueErrors.has(key))this.backlog.push({tx,tz,key,d})
+    }
+    this.backlog.sort((a,b)=>a.d-b.d)
+    this.dispatch()
+    for(const [k,b] of this.tiles){
+      const d=distanceToTile(b.ox/TILE,b.oz/TILE,x,z)
+      if(d>this.radius+195){b.dispose();this.tiles.delete(k)}
+      else b.update(d)
+    }
+    for(const [key,b] of this.horizon)b.visible=!this.tiles.has(key)&&distanceToTile(b.userData.tx,b.userData.tz,x,z)<2400
+    this.lastX=x;this.lastZ=z
+    this.models.plan(x,z)
+    this.terrain.update(x,z)
+    this.refresh=false
+  }
+  private attach(x:number,z:number){
+    const q=this.completed.shift()!
+    const d=distanceToTile(q.tx,q.tz,x,z)
+    this.jobs.delete(q.key)
+    if(d>this.radius+220){q.ground.mask.close();q.buildings.signs.close();return}
+    const block=new Block(q,q.tx*TILE,q.tz*TILE,this.roads,this.palette)
+    this.tiles.set(q.key,block);block.update(d)
+    this.scene.add(block.root)
+    const far=this.horizon.get(q.key)
+    if(far)far.visible=false
+  }
+  async prepare(p:XZ,onProgress?:(n:number)=>void){
+    const {x,z}=p
+    const nearby=this.models.prepare(x,z)
+    this.plan(x,z,225)
+    const count=this.jobs.size+this.backlog.length
+    const start=performance.now()
+    while(this.jobs.size||this.backlog.length||this.completed.length){
+      if(this.queueErrors.size)throw new Error([...this.queueErrors.values()][0])
+      if(performance.now()-start>45000)throw new Error('Local map took too long to load')
+      if(this.completed.length)this.attach(x,z)
+      onProgress?.(1-(this.jobs.size+this.backlog.length)/Math.max(1,count))
+      await new Promise(resolve=>setTimeout(resolve,8))
+    }
+    await nearby
+    if(this.queueErrors.size)throw new Error([...this.queueErrors.values()][0])
+    this.refresh=true
+  }
+  begin(){
+    this.skyline().catch(console.warn)
+    this.models.begin().catch(console.warn)
+  }
+  update(x:number,z:number){
+    if(this.refresh||Math.hypot(x-this.lastX,z-this.lastZ)>30)this.plan(x,z,this.radius)
+    this.models.update()
+    if(this.completed.length)this.attach(x,z)
+  }
+}

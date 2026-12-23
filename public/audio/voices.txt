@@ -1,0 +1,14 @@
+Žuta Smena • Serbian passenger voices
+
+The fictional passengers use synthetic speech. The dialogue was written for this game.
+Rendered locally from the Serbian VITS model sr-cv-vits by daremc86
+https://huggingface.co/daremc86/sr-cv-vits
+Model revision 83dc1e1 is licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The model card credits the Serbian Common Voice dataset.
+
+Changes include new scripted Serbian lines, pitch and formant changes for distinct
+characters using Praat, dynamic processing, MP3 encoding, variable playback speed
+and spatial sound. No endorsement by the model author or dataset contributors is implied.
+Audio files are served locally. The game sends no speech or microphone data.
+Source script and render settings are in scripts/taxi/dialogue.py.

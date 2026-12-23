@@ -1,0 +1,830 @@
+import {type XZ, type Travel, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
+import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
+import {Junctions,closing,obstacleGap,type Pedestrian} from './yielding'
+import {slavijaEastParking} from './landmarks/slavija-east.sites'
+import {dorcolParking} from './landmarks/dorcol.sites'
+import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
+import {shove,slide} from './traffic/impact'
+import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply} from './traffic/drivers'
+import {transitLanes} from './markings'
+import {lightPhase,stopLine} from './pavement'
+import {taxiParkingReserved} from './taxi/stops'
+import type {Collider,Impact,VehicleState} from './physics'
+import type {City} from './city'
+export type {TrafficSignals,TrafficReply} from './traffic/drivers'
+
+const colors=['#d3d7d9','#343947','#dec2a0','#27272e','#b9bdc4','#f6f5ee','#3c4345','#121722','#153c64','#949ca4','#707978','#ebedeb','#9f2826','#e4ded0','#a0a89b','#8b1b28','#0a456f','#f6f4ed','#4a5868','#2c3443','#dfb959','#dbdeda','#647782','#f1f1f1']
+const kind=[11,1,12,0,8,3,5,11,13,9,2,1,14,0,3,11,12,6,0,10,5,6,14,0,2,12,1,5,7,13,14,11,1,2]
+const vintage=['#eee6cd','#bb382c','#325963','#afcabe','#bbd4e0','#e7b747','#702930','#eeeeec']
+const bicycleFrames=['#1f2d35','#344756','#daa337','#944039','#819396']
+const nivaPaint=['#e5dfc9','#63694f','#4a505a','#f6f4ef','#7d8861','#205157']
+const randomCar=(r:()=>number)=>kind[Math.floor(r()*kind.length)]
+const width=(id:number)=>fleetDimensions[id].width
+const length=(id:number)=>fleetDimensions[id].length
+const picks=[0,1,2,5,7,11,12,8,0,6,9,5,10,11,12,13,14,14]
+const bayCars=picks.filter(type=>length(type)<4.96)
+
+// Stay on surface streets. No motorways, ramps, fast trunk roads or
+// tunnels. The five-lane Slavija tram ring is unsuitable for pedals.
+function courierStreet(seg:Segment,type:number){
+  const road=seg.road
+  return road.idx>=2&&road.idx<10&&!road.tunnel&&!seg.elevated&&road.limit<=(type===BICYCLE?55:70)&&
+    !(type===BICYCLE&&road.bits&8&&road.lanes>=4)
+}
+function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:number){
+  const n=to(prev),base=angle(prev),level=prev.seg.road.idx,opts=outgoing(n)
+  // turn:lanes is listed from left to right. Our lane index starts
+  // at the right kerb. Only apply the arrows on the final approach
+  // segment so a long way with intermediate crossings stays drivable.
+  const incoming=prev.seg.road
+  const tags=!prev.rev&&incoming.turns&&prev.seg===incoming.segments.at(-1)
+    ?incoming.turns.split('|'):[]
+  const arrows=tags.length===incoming.forward?tags[Math.max(0,tags.length-1-lane)]:undefined
+  let best:Travel|undefined,cost=Infinity
+  for(const e of opts){
+    const r=e.seg.road
+    if(e.seg===prev.seg||!permitted(prev,e.seg)||r.idx===0||(bus&&r.idx<4))continue
+    if(courier(vehicle)&&!courierStreet(e.seg,vehicle))continue
+    const change=delta(base,angle(e)),turn=Math.abs(change)
+    if(turn>2.56)continue
+    const straight=r.id===prev.seg.road.id
+    const penalty=turn*.82+(straight?-.35:0)+Math.max(0,Math.min(level,6)-r.idx)*.21
+    const fromRound=!!(prev.seg.road.bits&8)
+    const exiting=fromRound&&!(r.bits&8)
+    // Through traffic uses the inner lanes. An outside-lane car is more
+    // likely to turn off, preventing cars from circling indefinitely.
+    // At the Terazije island a through arrow exits the ring. The south
+    // exit bends farther than the next arc, so angle alone sends every
+    // driver back around the island and overfills the single-lane arc.
+    const dir=fromRound&&incoming.turns==='left;through|through'?(exiting?'through':'left'):
+      turn<.64?'through':change>0?'right':'left'
+    // Use a finite penalty for missing exits and inconsistent source tags,
+    // retaining a legal continuation when a crossing is only partly mapped.
+    const lanes=prev.rev?incoming.lanes-incoming.forward:incoming.forward
+    const wrongLane=!fromRound&&lanes>1&&turn>.97&&!(r.bits&8)&&
+      (change>0?lane>0:lane<lanes-1)
+    const contrary=arrows&&arrows!=='none'?!arrows.includes(dir):wrongLane
+    const score=penalty+(contrary?12:0)+rng()*2.68-(exiting?(lane===0?1.3:lane===1?.83:.46):0)
+    if(score<cost){cost=score;best=e}
+  }
+  return best
+}
+// Some divided approaches are mapped down the centre of the combined
+// carriageway until their splitter island. Carry the adjoining lane through
+// the narrow throat so opposing flows never cross on the taper.
+function taper(r:number,p:XZ,lane:number){
+  switch(r){
+    // Trg Nikole Pašića. At x=280.7 the one-way branches start at the
+    // *centre* of a 3-lane two-way road. Keep the two eastbound lanes on
+    // their side of the divide, and carry the single westbound lane's
+    // 3.27 m offset through the transition to the splitter.
+    case 23078542:
+      // Continue on the eastbound half of the combined street at
+      // Terazije instead of aiming at the oncoming lane's centre.
+      return clamp(3.25*(p.x-99.3)/9.2,0,3.25)
+    case 1149953247:
+      return clamp(3.27-.296*(p.x-280.7),0,3.27)
+    case 150899570:
+      return clamp(1.64-.18*(p.x-280.7),0,1.64)
+    case 473409310:
+      // Beogradska's northbound left lane shares the outbound rail. At
+      // the mouth its OSM centre is 0.8 m left of the outbound track and
+      // only 2.15 m from the oncoming one. Follow the track toward the
+      // signal, staying within the painted lane, then ease back to centre.
+      return lane>0 ? .48*clamp(Math.min((778.3-p.z)/10,(p.z-728.6)/30)) : 0
+    case 1268420080:case 1268420081:
+      return lane>0?clamp(3.35-.183*(570-p.x),0,3.35):0
+    case 1290437974:
+      return clamp(4.81-.273*(897.1-p.z),0,4.81)
+    case 834023363:
+      return clamp(3.23-.116*(897.1-p.z),0,3.23)
+    case 1268420086:case 1268420083:
+      return clamp(3.23-.365*(p.z-763.4),0,3.23)
+    default:return 0
+  }
+}
+function trackLane(travel:Travel,lane:number,vehicle:number){
+  const road=travel.seg.road
+  // The outside lane of Slavija carries the tramway. Ordinary traffic
+  // merges into one of the four lanes inside the rails.
+  const shared=(road.bits&8)&&road.lanes===5&&Math.abs(travel.seg.a.x-499)<39&&Math.abs(travel.seg.a.z-836)<39
+  const edge=lane===0&&!shared&&!(road.bits&8)&&road.width/road.lanes>=2.9
+  const offset=edge?(vehicle===BICYCLE?.58:vehicle===SCOOTER?.25:0):0
+  return laneOffset(road,travel.rev,shared?lane+1:lane)+offset
+}
+
+// A painted stop bar is measured along the road centreline. At an
+// oblique crossing one lane meets the cross street earlier. Project its
+// lateral offset along the approach so even a stopped bus stays clear.
+function laneStop(node:RoadNode,seg:Segment,offset:number){
+  let limit=stopLine(node,seg)
+  if(!offset||node.links.length<3)return limit
+  for(const q of node.links){
+    if(q===seg||q.road.idx<2||q.road.bridge!==seg.road.bridge)continue
+    const cross=seg.dz*q.dx-seg.dx*q.dz
+    if(Math.abs(cross)<.54)continue
+    const shift=offset*(seg.dx*q.dx+seg.dz*q.dz)/cross
+    const reach=q.road.width*.5/Math.max(.77,Math.abs(cross))+.16+shift
+    limit=Math.max(limit,Math.min(9.5,reach))
+  }
+  return limit
+}
+interface Waypoint extends XZ { d:number; y:number; path:Travel; lane:number; stop:number; clearance:number; bearing:number; sharpness:number }
+export class Course {
+  line:Waypoint[]=[]
+  blocked?:Waypoint
+  early?:Waypoint
+  // Both the visual pose and the collision forecasts sample the same
+  // continuous curve between the old lane and the new route.
+  merge?:{source:Course;origin:number;start:number;end:number;side:-1|1}
+  dead=false
+  current=0
+  s=0
+  private correction?:{until:number;x:number;z:number;dx:number;dz:number;c:number;s:number}
+  private get smoothingHalfSpan(){return this.bus?7.6:5.6}
+  constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0){
+    const dir={seg,rev}
+    const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane))*(rev?-1:1)
+    this.line.push({x:a.x-off*seg.dz,z:a.z+off*seg.dx,y:roads.height(seg,rev?1:0),d:0,path:dir,lane,stop:0,clearance:0,bearing:angle(dir),sharpness:0})
+    this.add(dir)
+    this.s=seg.length*(rev?1-t:t)
+    this.extend()
+    this.s=this.line[1].d*(rev?1-t:t)
+  }
+  private add(it:Travel){
+    const old=this.line[this.line.length-1]
+    const node=to(it),bearing=angle(it),road=it.seg.road
+    const twinLeft=old.path.seg.road.id===676055081&&road.id===1157414120&&it.rev
+    if(this.line.length>1){
+      const prev=old.path.seg.road
+      const turn=delta(old.bearing,bearing)
+      // The two ends of the Terazije island widen from one lane into
+      // two. A circulating bus keeps to the inside so its front and
+      // trailing corners clear the outside queue in both directions.
+      if((prev.id===23168082&&road.id===1426682763)||
+         (prev.id===1426682762&&road.id===1426682765))this.lane=1
+      if(!(prev.bits&8)&&!(road.bits&8)&&Math.abs(turn)>.84){
+        // A single shared strip on a two-way street is traversable in
+        // both directions, even though its only mapped lane is forward.
+        const n=Math.max(1,it.rev?road.lanes-road.forward:road.forward)
+        const arrows=!it.rev&&road.turns?road.turns.split('|').reverse():[]
+        // Braće Jugovića has two left arrows. Lanes 1 and 2 join lanes
+        // 0 and 1 of Francuska, with the right-only lane splitting away.
+        // At Terazije the two left arrows are lanes 2 and 3. Continue
+        // them into lanes 0 and 1 respectively. Putting both into lane 1
+        // also routes outer-lane traffic into the U-turn pocket.
+        const firstLeft=prev.id===1426682761&&road.id===23078542?2:twinLeft?1:0
+        const lane=Math.max(0,this.lane-firstLeft)
+        const exit=Math.min(lane,Math.max(0,n-1))
+        // A left turn into a divided junction can land us in another
+        // left-only pocket within one car length. Follow a through lane
+        // to exit the box, instead of driving a loop inside it.
+        if(arrows.length===n&&!arrows[exit].includes('through')&&it.seg.length<23){
+          const through=arrows.map((q,i)=>q.includes('through')?i:-1)
+            .filter(i=>i>=0).sort((a,b)=>Math.abs(a-exit)-Math.abs(b-exit))
+          this.lane=through[0]??exit
+        }else this.lane=exit
+      }
+    }
+    const offset=trackLane(it,this.lane,this.vehicle)
+    const off=offset+taper(road.id,node,this.lane)
+    const x=node.x+off*Math.cos(bearing),z=node.z+off*Math.sin(bearing)
+    if(this.line.length>1){
+      const th=delta(old.bearing,bearing)
+      const prev=old.path
+      const nx=from(it)
+      const prevOff=trackLane(prev,old.lane,this.vehicle)+taper(prev.seg.road.id,nx,old.lane)
+      const mid=bearing-th*.5
+      // Stay in the inside lane until the Terazije north exit widens to
+      // three lanes. Moving to the centre at the join sweeps the rear
+      // corner of a bus across a car still in the adjacent queue.
+      const stayInside=prev.seg.road.id===1426682763&&road.id===721794451&&old.lane===1
+      const nextOff=stayInside?prevOff:offset+taper(road.id,nx,this.lane)
+      const join=(nextOff+prevOff)*.5/Math.max(.75,Math.cos(th*.5))
+      old.x=nx.x+Math.cos(mid)*join
+      old.z=nx.z+Math.sin(mid)*join
+      const twinRight=prev.seg.road.id===768501209&&road.id===676885138
+      if(twinLeft||twinRight||Math.abs(th)>.38&&Math.abs(th)<2.46&&prev.seg.road.width>road.width+2&&!(prev.seg.road.bits&8)&&road.idx<5){
+        // Intersect the incoming lane with the narrow cross street.
+        // Averaging their offsets made right turns veer into the next lane.
+        // Leave room for the inside front corner on a swept left turn.
+        // The smoothed path cuts past the opposing queue at its stop bar.
+        const enter=prevOff+(twinLeft?.8:0),leave=offset+(twinLeft?.5:0)
+        const t=(Math.cos(th)*enter-leave)/Math.sin(th)
+        const reach=clamp(t,-prev.seg.length*.67,Math.min(13,it.seg.length*.76))
+        old.x=nx.x+Math.cos(old.bearing)*enter+Math.sin(old.bearing)*reach
+        old.z=nx.z+Math.sin(old.bearing)*enter-Math.cos(old.bearing)*reach
+        // The two right turns from the square share one physical stop
+        // line. Moving the inside lane's vertex farther into the junction
+        // must not also move its red-light queue over Terazije.
+        if(twinRight&&old.stop)old.clearance+=Math.max(0,reach)
+      }
+      const before=this.line[this.line.length-2]
+      if((prev.seg.road.bits&8)&&prev.seg.road.lanes===2&&!(road.bits&8)&&
+         it.rev&&road.lanes===4&&road.forward===2){
+        // Both directions of a four-lane street meet the two-lane ring
+        // at one node, as at both ends of the Trg republike roundabout.
+        // Averaging the signed inner-lane offsets puts both cars on the
+        // centre line. Start the exit one arc earlier and carry the lane
+        // through the turn. Leave clearance for the opposing van's front
+        // corner and keep a full bus width inside the outside kerb.
+        const side=offset+(this.lane===0?.2:.8)
+        const rx=Math.cos(bearing),rz=Math.sin(bearing)
+        for(const p of [before,old]){
+          const shift=side-(p.x-nx.x)*rx-(p.z-nx.z)*rz
+          p.x+=shift*rx
+          p.z+=shift*rz
+        }
+        if(this.line.length>2){
+          const entry=this.line[this.line.length-3]
+          before.d=entry.d+Math.max(.1,dist(entry,before))
+          if(this.line.length>3){
+            const lead=this.line[this.line.length-4]
+            entry.sharpness=Math.abs(delta(Math.atan2(entry.x-lead.x,lead.z-entry.z),
+              Math.atan2(before.x-entry.x,entry.z-before.z)))
+          }
+        }
+      }
+      old.d=before.d+Math.max(.1,dist(before,old))
+      const h=Math.atan2(old.x-before.x,before.z-old.z)
+      if(this.line.length>2){
+        const entry=this.line[this.line.length-3]
+        before.sharpness=Math.abs(delta(Math.atan2(before.x-entry.x,entry.z-before.z),h))
+      }
+      old.sharpness=Math.abs(delta(h,Math.atan2(x-old.x,old.z-z)))
+    }
+    const y=this.roads.height(it.seg,it.rev?0:1)
+    const stop=node.direction!==0&&(node.direction>0)===it.rev?0:node.signal
+    let clearance=stop?laneStop(node,it.seg,off):0
+    // The left turn from Terazije crosses the other carriageway on a
+    // short link between two signals. While the second signal is red,
+    // hold the nose before the rounded end of the link. The straight
+    // stop-line projection alone leaves the van in the oncoming lane.
+    if(old.path.seg.road.id===1426682761&&road.id===23078542)
+      clearance=Math.max(clearance,this.smoothingHalfSpan)
+    this.line.push({x,z,d:old.d+Math.max(.15,Math.hypot(old.x-x,old.z-z)),y,path:it,lane:this.lane,bearing,stop,clearance,sharpness:0})
+  }
+  extend(){
+    let n=0
+    while(!this.dead&&this.line[this.line.length-1].d-this.s<118&&n++<100){
+      const next=chooseNext(this.line[this.line.length-1].path,this.rng,this.bus,this.lane,this.vehicle)
+      if(next)this.add(next)
+      else this.dead=true
+    }
+    if(this.current>24){this.line.splice(0,this.current-10);this.current=10}
+  }
+  changeLane(side:-1|1,speed:number,seed:number,fast:boolean){
+    if(this.bus||courier(this.vehicle)||this.merge||this.correction)return
+    const q=this.line[this.current+1],{seg,rev}=q.path,road=seg.road
+    const count=rev?road.lanes-road.forward:road.forward
+    if(count<2||road.bits&8||road.idx<4)return
+    const lane=Math.min(q.lane,count-1)-side
+    if(lane<0||lane>=count)return
+    const lead=clamp(speed*(fast?.17:.27),2.3,5.4)
+    const span=clamp((speed+1.9)*(fast?1.41:1.78),fast?14:16,53)
+    const clear=lead+span+7
+    if(this.remaining<clear)return
+    for(let i=this.current+1;i<this.line.length;i++){
+      const p=this.line[i],r=p.path.seg.road
+      const n=p.path.rev?r.lanes-r.forward:r.forward
+      const mask=transitLanes[r.id]??0
+      const destination=p.path.rev?lane:r.lanes-1-lane
+      if(r.bits&8||n<=lane||r.width/r.lanes<2.5||(mask&(1<<destination))||
+        Math.abs(delta(q.bearing,p.bearing))>.16)return
+      if(p.d-this.s>clear)break
+      if(p.stop||p.sharpness>.13||to(p.path).links.some(l=>l.road.id!==r.id&&l.road.idx>=4))return
+    }
+    // Preserve the fraction along the current way. The new course can
+    // follow its own lane arrows after the two approaches diverge.
+    const prev=this.line[this.current],u=clamp((this.s-prev.d)/(q.d-prev.d))
+    const next=new Course(this.roads,seg,rev?1-u:u,rev,lane,random(seed),false)
+    if(next.remaining<clear)return
+    const sin=Math.sin(q.bearing),cos=Math.cos(q.bearing)
+    for(let i=0;i<=4;i++){
+      const d=i*clear/4,old=this.target(d),p=next.target(d)
+      const dx=p.x-old.x,dz=p.z-old.z
+      const lateral=(dx*cos+dz*sin)*side
+      if(lateral<2.42||lateral>4.25||Math.abs(dx*sin-dz*cos)>1.42||Math.abs(p.y-old.y)>.93)return
+    }
+    const start=next.s+lead
+    next.merge={source:this,origin:next.s,start,end:start+span,side}
+    return next
+  }
+  target(distAhead:number):{x:number;z:number;y:number;elevated:boolean}{
+    const t=this.s+distAhead
+    let i=this.current
+    while(i>0&&this.line[i].d>t)i--
+    while(i<this.line.length-2&&this.line[i+1].d<t)i++
+    const a=this.line[i],b=this.line[i+1],u=clamp((t-a.d)/(b.d-a.d))
+    const half=this.smoothingHalfSpan
+    let x=mix(a.x,b.x,u),z=mix(a.z,b.z,u)
+    // Integrate each linear piece over a window measured in metres. The
+    // tangent then changes continuously even where a splitter or a turn
+    // has several map vertices less than a car length apart.
+    if(t-half<a.d||t+half>b.d){
+      let start=t-half
+      while(i>0&&this.line[i].d>start)i--
+      x=z=0
+      while(start<t+half){
+        const p=this.line[i],q=this.line[i+1]
+        const end=i===this.line.length-2?t+half:Math.min(q.d,t+half)
+        const f=((start+end)*.5-p.d)/(q.d-p.d),k=(end-start)/(2*half)
+        x+=mix(p.x,q.x,f)*k;z+=mix(p.z,q.z,f)*k
+        start=end;i++
+      }
+    }
+    let y=mix(a.y,b.y,u)
+    const lane=this.merge
+    if(lane&&t<lane.end){
+      const p=lane.source.target(t-lane.origin)
+      const v=clamp((t-lane.start)/(lane.end-lane.start)),weight=v*v*(3-2*v)
+      x=mix(p.x,x,weight);z=mix(p.z,z,weight);y=mix(p.y,y,weight)
+    }
+    const r=this.correction
+    if(r&&t<r.until+8){
+      const w=clamp((r.until+8-t)/8),k=w*w*(3-2*w)
+      const dx=x-r.x,dz=z-r.z
+      x+=k*(r.dx+dx*r.c-dz*r.s)
+      z+=k*(r.dz+dz*r.c+dx*r.s)
+    }
+    return {x,z,y,elevated:b.path.seg.elevated}
+  }
+  rejoin(car:Agent){
+    // Find the closest point after a low-energy bump. Preserve the exact
+    // displaced pose and steer back over the next eight metres. A spun-out
+    // or badly displaced car stays disabled.
+    this.correction=undefined
+    const span=this.bus?3.7:courier(car.type)?.64:1.9
+    for(let i=0;i<4;i++){
+      const rear=this.target(-span),front=this.target(span),p=this.target(0)
+      const h=Math.atan2(front.x-rear.x,rear.z-front.z)
+      const x=p.x*.52+(rear.x+front.x)*.24,z=p.z*.52+(rear.z+front.z)*.24
+      const dx=car.x-x,dz=car.z-z,turn=delta(h,car.heading)
+      const along=dx*Math.sin(h)-dz*Math.cos(h)
+      if(Math.abs(along)<.1){
+        if(Math.hypot(dx,dz)>1.32||Math.abs(turn)>.31||this.remaining<10)return false
+        this.correction={x,z,dx,dz,c:Math.cos(turn)-1,s:Math.sin(turn),until:this.s+span}
+        return true
+      }
+      this.s+=along
+      while(this.current>0&&this.line[this.current].d>this.s)this.current--
+    }
+    return false
+  }
+  place(car:Agent,dt:number){
+    this.s+=car.speed*dt
+    if(this.merge&&this.s>this.merge.end+4)this.merge=undefined
+    if(this.correction&&this.s>this.correction.until+12)this.correction=undefined
+    this.extend()
+    while(this.current<this.line.length-2&&this.line[this.current+1].d<this.s)this.current++
+    const riding=courier(car.type),lastHeading=car.heading
+    const axle=this.bus?3.7:riding?.64:1.9
+    const back=this.target(-axle),front=this.target(axle),mid=this.target(0)
+    const x=mid.x*.52+(back.x+front.x)*.24,z=mid.z*.52+(back.z+front.z)*.24
+    car.x=x;car.z=z
+    car.heading=Math.atan2(front.x-back.x,back.z-front.z)
+    car.y=mid.elevated?mid.y+.018:this.roads.land.at(x,z)+.025
+    const wheelPitch=mid.elevated?Math.atan2(front.y-back.y,dist(back,front)):
+      Math.atan2(this.roads.land.at(front.x,front.z)-this.roads.land.at(back.x,back.z),dist(back,front))
+    car.pitch=clamp(wheelPitch,-.18,.18)
+    const rx=Math.cos(car.heading),rz=Math.sin(car.heading)
+    const camber=mid.elevated?0:Math.atan2(this.roads.land.at(x+rx,z+rz)-this.roads.land.at(x-rx,z-rz),2)
+    if(riding){
+      // Bank into the turn, using actual heading rate. At a stop the
+      // rider stands the machine up and takes the weight on the left.
+      if(dt>0){
+        const lateral=car.speed*delta(lastHeading,car.heading)/dt
+        const tilt=clamp(-Math.atan(lateral/9.81),-.43,.43)+.042*clamp(1-car.speed)
+        car.roll+=(tilt+camber*.18-car.roll)*(1-Math.exp(-dt*8))
+      }
+    }else car.roll=camber
+    car.spin+=car.speed*dt/fleetDimensions[car.type].radius
+    car.vx=car.speed*rz;car.vz=-car.speed*rx
+  }
+  get remaining(){return this.line[this.line.length-1].d-this.s}
+  speed(clock:number,car:Agent){
+    const n=this.line[this.current+1],type=n.path.seg.road
+    const hurry=(car.driver?.rushUntil??0)>clock
+    const bold=car.driver?.bold&&type.idx>=4&&!(type.bits&8)
+    const boost=this.bus?0:(bold?.31:0)+(hurry?.29:0)
+    const pace=Math.min(1.44,car.pace+boost)
+    let wanted=Math.min(type.limit/3.6*pace,this.bus?12.8:(type.idx>=10?24:14.8)*(1+boost*.72))
+    if(type.bits&8)wanted=Math.min(wanted,9.55*car.pace)
+    if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
+    const half=length(car.type)*.5
+    for(let j=this.current;j<this.line.length;j++){
+      const q=this.line[j],d=q.d-this.s
+      if(d>55)break
+      if(q.path.seg.road.bits&8)wanted=Math.min(wanted,Math.sqrt((9.55*car.pace)**2+5.45*Math.max(0,d-6)))
+      if(q.sharpness>.16&&d> -4.5){
+        // v² = a*r. The moving average softens a bend over roughly one
+        // wheelbase on either side of its vertex.
+        const target=clamp(12/Math.tan(q.sharpness*.5),9,144)
+        wanted=Math.min(wanted,Math.sqrt(target+4.7*Math.max(0,d-5.6)))
+      }
+      if(q.stop&1){
+        const phase=lightPhase(clock,q.bearing)
+        const stopAt=d-half-q.clearance-.34
+        if((q===this.blocked||q!==this.early&&(phase==='red'||phase==='amber'&&stopAt>car.speed*1.45))&&stopAt> -1.1){
+          wanted=Math.min(wanted,Math.sqrt(Math.max(0,stopAt-.55)*6.8))
+        }
+      }else if(q.stop&4)wanted=Math.min(wanted,Math.sqrt(Math.max(0,d-half-1.8)*6+1.15))
+    }
+    return wanted
+  }
+}
+export interface Agent extends FleetCar {
+  vx:number;vz:number;omega:number;stuck:number;route:Course|null;crashed:boolean;pace:number;target:number;parked:boolean
+  resume?:{route:Course;wait:number}
+  driver?:Driver
+}
+// At the eastern Terazije signal a late amber arrival can still be
+// crossing when the short link turns green. Both turns into northbound
+// Terazije also get green together. The right turn goes before a U-turn
+// unless the latter is already inside the junction.
+function clearTerazije(cars:Agent[]){
+  let northbound=false,fromSquare=false,returning=false
+  for(const car of cars){
+    const r=car.route
+    if(!r)continue
+    r.blocked=undefined
+    const next=r.line[r.current+1]
+    const i=next.path.seg.road.id===676885138?r.current:r.current+1
+    const bar=r.line[i]
+    if(!bar.stop||r.line[i+1]?.path.seg.road.id!==676885138)continue
+    const d=bar.d-r.s,limit=bar.clearance+length(car.type)*.5+.34
+    const inside=Math.abs(d)<=limit-1.1
+    switch(bar.path.seg.road.id){
+      case 23786175: northbound||=inside;break
+      case 23078542: returning||=inside;break
+      case 768501209: fromSquare||=d> -limit&&d<limit+Math.max(4,car.speed*2.6);break
+    }
+  }
+  if(!northbound&&!fromSquare&&!returning)return
+  for(const car of cars){
+    const r=car.route
+    if(!r)continue
+    const next=r.line[r.current+1]
+    const i=next.path.seg.road.id===1426682761?r.current+2:r.current+1
+    const bar=r.line[i]
+    if(bar?.path.seg.road.id===23078542){
+      if(northbound||fromSquare&&r.line[i+1]?.path.seg.road.id===676885138)r.blocked=bar
+    }else if(bar?.path.seg.road.id===768501209&&bar.path.rev&&bar.path.seg.i===0&&
+      (northbound||returning))r.blocked=bar
+  }
+}
+function initialize(id:number,type:number,rng:()=>number):Agent{
+  const finishes=type===BICYCLE?bicycleFrames:type===8?nivaPaint:type===9||type===13?vintage:colors
+  const color=type===SCOOTER?'#00b4d8':type===4?(rng()<.62?'#b62225':'#206090'):type===6&&rng()<.8?'#efefed':finishes[Math.floor(rng()*finishes.length)]
+  return {id,type,color,x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,speed:0,braking:false,vx:0,vz:0,omega:0,stuck:0,route:null,crashed:false,pace:.72+rng()*.28,target:0,parked:false}
+}
+function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
+  if(Math.abs(p.y-b.y)>2.65)return false
+  const dx=b.x-p.x,dz=b.z-p.z,c=Math.cos(p.heading),s=Math.sin(p.heading)
+  const l='type'in b?length(b.type):3.5,w='type'in b?width(b.type):1.56
+  const a=Math.abs(Math.cos(b.heading-p.heading)),q=Math.abs(Math.sin(b.heading-p.heading))
+  return Math.abs(dx*c+dz*s)<(width(p.type)+a*w+q*l)*.5+.26&&Math.abs(dx*s-dz*c)<(length(p.type)+a*l+q*w)*.5+extra
+}
+function following(a:Agent,b:Agent|VehicleState,speed:number){
+  if(Math.abs(a.y-b.y)>2.3)return speed
+  const dx=b.x-a.x,dz=b.z-a.z
+  if(dx*dx+dz*dz>56**2)return speed
+  const c=Math.cos(a.heading),s=Math.sin(a.heading)
+  const along=s*dx-c*dz,lat=c*dx+s*dz
+  if(along<.05)return speed
+  const l=('type'in b?length(b.type):3.5)/2,w=('type'in b?width(b.type):1.56)/2
+  const parallel=Math.cos(a.heading-b.heading),cross=Math.abs(Math.sin(a.heading-b.heading))
+  if(parallel<-.7&&Math.abs(lat)>1.02)return speed
+  const gap=along-l*Math.abs(parallel)-w*cross-length(a.type)*.5
+  const limit=width(a.type)*.5+w*Math.abs(parallel)+l*cross+.27
+  if(Math.abs(lat)>limit){
+    if('id'in b && b.route&&Math.abs(parallel)<.75&&b.id<a.id&&Math.abs(lat)<12&&along<13&&b.speed>1){
+      const arrival=along/Math.max(1,a.speed)
+      if(Math.abs(lat+arrival*(c*b.vx+s*b.vz))<3) return Math.min(speed,Math.max(0,gap-2.7)*.7)
+    }
+    return speed
+  }
+  const theirSpeed=Math.max(0,s*b.vx-c*b.vz)
+  const safe=1.25+Math.max(0,a.speed*(a.driver?.bold?.49:.69))
+  if(gap<=.9)return 0
+  if(gap<safe)return Math.max(0,Math.min(speed,theirSpeed+1.45*(gap-safe)))
+  return Math.min(speed,Math.sqrt(theirSpeed*theirSpeed+Math.max(0,gap-safe)*6.8))
+}
+export class Traffic {
+  cars:Agent[]=[]
+  clock=0
+  density=1
+  private spawnTime=-1
+  private controlTime=-1
+  private uid=0
+  private rng=random(978746)
+  private slots=new Set<number>()
+  private junctions=new Junctions()
+  private drivers=new TrafficDrivers()
+  constructor(public roads:Roads,public fleet:Fleet,public city:City){}
+  reset(s:VehicleState){
+    // The next tram service is seeded against these new cars. Clear
+    // occupied track left by the previous trip before choosing lanes.
+    this.city.trams?.clear()
+    this.cars.length=0;this.slots.clear()
+    this.clock=0;this.uid=0;this.spawnTime=0;this.controlTime=-1
+    this.drivers=new TrafficDrivers()
+    this.rng=random(417769)
+    this.spawn(s,true)
+    this.compute(s)
+    for(const a of this.cars)if(a.route)a.speed=Math.min(a.target,a.speed)
+    this.update(0,s)
+  }
+  private spawn(s:VehicleState,first=false){
+    const rng=this.rng
+    const segments=[...this.roads.grid.within(s.x,s.z,290)].filter(p=>p.road.idx>=2&&p.length>4&&d2Seg(p,s.x,s.z)<295**2)
+    segments.sort((a,b)=>d2Seg(a,s.x,s.z)-d2Seg(b,s.x,s.z))
+    const slavija=Math.hypot(s.x-498.74,s.z-835.63)<192
+    const opening=first&&Math.hypot(s.x-792.042,s.z-204.236)<9
+    const busyCentre=s.x>-2050&&s.x<1870&&s.z>-2070&&s.z<1550
+    const targets=Math.min(108,Math.round((slavija?72:busyCentre?64:51)*this.density))
+    let count=this.cars.reduce((n,v)=>n+Number(!v.parked),0),buses=this.cars.filter(v=>v.type===4).length
+    const tryCar=(seg:Segment,t:number,rev:boolean,type:number,lane:number,nearby=false,paint?:string)=>{
+      // Reject nearby refills before allocating and routing a vehicle.
+      if(!first&&d2Seg(seg,s.x,s.z,t)<116**2)return
+      if(opening&&lane===0&&seg.road.id===676603330)return
+      if(courier(type)&&!courierStreet(seg,type))return
+      const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type)
+      if(route.remaining<24)return
+      const a=initialize(++this.uid,type,rng)
+      a.route=route
+      a.speed=type===BICYCLE?3.6+rng()*1.3:(5+rng()*4.5)*(seg.road.idx>=10?1.6:1)
+      route.place(a,0)
+      const d=dist(a,s)
+      if(d<(nearby?3.6:first?11:132)||d>315||Math.abs(a.pitch)>.17||overlaps(a,s,8))return
+      if(paint)a.color=paint
+      if(this.cars.some(v=>overlaps(a,v,5)||dist(a,v)<3.3))return
+      if(this.city.trams?.occupied(a,2))return
+      if(type!==4&&!courier(type))a.driver=driverFor(a.id,this.clock)
+      this.cars.push(a);count++;if(type===4)buses++
+    }
+    if(first&&this.density>0){
+      // Keep the kerb lane clear for Mila. A small queue in the two
+      // adjacent lanes and passing traffic on the opposite carriageway
+      // make the first set of lights part of the city from the outset.
+      if(opening){
+        const approach=this.roads.byId.get(676603330)?.segments[0]
+        const opposite=this.roads.byId.get(195576443)?.segments[0]
+        const quota=Math.min(8,Math.ceil(this.density*8))
+        if(approach&&opposite){
+          const spots:[Segment,number,number,number,string][]=[
+            [approach,.675,1,10,'#363f47'],
+            [approach,.359,1,BICYCLE,'#344556'],
+            [opposite,.176,2,SCOOTER,'#00b4d8'],
+            [approach,.28,2,9,'#92c6c1'],
+            [opposite,.242,1,12,'#d4d7da'],
+            [opposite,.09,0,11,'#af2527'],
+            [opposite,.367,2,8,'#acb291'],
+            [approach,.584,2,14,'#596477']
+          ]
+          for(const [seg,t,lane,type,tint] of spots.slice(0,quota)){
+            tryCar(seg,t,false,type,lane,true,tint)
+          }
+        }
+      }
+      // Seed the short roundabout arcs explicitly. They otherwise fail the
+      // minimum straight segment length used on the surrounding streets.
+      if(slavija){
+        const circle=[...this.roads.grid.within(499,836,40)].filter(seg=>(seg.road.bits&8)&&Math.hypot(seg.a.x-499,seg.a.z-836)<39)
+        circle.sort((a,b)=>Math.atan2(a.a.z-836,a.a.x-499)-Math.atan2(b.a.z-836,b.a.x-499))
+        const quota=Math.min(24,Math.round(14*this.density))
+        const lanes=[1,0,2,0,1,2,0,3,1,2,0,1,2,3,0,3,0,1,2,0,3,1,0,2]
+        for(let i=0;i<quota&&circle.length;i++){
+          const seg=circle[Math.floor(((i+.17)*circle.length/quota))%circle.length]
+          tryCar(seg,.5,false,randomCar(rng),lanes[i])
+        }
+      }
+      // Start a few vehicles on the visible approaches; the same lane planner drives all traffic.
+      for(const [id,f,t,l] of [[676671123,.51,1,1],[472134926,.66,0,1],[1468065367,.26,4,0],[676671123,.89,2,3]]){
+        const r=this.roads.byId.get(id)
+        if(!r||dist(s,r.points[0])>110)continue
+        const seg=r.segments.reduce((a,b)=>a.length>b.length?a:b)
+        tryCar(seg,f,false,t,l)
+      }
+    }
+    // Reserve part of the local vehicle budget for delivery traffic.
+    // Alternate services instead of letting random refills pick only one.
+    if(count<targets){
+      let bikes=0,mopeds=0
+      for(const car of this.cars){
+        if(car.type===BICYCLE)bikes++
+        if(car.type===SCOOTER)mopeds++
+      }
+      const quota=Math.min(11,Math.round(targets*(busyCentre?.105:.079)))
+      if(bikes+mopeds<quota){
+        const start=first?0:Math.floor(rng()*segments.length)
+        const limit=Math.min(segments.length,first?165:68)
+        for(let i=0;i<limit&&count<targets&&bikes+mopeds<quota;i++){
+          const seg=segments[(start+i)%segments.length],type=bikes<mopeds?BICYCLE:SCOOTER
+          if(seg.length<13||seg.road.bits&8||!courierStreet(seg,type))continue
+          const t=.24+rng()*.52,point=onSeg(seg,t)
+          if(dist(point,s)<(first?30+(bikes+mopeds)*13:132))continue
+          const previous=count
+          const rev=!seg.road.one&&(s.x-point.x)*seg.dx+(s.z-point.z)*seg.dz<0
+          tryCar(seg,t,rev,type,0)
+          if(count!==previous){
+            if(type===BICYCLE)bikes++
+            else mopeds++
+          }
+        }
+      }
+    }
+    // Nearest-first spawning alone drains the roundabout after the
+    // opening wave. Keep a share of the same traffic budget headed toward
+    // it on real approach roads. All refills start out of the near field.
+    if(slavija&&!first&&count<targets){
+      let bound=0
+      for(const a of this.cars){
+        const c=a.route
+        if(c&&c.line.some((q,i)=>i>c.current&&(q.path.seg.road.bits&8)))bound++
+      }
+      const end=Math.min(targets,count+clamp(Math.round(this.density*12)-bound,0,2))
+      const offset=Math.floor(rng()*segments.length)
+      for(let i=0;i<segments.length&&count<end;i++){
+        const seg=segments[(offset+i)%segments.length],r=seg.road
+        if(r.idx<5||seg.length<8||r.bits&8)continue
+        const t=.24+.52*rng(),p=onSeg(seg,t)
+        const dx=498.74-p.x,dz=835.63-p.z,d=dx*dx+dz*dz
+        const lead=dx*seg.dx+dz*seg.dz
+        if(d<56**2||d>172**2||lead*lead<d*.55||lead<0&&r.one||dist(s,p)<130)continue
+        const lanes=lead<0?r.lanes-r.forward:r.forward
+        tryCar(seg,t,lead<0,randomCar(rng),Math.floor(rng()*lanes))
+      }
+    }
+    // Keep a few arrivals on long main streets. Sampling a single
+    // fractional position per way used to leave whole boulevards empty.
+    // All later arrivals start beyond the near-traffic exclusion zone.
+    if(!slavija&&this.density>.35&&count<targets){
+      const incoming=segments.filter(seg=>{
+        if(seg.road.idx<5||seg.road.bits&14||seg.length<30)return false
+        const x=s.x-seg.a.x,z=s.z-seg.a.z
+        return Math.abs(x*seg.dz-z*seg.dx)<18 && Math.abs(seg.dx*Math.sin(s.heading)-seg.dz*Math.cos(s.heading))>.76
+      })
+      const goal=Math.min(targets,count+Math.ceil((first?7:2)*this.density))
+      for(const seg of incoming){
+        if(count>=goal)break
+        const width=seg.road.width/seg.road.lanes
+        if(width<2.55)continue
+        const towards=(s.x-seg.a.x)*seg.dx+(s.z-seg.a.z)*seg.dz
+        const rev=!seg.road.one && towards<seg.length*.5
+        const lanes=rev?seg.road.lanes-seg.road.forward:seg.road.forward
+        if(!lanes)continue
+        const start=Math.min(1,lanes-1)
+        for(let p=11+10*rng();p<seg.length-6&&count<goal;p+=22+19*rng()){
+          const forward=rev?seg.length-p:p
+          const distance=rev?forward-towards:towards-forward
+          if((!first&&distance<130)||(first&&Math.abs(distance)<17))continue
+          const lane=start+Math.floor((lanes-start)*rng())
+          tryCar(seg,forward/seg.length,rev,randomCar(rng),lane)
+        }
+      }
+    }
+    for(let pass=0;pass<3&&count<targets;pass++){
+      for(const seg of segments){
+        const r=seg.road
+        if(count>=targets)break
+        if(r.idx<4&&rng()<.47)continue
+        if(r.bits&8||rng()>clamp(seg.length/38,.11,.96))continue
+        const rev=!r.one&&rng()<.5
+        const n=rev?r.lanes-r.forward:r.forward
+        const bus=buses<Math.max(1,this.density*2.7)&&r.idx>=6&&r.lanes>=2&&seg.length>31&&rng()<.18
+        const type=bus?4:randomCar(rng)
+        if(seg.length<length(type)*1.12)continue
+        tryCar(seg,.16+.68*rng(),rev,type,bus?0:Math.floor(rng()*n))
+      }
+    }
+    if(!this.density)return
+    const dorcol=Math.abs(s.x+450)<360&&Math.abs(s.z+2160)<270
+    if(slavija||dorcol){
+      // Painted spaces at Slavija and 25. maj use their own stable ID
+      // ranges, separate from roadside spaces derived from way IDs.
+      const start=dorcol?-12_000_000_000_000:-11_000_000_000_000
+      const bays=dorcol?dorcolParking:slavijaEastParking
+      for(const [i,[x,z,heading]] of bays.entries()){
+        const slot=start-i
+        if(this.cars.length>=150)break
+        if(this.slots.has(slot)||Math.hypot(x-s.x,z-s.z)>185)continue
+        const rand=random(42891+7919*i)
+        if(rand()>Math.min(.91,.77*this.density))continue
+        this.park(slot,{x,z},heading,rand,s)
+      }
+    }
+    for(const seg of segments){
+      const r=seg.road
+      if(this.cars.length>149||d2Seg(seg,s.x,s.z)>185**2)break
+      if(seg.length<17||r.idx>6||r.bits&14||r.width>10.7)continue
+      if(r.idx>3&&!(r.bits&96))continue
+      const rand=random(r.id+seg.i*509)
+      for(const side of [-1,1]){
+        if(!(r.bits&(side===1?32:64))&&((r.bits&128)||rand()<.66))continue
+        for(let d=6;d<seg.length-6;d+=6.7){
+          const slot=-((r.id%1000000000)*10000+seg.i*200+Math.floor(d)+70*(side+1))
+          if(rand()<.22||this.slots.has(slot))continue
+          const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
+          const aHeading=seg.angle+(side<0&&!r.one?Math.PI:0)
+          this.park(slot,pos,aHeading,rand,s,seg)
+        }
+      }
+    }
+  }
+  private park(slot:number,pos:XZ,heading:number,rand:()=>number,s:VehicleState,kerb?:Segment){
+    if(this.cars.length>=150||dist(pos,s)<8||taxiParkingReserved(pos.x,pos.z))return
+    const {x,z}=pos,land=this.roads.land,block=this.city.cover(x,z)
+    if(!block||block==='water'||this.city.trams?.containsRail(x,z,2.84,land.at(x,z)))return
+    const near=this.roads.snap(x,z,3.99)
+    if(near&&near.seg!==kerb&&near.distance<near.seg.road.width*.5+1.17)return
+    const models=kerb?picks:bayCars
+    const a=initialize(slot,models[Math.floor(rand()*models.length)],rand)
+    a.x=x;a.z=z;a.heading=heading;a.parked=true;a.y=land.at(x,z)+(kerb?.15:.18)
+    const ax=Math.sin(heading),az=-Math.cos(heading)
+    a.pitch=Math.atan2(land.at(x+ax,z+az)-land.at(x-ax,z-az),2)
+    a.roll=Math.atan2(land.at(x-az,z+ax)-land.at(x+az,z-ax),2)
+    if(this.cars.some(v=>overlaps(a,v,.7)))return
+    if(this.city.obstacles(x,z,3.5).some(w=>obstacleGap(a,w)<.17))return
+    this.cars.push(a);this.slots.add(slot)
+  }
+  private compute(s:VehicleState,people:readonly Pedestrian[]=[]){
+    // Forecasting and queue restarts must agree on which signal is blocked.
+    clearTerazije(this.cars)
+    for(const a of this.cars){
+      if(!a.route)continue
+      if(a.driver?.bold)this.drivers.impatient(a,s,this.cars,this.city,people,this.clock)
+      let v=following(a,s,a.route.speed(this.clock,a))
+      for(const b of this.cars)if(a!==b&&v>0)v=following(a,b,v)
+      a.target=this.city.trams?.safeSpeed(a,v)??v
+    }
+    this.junctions.scan(this.cars,s,people,this.clock,this.city.trams)
+  }
+  impacts(events:Impact[]){
+    for(const e of events){
+      if(typeof e.id!=='number')continue
+      const car=this.cars.find(a=>a.id===e.id)
+      if(!car||(!car.crashed&&e.impulse<28&&e.speed<.3))continue
+      const mild=e.speed<3.6&&e.energy<.1&&Math.abs(e.spin)<.64&&Math.hypot(e.vx-car.vx,e.vz-car.vz)<2.6
+      shove(car,e.vx,e.vz,e.spin,mild)
+    }
+  }
+  colliders(x:number,z:number,r:number,out:Collider[]) {
+    for(const a of this.cars){
+      if(Math.abs(a.x-x)>r+7||Math.abs(a.z-z)>r+7)continue
+      const d=fleetDimensions[a.type]
+      out.push({kind:'box',id:a.id,x:a.x,y:a.y+.11,z:a.z,heading:a.heading,
+        width:d.width*.985,height:d.height-.17,length:d.length*.99,mass:d.mass,vx:a.vx,vz:a.vz,spin:a.omega})
+    }
+  }
+  update(dt:number,s:VehicleState,night=false,people:readonly Pedestrian[]=[],signals?:TrafficSignals):TrafficReply|undefined{
+    this.clock+=dt
+    const reply=this.drivers.respond(s,this.cars,this.city,people,this.clock,signals)
+    if(reply)this.controlTime=0
+    this.controlTime-=dt;this.spawnTime-=dt
+    if(this.controlTime<=0){this.compute(s,people);this.controlTime=.09}
+    const bodies=[s,...this.cars,...this.city.trams?.sections??[]]
+    let others:Parameters<typeof slide>[4]|undefined
+    const old={x:0,y:0,z:0,heading:0,type:0}
+    for(const a of this.cars){
+      if(a.route){
+        const diff=a.target-a.speed
+        a.braking=diff<-.8||a.target<.3
+        const accel=a.type===BICYCLE?1.18:a.type===SCOOTER?2.68:a.type===4?1.33:(a.driver?.rushUntil??0)>this.clock?4.42:a.driver?.bold?3.45:2.07
+        a.speed+=clamp(diff,-dt*(diff< -5?7.75:4.85),dt*accel)
+        old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
+        const d=a.route.s,spin=a.spin
+        a.route.place(a,dt)
+        if(dt>0&&a.speed>.001&&closing(a,old,bodies)){
+          a.route.s=d
+          if(a.route.current>0&&a.route.line[a.route.current].d>d)a.route.current--
+          a.spin=spin;a.speed=a.target=0;a.braking=true
+          a.route.place(a,0)
+        }
+        a.stuck=a.speed<.5?a.stuck+dt:0
+      }else if(a.crashed){
+        others??=[...this.cars,...this.city.trams?.sections??[]]
+        slide(a,dt,this.roads,this.city,others,s,people)
+      }
+      if(a.driver){
+        const elapsed=this.clock-a.driver.blinkAt
+        a.indicator=a.route?.merge&&elapsed<4?a.route.merge.side:0
+        a.blinking=!!a.indicator&&elapsed%.69<.35
+        const warning=this.clock-a.driver.warnAt
+        a.warning=warning<.18||warning>.32&&warning<.54
+      }
+    }
+    if(this.spawnTime<=0){
+      this.spawnTime=.88
+      this.cars=this.cars.filter(a=>{
+        const d=dist(a,s)
+        const gone=d>(a.parked?239:340)||a.stuck>27&&d>53||a.route&&a.route.remaining<1
+        if(gone)this.slots.delete(a.id)
+        return !gone
+      })
+      if(this.density>0)this.spawn(s)
+    }
+    this.fleet.update(this.cars,night,s)
+    return reply
+  }
+}

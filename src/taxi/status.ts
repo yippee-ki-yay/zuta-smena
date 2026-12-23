@@ -1,0 +1,143 @@
+import {nitroCapacity} from './ledger'
+import {icon} from '../icons'
+import {set,$} from '../hud'
+import type {VehicleState} from '../physics'
+import type {Action} from '../input'
+import {dist} from '../geo'
+import type {TaxiShift} from './dispatch'
+import './status.css'
+
+const number=new Intl.NumberFormat('sr-Latn-RS',{maximumFractionDigits:0})
+export const amount=(n:number)=>number.format(n)+' RSD'
+
+export class ShiftStatus{
+  private panel=document.createElement('section')
+  private receipt=document.createElement('section')
+  private last=-1
+  private previous=''
+  private cash=0
+  private health=-1
+  private nitro=-1
+  constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
+    const el=this.panel,over=this.receipt
+    el.id='shift'
+    el.innerHTML=`<button id="shiftBook" title="Earnings, nitro and repairs (M)" aria-label="Earnings, nitro and repairs">
+        <span id="money" aria-label="Cash" aria-live="polite"></span>
+        <span class="car-gauges">
+        <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',16,2.2)}<b></b><i></i></span>
+        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${icon('nitro',16,2.2)}<b></b><i></i></span>
+        </span>
+      </button>
+      <div id="fareNote" role="status" hidden><i></i><div><b></b><small></small></div></div>`
+    container.append(el)
+    $('shiftBook').onclick=()=>command('map')
+    over.id='totaled';over.hidden=true
+    over.setAttribute('role','dialog')
+    over.setAttribute('aria-modal','true')
+    over.setAttribute('aria-labelledby','shiftEnd')
+    over.innerHTML=`<div class="shift-slip">
+      <div class="check-stripe"></div>
+      <div class="slip-head"><b>VOZI</b> BEOGRAD <span>BG • 045 • YU</span></div>
+      <h1 id="shiftEnd">Shift over</h1>
+      <p>Your Yugo is totaled.</p>
+      <div class="slip-line"><span>Fares completed</span><b id="endCount"></b></div>
+      <div class="slip-line"><span>Expenses</span><b id="endCosts"></b></div>
+      <div class="slip-line"><span>Best gross</span><b id="endBest"></b></div>
+      <div class="slip-line end-pay"><span>Take-home pay</span><b id="endMoney"></b></div>
+      <button id="newShift">${icon('undo',19,2.5)} Start a new shift <kbd>R</kbd></button>
+      </div>`
+    document.body.append(over)
+    $('newShift').onclick=()=>command('restartShift')
+  }
+  update(dt:number,s:VehicleState){
+    const t=this.taxi,b=t.book,a=t.fare,root=this.panel
+    if(t.wrecked&&this.receipt.hidden){
+      set('endCount',String(b.rides))
+      set('endCosts',amount(b.gross-b.dinars))
+      set('endBest',amount(b.best));set('endMoney',amount(b.dinars))
+      $('hud').classList.add('knockout')
+      this.receipt.hidden=false
+      $('newShift').focus({preventScroll:true})
+    }else if(!t.wrecked&&!this.receipt.hidden){
+      this.receipt.hidden=true
+      $('hud').classList.remove('knockout')
+      $('world').focus({preventScroll:true})
+    }
+    root.hidden=t.challenge.status!=='off'||t.wrecked
+    if(root.hidden)return
+    if(b.dinars!==this.last){
+      if(this.last<0||b.dinars<this.last)this.cash=b.dinars
+      else $('money').animate([{color:'#f9ffeb',transform:'scale(1.14)'},{color:'#ffcc42',transform:'scale(1)'}],{duration:750})
+      this.last=b.dinars
+    }
+    const boost=$('boostGauge')
+    boost.classList.toggle('flow',s.boost>.05&&b.nitro>0)
+    const quantity=Math.ceil(b.nitro*10-1e-6)
+    if(this.nitro!==quantity){
+      this.nitro=quantity
+      boost.classList.toggle('empty',!quantity)
+      boost.querySelector('b')!.textContent=quantity?(quantity/10).toFixed(1)+' s':'Refill'
+      boost.style.setProperty('--life',100*quantity/(nitroCapacity*10)+'%')
+      boost.title=quantity?'Accelerate with N · Refill from the map':'Open the map to refill nitro'
+    }
+    if(this.health!==b.health){
+      this.health=b.health
+      const gauge=$('health')
+      gauge.querySelector('b')!.textContent=b.condition+'%'
+      gauge.style.setProperty('--life',b.condition+'%')
+      gauge.style.setProperty('--status',b.condition>60?'#76e1b9':b.condition>24?'#ffbc42':'#ff6146')
+      gauge.title='Yugo condition · '+b.health+' / '+b.capacity
+    }
+    this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
+    set('money',amount(Math.round(this.cash)))
+    let label='',detail='',symbol:'pin'|'person'|'destination'|'mechanic'|'horn'|'radio'|'route'|'car'|'undo'='person'
+    if(t.stage==='offer'&&a.intro){
+      label='Pick up '+a.name
+      detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'
+    }else if(t.stage==='offer'&&t.elapsed<6){
+      label='New ride · '+a.name;detail=a.pickup.title+' → '+a.drop.title
+    }else if(t.stage==='pickup'&&t.approachDistance<85){
+      label=t.approachDistance<10?'Stop for '+a.name:'Pick up '+a.name
+      detail=(t.approachDistance<19?t.stopText:'Yellow zone')+' · '+Math.round(t.approachDistance)+' m'
+    }else if(t.collecting){
+      label='Collecting the keys';detail='Look to your right';symbol='person'
+    }else if(t.locked){
+      label=t.stage==='boarding'?a.name+' is getting in':a.name+' is getting out';detail='Wait for the door'
+    }else if(t.stage==='riding'){
+      if(t.approachDistance<31&&(!t.via||t.keys)){
+        label=t.keys?'Stop for the keys':'Stop for drop-off'
+        detail=t.stopText+' · '+Math.round(t.approachDistance)+' m'
+        symbol=t.keys?'person':'destination'
+      }else if(t.story.active){
+        label=a.name+' · '+t.story.hint
+        detail='Extra tip +'+amount(t.story.reward)+' · '+Math.ceil(t.story.timeLeft)+' s'
+        symbol=t.story.name==='music'||t.story.name==='quiet'?'radio':t.story.name==='hello'||t.story.name==='wave'?'horn':'car'
+      }else if(t.via){
+        const extra=a.original?a.price-a.original.price:0
+        label=(t.keys?'Keys':'Detour')+(extra?' · +'+amount(extra):'')
+        detail=(t.keys?'Stop at ':'Pass ')+t.via.title;symbol='route'
+      }else if(t.approachDistance<72){
+        label='Drop off '+a.name
+        detail='Green zone · '+Math.round(t.approachDistance)+' m';symbol='destination'
+      }else if(t.messageFor>0){
+        label=a.name;detail=t.message
+      }
+    }else if(t.stage==='receipt'){
+      label='+'+amount(t.charge+t.tip);detail='Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars);symbol='destination'
+    }else if(t.stage==='missed'){
+      label=t.reason;detail='Try again or find a new fare';symbol='undo'
+    }else if(b.condition<=25&&!t.active){
+      label='Repairs needed';detail='Open the phone with M';symbol='mechanic'
+    }
+    const code=label+detail+symbol
+    if(this.previous!==code){
+      this.previous=code
+      const note=$('fareNote')
+      note.hidden=!label
+      note.querySelector('b')!.textContent=label
+      note.querySelector('small')!.textContent=detail
+      note.querySelector('i')!.innerHTML=icon(symbol,21,2.35)
+      note.dataset.kind=t.stage
+    }
+  }
+}

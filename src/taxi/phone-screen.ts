@@ -1,0 +1,170 @@
+import {type Maneuver,type Navigation,lengthLabel} from '../navigation'
+import type {VehicleState} from '../physics'
+import type {Minimap} from '../minimap'
+import {clock,type TaxiShift} from './dispatch'
+
+type Ink=CanvasRenderingContext2D
+const sun='#ffca36',milk='#fffdf4',dim='#64707b',ink='#111925'
+export const W=420,H=840
+function plate(c:Ink,x:number,y:number,w:number,h:number,r:number,color:string){
+  c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()
+}
+function stroke(c:Ink,points:number[][],width:number,style:string){
+  c.beginPath();for(const [x,y] of points)c.lineTo(x,y)
+  c.lineWidth=width;c.lineJoin=c.lineCap='round';c.strokeStyle=style;c.stroke()
+}
+function text(c:Ink,s:string,x:number,y:number,size:number,color:string,max=380,align:CanvasTextAlign='left',display=false){
+  c.fillStyle=color;c.textAlign=align;c.textBaseline='middle'
+  c.font=display?'800 '+size+'px "Barlow Condensed",sans-serif':'800 '+size+'px "Manrope Variable",sans-serif'
+  c.fillText(s,x,y,max)
+}
+function split(c:Ink,s:string,y:number,size:number,col:string,max=358){
+  c.font='800 '+size+'px "Manrope Variable",sans-serif'
+  let a=''
+  for(const word of s.split(' ')){
+    if(c.measureText(a+' '+word).width>max&&a)break
+    a+=(a?' ':'')+word
+  }
+  text(c,a,27,y,size,col,max)
+  const rest=s.slice(a.length).trim()
+  if(rest)text(c,rest,27,y+size*1.15,size,col,max)
+}
+function arrow(c:Ink,d:Maneuver['direction']){
+  c.save()
+  c.translate(57,156)
+  if(d==='left'||d==='slightLeft'||d==='uTurn')c.scale(-1,1)
+  if(d==='circle'){
+    c.beginPath();c.arc(0,0,21,.8,Math.PI*2+.27);c.lineWidth=9;c.strokeStyle=sun;c.stroke()
+    stroke(c,[[11,-7],[22,9],[34,-5]],8,sun)
+  }else if(d==='destination'){
+    stroke(c,[[-12,24],[-12,-22],[23,-22],[23,1],[-12,1]],8,sun)
+  }else if(d==='straight'){
+    stroke(c,[[0,25],[0,-23]],10,sun)
+    stroke(c,[[-19,-3],[0,-23],[19,-3]],10,sun)
+  }else if(d==='uTurn'){
+    stroke(c,[[-14,25],[-14,-8],[-6,-19],[9,-19],[16,-8],[16,13]],9,sun)
+    stroke(c,[[4,3],[16,17],[29,3]],9,sun)
+  }else{
+    if(d.startsWith('slight'))c.rotate(-Math.PI*.25)
+    stroke(c,[[-17,25],[-17,-9],[24,-9]],10,sun)
+    stroke(c,[[9,-26],[26,-9],[9,9]],10,sun)
+  }
+  c.restore()
+}
+function footer(c:Ink,primary:string,skip:boolean){
+  if(skip){
+    plate(c,22,699,95,105,31,'#e3e5e4')
+    stroke(c,[[58,740],[81,763]],8,'#39404a')
+    stroke(c,[[58,763],[81,740]],8,'#39404a')
+  }
+  const x=skip?129:22,w=398-x
+  plate(c,x,699,w,105,31,sun)
+  if(primary==='Accept'){
+    const p=x+34
+    stroke(c,[[p+29,739],[p+29,756],[p,756]],6,ink)
+    stroke(c,[[p+10,745],[p,756],[p+10,767]],6,ink)
+    text(c,primary,x+w*.59,752,45,ink,w-102,'center')
+  }else text(c,primary,x+w*.5,752,39,ink,w-29,'center')
+}
+function handle(c:Ink,color:string){
+  plate(c,152,819,116,8,4,color)
+}
+
+export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation){
+  const a=t.fare,stage=t.stage,offer=stage==='offer',message=t.messageFor>0?t.message:''
+  const mission=t.challenge.active
+  const target=offer?a.pickup:t.target
+  const line=mission?t.challenge.path:t.line||nav.line
+  c.fillStyle=ink;c.fillRect(0,0,W,H)
+  c.save();c.translate(0,95)
+  const close=mission||t.approachDistance<85||offer&&a.intro
+  map.draw(c,W,offer?302:stage==='off'?538:552,s,line||undefined,target||nav.route?.destination,close)
+  c.restore()
+  const countdown=t.active&&!t.locked
+  plate(c,0,0,W,98,0,ink)
+  // Three offset squares form the cab rank insignia.
+  for(const [x,y] of [[23,40],[35,52],[47,40]])plate(c,x,y,12.6,12.6,1,sun)
+  text(c,'VOZI',70,52,47,milk,100,'left',true)
+  if(countdown){
+    text(c,clock(t.remaining),393,50,58,t.remaining<16?'#ff7552':sun,174,'right',true)
+    plate(c,0,91,W,7,0,'#434c56')
+    plate(c,0,91,W*Math.max(0,t.remaining/t.budget),7,0,t.remaining<16?'#ff5943':sun)
+  }else text(c,t.book.dinars+' RSD',397,54,36,sun,180,'right',true)
+  if(offer){
+    plate(c,18,119,183,62,31,ink)
+    plate(c,38,142,18,18,9,'#5eeba7')
+    text(c,'New ride',69,151,28,milk,116)
+    plate(c,0,366,W,508,38,milk)
+    plate(c,23,390,62,62,31,a.female?'#f9c3a4':'#a6d2de')
+    text(c,a.name[0],54,420,37,ink,50,'center')
+    text(c,a.name,99,419,39,ink,129)
+    text(c,a.price+' RSD',396,420,41,ink,168,'right',true)
+    stroke(c,[[42,493],[42,563]],5,'#b0b5bb')
+    plate(c,27,478,30,30,15,ink);plate(c,35,486,14,14,7,milk)
+    plate(c,28,553,28,28,5,'#e79500')
+    text(c,a.pickup.title,77,492,36,ink,317)
+    text(c,a.drop.title,77,565,36,ink,317)
+    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.urgent?'   ·   Rush':''),25,646,33,dim,370)
+    footer(c,'Accept',true)
+    handle(c,'#929594')
+  }else if(stage==='wrecked'){
+    plate(c,0,433,W,441,38,milk)
+    text(c,'Shift over',210,519,57,ink,367,'center',true)
+    text(c,'Yugo out of service',210,604,34,'#ac3326',365,'center')
+    text(c,'Fares completed  ·  '+t.book.rides,210,702,32,ink,364,'center')
+    handle(c,'#929594')
+  }else if(stage==='receipt'||stage==='missed'){
+    const ok=stage==='receipt'
+    plate(c,0,228,W,675,38,milk)
+    text(c,ok?'Trip complete':'Ride missed',210,296,51,ink,371,'center',true)
+    if(ok){
+      text(c,'★'.repeat(t.stars)+'☆'.repeat(5-t.stars),210,377,54,'#d88a02',365,'center')
+      text(c,'+'+(t.charge+t.tip)+' RSD',210,467,72,ink,382,'center',true)
+      text(c,'Fare '+t.charge+'  ·  Tip '+t.tip,210,548,31,dim,358,'center')
+      text(c,t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':'Total rides  '+t.book.rides,210,627,31,ink,364,'center')
+    }else{
+      text(c,t.reason,210,419,36,'#b53425',360,'center')
+      text(c,'No fare charged',210,502,32,dim,357,'center')
+    }
+    footer(c,t.prompt,true);handle(c,'#929594')
+  }else{
+    const maneuver=t.active?t.rides.step:nav.step
+    const imminent=t.active&&t.approachDistance<48
+    if(!offer&&(t.active||maneuver||mission)){
+      plate(c,10,112,400,97,19,'rgba(16,28,39,.97)')
+      arrow(c,mission?'circle':imminent?'destination':maneuver?.direction||'straight')
+      const street=mission?'4th exit':imminent?t.stopText:maneuver?.street||t.stopText
+      text(c,street,104,144,33,milk,275)
+      const small=mission?'Nemanjina':t.locked?'Please wait':imminent?Math.round(t.approachDistance)+' m':maneuver?lengthLabel(maneuver.distance):'At the curb'
+      text(c,small,104,182,29,sun,278)
+    }
+    if(t.stage==='riding'&&t.story.active){
+      plate(c,12,226,W-24,62,16,ink)
+      text(c,t.story.label,210,257,32,sun,364,'center',true)
+    }
+    if(message){
+      plate(c,11,392,W-22,175,26,'#fffaf0')
+      text(c,a.name,28,429,30,'#986607')
+      split(c,message,477,32,ink)
+    }
+    if(stage==='off'){
+      plate(c,0,588,W,276,27,milk)
+      text(c,street,210,639,36,ink,366,'center')
+      footer(c,'Find a fare',false);handle(c,'#929594')
+    }else{
+      plate(c,0,602,W,247,27,ink)
+      text(c,t.keys?'KEYS':t.locked?stage==='boarding'?'DOOR OPEN':'ARRIVED':t.pickup?'PICKUP':t.via?'VIA':'DROP-OFF',21,640,32,sun,172,'left',true)
+      text(c,a.name,397,640,31,'#dbe2ef',183,'right')
+      text(c,t.locked?t.stopText:target?.title||street,21,700,41,milk,377)
+      const metres=maneuver?.remaining??t.approachDistance
+      const sub=t.locked?'Please wait':imminent?t.stopText:Number.isFinite(metres)?lengthLabel(metres)+' away':'Finding route…'
+      text(c,sub,21,766,33,t.atCurb?'#7df2be':'#c0ced8',340)
+      handle(c,'#818b96')
+    }
+  }
+  // Opening the top third always expands the same phone into map view.
+  if(offer||stage==='off'&&!mission&&!nav.step){
+    plate(c,334,118,67,62,18,ink)
+    text(c,'M',367,150,33,milk,45,'center')
+  }
+}

@@ -1,0 +1,19 @@
+BEOGRAD DRIVE  •  YUGO 45
+
+ORIGINAL CASSETTES
+
+01   Most na Savi     2m 32s   Synthpop
+     tape-1.mp3
+
+02   Dorćol 7         2m 26s   Balkan funk in seven
+     tape-2.mp3
+
+03   Noćna vožnja     2m 51s   Downtempo
+     tape-3.mp3
+
+Original instrumental music composed, arranged and synthesized for Beograd
+Drive. The scores and synthesizers are included in scripts/radio. All note,
+percussion and ambience sources on these tapes were generated in code.
+The sounds on Noćna vožnja include simulated rain and a passing car.
+
+Stereo MP3 at 44.1 kHz and 128 kbps. All three tracks play locally.

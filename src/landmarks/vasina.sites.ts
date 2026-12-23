@@ -1,0 +1,26 @@
+import {site} from './runtime'
+
+export const vasinaSites:ReturnType<typeof site>[]=[
+  site('vasina-courtyard','Courtyard, Delfi i Dobračina 2',9,-800,166,[90624665,392951420,392951419]),
+  site('vasina-stark','Vasina 3–7 · Štark, Diopta i Tazé',-62,-817,158,[393499249,119738803,119738810]),
+  site('vasina-banka','Vasina 12–18 · Vitanov i Poštanska štedionica',-45,-848,164,[263728826,1384745124,315899089]),
+  site('vasina-posta','Vasina 9–15 · Stara pošta na uglu Zmaj Jovine',-106,-873,158,[119738805,393491067,393491068]),
+  site('vasina-lutrija','Klasna lutrija i ugao Studentskog trga',-99,-918,176,[393270280,393270282]),
+  site('vasina-plato','Filozofski fakultet i Plato',-182,-909,170,[393491064]),
+  site('vasina-rektorat','Kapetan Mišino zdanje · Rektorat Univerziteta u Beogradu',-194,-959,219,[-8889430]),
+  site('vasina-filoloski','Filološki fakultet · Studentski trg 3',-243,-992,180,[393487509]),
+  site('vasina-kolarac','Kolarčeva zadužbina i knjižara Aleksandar Belić',-279,-1022,187,[393274192,393274193]),
+  site('vasina-square','Square Nine · Studentski trg 9–11',-304,-1048,177,[393274194,393274190]),
+  site('vasina-etno','Etnografski muzej i Dom Aero Kluba',-310,-1118,184,[38575527,38575528,392852573]),
+  site('vasina-kino','Kinoteka, Singidunum i Uzun Mirkova 5',-344,-1081,178,[38572597,393274443,393274191]),
+  site('vasina-radnje','Uzun Mirkova 6–12 i Rajićeva',-376,-1170,167,[38575547,148792290,148792292,148792293]),
+  site('vasina-rajiceva','Rajićeva i kuća trgovca Stamenkovića',-432,-1142,208,[393276204,393276203,38575554]),
+  site('vasina-pariska','Pariska 22 · Ugao Uzun Mirkove',-445,-1182,177,[1365778112]),
+  site('vasina-realka','Stara Realka i ugao Pariske',-418,-1220,172,[38575535,38575534,393277312]),
+  site('vasina-transped','Tranšped i Kralja Petra 38–45',-330,-1168,161,[38575546,149626622]),
+  site('vasina-tekstil','Kralja Petra 44–46a · Tekstil i Graffiti',-286,-1173,151,[-2017026,149626620]),
+  site('vasina-andiamo','Luff i kuća s kupolom · Kralja Petra 51–55',-311,-1197,150,[170181168,170181170,170181171]),
+  site('vasina-centrala','Bar Central i Derma · Kralja Petra 57–59',-296,-1215,148,[170181167,170181169]),
+  site('vasina-zmaja','Kralja Petra 50, 61 i 63 · Zmaja od Noćaja',-267,-1211,163,[149626625,392648770,1225284707]),
+  site('vasina-pmf','Studentski trg 12–16 · PMF i prolaz',-66,-1067,234,[-16766243]),
+]

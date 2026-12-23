@@ -1,0 +1,282 @@
+import {apron} from './apron'
+import {decodeHeightfield} from './heightfield'
+import {adjustProfiles} from './spans/profiles'
+import { gunzipSync } from 'fflate'
+import type { Surface } from './physics'
+
+import {grid,inside} from './area'
+export {inside}
+export const TILE = 512, SEA = 71.3
+export const {west:XMIN,east:XMAX,north:ZMIN,south:ZMAX}=grid
+export const CURB = .135, GRID = 16, W = (XMAX - XMIN) / GRID + 1
+export const clamp = (a:number, min=0, max=1) => Math.max(min,Math.min(a,max))
+export const mix = (a:number,b:number,t:number) => a+(b-a)*t
+export const delta = (a:number,b:number) => Math.atan2(Math.sin(b-a),Math.cos(b-a))
+export const dist = (a:XZ,b:XZ) => Math.hypot(a.x-b.x,a.z-b.z)
+export const heading = (a:XZ,b:XZ) => Math.atan2(b.x-a.x,a.z-b.z)
+export const asXZ = (lat:number,lon:number) => ({x:(lon-20.46)*79100,z:(44.81-lat)*111130})
+export const asLL = (p:XZ) => ({lat:44.81-p.z/111130,lon:20.46+p.x/79100})
+export const tileKey = (tx:number,tz:number)=>tx+'_'+tz
+export const tileAt = (x:number,z:number)=>tileKey(Math.floor(x/TILE),Math.floor(z/TILE))
+export function random(seed:number) {
+  return () => {
+    let a=seed+=0x6D2B79F5
+    a=Math.imul(a^(a>>>15),a|1);a^=a+Math.imul(a^(a>>>7),a|61)
+    return ((a^a>>>14)>>>0)/4294967296
+  }
+}
+export interface XZ {x:number; z:number}
+export interface XYZ extends XZ {y:number}
+export interface Extents {left:number; top:number;right:number;bottom:number}
+export function factor(x:number,z:number,a:XZ,b:XZ) {
+  const dx=b.x-a.x,dz=b.z-a.z
+  return clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1))
+}
+export function d2Line(x:number,z:number,a:XZ,b:XZ) {
+  const t=factor(x,z,a,b)
+  return (x-mix(a.x,b.x,t))**2+(z-mix(a.z,b.z,t))**2
+}
+export async function packed(url:string) {
+  const res=await fetch(url)
+  if(!res.ok||res.headers.get('Content-Type')?.startsWith('text/html')) throw new Error('Missing map file '+url)
+  if (typeof DecompressionStream!=='undefined'&& res.body)
+    return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return gunzipSync(new Uint8Array(await res.arrayBuffer()))
+}
+export async function read<T>(url:string):Promise<T> { return JSON.parse(new TextDecoder().decode(await packed(url))) }
+export class Heights {
+  constructor(public data:Uint16Array){}
+  at(x:number,z:number) {
+    const a=clamp((x-XMIN)/GRID,0,W-1.0001),b=clamp((z-ZMIN)/GRID,0,(ZMAX-ZMIN)/GRID-.0001)
+    const i=a|0,j=b|0,t=a-i,k=b-j,n=j*W+i,d=this.data
+    return 60+.01*mix(mix(d[n],d[n+1],t),mix(d[n+W],d[n+W+1],t),k)
+  }
+}
+export type Shape = number[]|number[][]
+export function rings(s:Shape):number[][] {return Array.isArray(s[0])?s as number[][]:[s as number[]]}
+export function decode(line:number[],ox=0,oz=0) {
+  let p:XZ[]=[]
+  for(let i=0;i<line.length;i+=2)p.push({x:ox+line[i]*.1,z:oz+line[i+1]*.1})
+  return p
+}
+export function inRing(x:number,z:number,ring:number[]) {
+  let c=false
+  for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+    const ax=ring[i],az=ring[i+1],bx=ring[j],bz=ring[j+1]
+    if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)c=!c
+  }
+  return c
+}
+export interface Outline { water:number[][][]; green:number[][][] }
+export type RawBuilding = [id:number,levels:number,height:number,style:number,flags:number,shape:Shape,no:string,shops?:Shop[]|0,color?:string,base?:number,entries?:Entry[]]
+// Entrance confidence 2 marks a tagged door, 1 a wall address and 0 an inferred frontage.
+export type Entry = [edge:number,offset:number,evidence:number,plate:string]
+export type Shop = [edge:number,offset:number,category:number,name:string,trade?:string]
+export type RawSurface = [[number,...Shape[]][],number[][],[number,Shape][],[number,number,number[]][],[number,number,number,string|number][]]
+export type RawRoad = [id:number,idx:number,bits:number,lanes:number,width:number,forward:number,speed:number,name:number,coords:number[],profile:number[]|null,turns:string]
+export type RoadData = [string[],RawRoad[],[number,number,number,number][]]
+export type TerrainKind=Exclude<Surface,'road'>
+
+// A sparse uniform grid avoids an all-city scan in physics, navigation and crowd updates.
+export class Buckets<T> {
+  cells=new Map<number,T[]>()
+  empty:T[]=[]
+  constructor(public size:number){}
+  key(x:number,z:number) {return Math.floor(x/this.size)*131072+Math.floor(z/this.size)}
+  insert(item:T,x:number,z:number,u=x,v=z,margin=0) {
+    const s=this.size
+    const a=Math.floor((Math.min(x,u)-margin)/s),b=Math.floor((Math.max(x,u)+margin)/s)
+    const c=Math.floor((Math.min(z,v)-margin)/s),d=Math.floor((Math.max(z,v)+margin)/s)
+    for(let i=a;i<=b;i++)for(let j=c;j<=d;j++){
+      const k=i*131072+j
+      const cell=this.cells.get(k)
+      if(cell)cell.push(item)
+      else this.cells.set(k,[item])
+    }
+  }
+  at(x:number,z:number) {return this.cells.get(this.key(x,z))||this.empty}
+  within(x:number,z:number,r:number) {
+    const s=this.size,a=Math.floor((x-r)/s),b=Math.floor((x+r)/s),c=Math.floor((z-r)/s),d=Math.floor((z+r)/s)
+    const found=new Set<T>()
+    for(let i=a;i<=b;i++)for(let j=c;j<=d;j++){
+      const cell=this.cells.get(i*131072+j)
+      if(cell)for(const q of cell)found.add(q)
+    }
+    return found
+  }
+}
+export const keyed=(x:number,z:number)=>Math.round(x*10)*1048576+Math.round(z*10)
+export type TurnRule = [number,number,number,number,number]
+export interface RoadNode extends XZ { routable?:boolean; rules?:TurnRule[]; key:number; links:Segment[]; signal:number; direction:number; }
+export interface Road {
+  id:number; idx:number; bits:number; width:number; lanes:number; forward:number; limit:number; name:string; turns:string
+  one:boolean; tunnel:boolean; bridge:boolean; points:RoadNode[]; segments:Segment[]; length:number
+}
+export interface Segment {
+  road:Road; i:number; a:RoadNode; b:RoadNode; length:number; along:number
+  dx:number; dz:number; angle:number; ya:number; yb:number; elevated:boolean
+}
+export interface Snapped extends XYZ { seg:Segment; t:number; distance:number; angle:number }
+export interface Travel {seg:Segment; rev:boolean}
+export const from=(s:Travel)=>s.rev?s.seg.b:s.seg.a
+export const to=(s:Travel)=>s.rev?s.seg.a:s.seg.b
+export const angle=(s:Travel)=>s.seg.angle+(s.rev?Math.PI:0)
+export function permitted(prev:Travel,seg:Segment){
+  const rules=to(prev).rules
+  if(!rules)return true
+  for(const [inbound,,,outbound,only] of rules){
+    if(prev.seg.road.id===inbound&&(only?outbound!==seg.road.id:outbound===seg.road.id))return false
+  }
+  return true
+}
+export function outgoing(node:RoadNode, allowReverse=false){
+  const exits:Travel[]=[]
+  for(const seg of node.links){
+    if(seg.a===node)exits.push({seg,rev:false})
+    else if(allowReverse||!seg.road.one)exits.push({seg,rev:true})
+  }
+  return exits
+}
+export function laneOffset(road:Road,rev:boolean,lane=0){
+  if(road.lanes===1)return road.one?0: Math.max(0,road.width*.5-1.24)
+  const w=road.width/road.lanes
+  const n=rev?road.lanes-road.forward:road.forward
+  return road.width*.5-(Math.min(lane,Math.max(n-1,0))+.5)*w
+}
+export const onSeg=(seg:Segment,t:number,off=0):XZ=>({
+  x:mix(seg.a.x,seg.b.x,t)-seg.dz*off,
+  z:mix(seg.a.z,seg.b.z,t)+seg.dx*off,
+})
+export function onLane(s:Travel,d:number,lane=0):XZ {
+  const {seg,rev}=s
+  const t=clamp(d/seg.length)
+  return onSeg(seg,rev?1-t:t,laneOffset(seg.road,rev,lane)*(rev?-1:1))
+}
+export function closestT(seg:Segment,x:number,z:number){
+  return clamp(((x-seg.a.x)*seg.dx+(z-seg.a.z)*seg.dz)/seg.length)
+}
+export function d2Seg(seg:Segment,x:number,z:number,t=closestT(seg,x,z)){
+  return (x-mix(seg.a.x,seg.b.x,t))**2+(z-mix(seg.a.z,seg.b.z,t))**2
+}
+
+export class Roads {
+  readonly grid=new Buckets<Segment>(42)
+  readonly nodes=new Map<number,RoadNode>()
+  readonly roads:Road[]=[]
+  readonly byId=new Map<number,Road>()
+  readonly green:number[][][]
+  readonly water:number[][][]
+  readonly controls:RoadNode[]=[]
+  readonly hydro=new Buckets<number[][]>(320)
+  cover?:(x:number,z:number)=>TerrainKind|undefined
+  railAt?:(x:number,z:number,radius:number,y:number)=>boolean
+  wet=0
+  constructor(public land:Heights, data:RoadData, outline:Outline={water:[],green:[]},turns:TurnRule[]=[]){
+    this.water=outline.water;this.green=outline.green
+    for(const group of [this.water,this.green])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
+    for(const poly of this.water){
+      let xmin=Infinity,zmin=Infinity,xmax=-Infinity,zmax=-Infinity
+      for(let i=0;i<poly[0].length;i+=2){
+        const x=poly[0][i],z=poly[0][i+1]
+        xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);zmin=Math.min(zmin,z);zmax=Math.max(zmax,z)
+      }
+      this.hydro.insert(poly,xmin,zmin,xmax,zmax)
+    }
+    const [names,raw,flags]=data
+    for(const [id,idx,bits,lanes,width,forward,limit,n,coords,profile,turns] of raw) {
+      const road:Road={id,idx,bits,lanes,width:width*.1,forward,limit,name:names[n],turns,one:!!(bits&1),bridge:!!(bits&2),tunnel:!!(bits&4),points:[],segments:[],length:0}
+      this.roads.push(road);this.byId.set(id,road)
+      let prev:RoadNode|undefined
+      for(let j=0;j<coords.length;j+=2){
+        const x=coords[j]*.1,z=coords[j+1]*.1,k=keyed(x,z)
+        let node=this.nodes.get(k)
+        if(!node){node={x,z,key:k,links:[],signal:0,direction:0,routable:inside(x,z,20)};this.nodes.set(k,node)}
+        road.points.push(node)
+        if(prev){
+          const dx=x-prev.x,dz=z-prev.z,length=Math.sqrt(dx*dx+dz*dz)
+          if(length<.03)continue
+          const seg:Segment={road,i:j/2-1,a:prev,b:node,along:road.length,dx:dx/length,dz:dz/length,length,
+            angle:Math.atan2(dx,-dz),ya:profile?profile[j/2-1]*.01:0,yb:profile?profile[j/2]*.01:0,elevated:!!profile}
+          prev.links.push(seg);node.links.push(seg)
+          this.grid.insert(seg,prev.x,prev.z,x,z,road.width*.5+4.1)
+          road.length+=length;road.segments.push(seg)
+        }
+        prev=node
+      }
+    }
+    for(const [x,z,flag,direction] of flags){
+      const node=this.nodes.get(x*1048576+z)
+      if(node){node.direction=direction;node.signal=flag;this.controls.push(node)}
+    }
+    for(const rule of turns){
+      const node=this.nodes.get(rule[1]*1048576+rule[2])
+      if(node)(node.rules??=[]).push(rule)
+    }
+    adjustProfiles(this)
+  }
+  static async load(){
+    const [h,r,o,turns]=await Promise.all([packed('./map/terrain.bin'),read<RoadData>('./map/roads.bg'),read<Outline>('./map/outline.bg'),read<TurnRule[]>('./map/turns.bg')])
+    return new Roads(new Heights(decodeHeightfield(h,W*((ZMAX-ZMIN)/GRID+1))), r,o,turns)
+  }
+  isWater(x:number,z:number) {
+    for(const p of this.hydro.at(x,z))if(inRing(x,z,p[0])&&!p.slice(1).some(h=>inRing(x,z,h)))return true
+    return false
+  }
+  height(s:Segment,t:number){
+    return s.elevated?mix(s.ya,s.yb,t):this.land.at(mix(s.a.x,s.b.x,t),mix(s.a.z,s.b.z,t))
+  }
+  snap(x:number,z:number,radius=100,y?:number,normalRoads=false,aim?:number):Snapped|null {
+    let best=Infinity,res:Snapped|null=null
+    for(const s of radius<4?this.grid.at(x,z):this.grid.within(x,z,radius)){
+      if(normalRoads&&s.road.idx<2)continue
+      const t=closestT(s,x,z),d2=d2Seg(s,x,z,t)
+      if(d2>radius*radius)continue
+      const p=onSeg(s,t)
+      const h=s.elevated?mix(s.ya,s.yb,t):this.land.at(p.x,p.z)
+      const score=Math.max(0,Math.sqrt(d2)-s.road.width*.42)+.08*Math.sqrt(d2)+(y===undefined?0:Math.abs(h-y)*2)
+        +(aim===undefined?0:2*(1-(s.road.one?Math.cos(aim-s.angle):Math.abs(Math.cos(aim-s.angle)))))+(s.road.idx===0?.6:0)
+      if(score>=best)continue
+      best=score;res={...p,y:h,seg:s,t,distance:Math.sqrt(d2),angle:s.angle}
+    }
+    return res
+  }
+  place(x:number,z:number,dir?:number,allowSmall=false,y?:number){
+    const hit=this.snap(x,z,130,y,!allowSmall,dir)??this.snap(x,z,300,y,false,dir)
+    if(!hit)return null
+    const s=hit.seg
+    const rev=!s.road.one&&dir!==undefined&&Math.cos(s.angle-dir)<0
+    const t=clamp(hit.t,.025,.975)
+    const p=onSeg(s,t,(rev?-1:1)*laneOffset(s.road,rev))
+    return {...p,y:s.elevated?this.height(s,t):this.land.at(p.x,p.z),heading:s.angle+(rev?Math.PI:0),road:s.road,seg:s}
+  }
+  // No allocations in the inner segment loop. refY keeps a wheel on its chosen deck at a crossing.
+  ground=(x:number,z:number,refY:number):{y:number;surface:Surface;grip:number}=>{
+    const base=this.land.at(x,z)
+    let edge=1e6,deck=0,match=1e6,best=1e6,pad=0,roadGrip=1,covered=false
+    for(const s of this.grid.at(x,z)){
+      const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5
+      if(s.elevated){
+        if(d>(s.road.bridge?1.65:1.15))continue
+        const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5
+        if(Math.abs(base-refY)<.3&&Math.abs(h-refY)>1.6)continue
+        // Past an endpoint, another segment may continue the carriageway at
+        // a different elevation. Prefer the piece the tyre projects onto.
+        const extension=t===0?-(x-s.a.x)*s.dx-(z-s.a.z)*s.dz:t===1?(x-s.b.x)*s.dx+(z-s.b.z)*s.dz:0
+        const weight=err+Math.max(extension,0)*1.45
+        if(weight<best&&err<Math.max(2.35,Math.abs(base-refY)+.25)){
+          deck=h;match=err;best=weight;pad=d;covered=s.road.tunnel
+        }
+      }else if(d<edge){edge=d;roadGrip=s.road.bits&16?.88:1}
+    }
+    if(deck&&!(pad>.01&&edge<-.2&&Math.abs(base-refY)<match)){
+      // The selected deck can be under a surface road at the same x,z.
+      // Only the sheltered carriageway keeps its dry grip in a shower.
+      return {y:deck+CURB*clamp(pad*5),surface:pad<.04?'road':'paving',grip:covered?1:1-this.wet*.28}
+    }
+    if(edge>-.035&&apron(x,z))return {y:base,surface:'road',grip:1-this.wet*.28}
+    if(edge>-.035&&this.railAt?.(x,z,1.48,base))return {y:base,surface:'road',grip:.95-this.wet*.28}
+    if(edge<.04)return {y:base+CURB*clamp((edge+.035)*5),surface:'road',grip:roadGrip-this.wet*.28}
+    const cover=this.cover?.(x,z)??(edge>3&&this.isWater(x,z)?'water':'paving')
+    return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-this.wet*.22}
+  }
+}

@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Žuta Smena • Yugo 45 handling</title>
+<style>
+/*__FONTS__*/
+:root{--bg:#0a0d12;--card:#121720;--border:#29313d;--ink:#f4f7fb;--muted:#a1acbe;--dim:#778394;--gold:#ffca48;--blue:#90ccff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 14px/1.54 Manrope,Arial,sans-serif;font-variant-numeric:tabular-nums}
+a,button,input{font:inherit;cursor:pointer;touch-action:manipulation}
+a,button{color:inherit;text-decoration:none;border:none;background:none}
+button{padding:0}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+h1,h2,p{margin:0}
+.small{font-size:10.5px;letter-spacing:.138em;font-weight:800;text-transform:uppercase}
+.display{font:italic 800 28px/.98 Barlow,Impact,sans-serif;letter-spacing:-.014em;text-transform:uppercase}
+main,header{width:min(1192px,92vw);margin:auto}
+header{height:78px;display:flex;align-items:center;justify-content:space-between}
+.brand,.brand div,.link,.row,.legend,.version,.readout,.timeline,.scene-meta,.action,.launch,.mast{display:flex;align-items:center}
+.brand div{gap:13px}
+.brand{gap:23px}
+.brand i{width:41px;height:20px;transform:skew(-16deg);margin-left:4px;background:conic-gradient(var(--gold) 25%,transparent 0 50%,var(--gold) 0 75%,transparent 0) 0 0/13.5px 13.5px}
+.brand span.small{border-left:1px solid #36404e;padding:4px 0 4px 22px;color:var(--muted)}
+.link{font-weight:800;border:1px solid #3e4754;padding:9px 16px;border-radius:8px;gap:12px;font-size:13px}
+.link:hover,.link:focus-visible{border-color:var(--gold);color:var(--gold)}
+nav{display:flex;gap:clamp(12px,3.4vw,47px);border-block:1px solid var(--border);overflow:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{height:56px;white-space:nowrap;font-weight:700;font-size:14px;color:var(--muted);position:relative}
+nav button[aria-pressed=true]{color:var(--gold)}
+nav button:hover{color:#fff}
+nav button[aria-pressed=true]::after{content:"";height:3px;background:var(--gold);position:absolute;bottom:0;left:0;right:0}
+nav button em{font:italic 800 17px Barlow,sans-serif;margin-right:8px;opacity:.75}
+.mast{justify-content:space-between;gap:24px;padding:30px 0 23px}
+h1.display{font-size:clamp(38px,3.95vw,56px);letter-spacing:-.012em}
+.scene-meta{gap:12px;color:var(--muted);white-space:nowrap;font-size:13px}
+.scene-meta b{color:var(--ink)}
+.scene-meta span{height:4px;width:4px;border-radius:50%;background:#627187}
+.row{align-items:stretch;gap:18px}
+.box{border:1px solid var(--border);background:var(--card);border-radius:14px;overflow:hidden}
+.left{flex:auto;display:flex;flex-direction:column;min-width:0}
+.stage{position:relative;flex:1;min-height:366px;isolation:isolate;background:radial-gradient(ellipse at 45% 47%,#233042,#161e2a 76%)}
+canvas{display:block}
+#road,#graph{width:100%;height:100%;position:absolute;inset:0}
+.legend{position:absolute;top:18px;left:22px;gap:20px;z-index:1}
+.version{gap:9px;color:var(--blue);font-size:12px;font-weight:800}
+.version:last-child{color:var(--gold)}
+.version i{width:24px;border-bottom:3px dashed}
+.version:last-child i{border-bottom-style:solid}
+#label{position:absolute;bottom:15px;right:20px;font-size:10px;letter-spacing:.075em;color:#b5bfd0;text-transform:uppercase;font-weight:750}
+.timeline{gap:15px;min-height:76px;background:#151b25;border-top:1px solid var(--border);padding:14px 20px}
+.launch{width:42px;height:42px;background:var(--gold);border-radius:50%;color:#111921;justify-content:center;flex:none}
+.launch:hover{background:#ffe28c}
+.launch svg{width:20px;height:20px;stroke-width:2.2}
+.time{display:flex;gap:7px;font-size:13px;font-weight:800;white-space:nowrap}
+.time span,.time output+span{color:var(--dim)}
+.time span:last-child{color:var(--muted)}
+input[type=range]{appearance:none;display:block;flex:1;height:27px;margin:0;background:transparent;min-width:0;accent-color:var(--gold);--fill:0%}
+input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--gold) var(--fill),#425061 var(--fill));height:5px;border-radius:8px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;border:2px solid #161e2a;border-radius:50%;margin-top:-5px;background:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+input[type=range]::-moz-range-track{background:#425061;height:5px;border-radius:8px}
+input[type=range]::-moz-range-progress{background:var(--gold);height:5px}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;background:var(--gold)}
+#rate{font-size:13px;background:#252e3c;min-width:54px;height:34px;font-weight:800;border-radius:7px}
+#rate:hover{background:#313e4d}
+aside{width:32.4%;flex:none;padding:clamp(20px,2.1vw,30px);display:flex;flex-direction:column}
+aside h2{color:var(--muted)}
+.readout{gap:14px;margin-top:14px}
+.value{flex:1;color:var(--blue);min-width:0}
+.value:last-child{color:var(--gold)}
+.value span{display:block;font-weight:750;font-size:12px}
+.value b{display:block;font:italic 800 clamp(36px,3.6vw,52px)/1.1 Barlow,Impact,sans-serif;letter-spacing:-.015em;white-space:nowrap}
+.value small{font-size:.55em;margin-left:4px}
+.chart{position:relative;height:94px;margin:16px 0 12px}
+.explain{font-size:13px;line-height:1.62;color:#bdc6d3;flex:1;margin-top:4px}
+#controls{margin-top:21px;border-top:1px solid var(--border);padding-top:18px;display:grid;gap:10px}
+.action{gap:12px;line-height:1.1;font-weight:650;font-size:12px}
+.action label{width:71px;color:var(--muted)}
+.action .bar{background:#2e3847;height:5px;flex:1;border-radius:10px;position:relative}
+.action .bar i{display:block;position:absolute;height:100%;border-radius:9px;background:#ff8a6d}
+#steer i{background:#f0f2fa}
+#steer::after{content:"";width:2px;height:11px;background:#8995a5;position:absolute;left:50%;top:-3px;transform:translateX(-1px)}
+#gas i{background:#76deb4}
+.action span{width:52px;text-align:right;font-weight:700}
+#hand b{color:var(--dim);font-size:11px;margin-left:auto}
+#hand b.on{color:var(--gold)}
+#hand[hidden]{display:none}
+footer{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 1px 30px;color:var(--dim);font-size:12px}
+footer button{font-size:12px;white-space:nowrap;text-decoration:underline;text-underline-offset:4px;font-weight:650;color:var(--muted)}
+dialog{background:var(--card);color:var(--ink);border:1px solid #394456;border-radius:14px;padding:27px;width:min(91vw,540px)}
+dialog::backdrop{background:#02060bd6}
+dialog p{margin:16px 0;color:#c1cbd9}
+dialog summary{cursor:pointer;font-weight:700}
+dialog pre{white-space:pre-wrap;font-size:11px;max-height:25vh;overflow:auto}
+dialog button{display:block;background:var(--gold);color:#101820;font-weight:800;border-radius:8px;padding:9px 20px;margin:16px 0 0 auto}
+@media(max-width:940px){
+ main,header{width:94vw}
+ .row{gap:12px}
+ aside{min-width:300px}
+ .timeline{padding-inline:14px;gap:11px}
+ nav{gap:23px}
+ .mast{padding-block:24px 19px}
+}
+@media(max-width:780px){
+ main,header{width:92vw}
+ header{height:68px}
+ .brand div{gap:9px}.brand i{width:31px;height:15px;background-size:10.33px 10.33px}.brand .display{font-size:23px}
+ .brand span.small{display:none}
+ .link{font-size:12px;padding:7px 11px;gap:7px}
+ .mast{align-items:start;flex-direction:column;gap:9px;padding-block:20px}
+ .scene-meta{font-size:12px;gap:10px}
+ nav button{height:47px;font-size:13px}
+ .row{flex-direction:column}
+ .stage{min-height:0;flex:none;aspect-ratio:1.85}
+ aside{width:100%;min-width:0;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}
+ aside h2{grid-column:1/-1}
+ .chart{height:72px;margin:0}
+ .readout,.explain{margin:0}
+ .timeline{min-height:66px;padding-block:11px}
+ .launch{width:36px;height:36px}
+ .legend{top:12px;left:14px}
+ .explain,#controls{grid-column:1/-1}
+ #controls{margin:0;padding-top:15px}
+ footer{font-size:11px}
+}
+@media(max-width:510px){
+ h1.display{font-size:35px}
+ aside{gap:13px 11px;padding:16px;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}
+ .readout{gap:10px}.value b{font-size:clamp(26px,7vw,32px)}.value span{font-size:11px}
+ .value small{font-size:.49em;margin-left:2px}
+ .stage{aspect-ratio:1.37}
+ .legend{gap:16px}
+ .version{font-size:11px;gap:6px}
+ .version i{width:16px;border-bottom-width:2px}
+ .chart{height:59px}
+ .timeline{gap:9px;padding:10px 11px;min-height:60px}
+ .time{gap:4px;font-size:11px}
+ #rate{font-size:12px;min-width:42px;height:31px}
+ #label{font-size:8px;right:13px;bottom:12px}
+ footer{align-items:start}
+ .explain{font-size:12.5px}
+}
+@media(max-width:370px){
+ .readout,.chart{grid-column:1/-1}
+ .chart{height:55px}
+ .value b{font-size:32px}
+ .brand div{gap:6px}.brand i{width:21px}
+ .brand .display{font-size:20px}
+ .link{padding-inline:8px;gap:4px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div><i></i><span class="display">Žuta Smena</span></div><span class="small">Yugo 45 &nbsp; / &nbsp; Handling</span></div>
+  <a class="link" href="https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/" rel="noreferrer noopener" target="_blank">Play in Belgrade <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</header>
+<main>
+  <nav aria-label="Manoeuvre"></nav>
+  <div class="mast">
+    <h1 class="display"></h1>
+    <p class="scene-meta"><b id="start"></b><span></span><strong id="surface"></strong></p>
+  </div>
+  <div class="row">
+    <section class="box left" aria-label="Drive replay">
+      <div class="stage">
+        <canvas id="road" role="img" aria-label="Paths of the two cars viewed from above"></canvas>
+        <div class="legend"><span class="version"><i></i><span></span></span><span class="version"><i></i><span></span></span></div>
+        <div id="label"></div>
+      </div>
+      <div class="timeline">
+        <button id="play" class="launch" type="button" aria-label="Replay"></button>
+        <div class="time"><output id="clock"></output><span>/</span><span id="total"></span></div>
+        <input type="range" aria-label="Replay time" id="time" min="0" max="1" step="0.001" value="1">
+        <button id="rate" type="button" title="Change playback speed" aria-label="Change playback speed">0.5×</button>
+      </div>
+    </section>
+    <aside class="box">
+      <h2 class="small" id="measure"></h2>
+      <div class="readout"><div class="value"><span></span><b></b></div><div class="value"><span></span><b></b></div></div>
+      <div class="chart"><canvas id="graph" role="img" aria-label="Measurement over time"></canvas></div>
+      <p class="explain"></p>
+      <div id="controls" aria-label="Recorded inputs">
+        <div class="action"><label>Steering</label><div class="bar" id="steer"><i></i></div><span></span></div>
+        <div class="action"><label>Throttle</label><div class="bar" id="gas"><i></i></div><span></span></div>
+        <div class="action"><label>Brake</label><div class="bar" id="brake"><i></i></div><span></span></div>
+        <div class="action" id="hand" hidden><label>Handbrake</label><b>Released</b></div>
+      </div>
+    </aside>
+  </div>
+  <footer><span>Recorded in the simulator at 120 Hz. Both cars get the same inputs.</span><button id="method">About these runs</button></footer>
+</main>
+<dialog id="details">
+  <h2 class="display">About these runs</h2>
+  <p>The cars follow recorded paths from Žuta Smena. In the first five tests the blue taxi uses version 0.4.0 and the yellow taxi uses version 0.5.0. Both the wet road and passenger tests use version 0.5.0 for each run.</p>
+  <p>The game simulates a run on a flat surface without traffic. It calculates forces 120 times a second and records the path 30 times a second. The car images come from the game’s 3D model.</p>
+  <p>Sideslip measures the angle between the car’s nose and its direction of travel. Rotation measures how far the car turns from its starting heading. Stopping distance ends when speed falls below 0.1 m/s. These are game measurements.</p>
+  <details><summary>Font credits and licences</summary><pre id="licences"></pre></details>
+  <button id="close">Done</button>
+</dialog>
+<script>
+'use strict'
+const tests=/*__DATA__*/
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s))
+$('#licences').textContent=/*__LICENCES__*/
+const colours=['#90ccff','#ffca48']
+const cars=['__GHOST__','__TAXI__'].map(bytes=>{
+  const im=new Image()
+  im.src='data:image/png;base64,'+bytes
+  return im
+})
+const fonts=document.fonts.ready
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
+const mix=(x,y,t)=>x+(y-x)*t
+const seek=$('#time'),play=$('#play'),rate=$('#rate'),road=$('#road'),graph=$('#graph')
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+let run,elapsed=0,speed=.5,anim=0,playing=false,previous=0,place=0
+const icon=value=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+value+'</svg>'
+function sync(){
+  play.innerHTML=icon(playing?'<path d="M8 5v14M16 5v14" stroke-width="4"/>':elapsed>=run.seconds?
+    '<path d="M5 8a8 8 0 1 1-.7 6M5 3v5h5"/>':'<path fill="currentColor" d="M7 4 20 12 7 20Z"/>')
+  play.ariaLabel=play.title=playing?'Pause':elapsed>=run.seconds?'Replay':'Play'
+}
+function setPlaying(on){
+  cancelAnimationFrame(anim)
+  playing=on
+  if(on&&elapsed>=run.seconds)elapsed=0
+  if(on){previous=performance.now();anim=requestAnimationFrame(step)}
+  sync()
+  draw()
+}
+function step(now){
+  elapsed=Math.min(run.seconds,elapsed+speed*(now-previous)*.001)
+  previous=now
+  if(elapsed>=run.seconds)setPlaying(false)
+  else {draw();anim=requestAnimationFrame(step)}
+}
+function sample(frames){
+  const time=clamp(elapsed/run.seconds)*(frames.length-1),index=Math.floor(time)
+  const a=frames[index],b=frames[Math.min(index+1,frames.length-1)]
+  return a.map((v,i)=>i>=6&&i<=9?v:mix(v,b[i],time-index))
+}
+function resize(canvas){
+  const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight,k=Math.min(2,devicePixelRatio||1)
+  if(canvas.width!==Math.round(w*k)||canvas.height!==Math.round(h*k)){
+    canvas.width=Math.round(w*k);canvas.height=Math.round(h*k)
+  }
+  const p=canvas.getContext('2d')
+  p.setTransform(k,0,0,k,0,0)
+  p.clearRect(0,0,w,h)
+  return [p,w,h]
+}
+function trace(p,rows,xy,limit=rows.length){
+  p.beginPath()
+  for(let i=0;i<limit;i++)p.lineTo(...xy(rows[i],i))
+}
+function line(p,x,y,u,v){
+  p.beginPath();p.moveTo(x,y);p.lineTo(u,v);p.stroke()
+}
+
+
+function paintTrack(samples){
+  const [p,w,h]=resize(road)
+  const split=run.id==='split-brake',lanes=run.id==='swerve-90'
+  const parallel=run.id==='tap-50'||run.id==='rain'||run.id==='fare'
+  const offset=i=>parallel?(i-.5)*(run.id==='rain'?8:5):0
+  const ends=run.result.flatMap(({frames},k)=>frames.map(row=>[row[0],row[1]+offset(k)]))
+  const length=Math.max(...ends.map(q=>q[0]))
+  const near=Math.min(...ends.map(q=>q[1])),far=Math.max(...ends.map(q=>q[1]))
+  const sx=Math.min((w-42)/(length+5),(h-95)/(far-near+5.8))
+  const origin=(w-length*sx)*.5,mid=(h+14-(far+near)*sx)*.5
+  const x=d=>origin+d*sx,y=d=>mid+d*sx
+  const axis=run.id==='tap-50'?2:5
+  const grid=sx*axis
+  p.save()
+  if(split){
+    p.fillStyle='#243a36';p.fillRect(0,0,w,y(0))
+    p.fillStyle='#345044'
+    for(let i=1;i<w*h/105;i++)p.fillRect((i*18.3227+i*i*.984)%w,(i*26.0881+i*i*.0049)%y(0),2,.8)
+  }
+  const start=x(0)
+  if(lanes){
+    p.setLineDash([2.8*sx,3.7*sx])
+    p.lineWidth=1.7;p.strokeStyle='#60708070'
+    for(let l=-1;l<6;l++)line(p,0,y((l+.5)*3.6),w,y((l+.5)*3.6))
+    p.setLineDash([])
+  }
+  // Major grid spacing is in metres. Each end of the replay leaves
+  // enough room for the car's overhang in either direction.
+  for(let pass=0;pass<2;pass++){
+    const pitch=pass?grid:grid/5
+    if(!pass&&pitch<8)continue
+    p.strokeStyle=pass?'#9eafc925':'#9eafc910'
+    p.lineWidth=1
+    p.beginPath()
+    for(let i=start%pitch;i<w;i+=pitch){p.moveTo(i,0);p.lineTo(i,h)}
+    for(let j=mid%pitch;j<h;j+=pitch){p.moveTo(0,j);p.lineTo(w,j)}
+    p.stroke()
+  }
+  p.lineWidth=1.4;p.setLineDash([7,7])
+  if(split){p.strokeStyle='#8fbe9b9c';line(p,0,y(0),w,y(0))}
+  if(parallel){
+    p.strokeStyle='#8e9eb365'
+    for(let k=0;k<2;k++)line(p,0,y(offset(k)),w,y(offset(k)))
+  }
+  p.setLineDash([])
+  // Start stripe
+  for(const shift of parallel?[offset(0),offset(1)]:[0]){
+    const size=clamp(sx*.24,2.4,4.7)
+    p.fillStyle='#c7d3df66'
+    for(let i=0;i<12;i++)p.fillRect(start-size*(i%2),y(shift)+(i-6)*size,size,size)
+  }
+  const total=run.result[0].frames.length-1,count=Math.floor(total*elapsed/run.seconds)+1
+  // Draw faint tracks ahead of both cars, then the travelled lines.
+  for(let k=0;k<2;k++){
+    const coords=q=>[x(q[0]),y(q[1]+offset(k))]
+    const rows=run.result[k].frames
+    p.lineCap='round';p.lineJoin='round'
+    p.strokeStyle=colours[k]+'42';p.lineWidth=1.65;p.setLineDash([2,5])
+    trace(p,rows,coords);p.stroke()
+    p.setLineDash([])
+    for(const s of [-1,1]){
+      p.strokeStyle='#04080c68';p.lineWidth=clamp(.165*sx,1.25,4)
+      p.beginPath()
+      for(let i=0;i<count;i++){
+        const q=rows[i],a=q[2]*Math.PI/180
+        const u=x(q[0]-Math.cos(a)*1.075-s*.66*Math.sin(a))
+        const v=y(q[1]+offset(k)-Math.sin(a)*1.075+s*.66*Math.cos(a))
+        if(i&&rows[i-1][5]>.55&&q[5]>.55)p.lineTo(u,v)
+        else p.moveTo(u,v)
+      }
+      p.stroke()
+    }
+    p.strokeStyle=colours[k];p.lineWidth=k?2.9:2.5
+    p.setLineDash(k?[]:[6,6])
+    trace(p,rows,coords,count);p.lineTo(...coords(samples[k]));p.stroke()
+    p.setLineDash([])
+    if(parallel&&run.id==='rain'){
+      const end=coords(rows.at(-1)),value=run.result[k].value
+      p.lineWidth=1.2
+      p.globalAlpha=.6
+      line(p,end[0],end[1]-1.95*sx,end[0],end[1]+1.95*sx)
+      p.globalAlpha=1
+      p.font='750 12px Manrope, sans-serif';p.fillStyle=colours[k]
+      p.textAlign='right'
+      p.fillText(value.toFixed(1)+' m',end[0]-6,end[1]-Math.max(15,1.52*sx))
+    }
+  }
+  for(const k of [0,1]){
+    const row=samples[k]
+    const size=Math.max(w<500?22:28,3.84*sx)
+    p.save()
+    p.translate(x(row[0]),y(row[1]+offset(k)))
+    p.rotate(row[2]*Math.PI/180)
+    p.shadowColor='#060d16bb';p.shadowBlur=5;p.shadowOffsetY=3
+    const img=cars[k]
+    if(img.naturalWidth)p.drawImage(img,-size*.5,-size*104/384,size,size*208/384)
+    p.restore()
+  }
+  p.restore()
+  const l=Math.min(axis,~~(w*.2/sx)),span=l*sx
+  p.strokeStyle='#a2b1c8';p.fillStyle='#bbc7d8';p.lineWidth=1.3
+  line(p,19,h-22,19+span,h-22)
+  line(p,19,h-26,19,h-18);line(p,19+span,h-26,19+span,h-18)
+  p.font='700 11px Manrope, sans-serif';p.textAlign='left';p.fillText(l+' m',27+span,h-18)
+}
+
+function paintChart(samples){
+  const [p,w,h]=resize(graph)
+  const top=Math.max(.1,...run.result.flatMap(s=>s.frames.map(f=>f[10])))*1.05
+  const maximum=run.result[0].frames.length-1
+  const pos=(w-12)*elapsed/run.seconds+6
+  p.save()
+  p.lineWidth=1
+  for(let i=0;i<4;i++){
+    const y=6+(h-12)*i/3
+    p.strokeStyle=i===3?'#455163':'#2a3441'
+    line(p,2,y,w-2,y)
+  }
+  const xy=(q,i)=>[6+i/maximum*(w-12),6+(h-12)*(1-q[10]/top)]
+  for(let k=0;k<2;k++){
+    p.strokeStyle=colours[k];p.lineWidth=2.1;p.lineCap='round';p.lineJoin='round'
+    p.setLineDash(k?[]:[4,4]);trace(p,run.result[k].frames,xy);p.stroke()
+  }
+  p.lineWidth=1;p.strokeStyle='#c5ccda99';p.setLineDash([]);line(p,pos,0,pos,h)
+  for(let k=0;k<2;k++){
+    const v=xy(samples[k],0)[1]
+    p.fillStyle=colours[k];p.beginPath();p.arc(pos,v,4,0,Math.PI*2);p.fill()
+  }
+  p.restore()
+}
+function input(id,v){
+  const bar=$('#'+id),amount=clamp(v,-1,1)
+  const percentage=Math.round(Math.abs(amount)*100)
+  bar.nextElementSibling.textContent=(id==='steer'&&percentage?(amount<0?'L ':'R '):'')+percentage+'%'
+  bar.firstElementChild.style.width=(id==='steer'?percentage/2:percentage)+'%'
+  bar.firstElementChild.style.left=(id==='steer'?50+Math.min(0,amount*50):0)+'%'
+}
+function draw(){
+  if(!run)return
+  const samples=run.result.map(r=>sample(r.frames))
+  paintTrack(samples)
+  paintChart(samples)
+  const row=samples[1]
+  input('steer',row[6]);input('gas',row[7]);input('brake',row[8])
+  $('#hand b').classList.toggle('on',!!row[9])
+  $('#hand b').textContent=row[9]?'Applied':'Released'
+  seek.value=elapsed/run.seconds
+  seek.style.setProperty('--fill',100*elapsed/run.seconds+'%')
+  seek.setAttribute('aria-valuetext',elapsed.toFixed(2)+' seconds of '+run.seconds)
+  $('#clock').textContent=elapsed.toFixed(2)
+}
+function load(i,take=false){
+  place=i
+  run=tests[i]
+  elapsed=run.seconds
+  const rain=run.id==='rain'
+  const fare=run.id==='fare'
+  const names=rain?['Dry road','Wet road']:fare?['Solo','With rider']:['Before','Updated']
+  $('h1').textContent=run.title
+  $('#start').textContent=run.speed?run.speed+' km/h entry':'Standing start'
+  $('#surface').textContent=run.road
+  $('#measure').textContent=run.metric
+  $('#graph').ariaLabel=run.metric+' over '+run.seconds+' seconds'
+  $('#label').textContent=rain||fare||run.id==='tap-50'?'Parallel runs':run.id==='split-brake'?'Grass above the line':'Overhead view'
+  $('#hand').hidden=run.id!=='handbrake'
+  $('.explain').textContent=run.body
+  $('#total').textContent=run.seconds.toFixed(2)+' s'
+  $$('.value').forEach((item,k)=>{
+    const v=run.result[k].value
+    item.querySelector('b').innerHTML=v.toFixed(run.id==='tap-50'?2:1)+(run.unit==='°'?'°':'<small>'+run.unit+'</small>')
+    item.querySelector('span').textContent=names[k]
+    $$('.version span')[k].textContent=rain||fare?names[k]:k?'Updated · 0.5':'Before · 0.4'
+  })
+  $$('nav button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i))
+  $('#road').ariaLabel=run.title+'. Blue represents '+names[0]+', yellow represents '+names[1]
+  setPlaying(take&&!reduce.matches)
+}
+tests.forEach(({label},i)=>{
+  const b=document.createElement('button')
+  b.type='button'
+  b.innerHTML='<em>0'+(i+1)+'</em>'+label
+  b.addEventListener('click',()=>{
+    b.scrollIntoView({block:'nearest',inline:'nearest'})
+    load(i,true)
+  })
+  $('nav').appendChild(b)
+})
+function scrub(seconds){
+  elapsed=clamp(seconds,0,run.seconds)
+  setPlaying(false)
+}
+play.onclick=()=>setPlaying(!playing)
+seek.addEventListener('input',()=>scrub(+seek.value*run.seconds))
+rate.addEventListener('click',()=>{
+  speed=speed===.5?1:speed===1?.25:.5
+  rate.textContent=speed+'×'
+})
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('button,a,input,summary')||$('#details').open)return
+  if(e.key===' '){e.preventDefault();setPlaying(!playing)}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    scrub(elapsed+(e.key==='ArrowRight'?.1:-.1))
+  }
+})
+$('#method').onclick=()=>{setPlaying(false);$('#details').showModal()}
+$('#close').onclick=()=>$('#details').close()
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPlaying(false)})
+const observer=new ResizeObserver(draw)
+observer.observe($('.stage'));observer.observe($('.chart'))
+load(0)
+Promise.all([fonts,...cars.map(im=>im.decode())]).then(draw)
+</script>
+</body>
+</html>

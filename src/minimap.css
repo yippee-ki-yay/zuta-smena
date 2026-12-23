@@ -1,0 +1,27 @@
+.vozi-phone{
+  position:absolute;z-index:3;left:0;top:0;
+  width:clamp(135px,20.6vh,207px);aspect-ratio:1/2;
+  pointer-events:none;user-select:none;touch-action:manipulation;
+}
+.vozi-phone:not(.mounted){
+  top:auto;bottom:calc(var(--minimap-bottom) + 5px);left:max(var(--pad),env(safe-area-inset-left));
+  border-radius:12% / 6%;border:5px solid #111619;box-shadow:0 0 0 1px #8896a0,0 8px 18px #030b13a6;
+  background:#111925;overflow:hidden
+}
+.vozi-phone canvas{display:block;width:100%;height:100%;pointer-events:none}
+.vozi-phone.mounted canvas{visibility:hidden}
+#hud .vozi-phone button{position:absolute;display:block;pointer-events:auto;background:transparent;border-radius:0;box-shadow:none;border:0;inset:0;cursor:pointer;padding:0}
+#hud .vozi-phone button[hidden]{display:none}
+#hud .vozi-phone button:focus-visible{outline:2px solid #fffbe7;outline-offset:-3px}
+#hud .vozi-phone #ride-yes{inset:81% 1% 0 29%;border-radius:17px}
+#hud .vozi-phone[data-state=off] #ride-yes{left:0}
+#hud .vozi-phone #ride-no{inset:81% 71% 0 0;border-radius:14px}
+@media(pointer:coarse){
+ .vozi-phone:not(.mounted){width:min(35vw,16.2dvh,164px);bottom:calc(var(--minimap-bottom) + 5px)}
+}
+@media(pointer:coarse) and (max-height:550px){
+ .vozi-phone:not(.mounted){width:min(17vw,33dvh);max-height:59dvh;bottom:auto;top:45%;transform:translateY(-50%)}
+}
+@media(max-height:500px) and (pointer:fine){
+ .vozi-phone:not(.mounted){width:110px;bottom:18px}
+}

@@ -1,0 +1,153 @@
+import {clip,filter,gain,smooth} from './sources'
+import type words from '../taxi/dialogue.json'
+
+export type Line=keyof typeof words
+export type Clip=Line|`to-${string}`
+export interface Rider {id:number;female:boolean}
+export interface Voice {
+  prepare(person:Rider,lines:Clip[]):void
+  say(person:Rider,lines:Clip[],interrupt?:boolean):void
+  stop():void
+  readonly mouth:number|undefined
+  readonly talking:boolean|undefined
+}
+type ClipData={buffer:AudioBuffer,level:Float32Array}
+type Play={data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
+const fps=60
+const file=(person:Rider,line:Clip)=>(person.female?'f-':'m-')+line
+
+// Keep a short loudness contour from the decoded sound, so jaw motion
+// follows syllables and pauses even at unusually high or low frame rates.
+function analyse(buffer:AudioBuffer):ClipData{
+  const samples=buffer.getChannelData(0),chunk=buffer.sampleRate/fps
+  const level=new Float32Array(Math.ceil(buffer.duration*fps))
+  for(let i=0;i<level.length;i++){
+    let energy=0
+    const start=Math.floor(i*chunk),end=Math.min(samples.length,Math.floor((i+1)*chunk))
+    for(let j=start;j<end;j++)energy+=samples[j]*samples[j]
+    level[i]=clip(Math.sqrt(energy/chunk)*4.55-.055)
+  }
+  return {buffer,level}
+}
+
+export class PassengerVoices implements Voice{
+  private readonly clips=new Map<string,Promise<ClipData|undefined>>()
+  private readonly out:GainNode
+  private readonly pan:StereoPannerNode
+  private readonly ctx:BaseAudioContext
+  private queue:Play[]=[]
+  private active?:Play
+  private generation=0
+  private pending=0
+  private enabled=true
+  private paused=false
+  private available=false
+  constructor(bus:AudioNode){
+    this.ctx=bus.context
+    const pan=this.pan=this.ctx.createStereoPanner()
+    pan.connect(filter(bus,'highpass',85))
+    pan.pan.value=.37
+    this.out=gain(pan,.98)
+  }
+  private read(key:string){
+    const old=this.clips.get(key)
+    if(old){this.clips.delete(key);this.clips.set(key,old);return old}
+    const decoded=fetch('./audio/dialogue/'+key+'.mp3')
+      .then(response=>{
+        if(!response.ok)throw Error('Missing line')
+        return response.arrayBuffer()
+      })
+      .then(bytes=>this.ctx.decodeAudioData(bytes)).then(analyse)
+      .catch(()=>{this.clips.delete(key);return undefined})
+    this.clips.set(key,decoded)
+    if(this.clips.size>24)this.clips.delete(this.clips.keys().next().value!)
+    return decoded
+  }
+  prepare(who:Rider,lines:Clip[]){
+    if(this.enabled)for(const line of lines)void this.read(file(who,line))
+  }
+  setEnabled(on:boolean){
+    if(!on)this.stop()
+    this.enabled=on
+  }
+  position(inside:boolean,yaw:number){
+    const t=this.ctx.currentTime
+    smooth(this.out.gain,inside?.98:.56,t,.11)
+    smooth(this.pan.pan,inside?.48*Math.sin(1.25-yaw):.11,t,.06)
+  }
+  get talking(){
+    return this.enabled&&this.available?!!this.active||this.pending>0:undefined
+  }
+  get mouth(){
+    if(!this.enabled||!this.available)return
+    const a=this.active
+    if(!a)return 0
+    const f=Math.round((a.from+(this.ctx.currentTime-a.started)*a.rate+.027)*fps)
+    const k=a.data.level
+    return ((k[f-1]||0)+2*(k[f]||0)+(k[f+1]||0))*.25
+  }
+  say(person:Rider,lines:Clip[],interrupt=false){
+    if(!this.enabled||!lines.length)return
+    // Give the rider time to finish a question before a fast player's
+    // response. Immediate safety and route changes supersede any chatter.
+    if(interrupt)this.stop()
+    const ticket=this.generation
+    const rate=[1.015,1,.97,1.054,.963,1.04,.967,1.017][person.id%8]
+    this.pending++
+    void Promise.all(lines.map(key=>this.read(file(person,key)))).then(buffers=>{
+      if(this.generation!==ticket)return
+      this.pending--
+      this.available=buffers.some(Boolean)
+      for(const data of buffers)if(data)this.queue.push({data,rate,from:0,started:0})
+      this.advance()
+    })
+  }
+  private advance(){
+    if(this.paused||this.active)return
+    const next=this.queue.shift()
+    if(!next)return
+    this.active=next
+    const ctx=this.ctx
+    next.started=ctx.currentTime+.028
+    const src=next.node=ctx.createBufferSource()
+    const send=next.send=gain(this.out)
+    send.gain.linearRampToValueAtTime(1,next.started+.015)
+    src.buffer=next.data.buffer
+    src.playbackRate.value=next.rate
+    src.connect(send)
+    src.onended=()=>{
+      src.disconnect()
+      send.disconnect()
+      if(this.active===next&&src===next.node){
+        this.active=undefined
+        this.advance()
+      }
+    }
+    src.start(next.started,next.from)
+  }
+  private halt(resume:boolean){
+    const a=this.active
+    this.active=undefined
+    if(a){
+      const t=this.ctx.currentTime
+      a.send?.gain.cancelScheduledValues(t)
+      a.send?.gain.setTargetAtTime(0,t,.011)
+      a.node?.stop(t+.05)
+      a.from+=Math.max(0,t-a.started)*a.rate
+      if(resume&&a.from<a.data.buffer.duration-.025)this.queue.unshift(a)
+    }
+  }
+  pause(value:boolean){
+    if(value===this.paused)return
+    this.paused=value
+    if(value)this.halt(true)
+    else this.advance()
+  }
+  stop(){
+    this.generation++
+    this.queue=[]
+    this.pending=0
+    this.available=false
+    this.halt(false)
+  }
+}

@@ -1,0 +1,332 @@
+import type { Tyre } from './tyre'
+import type { DriveInput, Gear, Transmission } from './types'
+
+export const DT = 1 / 120
+export const MASS = 775 // 700 kg car plus 75 kg driver
+export const RADIUS = 0.275
+export const HALF_BASE = 1.075
+export const HALF_TRACK = 0.66
+export const GRAVITY = 9.81
+export const FRONT_WEIGHT = 0.6
+
+export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
+
+// Zastava Yugo 45, FIA form A-5244 §§603, 605. The zeroth ratio is reverse.
+// https://historicdb.fia.com/car/zastava-yugo-45
+const RATIO = [52 / 14, 43 / 12, 38 / 17, 57 / 39, 61 / 59].map(g => (g * 64) / 17)
+// Aggregate drivetrain losses tuned against the stock car's acceleration.
+const EFFICIENCY = [0.83, 0.855, 0.857, 0.866, 0.87]
+const RPM_FACTOR = 30 / (Math.PI * RADIUS)
+const IDLE = 880
+const SHIFT_DURATION = 0.39
+// Extra crank torque by gear. Keep the short first gear near the grip
+// limit and save the full shot for an overtake in the taller ratios.
+const SHOT_NM = [0, 38, 68, 80, 80]
+const VALVE_RESPONSE = 1 - Math.exp(-DT / 0.08)
+const SLIP_RESPONSE = 1 - Math.exp(-DT / 0.04)
+
+// Approximation to a healthy 903 cc engine. Peak 62 Nm at 3000 rpm, 33 kW at 5600.
+const TORQUE = [
+  [0, 0],
+  [900, 39],
+  [1700, 54],
+  [2400, 59.2],
+  [3000, 62],
+  [4200, 60.3],
+  [5000, 57.8],
+  [5600, 56.3],
+  [5800, 53.9],
+  [6100, 49],
+  [6300, 0],
+]
+
+function engineTorque(rpm: number) {
+  for (let i = 1; i < TORQUE.length; i++) {
+    const [hi, b] = TORQUE[i]
+    if (hi >= rpm) {
+      const [lo, a] = TORQUE[i - 1]
+      return a + ((b - a) * (rpm - lo)) / (hi - lo)
+    }
+  }
+  return 0
+}
+
+function speedGear(speed: number): Gear {
+  return speed < -0.1 ? -1 : speed < 10 ? 1 : speed < 16 ? 2 : speed < 25 ? 3 : 4
+}
+
+/** The driver shifts the period four-speed gearbox and slips the clutch at launch. */
+export class Powertrain {
+  gear: Gear = 1
+  transmission: Transmission = 'auto'
+  clutch = 0
+  stalled = false
+  private stalledFor = 0
+  get shifting() {
+    return this.shiftLeft > 0
+  }
+  rpm = IDLE
+  boost = 0
+  private metering = 1
+  brake = 0
+  digitalBrake = false
+  holding = true
+  private matching = 0
+  private shiftLeft = 0
+  private reverseWait = 0
+  private accelerator = 0
+
+  private cutNitro() {
+    this.boost = 0
+    this.metering = 1
+  }
+
+  reset(speed: number) {
+    this.cutNitro()
+    this.digitalBrake = false
+    this.gear = this.transmission === 'clutch' && Math.abs(speed) < 0.1 ? 0 : speedGear(speed)
+    this.clutch = 0
+    this.stalled = false
+    this.stalledFor = 0
+    this.rpm = clamp(Math.abs(speed) * RPM_FACTOR * RATIO[Math.max(0, this.gear)], IDLE, 6300)
+    this.pedal =
+      this.throttleTarget =
+      this.brake =
+      this.matching =
+      this.shiftLeft =
+      this.reverseWait =
+      this.accelerator =
+        0
+    this.holding = Math.abs(speed) < 0.1
+  }
+
+  mode(next: Transmission, speed: number) {
+    this.cutNitro()
+    this.transmission = next
+    this.gear = next === 'clutch' && Math.abs(speed) < 1.2 ? 0 : speedGear(speed)
+    this.stalled = false
+    this.stalledFor = 0
+    this.rpm = Math.max(this.rpm, IDLE)
+    this.clutch = 0
+    this.matching = this.shiftLeft = this.reverseWait = this.accelerator = this.pedal = this.throttleTarget = 0
+  }
+
+  select(target: Gear, speed: number, pedal: number): string {
+    if (this.transmission === 'auto') return 'Switch to manual with G'
+    if (target === this.gear) return ''
+    if (this.transmission === 'clutch' && pedal < 0.65 && this.clutch < 0.65) return 'Hold Shift to use the clutch'
+    if ((target < 0 && speed > 0.85) || (target > 0 && speed < -0.85)) return 'Stop before reversing direction'
+    if (target !== 0 && Math.abs(speed) * RPM_FACTOR * RATIO[Math.max(0, target)] > 6500)
+      return 'Too fast for that gear'
+    this.gear = target
+    this.cutNitro()
+    this.clutch = 1
+    this.shiftLeft = this.transmission === 'manual' ? SHIFT_DURATION : 0.119
+    this.matching = this.transmission === 'manual' && target !== 0 ? SHIFT_DURATION + 0.32 : 0
+    this.accelerator = 0
+    return ''
+  }
+  restart(pedal: number) {
+    if (!this.stalled) return ''
+    if (this.gear !== 0 && pedal < 0.65 && this.clutch < 0.65) return 'Depress clutch or select neutral'
+    this.stalled = false
+    this.stalledFor = 0
+    this.rpm = 1040
+    this.shiftLeft = 0.19
+    return ''
+  }
+
+  get engineLoad() {
+    return this.accelerator
+  }
+  private throttleTarget = 0
+  private pedal = 0
+
+  /** Select a ratio before applying pedal pressure. Auto uses the same
+   * clutch, engine, brakes and open differential as the manual modes. */
+  step(input: DriveInput, speed: number, lateralSpeed: number) {
+    const v = Math.abs(speed)
+    const auto = this.transmission === 'auto'
+    const assist = this.transmission !== 'clutch'
+    let gas = clamp(input.throttle)
+    let brake = clamp(input.brake)
+    this.shiftLeft = Math.max(0, this.shiftLeft - DT)
+    if (auto) {
+      if (brake > 0) gas = 0
+      const reverse = brake > 0 && !input.brakeOnly && !input.handbrake
+      if (reverse && speed > 0.35) this.reverseWait = 0.28
+      else this.reverseWait = reverse ? Math.max(0, this.reverseWait - DT) : 0
+      if (reverse && speed < 0.35 && this.reverseWait <= 0) {
+        if (this.gear > 0) this.changeDirection(-1)
+        gas = brake
+        brake = 0
+      } else if (gas > 0 && speed < -0.35) {
+        brake = gas
+        gas = 0
+      } else if (gas > 0 && this.gear < 0) this.changeDirection(1)
+      if (!this.shifting && this.gear > 0) {
+        const geared = v * RPM_FACTOR * RATIO[this.gear]
+        if (this.gear < 4 && geared > 3400 + 2380 * gas && gas > 0.1) {
+          this.gear = (this.gear + 1) as Gear
+          this.clutch = 1
+          this.shiftLeft = SHIFT_DURATION
+          this.matching = this.shiftLeft + 0.32
+        } else if (this.gear > 1 && geared < 1350 + 1300 * gas) {
+          this.gear = (this.gear - 1) as Gear
+          this.clutch = 1
+          this.shiftLeft = SHIFT_DURATION * 0.75
+          this.matching = this.shiftLeft + 0.32
+        }
+      }
+    }
+    // Take up master-cylinder slack before full brake pressure. A quick
+    // key tap now lets the driver trim speed without instantly locking up.
+    this.pedal +=
+      (brake - this.pedal) *
+      (1 - Math.exp(-DT / (brake > this.pedal ? (input.digitalPedals ? 0.066 : 0.033) : 0.026)))
+    if (!brake && this.pedal < 0.001) this.pedal = 0
+    if (brake > 0) this.digitalBrake = Boolean(input.digitalPedals)
+    this.brake = this.pedal
+    this.holding =
+      ((!gas && (brake > 0 || input.handbrake || assist)) || this.stalled) &&
+      v < (this.holding ? 0.32 : 0.095) &&
+      Math.abs(lateralSpeed) < 0.33
+    // The assisted driver lifts on the way up and blips on the way
+    // down. A clutch-mode driver chooses the revs with the accelerator.
+    this.matching = Math.max(0, this.matching - DT)
+    this.throttleTarget = this.stalled ? 0 : gas
+    if (this.matching > 0) {
+      const rpm = v * RPM_FACTOR * RATIO[Math.max(0, this.gear)]
+      const error = rpm - this.rpm
+      const blip = clamp((error - 80) / 950) * 0.94
+      if (this.shiftLeft > 0.09) this.throttleTarget = blip
+      else if (rpm > IDLE && error < -180) this.throttleTarget = gas * clamp((error + 640) / 460)
+      else if (!this.shifting) this.matching = 0
+    }
+    const response = this.throttleTarget > this.accelerator ? (input.digitalPedals ? 10 : 14) : 26
+    this.accelerator += (this.throttleTarget - this.accelerator) * (1 - Math.exp(-DT * response))
+    if (this.stalled || this.accelerator < 0.0001) this.accelerator = 0
+    const gate = assist ? clamp(this.shiftLeft / (SHIFT_DURATION * 0.55)) : this.shifting ? 1 : 0
+    const pedal = Math.max(auto ? 0 : clamp(input.clutch ?? 0), gate)
+    this.clutch += clamp(pedal - this.clutch, -DT * (assist ? 6 : 2.25), DT * 17)
+  }
+
+  /** Meter the bottle in fixed ticks. Shifting, braking and coasting
+   * close the valve immediately. The same response on opening and closing
+   * keeps repeated short taps from delivering more than the metered dose. */
+  inject(input: DriveInput, speed: number, seconds: number) {
+    if (!this.boost && seconds <= 0) return 0
+    if (
+      this.stalled || this.rpm < 550 || this.shifting || this.matching > 0 || this.gear <= 0 || this.holding ||
+      this.clutch > 0.1 || (input.clutch ?? 0) > 0.1 || input.handbrake || input.brake > 0 ||
+      this.brake > 0.05 || input.throttle < 0.1 || speed < -0.03
+    ) {
+      this.cutNitro()
+      return 0
+    }
+    const used = this.rpm < 6700 ? clamp(seconds, 0, DT) : 0
+    this.boost += (used / DT - this.boost) * VALVE_RESPONSE
+    if (this.boost < 0.0001) this.cutNitro()
+    return used
+  }
+
+  /**
+   * Both outputs of an open differential see the same torque. Their mean
+   * speed turns the input shaft. Solve for a clutch torque which matches
+   * crank and shaft at the end of this time step, within the torque the
+   * pressure plate can actually transmit. A spinning wheel can therefore
+   * flare the engine, and a locked one can stall it.
+   */
+  drive(left: Tyre, right: Tyre) {
+    const index = Math.max(0, this.gear)
+    const lever = Math.sign(this.gear) * RATIO[index]
+    const ratio = lever * RPM_FACTOR * 0.5
+    // Gearbox losses oppose the flow of power in either direction.
+    const output = lever / (2 * RADIUS)
+    const drive = output * EFFICIENCY[index],
+      coast = output / EFFICIENCY[index]
+    const assist = this.transmission !== 'clutch'
+    const contact = this.gear === 0 ? 0 : 1 - this.clutch
+    const shaft = (left.tread + right.tread) * ratio
+    const gas = this.accelerator
+    const governor = clamp((IDLE + 67 - this.rpm) * 0.13, 0, 26)
+    const pumping = (6.9 + 0.00148 * this.rpm) * (1 - gas)
+    // While slipping away from rest, take up the slack with the idle
+    // circuit. Low trigger pressure should be enough to creep into a bay.
+    const launch = IDLE + gas * 1370
+    const starting = assist && shaft < launch && this.gear !== 0 && gas > 0.001 && !this.holding
+    const reserve = starting ? clamp((1800 - this.rpm) / 580) * clamp(gas * 5) : 0
+    // The shot goes through the same clutch, differential and tyres as
+    // combustion torque. Ease it off if a front tyre spins or the engine
+    // approaches its temporary rev ceiling.
+    let shot = 0
+    if (this.boost) {
+      const allowance = clamp((0.17 - Math.max(left.slipRatio, right.slipRatio)) / 0.08)
+      this.metering += (allowance - this.metering) * SLIP_RESPONSE
+      shot = this.boost * SHOT_NM[index] * gas * clamp((6750 - this.rpm) / 600) * this.metering
+    }
+    const engine = engineTorque(this.rpm) * gas + shot + governor - pumping * (1 - reserve)
+    const rpmPerNm = (DT * 30) / (Math.PI * 0.125)
+    const free = this.stalled ? 0 : this.rpm + engine * rpmPerNm
+    // The kit adds clamp load in proportion to the extra torque. The
+    // clutch pedal and shift cut still disconnect the wheels completely.
+    let capacity = (this.stalled ? 15 : 103 + shot) * contact * contact
+    if (this.matching > 0) capacity = Math.min(capacity, 66)
+    if (assist && shaft < launch) {
+      const bite = this.throttleTarget ? 1 : clamp(gas * 1.6)
+      capacity = starting ? Math.min(capacity, bite * Math.max(0, engine + (this.rpm - launch) * 0.018)) : 0
+    }
+    let torque = 0
+    if (capacity > 0) {
+      const residual = (t: number) => {
+        const f = t * (t >= 0 ? drive : coast)
+        return free - (this.stalled ? 0 : t * rpmPerNm) - (left.predict(f) + right.predict(f)) * ratio
+      }
+      let a = -capacity,
+        b = capacity
+      let ra = residual(a)
+      if (ra <= 0) torque = a
+      else {
+        let rb = residual(b)
+        if (rb >= 0) torque = b
+        else {
+          // Bracket the monotone root, including the change in slope at
+          // brake lock and at tyre saturation. Halve a stale endpoint's
+          // weight to avoid sticking to the steep side of the curve.
+          let last = 0
+          for (let i = 0; i < 12; i++) {
+            torque = a + (b - a) * (ra / (ra - rb))
+            const r = residual(torque)
+            if (Math.abs(r) < 0.025 || b - a < 0.0005) break
+            if (r > 0) {
+              a = torque
+              ra = r
+              if (last > 0) rb *= 0.5
+              last = 1
+            } else {
+              b = torque
+              rb = r
+              if (last < 0) ra *= 0.5
+              last = -1
+            }
+          }
+        }
+      }
+    }
+    if (!this.stalled) {
+      this.rpm = clamp(free - torque * rpmPerNm, assist ? IDLE : 0, 6800)
+      this.stalledFor = !assist && this.rpm < 425 ? this.stalledFor + DT : 0
+      if (this.stalledFor > 0.057) {
+        this.stalled = true
+        this.cutNitro()
+        this.rpm = this.accelerator = 0
+      }
+    }
+    return torque * (torque >= 0 ? drive : coast)
+  }
+
+  private changeDirection(gear: Gear) {
+    this.gear = gear
+    this.matching = this.shiftLeft = this.accelerator = this.pedal = 0
+  }
+}

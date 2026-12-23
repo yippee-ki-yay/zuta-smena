@@ -1,0 +1,565 @@
+import {separation} from '../yielding'
+import {dist,heading,clamp,random,onSeg,laneOffset,type XYZ,type Road} from '../geo'
+import {fleetDimensions} from '../fleet'
+import type {Agent} from '../traffic'
+import type {VehicleState,Collider} from '../physics'
+import {lightPhase} from '../pavement'
+import {railDist,type Circuit,type TramNetwork,type Marker,type Schedule} from './network'
+
+export type Type='tatra'|'urbos'
+export const lengths:Record<Type,number[]>={tatra:[9.055,9.055],urbos:[7.236,6.745,4.4,6.745,7.236]}
+export const sizeOf=(type:Type)=>type==='urbos'?32.362:18.11
+export interface Section extends XYZ {
+  id:string
+  width:number
+  length:number
+  heading:number
+  pitch:number
+  speed:number
+  vx:number
+  vz:number
+}
+export type TramCar=Pick<Agent,'x'|'y'|'z'|'heading'|'speed'|'vx'|'vz'|'type'|'parked'>
+export type Driver=Pick<VehicleState,'x'|'y'|'z'|'heading'|'speed'|'vx'|'vz'>
+type Moving=Driver|TramCar|Section
+const widthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].width:'width' in v?v.width:1.57
+const lengthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].length:'length' in v?v.length:3.51
+const spacing=(a:XYZ,b:XYZ)=>Math.hypot(a.x-b.x,a.z-b.z)
+const forecastTimes=[.28,.63,1.05,1.54,2.1,2.73]
+function overlap(a:Moving,b:Moving,pad:number){
+  const x=a.x-b.x,z=a.z-b.z
+  if(Math.abs(a.y-b.y)>2.7)return false
+  const pw=Math.abs(Math.cos(a.heading-b.heading)),pl=Math.abs(Math.sin(a.heading-b.heading))
+  if(Math.abs(x*Math.cos(a.heading)+z*Math.sin(a.heading))>(widthOf(a)+pw*widthOf(b)+pl*lengthOf(b))/2+pad)return false
+  if(Math.abs(x*Math.sin(a.heading)-z*Math.cos(a.heading))>(lengthOf(a)+pw*lengthOf(b)+pl*widthOf(b))/2+pad)return false
+  return true
+}
+// Trams are constrained to their path. Other traffic can yield at a converging
+// rail crossing or follow the last section when sharing a lane.
+function following(a:Moving,b:Moving,v:number,giveWay:boolean){
+  const x=b.x-a.x,z=b.z-a.z
+  if(Math.abs(a.y-b.y)>3.7||x*x+z*z>64**2)return v
+  const c=Math.cos(a.heading),s=Math.sin(a.heading),path=Math.cos(a.heading-b.heading)
+  const along=s*x-c*z,lat=c*x+s*z
+  const cross=Math.abs(Math.sin(a.heading-b.heading)),across=c*b.vx+s*b.vz
+  const fwd=s*b.vx-c*b.vz
+  const tail=.5*(Math.abs(path)*lengthOf(b)+cross*widthOf(b))
+  const side=.5*(widthOf(b)*Math.abs(path)+cross*lengthOf(b))
+  const gap=along-tail-.5*lengthOf(a)
+  if(along<0||gap< -1.4&&Math.abs(path)<.8)return v
+  const limit=side+widthOf(a)*.5+.14
+  if(Math.abs(lat)>limit){
+    if(!giveWay&&path>.72&&gap<a.speed*.72+3.41&&Math.abs(lat)<limit+.94&&lat*across<-.01&&
+      Math.abs(lat+across*1.45)<limit+.32)return Math.min(v,Math.max(0,fwd-2.4))
+    if(!giveWay||Math.abs(path)>.85||Math.abs(lat)>27||along>31)return v
+    const t=Math.max(0,gap)/Math.max(2,a.speed)
+    if(lat*across<0&&Math.abs(lat+across*t)<limit+.85)return Math.min(v,Math.max(0,gap-2.3)*.82)
+    return v
+  }
+  if(path<-.77&&Math.abs(lat)>1.56)return v
+  if(!giveWay&&Math.abs(path)<.77&&Math.abs(across)>.25&&gap>3&&Math.abs(lat+across*gap/Math.max(2,a.speed))>limit)return v
+  if(gap<=.65)return 0
+  const safe=(giveWay?.89:1.12)*Math.max(0,a.speed)+1.6
+  const other=Math.max(0,fwd)
+  if(!giveWay&&path>.7){
+    // A car can stop appreciably shorter than the following tram. Hold
+    // enough separation for a hard stop even at the same initial speed.
+    const available=gap-1.72+other*other/13.8
+    v=Math.min(v,Math.sqrt(4.15*Math.max(0,available)))
+  }
+  if(gap<safe)return Math.max(0,Math.min(v,other+1.26*(gap-safe)))
+  return Math.min(v,Math.sqrt(other*other+Math.max(0,gap-safe)*(giveWay?5.95:4.51)))
+}
+
+export class Tram {
+  sections:Section[]=[]
+  length:number
+  width:number
+  dwell=0
+  doors=0
+  brake=false
+  speed=0
+  lastHalt?:Marker
+  halted=0
+  stalledTime=0
+  private redHold=0
+  private delay=0
+  private target=0
+  private forecasts:Section[][]=[]
+  private previous:Section[]
+  private nose:Section
+  private path:(XYZ&{direction:number;range:number})[]=[]
+  service:Schedule
+  constructor(public serial:number,public type:Type,public circuit:Circuit,public d:number){
+    this.length=sizeOf(type);this.width=type==='urbos'?2.30:2.20
+    this.service=circuit.service(d)
+    this.sections=lengths[type].map((length,i)=>({
+      id:'tram-'+serial+'-'+i,x:0,y:0,z:0,heading:0,pitch:0,
+      width:this.width,length,speed:0,vx:0,vz:0
+    }))
+    this.nose={...this.sections[0],length:0}
+    this.previous=this.sections.map(p=>({...p}))
+    this.pose()
+  }
+  private pose(d=this.d,sections=this.sections){
+    const rail=this.circuit
+    const live=sections===this.sections
+    const set=(i:number,p:XYZ,angle:number,pitch:number)=>{
+      const a=sections[i]
+      a.x=p.x;a.y=p.y;a.z=p.z
+      a.heading=angle;a.pitch=pitch
+      a.vx=Math.sin(angle)*this.speed;a.vz=-Math.cos(angle)*this.speed
+      a.speed=this.speed
+    }
+    const at=(p:XYZ,a:number,l:number,dy=0)=>({x:p.x+l*Math.sin(a),y:p.y+dy,z:p.z-l*Math.cos(a)})
+    const tangent=(dist:number,l:number)=>{
+      const a=rail.at(d-dist-l),b=rail.at(d-dist+l)
+      return [heading(a,b),Math.atan2(b.y-a.y,2*l)]
+    }
+    if(this.type==='tatra'){
+      // Two trucks 8.9 m apart carry two independently yawing bodies. On a
+      // bend the shared pivot lies at the intersection of two 4.45 m arms.
+      const a=rail.at(d-4.605),b=rail.at(d-13.505),mid=rail.at(d-9.055)
+      const L=dist(a,b),m={x:(a.x+b.x)*.5,y:mid.y,z:(a.z+b.z)*.5}
+      const sign=(mid.x-m.x)*(a.z-b.z)-(mid.z-m.z)*(a.x-b.x)>0?1:-1
+      const rise=Math.sqrt(Math.max(0,4.45**2-L*L*.25))
+      const hinge={x:m.x+sign*rise*(a.z-b.z)/L,z:m.z-sign*rise*(a.x-b.x)/L,y:m.y}
+      const front=heading(hinge,a),rear=heading(b,hinge)
+      set(0,at(a,front,.0775),front,live?tangent(4.605,3.8)[1]:0)
+      set(1,at(b,rear,-.0775),rear,live?tangent(13.505,3.8)[1]:0)
+    }else{
+      // CAF has three powered modules with two suspended saloons between
+      // them. Keep truck centres on the mapped line, even on tight loops.
+      const bogie=[4.938,16.181,27.424]
+      for(let i=0;i<3;i++){
+        const s=bogie[i],p=rail.at(d-s),[h,r]=tangent(s,2.46),shift=i===0?1.32:i===2?-1.32:0
+        set(i*2,at(p,h,shift,shift*Math.tan(r)),h,r)
+      }
+      for(const i of [1,3]){
+        const f=sections[i-1],b=sections[i+1]
+        const a=at(f,f.heading,-f.length*.5,-f.length*.5*Math.tan(f.pitch))
+        const c=at(b,b.heading,b.length*.5,b.length*.5*Math.tan(b.pitch))
+        set(i,{x:(a.x+c.x)*.5,y:(a.y+c.y)*.5,z:(a.z+c.z)*.5},heading(c,a),Math.atan2(a.y-c.y,dist(a,c)))
+      }
+    }
+    if(!live)return
+    this.service=rail.service(d)
+    const p=this.circuit.at(this.d)
+    Object.assign(this.nose,this.sections[0],p,{length:0,heading:heading(this.circuit.at(this.d-1.5),this.circuit.at(this.d+2.5))})
+  }
+  blocked(a:Moving,margin=.3){
+    return this.sections.some(b=>spacing(a,b)<16&&overlap(b,a,margin)&&overlap(a,b,margin))
+  }
+  private plan(clock:number){
+    const {circuit:c,d}=this
+    const top=this.type==='urbos'?13.25:12.4
+    let limit=top
+    const all=c.events
+    const start=c.firstEvent(Math.max(0,d-12))
+    for(let j=0;j<all.length;j++){
+      const e=all[(start+j)%all.length]
+      const delta=c.relative(e.d,d)
+      if(delta>88)break
+      if(e.speed!==undefined){
+        if(delta>=-11)limit=Math.min(limit,Math.sqrt(e.speed**2+2.4*Math.max(0,delta-2.1)))
+        continue
+      }
+      if(e.stop){
+        const gap=delta+Math.min(9.2,this.length*.42)
+        if(this.lastHalt===e||gap< -1.45)continue
+        if(gap<.54&&this.speed<.88){
+          this.dwell=6.8+(this.serial%4)*.55
+          this.lastHalt=e;this.halted++
+          this.redHold=0
+          this.speed=0
+          return 0
+        }
+        if(gap>=-.1)limit=Math.min(limit,Math.sqrt(2.25*Math.max(0,gap)))
+      }else if(e.signal!==undefined){
+        const phase=lightPhase(clock,e.signal),gap=delta-2.7
+        if(gap< -1.1||phase==='green'||(phase==='amber'&&gap<.5*this.speed*this.speed/1.8))continue
+        if(gap<1.6)this.redHold=.4
+        limit=Math.min(limit,Math.sqrt(3.83*Math.max(0,gap)))
+      }
+    }
+    return limit
+  }
+  // Reserve the actual sweep through junctions ahead of the leading end.
+  // The section boxes alone cannot warn a car about a tram rounding a bend.
+  private reserve(){
+    const path=this.path
+    let last:XYZ=this.nose,n=0
+    for(let range=1.1;range<12+this.speed*3.33;range+=1.86){
+      const p=this.circuit.at(this.d+range)
+      const direction=heading(last,p)
+      const next=path[n]??{x:0,y:0,z:0,range,direction}
+      next.x=p.x;next.y=p.y;next.z=p.z;next.direction=direction
+      path[n++]=next;last=next
+    }
+    path.length=n
+  }
+  private approach(a:Moving,v:number){
+    // A stopped or slow vehicle may leave its rear in the swept path.
+    // Check on the actual curve instead of extrapolating the tangent.
+    if(Math.abs(a.y-this.nose.y)>3.8||spacing(this.nose,a)>55)return v
+    const c=Math.cos(a.heading),s=Math.sin(a.heading)
+    const x=(a.x-this.nose.x)*Math.sin(this.nose.heading)-(a.z-this.nose.z)*Math.cos(this.nose.heading)
+    if(x<0)return v
+    for(const p of this.path){
+      const dx=a.x-p.x,dz=a.z-p.z
+      const ahead=dx*s-dz*c
+      if(Math.abs(ahead)>lengthOf(a)*.5+1.62||Math.abs(dx*c+dz*s)>widthOf(a)*.5+1.55)continue
+      const angle=Math.cos(p.direction-a.heading)
+      if(angle>.73&&a.speed>.42)continue
+      if(a.speed>4.7&&p.range>2+this.speed*this.speed/3.6&&
+        ahead+a.speed*p.range/Math.max(2,this.speed)>lengthOf(a)*.5+2.1)continue
+      return Math.min(v,Math.sqrt(Math.max(0,p.range-1.69)*2.93))
+    }
+    return v
+  }
+  // A tram can sweep a lane well after the leading cab clears it.
+  // Predict articulated poses on the track for cars merging alongside.
+  private swept(a:Agent,v:number){
+    if(!a.route||!this.forecasts.length)return v
+    const pace=Math.max(a.speed,Math.min(v,2.6))
+    let last:XYZ=a
+    for(let i=0;i<forecastTimes.length;i++){
+      const distance=pace*forecastTimes[i]
+      const p=a.route.target(distance)
+      const h=heading(last,p)
+      last=p
+      for(const b of this.forecasts[i]){
+        if(Math.abs(p.x-b.x)>12||Math.abs(p.z-b.z)>12||Math.abs(p.y-b.y)>2.6)continue
+        if(separation({...p,type:a.type,heading:h},b)>.31)continue
+        // Braking while already crossing can leave the car on the track.
+        if(separation(a,b)<.16)return v
+        const lead=(a.x-this.nose.x)*Math.sin(this.nose.heading)-(a.z-this.nose.z)*Math.cos(this.nose.heading)
+        if(lead>lengthOf(a)*.5&&Math.cos(a.heading-this.nose.heading)>.73)return v
+        return Math.min(v,Math.sqrt(5.25*Math.max(0,distance-2.76)))
+      }
+    }
+    return v
+  }
+  private ahead:Section[][]=[]
+  private sampledAt=NaN
+  // Cars alongside the tram need room for one trailing section
+  // to straighten when it pulls away. Test the actual turning envelope
+  // against where the car could stop after one more planning interval.
+  swingBlocked(a:Agent){
+    if(!a.route)return false
+    const tail=this.sections[this.sections.length-1]
+    if(Math.abs(a.y-tail.y)>2.6||spacing(a,tail)>14||Math.cos(a.heading-tail.heading)<.7||
+       Math.abs(Math.sin(this.sections[0].heading-tail.heading))<.08)return false
+    if(this.sampledAt!==this.d){
+      this.sampledAt=this.d
+      for(let i=0;i<12;i++){
+        const pose=this.ahead[i]??=this.sections.map(p=>({...p}))
+        this.pose(this.d+(i+1)*tail.length/12,pose)
+      }
+    }
+    const span=a.type===4?3.7:1.9
+    const d=.27+a.speed*.12+a.speed*a.speed/9.7
+    const f=a.route.target(d+span),r=a.route.target(d-span),m=a.route.target(d)
+    const q={type:a.type,x:m.x*.52+(r.x+f.x)*.24,z:m.z*.52+(r.z+f.z)*.24,
+      y:m.y,heading:heading(r,f)}
+    for(const pose of this.ahead){
+      const b=pose[pose.length-1],gap=separation(q,b)
+      if(gap<.19&&gap<separation(a,b)-.001)return true
+    }
+    return false
+  }
+  crossing(a:Agent,v:number){
+    if(!a.route||Math.abs(a.y-this.nose.y)>3.7||spacing(this.nose,a)>56)return v
+    if(this.swingBlocked(a))return 0
+    // A saloon or the tail can be across a side street long after the
+    // leading cab has cleared it. Use the car's own planned turn here.
+    const braking=Math.min(31,5+a.speed*a.speed/8.6)
+    let last:XYZ=a
+    for(let d=1.62;d<braking;d+=1.62){
+      const p=a.route.target(d)
+      const angle=heading(last,p)
+      last=p
+      for(const b of this.sections){
+        if(Math.abs(p.x-b.x)>12||Math.abs(p.z-b.z)>12)continue
+        const q={x:p.x,y:p.y,z:p.z,heading:angle,speed:a.speed,type:a.type,parked:false,vx:a.vx,vz:a.vz}
+        if(overlap(q,b,.19)&&overlap(b,q,.19)){
+          // A car may need to slow both for the present section and
+          // an articulated tail that has yet to swing into the lane.
+          const now=Math.min(v,Math.sqrt(Math.max(0,d-2.61)*5.58))
+          if(now>0&&this.speed>=.38&&b!==this.sections[0]&&Math.cos(angle-b.heading)>.7){
+            return this.swept(a,now)
+          }
+          return now
+        }
+      }
+    }
+    if(this.speed<.38)return v
+    v=this.swept(a,v)
+    const half=lengthOf(a)*.5
+    // Keep the crossing clear if it is too late to pass the approaching
+    // tram. Once across the stop line, let the vehicle leave the track.
+    const limit=Math.min(36,8+3.12*a.speed)+half
+    let prev:XYZ=a
+    for(let q=1.56;q<limit;q+=1.56){
+      const point=a.route.target(q)
+      for(const p of this.path){
+        const x=p.x-point.x,z=p.z-point.z
+        if(x*x+z*z>5.96||Math.abs(p.y-point.y)>2.95)continue
+        if(Math.abs(Math.cos(p.direction-heading(prev,point)))>.84)continue
+        const gap=q-half-.82
+        if(gap<-.02)return v
+        const time=(q+half+2.16)/Math.max(2.55,a.speed)
+        if((p.range-1.82)/(this.speed+1.08)>time+.41)continue
+        return Math.min(v,Math.sqrt(5.42*Math.max(0,gap-1.73)))
+      }
+      prev=point
+    }
+    return v
+  }
+  brakingFor(a:TramCar){
+    if(this.speed<1||spacing(a,this.nose)>55)return false
+    return following(this.nose,a,this.approach(a,this.speed),false)<this.speed-.7
+  }
+  private junction(b:Tram,v:number){
+    if(spacing(this.nose,b.nose)>85||Math.abs(this.nose.y-b.nose.y)>4.1)return v
+    let best=Infinity,own=0,their=0
+    for(const p of this.path){
+      for(const c of b.sections){
+        const x=p.x-c.x,z=p.z-c.z
+        if(x*x+z*z>44||Math.abs(p.y-c.y)>2.9)continue
+        const sin=Math.sin(c.heading),cos=Math.cos(c.heading)
+        const swept=.145+Math.min(.35,Math.abs(Math.sin(c.heading-p.direction))*.92)
+        if(Math.abs(x*cos+z*sin)>(this.width+b.width)/2+swept||Math.abs(x*sin-z*cos)>c.length/2+.73)continue
+        v=Math.min(v,Math.sqrt(Math.max(0,p.range-3.03)*2.77))
+      }
+      for(const q of b.path){
+        const x=p.x-q.x,z=p.z-q.z
+        if(x*x+z*z>7.01||Math.abs(p.y-q.y)>2.9)continue
+        const score=p.range+q.range+.02*(x*x+z*z)
+        if(score<best){best=score;own=p.range;their=q.range}
+      }
+    }
+    if(best===Infinity)return v
+    // Both trams choose the same priority where the two swept paths meet.
+    // A stopped vehicle still occupies its physical footprint, checked above.
+    const aTime=own/Math.max(.92,this.speed),bTime=their/Math.max(.92,b.speed)
+    if((Math.abs(aTime-bTime)<1.06?this.serial>b.serial:aTime>bTime)&&b.speed>.24){
+      v=Math.min(v,Math.sqrt(Math.max(0,own-3.32)*2.72))
+    }
+    return v
+  }
+  private check(roadUsers:TramCar[],player:Driver,other:Tram[],limit:number){
+    this.reserve()
+    if(this.speed>.27&&roadUsers.some(a=>!a.parked&&spacing(a,this.nose)<64)){
+      for(let i=0;i<forecastTimes.length;i++){
+        const positions=this.forecasts[i]??=this.sections.map(p=>({...p}))
+        this.pose(this.d+this.speed*forecastTimes[i],positions)
+      }
+    }else this.forecasts.length=0
+    let v=following(this.nose,player,this.approach(player,limit),false)
+    for(const car of roadUsers){
+      if(car.parked)continue
+      v=following(this.nose,car,this.approach(car,v),false)
+    }
+    for(const tram of other){
+      if(tram===this)continue
+      v=this.junction(tram,v)
+      for(const section of tram.sections)v=following(this.nose,section,this.approach(section,v),tram.serial<this.serial)
+    }
+    return v
+  }
+  // Last-resort stop if traffic cuts into a moving section's path between
+  // planning ticks. The player remains a dynamic contact in the physics world.
+  private tailBlocked(roadUsers:TramCar[]){
+    for(let i=0;i<this.sections.length;i++){
+      const b=this.sections[i]
+      for(const car of roadUsers){
+        if(Math.abs(car.x-b.x)>13||Math.abs(car.z-b.z)>13||Math.abs(car.y-b.y)>2.6)continue
+        const gap=separation(b,car)
+        if(gap<.018&&gap<separation(this.previous[i],car)-1e-5)return true
+      }
+    }
+    return false
+  }
+  start(roadUsers:TramCar[],player:Driver,clock:number,others:Tram[]){
+    this.speed=7+1.5*(this.serial%3)
+    this.speed=Math.min(this.speed,this.check(roadUsers,player,others,this.plan(clock)))
+    this.pose()
+  }
+  update(dt:number,clock:number,roadUsers:TramCar[],player:Driver,others:Tram[]){
+    this.delay-=dt
+    this.dwell=Math.max(0,this.dwell-dt)
+    this.redHold=Math.max(0,this.redHold-dt)
+    if(this.dwell>.01){
+      this.speed=0;this.brake=true;this.delay=0
+    }else{
+      if(this.delay<=0){
+        this.target=this.check(roadUsers,player,others,this.plan(clock))
+        this.delay=.078
+      }
+      const change=this.target-this.speed
+      const decel=change< -2.4?2.6:1.43
+      this.brake=change<-.14||this.target<.15
+      this.speed+=clamp(change,-dt*decel,dt*(this.type==='tatra'?1.08:1.19))
+      const prior=this.d
+      if(dt>0&&this.speed>0&&roadUsers.length){
+        for(let i=0;i<this.sections.length;i++)Object.assign(this.previous[i],this.sections[i])
+      }
+      this.d+=this.speed*dt
+      if(this.d>=this.circuit.length)this.d-=this.circuit.length
+      this.pose()
+      if(dt>0&&this.speed>0&&roadUsers.length&&this.tailBlocked(roadUsers)){
+        this.d=prior;this.speed=this.target=this.delay=0;this.brake=true
+        this.pose()
+      }
+    }
+    const open=this.dwell>1.12&&this.dwell<6.51+.55*(this.serial%4)
+    this.doors=clamp(this.doors+(open?dt:-dt)*1.29)
+    this.stalledTime=this.speed>.14||this.redHold>0||this.dwell>0?0:this.stalledTime+dt
+  }
+}
+
+export class TramService {
+  vehicles:Tram[]=[]
+  sections:Section[]=[]
+  density=1
+  private serial=0
+  private rng=random(567374)
+  private due=0
+  private first=true
+  private laneConflicts=new WeakMap<Road,Map<number,boolean>>()
+  constructor(public network:TramNetwork){}
+  clear(){
+    this.vehicles.length=0;this.sections.length=0
+  }
+  reset(s:Driver,cars:TramCar[],density=1){
+    this.clear();this.serial=0
+    this.due=0;this.rng=random(567374);this.density=density;this.first=true
+    this.update(0,s,cars,0)
+  }
+  private spawn(s:Driver,cars:TramCar[],clock:number){
+    const max=Math.min(6,Math.round(this.density*4))
+    if(this.vehicles.length>=max)return
+    const options:Array<{p:XYZ;dist:number;circuit:Circuit;d:number;sort:number}>=[]
+    for(const {circuit,d} of this.network.seeds.within(s.x,s.z,435)){
+      const p=circuit.at(d),distance=dist(p,s)
+      if(distance<(this.first?36:209)||distance>428)continue
+      const front=Math.sin(s.heading)*(p.x-s.x)-Math.cos(s.heading)*(p.z-s.z)
+      options.push({p,circuit,d,dist:distance,sort:distance+this.rng()*39+(front<8?128:0)})
+    }
+    options.sort((a,b)=>a.sort-b.sort)
+    for(const {p,circuit,d} of options){
+      if(this.vehicles.length>=max)break
+      if(this.vehicles.some(a=>a.sections.some(b=>dist(b,p)<(a.circuit===circuit?181:142))))continue
+      const type:Type=this.serial%3===0?'urbos':'tatra'
+      const t=new Tram(this.serial+1,type,circuit,d)
+      if(t.blocked(s,6)||cars.some(a=>t.blocked(a,1.25)||a.speed>3&&spacing(a,p)<46&&
+        t.blocked({...a,x:a.x+a.vx*1.52,z:a.z+a.vz*1.52},1.57)))continue
+      if(t.sections.some(b=>Math.abs(b.pitch)>.13||dist(s,b)<19))continue
+      this.vehicles.push(t);this.serial++
+      t.start(cars,s,clock,this.vehicles)
+    }
+  }
+  update(dt:number,s:Driver,cars:TramCar[],clock:number){
+    this.due-=dt
+    if(this.due<=0){
+      this.vehicles=this.vehicles.filter(t=>dist(s,t.sections[0])<538&&(t.stalledTime<37||dist(s,t.sections[0])<91))
+      this.spawn(s,cars,clock)
+      this.due=1.23;this.first=false
+      this.sections.length=0
+      for(const t of this.vehicles)this.sections.push(...t.sections)
+    }
+    for(const tram of this.vehicles)tram.update(dt,clock,cars,s,this.vehicles)
+  }
+  private opposing(road:Road,rev:boolean,lane:number){
+    if(road.bridge||road.tunnel||road.length<10)return false
+    let cache=this.laneConflicts.get(road)
+    if(!cache)this.laneConflicts.set(road,cache=new Map())
+    const key=rev?-lane-1:lane
+    const result=cache.get(key)
+    if(result!==undefined)return result
+    const offset=laneOffset(road,rev,lane)*(rev?-1:1)
+    let conflict=0
+    for(const seg of road.segments){
+      const n=Math.max(1,Math.ceil(seg.length/4.7))
+      const h=seg.angle+(rev?Math.PI:0)
+      for(let k=0;k<n;k++){
+        const p=onSeg(seg,(k+.5)/n,offset)
+        let danger=false
+        for(const e of this.network.edges.at(p.x,p.z)){
+          if(!(e.flags&2)||seg.elevated&&Math.abs(e.a.y-seg.ya)>3||railDist(e,p)>2.23**2)continue
+          if(Math.cos(h-heading(e.a,e.b))<-.953){danger=true;break}
+        }
+        conflict=danger?conflict+seg.length/n:0
+        if(conflict>8){cache.set(key,true);return true}
+      }
+    }
+    cache.set(key,false)
+    return false
+  }
+  occupied(a:Agent,margin=.75){
+    if(this.vehicles.some(t=>t.blocked(a,margin)||t.brakingFor(a)))return true
+    if(!a.route)return false
+    // Map-derived road widths sometimes put the outer lane on an opposing
+    // reservation. Reject that lane only when it runs along the opposing
+    // track for more than one sample, leaving genuine crossings usable.
+    for(const {path} of a.route.line)if(this.opposing(path.seg.road,path.rev,a.route.lane))return true
+    if(!this.vehicles.length)return false
+    let prev:XYZ=a
+    for(let d=4.2;d<=18;d+=4.55){
+      const p=a.route.target(d)
+      if(dist(p,prev)<1.2)break
+      const h=heading(prev,p)
+      prev=p
+      if(this.vehicles.some(t=>t.blocked({...a,x:p.x,z:p.z,y:p.y,heading:h},.72)))return true
+    }
+    return false
+  }
+  /** When vehicles have stopped on a curved crossing, a tangent projection
+   * can see a conflict between two parallel lanes which are actually diverging.
+   * Let the car pull away at walking speed if its actual swept volume is clear.
+   * Moving trams keep their normal priority at all times. */
+  private canEase(a:Agent){
+    if(!a.route)return false
+    let clear=false
+    const span=a.type===4?3.7:1.9
+    for(const b of this.sections){
+      if(Math.abs(a.y-b.y)>2.5||Math.abs(a.x-b.x)>22||Math.abs(a.z-b.z)>22)continue
+      if(b.speed>.08)return false
+      const gap=separation(a,b)
+      for(let i=1;i<=10;i++){
+        const d=i*.315,front=a.route.target(d+span),back=a.route.target(d-span),p=a.route.target(d)
+        const next=separation({x:p.x*.52+(front.x+back.x)*.24,z:p.z*.52+(front.z+back.z)*.24,
+          y:p.y,heading:heading(back,front),type:a.type},b)
+        if(next<.23&&next<gap+.003)return false
+      }
+      clear=true
+    }
+    return clear
+  }
+  private easing=new WeakSet<Agent>()
+  safeSpeed(a:Agent,target:number){
+    const wanted=target
+    for(const b of this.sections){
+      if(target<=0)break
+      target=following(a,b,target,true)
+    }
+    if(target>.03)for(const t of this.vehicles)target=t.crossing(a,target)
+    if(target<.25&&wanted>target&&(a.stuck>1.35||this.easing.has(a))&&this.canEase(a)&&!this.vehicles.some(t=>t.swingBlocked(a))){
+      this.easing.add(a)
+      return Math.min(wanted,1.55)
+    }
+    if(target>.25)this.easing.delete(a)
+    return target
+  }
+  colliders(x:number,z:number,r:number,out:Collider[]){
+    for(const t of this.vehicles){
+      const mass=t.type==='urbos'?47000:22750
+      for(const b of t.sections){
+        if(Math.abs(b.x-x)>r+6||Math.abs(b.z-z)>r+6)continue
+        out.push({kind:'box',id:b.id,x:b.x,y:b.y+.104,z:b.z,heading:b.heading,width:b.width-.043,
+          length:b.length-.088,height:3.02,mass,vx:b.vx,vz:b.vz,spin:0})
+      }
+    }
+  }
+}

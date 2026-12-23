@@ -1,0 +1,462 @@
+import {clamp,dist,type Roads,type XZ} from '../geo'
+import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
+import type {VehicleState} from '../physics'
+import {SlavijaRun} from '../slavija'
+import words from './dialogue.json'
+import type {Line,Clip,Voice} from '../audio/voices'
+import {CleanPass} from './clean-pass'
+import {ShiftBook} from './ledger'
+import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
+import {stops,type TaxiStop} from './stops'
+
+export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
+type Quote={price:number; duration:number; distance:number}
+export type KeyVisit={id:number;x:number;z:number;heading:number;elapsed:number}
+type Fare=Quote&{
+  id:number; name:string; female:boolean; pickup:TaxiStop; drop:TaxiStop
+  intro:boolean; original?:Quote; detour?:Quote
+  via?:TaxiStop; urgent:boolean
+}
+export type RideCue='request'|'accept'|'open'|'close'|'talk'|'success'|'late'|'fail'|'time'|'crash'|'bonus'
+export interface PassengerCue{
+  id:number;name:string;female:boolean;x:number;z:number;heading:number
+  stage:'offer'|'pickup'|'boarding'|'riding'|'leaving';talking:boolean;mouth?:number
+}
+
+export const shiftStart={x:792.042,z:204.236,h:-.8755057}
+const at=(id:string)=>stops.find(p=>p.id===id)!
+// A learner crossing the boulevard at 25 km/h can catch three red
+// phases. Give Mila's introductory trip time for those and a curb stop.
+const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
+  price:450,distance:432,duration:150,urgent:false}
+const women=['Jelena','Milica','Vesna','Anja','Mina','Nataša','Zorica','Teodora','Ivana','Sonja','Nina','Nevena']
+const men=['Milan','Dragan','Aleksa','Đorđe','Saša','Filip','Nemanja','Stefan','Vlada','Marko','Dušan','Luka']
+export const clock=(seconds:number)=>{
+  const n=Math.max(0,Math.ceil(seconds))
+  return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+}
+const goal=(p:TaxiStop,curb=true):Destination=>({...p,detail:p.street,curb})
+const destinationLine=(stop:TaxiStop):Clip=>`to-${stop.id}`
+const titleOf=(stop:TaxiStop)=>stop.title.split(' · ')[0]
+function selectName(k:number){
+  const female=k%4===1||k%4===0
+  const table=female?women:men
+  return {name:table[(Math.floor(k/2)*7+3)%table.length],female}
+}
+function position(roads:Roads,p:TaxiStop){
+  return {...p,y:roads.land.at(p.x,p.z)}
+}
+export function approach(roads:Roads,s:Position,stop:TaxiStop){
+  return routeBetween(roads,s,goal(stop))||routeBetween(roads,s,goal(stop,false))
+}
+// Price and time are gameplay values. The budget includes lights, sharp
+// corners, pickup and a margin for braking, each estimated along the road.
+function timeFor(route:Route){
+  let seconds=0,last=0
+  for(const leg of route.legs){
+    const h=leg.seg.angle+(leg.rev?Math.PI:0)
+    if(leg.seg.a.signal&1||leg.seg.b.signal&1)seconds+=2.6
+    if(seconds>0&&Math.cos(h-last)<.83)seconds+=1.75
+    seconds+=leg.distance/clamp((leg.seg.road.limit||36)/4.3,5,14)
+    last=h
+  }
+  return seconds
+}
+
+export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id):Fare|undefined{
+  const openingReturn=id===2&&trip===2&&avoid?.id==='skupstina'&&dist(s,avoid)<75
+  const candidates=openingReturn?[at('dvor')]:stops.filter(p=>p.id!==avoid?.id)
+  const toward=(a:TaxiStop)=>(a.x-s.x)*Math.sin(s.heading)-(a.z-s.z)*Math.cos(s.heading)
+  const cost=(p:TaxiStop)=>dist(s,p)+Math.max(0,64-toward(p))*.63
+  candidates.sort((a,b)=>cost(a)-cost(b))
+  let pickup:TaxiStop|undefined,score=Infinity
+  for(const q of candidates.slice(0,6)){
+    const d=dist(q,s)
+    if(d>score*1.35)break
+    const path=approach(roads,s,q)
+    if(!path)continue
+    const key=path.distance+(d<13?0:Math.max(0,80-toward(q)))+d*.12
+    if(key<score){score=key;pickup=q}
+  }
+  if(!pickup)return
+  const from=position(roads,pickup),urgent=rushOrder(trip)
+  // Fare two uses a real shared approach through Terazije. The detour
+  // branches at the square, leaving time to change lanes after the call.
+  const scripted=id===2&&trip===2&&pickup.id==='dvor'
+  const target=trip===2?1050:trip===3?1420:[1650,2450,940,1350,2600,1300,1820][id%7]
+  const fit=(p:TaxiStop)=>Math.abs(target*.76-dist(p,from))+.12*dist(p,from)
+  const list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
+  // A skipped offer always proposes a different job, including at the same rank.
+  if(scripted)list.sort((a,b)=>Number(b.id==='republika')-Number(a.id==='republika'))
+  const pivot=scripted?0:(id*17)%Math.min(8,list.length)
+  let fallback:Fare|undefined
+  for(let j=0;j<Math.min(10,list.length);j++){
+    const drop=list[(pivot+j)%list.length]
+    const direct=approach(roads,from,drop)
+    if(!direct||direct.distance<230)continue
+    if(direct.distance>target*2.1){
+      if(!fallback||direct.distance<fallback.distance){
+        const price=10*Math.round(25+direct.distance*.023+(urgent?13:0))
+        const duration=Math.round((timeFor(direct)*(urgent?1.14:1.36)+36)/5)*5
+        fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration}
+      }
+      continue
+    }
+    let via:TaxiStop|undefined,distance=direct.distance,travel=timeFor(direct)
+    // Choose a physically reachable request with a meaningful detour.
+    if(hasDetour(trip)){
+      const middle=direct.points[Math.max(0,Math.floor(direct.points.length*.56))]
+      const options=stops.filter(p=>p!==pickup&&p!==drop&&dist(from,p)>173&&dist(drop,p)>184)
+        .sort((a,b)=>dist(a,middle)-dist(b,middle))
+      if(scripted)options.sort((a,b)=>Number(b.id==='skadarlija')-Number(a.id==='skadarlija'))
+      for(const p of options.slice(0,7)){
+        const one=approach(roads,from,p)
+        if(!one||one.distance<210||one.distance>direct.distance*.94+280)continue
+        // A change of plans should change the next turn without asking
+        // a moving cab to reverse on a one-way road just passed.
+        let overlap=0
+        for(let k=0;k<one.legs.length&&k<direct.legs.length;k++){
+          const l=one.legs[k],r=direct.legs[k]
+          if(l.seg!==r.seg||l.rev!==r.rev)break
+          overlap+=Math.min(l.distance,r.distance)
+        }
+        if(overlap<103)continue
+        const two=approach(roads,position(roads,p),drop)
+        if(!two)continue
+        const total=one.distance+two.distance
+        if(total<direct.distance+85||total>direct.distance*1.69+320)continue
+        via=p;distance=total;travel=timeFor(one)+timeFor(two);break
+      }
+    }
+    const price=10*Math.round(25+distance*.023+(urgent?13:0)+(via?11:0))
+    const duration=Math.round((travel*(urgent?1.16:1.39)+36+(via?18:0))/5)*5
+    const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration}
+    if(via){
+      const original={distance:direct.distance,price:10*Math.round(25+direct.distance*.023+(urgent?13:0)),
+        duration:Math.round((timeFor(direct)*(urgent?1.16:1.39)+36)/5)*5}
+      candidate.detour={distance,price,duration:Math.max(duration,original.duration+25)}
+      candidate.original=original
+      Object.assign(candidate,original)
+    }
+    if(!hasDetour(trip)||via)return candidate
+    if(!fallback||distance<fallback.distance)fallback=candidate
+  }
+  return fallback
+}
+
+export class TaxiShift{
+  stage:Duty='off'
+  fare:Fare=first
+  readonly rides:Navigation
+  book=new ShiftBook()
+  readonly story=new PassengerStory()
+  remaining=0
+  budget=0
+  elapsed=0
+  message=''
+  messageFor=0
+  charge=0
+  tip=0
+  readonly passes=new CleanPass()
+  stars=5
+  reason=''
+  private serial=1
+  private viaDone=false
+  private asked=false
+  private clockWarn=false
+  private stopFor=0
+  private lastHit=0
+  private nearDist=Infinity
+  private viaAt=0
+  private meter=0
+  private handoff=-1
+  private approachHint=''
+  atCurb=false
+  get resumeStop(){return stops.find(q=>q.id===this.book.lastStop)}
+  get collecting(){return this.stage==='riding'&&this.handoff>=0}
+  get keys(){return !!this.via&&this.book.rides%2===1}
+  get exchange():KeyVisit|undefined{
+    const place=this.via
+    if(this.keys&&place)return {id:this.fare.id,x:place.x,z:place.z,heading:place.heading,elapsed:this.handoff}
+  }
+  constructor(readonly roads:Roads,readonly challenge:SlavijaRun,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined){
+    this.rides=new Navigation(roads,()=>{})
+  }
+  get wrecked(){return this.stage==='wrecked'}
+  get active(){return this.stage==='pickup'||this.stage==='boarding'||this.stage==='riding'||this.stage==='leaving'}
+  get locked(){return this.stage==='boarding'||this.stage==='leaving'||this.collecting}
+  get available(){return this.stage==='offer'||this.stage==='receipt'}
+  get via(){return this.stage==='riding'&&this.asked&&!this.viaDone?this.fare.via:undefined}
+  get target(){
+    if(this.stage==='pickup'||this.stage==='boarding')return this.fare.pickup
+    if(this.stage==='riding'||this.stage==='leaving')return this.via||this.fare.drop
+  }
+  get passenger():PassengerCue|undefined{
+    const a=this.fare
+    const stage=this.stage
+    if(stage==='off'||stage==='receipt'||stage==='missed'||stage==='wrecked')return
+    const p=stage==='leaving'?a.drop:a.pickup
+    const actor=this.voice()
+    return {id:a.id,female:a.female,name:a.name,x:p.x,z:p.z,heading:p.heading,stage,
+      talking:actor?.talking??this.messageFor>0,mouth:actor?.mouth}
+  }
+  get distance(){return this.nearDist}
+  // A passenger across the median can be a few metres away as the crow
+  // flies with several turns still to make. Show the driving distance
+  // until we are on the final approach or physically in the stop bay.
+  get approachDistance(){
+    const remaining=this.rides.step?.remaining??this.rides.route?.distance
+    if(this.atCurb||this.locked||remaining===undefined)return this.nearDist
+    return remaining>this.nearDist+Math.max(14,.28*this.nearDist)?remaining:this.nearDist
+  }
+  get pickup(){return this.stage==='pickup'}
+  get line():XZ[]|undefined{
+    const t=this.target
+    if(!t)return
+    if(this.approachDistance<40)return [t]
+    return this.rides.line
+  }
+  get stopText(){
+    if(this.collecting)return 'Collecting keys…'
+    if(this.locked)return this.stage==='boarding'?'Boarding…':'Getting out…'
+    if(this.via&&!this.keys)return 'Pass '+titleOf(this.via)
+    if(this.approachHint)return this.approachHint
+    if(this.keys)return 'Stop for keys'
+    return this.pickup?'Pick up '+this.fare.name:'Drop off '+this.fare.name
+  }
+  get prompt(){
+    return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?'Try again':this.stage==='off'?'Find fare':'Map'
+  }
+  get currentDuration(){return this.fare.duration-this.remaining}
+  private say(line:Line,time=5,place?:TaxiStop){
+    const urgent=['keys','change','now','watch','thanks','rough'].includes(line)
+    const clips:Clip[]=[line]
+    this.message=words[line][0]
+    if(place){
+      clips.push(destinationLine(place))
+      this.message+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
+    }
+    this.messageFor=time
+    this.voice()?.say(this.fare,clips,urgent)
+    this.sound('talk')
+  }
+  private enter(stage:Duty){
+    if(stage!=='riding')this.voice()?.stop()
+    this.stage=stage
+    this.handoff=-1
+    this.atCurb=false
+    this.approachHint=''
+    this.elapsed=this.stopFor=this.messageFor=this.meter=0
+    this.message=''
+    this.nearDist=Infinity
+    this.clockWarn=false
+  }
+  first(){
+    this.rides.clear()
+    this.fare=first
+    this.enter(this.book.totaled?'wrecked':'offer')
+    this.serial=Math.max(1,this.book.rides)
+    if(!this.wrecked)this.sound('request')
+  }
+  resume(s:Position){
+    const last=this.resumeStop
+    this.rides.clear()
+    this.serial=Math.max(1,this.book.rides)
+    this.enter(this.book.totaled?'wrecked':'off')
+    if(this.wrecked)return
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1)
+    if(job){this.fare=job;this.enter('offer');this.sound('request')}
+  }
+  restart(){
+    this.book.restart()
+    this.first()
+  }
+  recovered(s:Position){
+    this.passes.abort()
+    if(!this.active||this.locked||!this.target)return
+    this.guide(s,this.target)
+    this.nearDist=dist(s,this.target)
+    this.stopFor=0
+  }
+  off(){
+    this.rides.clear()
+    this.enter('off')
+  }
+  offer(s:Position){
+    const last=this.stage==='off'?undefined:this.fare.drop
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1)
+    if(!job){this.off();return false}
+    this.fare=job
+    this.enter('offer')
+    this.sound('request')
+    return true
+  }
+  private guide(s:Position,target:TaxiStop){
+    const path=approach(this.roads,s,target)
+    this.rides.clear()
+    if(path)this.rides.use(path)
+    return path
+  }
+  accept(s:Position){
+    if(this.stage!=='offer')return false
+    this.challenge.cancel()
+    if(this.fare.original)Object.assign(this.fare,this.fare.original)
+    this.enter('pickup')
+    const dest=this.fare.pickup
+    const path=this.guide(s,dest)
+    this.budget=this.remaining=this.fare.intro&&dist(s,dest)<75?65:Math.ceil((path?timeFor(path):dist(s,dest)/6)*1.65+62)
+    this.nearDist=dist(s,dest)
+    this.stars=5
+    this.lastHit=-100
+    this.charge=this.tip=0
+    this.asked=this.viaDone=false
+    const {intro,urgent,drop}=this.fare
+    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?['late',destinationLine(drop),'deadline']:['greeting',destinationLine(drop),'thanks'])
+    this.sound('accept')
+    return true
+  }
+  private fail(why:string){
+    this.reason=why
+    this.challenge.cancel()
+    this.off()
+    this.enter('missed')
+    this.sound('fail')
+    this.book.miss()
+  }
+  cancel(){
+    if(this.active)this.fail('Ride cancelled')
+    else this.off()
+  }
+  private startRide(s:Position,radio:boolean){
+    this.passes.reset()
+    this.enter('riding')
+    const {drop,via,intro,urgent,duration}=this.fare
+    this.budget=this.remaining=duration
+    this.sound('close')
+    this.nearDist=dist(s,drop)
+    this.guide(s,drop)
+    this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
+    this.say(intro?'intro':urgent?'late':'greeting',4.5,intro?undefined:drop)
+    if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
+    if(via)this.viaAt=Math.min(10,Math.max(4.7,dist(s,via)/33))
+  }
+  private pay(){
+    this.stars=Math.round(clamp(this.stars,1,5))
+    this.tip=this.stars>=4&&this.remaining>this.budget*.13?10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10):0
+    this.charge=this.fare.price
+    this.tip+=this.story.bonus+this.passes.tips
+    this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id)
+    this.enter('receipt')
+    this.sound('success')
+  }
+  private finishDetour(s:VehicleState){
+    this.viaDone=true
+    this.handoff=-1
+    this.stopFor=0
+    this.atCurb=false
+    this.approachHint=''
+    this.guide(s,this.fare.drop)
+    this.say('now',4.3,this.fare.drop)
+    this.nearDist=dist(s,this.fare.drop)
+  }
+  private checkStop(dt:number,s:VehicleState,t:TaxiStop){
+    const dx=s.x-t.x,dz=s.z-t.z
+    const side=Math.abs(dx*Math.cos(t.heading)+dz*Math.sin(t.heading))
+    const forward=dz*Math.cos(s.heading)-dx*Math.sin(s.heading)
+    const right=-(dx*Math.cos(s.heading)+dz*Math.sin(s.heading))
+    const sameLevel=Math.abs(s.y-this.roads.land.at(t.x,t.z))<2.8
+    this.atCurb=side<3.1&&this.nearDist<6.6&&sameLevel
+    const speed=Math.abs(s.speed)
+    if(this.atCurb&&speed<.42)this.stopFor+=dt
+    else this.stopFor=0
+    this.approachHint=''
+    if(this.atCurb)this.approachHint=speed<.42?'Hold the brake':'Brake to a stop'
+    else if(this.nearDist<19&&sameLevel){
+      if(forward<-4.1)this.approachHint='Zone behind you'
+      else if(Math.abs(right)>2.72)this.approachHint=right>0?'Pull right':'Pull left'
+      else this.approachHint='Pull into the zone'
+    }else if(forward>0&&this.nearDist<54&&speed*speed>4.75*this.nearDist)this.approachHint='Slow down'
+    if(this.stopFor<.4)return
+    if(this.keys){
+      this.handoff=0
+      this.rides.clear()
+      this.sound('accept')
+      return
+    }
+    this.rides.clear()
+    if(this.pickup){
+      this.enter('boarding')
+      this.sound('open')
+    }else{
+      this.story.arrive()
+      this.enter('leaving')
+      this.sound('open')
+      this.say(this.stars>3?'thanks':'rough',2.75)
+    }
+  }
+  update(dt:number,s:VehicleState,approaching=false,signals:Signals={}){
+    if(this.wrecked)return
+    if(this.book.impact(s.impacts)&&this.book.totaled){
+      this.challenge.cancel()
+      this.rides.clear()
+      this.enter('wrecked')
+      this.sound('crash')
+      return
+    }
+    if(approaching&&this.stage==='boarding')this.elapsed=0
+    else this.elapsed+=dt
+    this.messageFor=Math.max(0,this.messageFor-dt)
+    const {stage,fare:a}=this
+    if(stage==='offer')return
+    if(stage==='receipt'){
+      if(this.elapsed>=9)this.offer(s)
+      return
+    }
+    if(!this.active)return
+    if(this.collecting){
+      this.handoff+=dt
+      if(this.handoff>=11||this.handoff>=1.75&&!signals.collecting)this.finishDetour(s)
+      return
+    }
+    if(this.locked){
+      if(this.elapsed>=(stage==='boarding'?3.54:3.6)){
+        if(stage==='boarding')this.startRide(s,!!signals.radio)
+        else {this.sound('close');this.pay()}
+      }
+      return
+    }
+    this.remaining-=dt
+    this.meter+=Math.abs(s.speed)*dt
+    if(this.remaining<=0){this.fail(this.pickup?'Pickup timed out':'Time ran out');return}
+    if(!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
+    if(s.impacts.some(i=>i.speed>1.4&&i.energy>.002)&&this.elapsed-this.lastHit>1){
+      this.lastHit=this.elapsed
+      this.stars-=1
+      if(!this.pickup)this.say('watch',3.7)
+    }
+    if(stage==='riding'){
+      const value=this.story.bonus
+      this.story.update(dt,s,signals,this.messageFor>0||!!this.via,this.meter)
+      if(value<this.story.bonus)this.sound('bonus')
+    }
+    if(stage==='riding'&&a.via&&!this.asked&&(this.elapsed>=this.viaAt||this.meter>68||dist(s,a.drop)<40)){
+      this.asked=true
+      if(a.detour){
+        this.remaining+=a.detour.duration-this.budget
+        this.budget=a.detour.duration
+        Object.assign(a,a.detour)
+        this.sound('request')
+      }
+      this.guide(s,a.via)
+      this.say(this.book.rides%2?'keys':'change',7.5,a.via)
+    }
+    const t=this.target!
+    this.nearDist=dist(s,t)
+    if(this.via&&!this.keys){
+      if(this.nearDist<22&&Math.abs(s.y-this.roads.land.at(t.x,t.z))<3.5)this.finishDetour(s)
+    }else this.checkStop(dt,s,t)
+    if(this.locked)return
+    if(this.nearDist>19&&!this.rides.route)this.guide(s,this.target!)
+    this.rides.update(dt,s)
+  }
+}

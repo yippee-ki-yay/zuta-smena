@@ -1,0 +1,197 @@
+import { clamp } from './geo'
+import type { DriveInput, Gear, VehicleState } from './physics'
+import { ControllerFeedback } from './driver/rumble'
+
+export type Action='refill'|'fix'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'challenge'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'time'|'lights'|'recover'|'fullscreen'|'hud'|'photo'|'cancel'
+const commands:Record<string,Action>={
+ KeyZ:'center',Enter:'accept',NumpadEnter:'accept',Backspace:'skip',Comma:'turnLeft',Period:'turnRight',Slash:'hazard',KeyY:'console',KeyJ:'challenge',KeyG:'gearbox',KeyE:'upshift',KeyQ:'downshift',KeyI:'starter',KeyV:'radio',KeyK:'power',BracketRight:'tuneNext',BracketLeft:'tunePrev',
+ Escape:'cancel',KeyP:'pause',KeyM:'map',KeyO:'sound',KeyC:'camera',KeyT:'time',KeyL:'lights',
+ KeyR:'recover',KeyU:'hud',KeyX:'photo',
+}
+const used=new Set(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyB','KeyH','KeyN','KeyF','Space','ShiftLeft','ShiftRight'])
+const buttonMap=new Map<number,Action>([[1,'camera'],[2,'recover'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
+const analogue=(n:number)=>Math.sign(n)*clamp((Math.abs(n)-.124)/.876)
+
+// A cross-origin game frame may be able to read the keyboard while the
+// host's permissions policy blocks the Gamepad API entirely.
+function controller() {
+  try { return navigator.getGamepads?.()?.find(p=>p?.mapping==='standard') }
+  catch { return undefined }
+}
+
+export class Input {
+  keys=new Set<string>()
+  private touch=new Map<number,string>()
+  private fingers=new Set<string>()
+  private grabbing?:number
+  private gamepad:boolean[]=[]
+  private padFlash=false
+  private padBoost=false
+  private digitalSteer=true
+  private usingPad=false
+  private motor?:GamepadHapticActuator
+  private feedback=new ControllerFeedback()
+  private reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
+  private pending=new Set<string>()
+  private tapHorn=false
+  private lastX=0
+  private lastY=0
+  constructor(
+    canvas:HTMLCanvasElement,
+    private active:()=>boolean,
+    private command:(type:Action)=>void,
+    private orbit:(x:number,y:number)=>void,
+    private look:(x:number,y:number)=>void,
+    private unlock:()=>void,
+    private release:()=>void,
+    private chooseGear:(gear:Gear)=>void,
+    private automatic:()=>boolean,
+  ){
+    window.addEventListener('keydown',ev=>{
+      if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&(ev.code==='Enter'||ev.code==='NumpadEnter')){
+        ev.preventDefault()
+        if(!ev.repeat)this.command('fullscreen')
+        return
+      }
+      if(ev.ctrlKey||ev.metaKey||ev.altKey)return
+      if((ev.code==='Enter'||ev.code==='NumpadEnter'||ev.code==='Backspace')&&(!this.active()||ev.target instanceof HTMLButtonElement&&ev.target.matches(':focus-visible')))return
+      if((ev.target instanceof HTMLInputElement||ev.target instanceof HTMLSelectElement)&&ev.code!=='Escape')return
+      if(ev.code==='Space'&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible')&&!this.active())return
+      if(/^(Digit[0-4]|Minus|Backquote)$/.test(ev.code)&&this.active()){
+        ev.preventDefault()
+        if(!ev.repeat)this.chooseGear((ev.code.startsWith('Digit')?+ev.code.slice(-1):-1) as Gear)
+        return
+      }
+      const action=commands[ev.code]
+      if(!action&&!used.has(ev.code))return
+      if(this.active()||action)ev.preventDefault()
+      if(ev.repeat)return
+      this.unlock()
+      if(action)this.command(action)
+      else if(this.active()){
+        if(ev.code==='KeyH')this.tapHorn=true
+        if(used.has(ev.code))this.pending.add(ev.code)
+        this.keys.add(ev.code)
+      }
+    })
+    window.addEventListener('keyup',ev=>this.keys.delete(ev.code))
+    window.addEventListener('blur',()=>this.clear())
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clear()})
+    window.addEventListener('pointerdown',()=>this.unlock(),{passive:true,capture:true})
+    canvas.addEventListener('contextmenu',e=>e.preventDefault())
+    canvas.addEventListener('pointerdown',ev=>{
+      if(!this.active()||this.grabbing!==undefined)return
+      this.grabbing=ev.pointerId
+      canvas.setPointerCapture(ev.pointerId)
+      this.lastX=ev.clientX;this.lastY=ev.clientY
+      canvas.classList.add('panning')
+    })
+    canvas.addEventListener('pointermove',ev=>{
+      if(!this.active())return
+      if(ev.pointerType==='mouse'&&ev.buttons===0&&this.grabbing===undefined){
+        this.look(ev.clientX/Math.max(1,canvas.clientWidth),ev.clientY/Math.max(1,canvas.clientHeight))
+        return
+      }
+      if(this.grabbing!==ev.pointerId)return
+      this.orbit(ev.clientX-this.lastX,ev.clientY-this.lastY)
+      this.lastX=ev.clientX;this.lastY=ev.clientY
+    })
+    window.addEventListener('pointerout',ev=>{
+      if(!ev.relatedTarget&&ev.pointerType==='mouse'&&this.active()&&this.grabbing===undefined)this.look(.5,.5)
+    })
+    canvas.addEventListener('lostpointercapture',()=>{
+      this.grabbing=undefined
+      canvas.classList.remove('panning')
+    })
+    const update=(ev:PointerEvent,on:boolean)=>{
+      if(!on)this.touch.delete(ev.pointerId)
+      else {
+        const code=(ev.currentTarget as HTMLElement).dataset.hold!
+        this.touch.set(ev.pointerId,code)
+        this.pending.add(code)
+      }
+      this.fingers=new Set(this.touch.values())
+      for(const btn of document.querySelectorAll<HTMLElement>('[data-hold]'))btn.classList.toggle('held',this.fingers.has(btn.dataset.hold!))
+    }
+    for(const b of document.querySelectorAll<HTMLElement>('[data-hold]')){
+      b.addEventListener('contextmenu',e=>e.preventDefault())
+      b.addEventListener('pointerdown',ev=>{
+        if(!this.active())return
+        ev.preventDefault();b.setPointerCapture(ev.pointerId)
+        if(b.dataset.hold==='KeyH')this.tapHorn=true
+        update(ev,true)
+      })
+      b.addEventListener('lostpointercapture',ev=>update(ev,false))
+    }
+  }
+  get clutch(){
+    return Number(this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.fingers.has('ShiftLeft'))||
+      controller()?.buttons[4]?.value||0
+  }
+  clear(){
+    this.tapHorn=false
+    this.feedback.reset()
+    this.motor=undefined
+    this.digitalSteer=true
+    this.usingPad=false
+    this.padFlash=this.padBoost=false
+    this.pending.clear()
+    this.keys.clear();this.touch.clear();this.fingers.clear();this.grabbing=undefined
+    this.release()
+    document.querySelectorAll('[data-hold].held').forEach(b=>b.classList.remove('held'))
+  }
+  roadFeel(dt:number,s:VehicleState){
+    this.feedback.step(dt,s,this.usingPad&&!this.reduceMotion.matches?this.motor:undefined)
+  }
+  poll(dt:number,consumeDrive=true):DriveInput&{horn:boolean;lookBack:boolean;flash:boolean;nitro:boolean}{
+    // A short steering or pedal tap can fall entirely between two frames.
+    const k=(...codes:string[])=>+codes.some(code=>this.keys.has(code)||this.fingers.has(code)||this.pending.has(code))
+    const pad=controller()
+    const value=(n:number)=>pad?.buttons[n]?.value??0
+    if(pad){
+      for(const [i,action] of buttonMap){
+        const pressed=value(i)>.55
+        if(pressed&&!this.gamepad[i]){
+          this.unlock()
+          if(i===3&&value(4)<=.55)this.padFlash=this.active()
+          else if(i===11&&value(7)>.1&&value(4)<=.55)this.padBoost=this.active()
+          else this.command(i===3?'accept':action)
+        }
+        if(!pressed&&i===3)this.padFlash=false
+        if(!pressed&&i===11)this.padBoost=false
+        this.gamepad[i]=pressed
+      }
+      if(this.active()&&pad.axes.length>=4){
+        const x=analogue(pad.axes[2]),y=analogue(pad.axes[3])
+        if(x||y)this.orbit(x*dt*400,y*dt*300)
+      }
+    }else if(this.gamepad.length){this.gamepad.length=0;this.padFlash=this.padBoost=false}
+    const keys=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')
+    const stick=analogue(pad?.axes[0]??0)
+    const steer=keys+stick
+    if(keys||stick)this.digitalSteer=!!keys
+    // Even a tap entirely between two rendered frames must sound the horn.
+    const horn=this.tapHorn||!!k('KeyH')||value(10)>.5
+    this.tapHorn=false
+    const stop=!!k('ShiftLeft','ShiftRight')&&this.automatic()
+    const gas=k('KeyW','ArrowUp'),brake=k('KeyS','ArrowDown'),lever=k('Space')
+    const nitro=!!k('KeyN')||this.padBoost,flash=!!k('KeyF')||this.padFlash
+    const lookBack=!!k('KeyB')||value(5)>.5
+    // Above 120 Hz the visible frame may be between physics steps. Keep
+    // brief key and touch presses until the running gear can consume them.
+    if(consumeDrive)this.pending.clear()
+    if(!pad||keys||gas||brake||stop||lever)this.usingPad=false
+    else if(stick||value(7)>.05||value(6)>.05||value(0)>.5)this.usingPad=true
+    this.motor=this.usingPad?pad?.vibrationActuator:undefined
+    return {
+      throttle:Math.max(gas,value(7)),
+      brake:Math.max(brake,value(6),+stop),
+      brakeOnly:stop,clutch:this.automatic()?0:this.clutch,
+      digitalSteer:this.digitalSteer,
+      digitalPedals:!!brake||stop||!!gas&&!value(6),
+      steer:clamp(steer,-1,1),
+      handbrake:!!lever||value(0)>.5,
+      horn,lookBack,flash,nitro
+    }
+  }
+}

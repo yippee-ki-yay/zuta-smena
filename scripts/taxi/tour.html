@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Žuta Smena · Belgrade after dark</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#fff8ec;--amber:#ffc245;--line:#2c3a46;--dull:#acc0cb;--ink:#0d141b}
+html{background:var(--ink);color:var(--paper);font:16px/1.42 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+body{margin:0 auto;max-width:1740px;padding:clamp(18px,3.1vw,56px) clamp(16px,4.1vw,76px) 24px}
+a{color:inherit;text-underline-offset:.19em}
+button,a{touch-action:manipulation}
+button{color:inherit;font:inherit;cursor:pointer;border:0;padding:0;background:none}
+button:focus-visible,a:focus-visible{outline:3px solid #94e6ff;outline-offset:3px}
+header,.controls,.stats,.brand,.mapkey,.tools,footer,.count{display:flex;align-items:center}
+header,.tools,footer{justify-content:space-between;gap:12px}
+header{padding-bottom:clamp(13px,1.6vw,22px);border-bottom:1px solid var(--line)}
+.brand{font:900 italic clamp(20px,1.95vw,34px)/1 'Arial Narrow',Arial,sans-serif;letter-spacing:-.065em}
+.brand img{width:1.3em;margin-right:.45em}
+.brand em{color:var(--amber);margin-left:.22em}
+.play{background:var(--amber);color:#101214;display:flex;align-items:center;gap:20px;padding:10px 16px;font-size:.91rem;line-height:1.22;font-weight:750;border-radius:7px;text-decoration:none}
+.play:hover{background:#ffda81}
+.play svg{width:16px}
+.intro{display:flex;justify-content:space-between;align-items:baseline;gap:15px;margin:clamp(22px,2.85vw,46px) 0 clamp(16px,2vw,32px)}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(38px,4.05vw,72px);line-height:1;letter-spacing:-.057em;font-weight:730}
+.stats{gap:clamp(12px,2vw,34px);font-size:clamp(12px,1vw,16px);color:var(--dull)}
+.stats b{font-variant-numeric:tabular-nums;color:var(--paper);font-size:1.18em;margin-right:.32em}
+main{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:clamp(18px,2.2vw,42px)}
+.screen,.atlas{position:relative;border-radius:13px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.screen{aspect-ratio:1.6;background:#06101a}
+#photo{width:100%;height:100%;object-fit:cover;display:block}
+.tools{margin-top:20px}
+.kicker,.count,.mapkey{font:600 clamp(11px,.85vw,14px)/1.3 'SFMono-Regular',Consolas,monospace;letter-spacing:.11em;text-transform:uppercase}
+.kicker{color:var(--amber);margin-bottom:6px}
+h2{font-size:clamp(25px,2.1vw,38px);letter-spacing:-.038em;line-height:1.07;font-weight:690}
+.controls{gap:8px;flex-shrink:0}
+.controls button{border-radius:50%;height:42px;width:42px;background:#1c2933;display:grid;place-items:center}
+.controls button:hover{color:var(--amber);background:#293840}
+.controls svg{width:21px}
+.count{position:absolute;left:15px;top:15px;display:inline-flex;gap:6px;letter-spacing:.07em;padding:6px 9px;background:#08131ad9;border-radius:5px}
+.count b{color:var(--amber)}
+#caption,.note{font-size:clamp(14px,1.11vw,18px);color:var(--dull);max-width:61ch;line-height:1.5}
+#caption{margin-top:11px;min-height:4.5em}
+.atlas{background:radial-gradient(1px 1px at center,#203441 99%,transparent) 0 0/15px 15px,#101d27;user-select:none}
+.board{width:100%;position:relative}
+.board img{display:block;width:100%;height:auto}
+.dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:clamp(14px,1.8vw,26px);aspect-ratio:1;display:grid;place-items:center}
+.dot::before{content:"";width:62%;height:62%;background:var(--amber);border:2px solid #1b1912;box-shadow:0 1px 2px #001c;border-radius:50%}
+.dot:hover::before{background:white;box-shadow:0 0 0 2px white}
+.dot[aria-current=true]{z-index:1}
+.dot[aria-current=true]::before{background:#201e14;box-shadow:0 0 0 4px #ffbd4060,0 2px 6px black;border:4px solid var(--amber);width:53%;height:53%}
+.mapkey{padding:13px 16px;gap:19px;border-top:1px solid var(--line);letter-spacing:.065em;color:var(--dull);flex-wrap:wrap}
+.mapkey span{display:inline-flex;align-items:center;gap:8px}
+.mapkey span:before{content:"";display:block;width:.8em;height:.8em;border-radius:100%;background:var(--amber)}
+.mapkey span:nth-child(2):before{width:.52em;height:.52em;background:#fff}
+.mapkey span:nth-child(3):before{width:1.5em;height:0;border-top:2px dashed #ebbf65;border-radius:0}
+.tickets{margin-top:18px;display:flex;overflow-x:auto;gap:9px;scrollbar-width:thin;scrollbar-color:#395160 transparent;padding:4px 1px 9px}
+.tickets button{width:calc((100% - 54px)/7);min-width:57px;flex-shrink:0;aspect-ratio:1.41;overflow:hidden;border-radius:6px;position:relative;background:#081218}
+.tickets button img{width:100%;height:100%;object-fit:cover;display:block;opacity:.73}
+.tickets button:hover img,.tickets button[aria-current=true] img{opacity:1}
+.tickets button[aria-current=true]::after{content:'';position:absolute;inset:0;border:2px solid var(--amber);border-radius:inherit}
+.note{font-size:clamp(12px,1vw,15px);margin-top:7px}
+footer{border-top:1px solid var(--line);padding-top:16px;margin-top:22px;color:#95a8b3;font-size:12px}
+footer span:last-child{white-space:nowrap}
+@media(max-width:945px){
+ .intro{flex-direction:column;gap:12px}
+ main{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mapkey{gap:12px;letter-spacing:.02em;font-size:10px}
+ .controls button{height:35px;width:35px}
+ footer{align-items:flex-start}
+}
+@media(max-width:780px){
+ body{max-width:650px}
+ main{grid-template-columns:minmax(0,1fr);gap:16px}
+ h1{font-size:clamp(31px,8.35vw,46px)}
+ .play{padding:9px 12px;gap:8px;font-size:13px}
+ footer{flex-direction:column}
+ .dot{width:clamp(13px,3.6vw,24px)}
+ .mapkey{padding:13px 10px;gap:9px;letter-spacing:0}
+ .mapkey span{gap:5px}
+ .stats{gap:10px;flex-wrap:wrap}
+ .count{top:10px;left:10px}
+ #caption{min-height:0;margin-top:8px}
+ .tools{margin-top:13px}
+ .kicker{margin-bottom:4px}
+ .note{margin:6px 0}
+ .tickets{margin-top:12px}
+}
+</style>
+<body>
+<header>
+  <div class="brand"><img src="::LOGO::" alt="">ŽUTA <em>SMENA</em></div>
+  <a class="play" href="https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/" target="_blank" rel="noopener noreferrer">Start a shift <svg aria-hidden="true" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></a>
+</header>
+<div class="intro">
+  <h1>Belgrade after dark</h1>
+  <div class="stats"><span><b>::AREA:: km²</b>taxi zone</span><span><b>::CURBS::</b>stops</span><span><b>::SITES::</b>custom sites</span></div>
+</div>
+<main>
+<figure>
+  <div class="screen"><img id="photo" alt=""><span class="count"><b id="index"></b> / <span id="total"></span></span></div>
+  <figcaption aria-live="polite" aria-atomic="true">
+    <div class="tools">
+      <div><p id="district" class="kicker"></p><h2 id="name"></h2></div>
+      <div class="controls">
+        <button id="prev" aria-label="Previous location"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M11 5l-7 7 7 7"/></svg></button>
+        <button id="next" aria-label="Next location"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M13 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <p id="caption"></p>
+  </figcaption>
+</figure>
+<section aria-label="Tour locations">
+  <div class="atlas">
+    <div class="board" id="board"><img alt="Map of the driving area, with Novi Beograd west of the Sava, Dorćol to the north and Banovo brdo to the south." src="::MAP::"></div>
+    <div class="mapkey"><span>Tour stop</span><span>Taxi stop</span><span>Zone boundary</span></div>
+  </div>
+  <nav class="tickets" aria-label="Choose a scene" id="roll"></nav>
+  <p class="note">Select a yellow dot to see a location. In the game, press <strong>M</strong> to find a street or plan a drive.</p>
+</section>
+</main>
+<footer><span>Night views from the game, including a few aerial views. Some façades, heights and shop signs are estimates.</span><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></span></footer>
+<script>
+const views=::SLIDES::
+const get=id=>document.getElementById(id)
+const board=get('board'),roll=get('roll')
+let current=-1
+views.forEach(({x,y,title,where,url},i)=>{
+  const pin=document.createElement('button')
+  pin.type='button'
+  pin.className='dot'
+  pin.style.left=x+'%'
+  pin.style.top=y+'%'
+  pin.title=title+' · '+where
+  pin.setAttribute('aria-label',pin.title)
+  pin.addEventListener('click',()=>select(i))
+  board.append(pin)
+  const card=document.createElement('button'),pic=new Image()
+  card.title=pin.title
+  pic.src=url
+  pic.alt=title
+  card.addEventListener('click',()=>select(i))
+  card.append(pic)
+  roll.append(card)
+})
+const pins=[...board.querySelectorAll('button')],cards=[...roll.children]
+get('total').textContent=views.length
+function select(index){
+  current=(index+views.length)%views.length
+  const v=views[current]
+  get('name').textContent=v.title
+  get('district').textContent=v.where
+  get('caption').textContent=v.caption
+  get('index').textContent=String(current+1).padStart(2,'0')
+  get('photo').src=v.url
+  get('photo').alt=v.title+' at night, '+v.where
+  views.forEach((_,i)=>[pins[i],cards[i]].forEach(btn=>btn.setAttribute('aria-current',String(i===current))))
+  const thumb=cards[current],x=thumb.getBoundingClientRect().left-roll.getBoundingClientRect().left
+  if(x<0||x+thumb.offsetWidth>roll.clientWidth)roll.scrollLeft+=x-(roll.clientWidth-thumb.offsetWidth)/2
+}
+get('next').onclick=()=>select(current+1)
+get('prev').onclick=()=>select(current-1)
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();select(current+(e.key==='ArrowLeft'?-1:1))}
+})
+select(0)
+</script>
+</body></html>

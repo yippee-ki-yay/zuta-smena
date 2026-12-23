@@ -1,0 +1,33 @@
+# Nušićeva from Dečanska to Majke Jevrosime
+
+Twelve surveyed building outlines span both sides of the street and the corner returns. The numbers in `nusic-plots.mjs` are OSM way IDs and projected coordinates from the game's December extract. `press-footings.ts` supplies the adjusted ground rings at the service lane and the last two narrow shopfronts. The bake and the live collision walls share these rings. The upper storeys retain the surveyed perimeter.
+
+Everything in the meshes, including the stock, signs and poster, is generated geometry. No photographs are included. Balcony depths, colours, blind positions and occupancy are estimates. The December shop locations take precedence over older photography where the tenant has changed. The final photo references are by BrackoNe via Panoramax, March 2021 and September 2025.
+
+| Frontage | Evidence and interpretation |
+|---|---|
+| Dečanska 7 | [2025 street view](https://panoramax.osm-hr.org/permanent/04/14/e0/ff/7218-4866-83e7-f87d2652e6da.jpg) and [junction](https://panoramax.osm-hr.org/permanent/18/16/8e/5f/4523-47d8-aaf1-598a9a2546c3.jpg). Three weathered exposed balconies, narrow paired window openings and stone trim mark the transition between the two larger properties. Tref and Todoxin follow the mapped locations. |
+| Nušićeva 15 | [Owner’s description](https://www.sf1properties.com/rs/nase-lokacije/53-nusiceva-business-center), [2025 white grid and arcade](https://panoramax.osm-hr.org/permanent/ba/78/cd/12/d990-433f-95ae-6bb11718d541.jpg), [new Prima signs at the corner](https://www.k1info.rs/vesti/beograd/109615/novi-rezim-saobracaja-od-nedelje-u-nusicevoj-i-makedonskoj-ulici/vest) and [older fascia](https://panoramax.osm-hr.org/permanent/66/1f/26/56/f1cc-4b78-8714-6bbfa4b0e17a.jpg). The newer white finish replaces the red hoarding in the 2021 view. The billboard is an original static concert graphic. |
+| Nušićeva 17 and 19 | [Shop entrances and stone balcony](https://panoramax.osm-hr.org/permanent/ea/59/b8/6b/a724-45d7-adea-8974128f304d.jpg), [Beteks awning and upper floors](https://panoramax.osm-hr.org/permanent/18/ed/ea/ad/8b8c-40c4-87ef-4802e6544979.jpg). The old stonework and bay heights are estimated. The December interior-decoration and fabric shops provide the names. The service rear is simplified. |
+| Nušićeva 21 | [Continuous ribbon windows and splayed piers](https://panoramax.osm-hr.org/permanent/30/96/4f/42/10a3-482e-976b-4436cf12e0e6.jpg), [approach](https://panoramax.osm-hr.org/permanent/3c/d8/d7/9f/4e84-4461-b355-f659142465cd.jpg), [mapped delivery lane](https://www.openstreetmap.org/way/1218860233). The driveway is modelled as a 6.2 m opening under the upper floors. The lighting is illustrative. |
+| Nušićeva 23 and 25 | [Burgos and projecting balconies](https://panoramax.osm-hr.org/permanent/a3/31/1d/b2/cf1f-4bb0-b508-d7f51e476735.jpg), [Sun Moon & Stars entrance](https://panoramax.osm-hr.org/permanent/9f/a2/de/2c/41b4-46cd-9d86-a5fefeac5e8d.jpg), [winter gardens](https://panoramax.osm-hr.org/permanent/cf/94/ed/51/36a9-43ec-a04d-5647b9cc1989.jpg) and [eastern seam](https://panoramax.osm-hr.org/permanent/f0/52/20/a6/cac4-4b51-aefe-0e166b2e91b8.jpg). Ironwork, arch reliefs and display cases use low-detail geometry. The ground frontage is locally recessed to clear the game’s carriageway. |
+| Majke Jevrosime 50 | [Rounded balconies, circular cut-outs, portholes](https://panoramax.osm-hr.org/permanent/9f/a2/de/2c/41b4-46cd-9d86-a5fefeac5e8d.jpg), [corner entrances](https://panoramax.osm-hr.org/permanent/1e/01/c7/53/2b94-4614-bb73-d9082294648a.jpg) and [upper wing](https://panoramax.osm-hr.org/permanent/f0/52/20/a6/cac4-4b51-aefe-0e166b2e91b8.jpg). The lower It’s me sign follows the shop pin. The rear lane returns are estimated. |
+| Nušićeva 16–18 | [Concrete mezzanine with equipment cables](https://panoramax.osm-hr.org/permanent/3c/d8/d7/9f/4e84-4461-b355-f659142465cd.jpg), [colonnade and post office](https://panoramax.osm-hr.org/permanent/30/96/4f/42/10a3-482e-976b-4436cf12e0e6.jpg) and [upper cladding](https://panoramax.osm-hr.org/permanent/18/ed/ea/ad/8b8c-40c4-87ef-4802e6544979.jpg). The side piers and suspended lamps follow the photo. The brick module and additional retail windows are inferred. |
+| Nušićeva 20 | [Pharmacy location](https://www.planplus.rs/apoteka-krsenkovic/86432), [green sign and balcony](https://panoramax.osm-hr.org/permanent/cf/94/ed/51/36a9-43ec-a04d-5647b9cc1989.jpg) and [Vesna](https://panoramax.osm-hr.org/permanent/a3/31/1d/b2/cf1f-4bb0-b508-d7f51e476735.jpg). The shoe display is individual footwear on shelves. The side entrance to Mara is approximate. |
+| Nušićeva 14 and Kosovska return | [Rounded balconies and Aroma](https://panoramax.osm-hr.org/permanent/66/1f/26/56/f1cc-4b78-8714-6bbfa4b0e17a.jpg), [coworking wing](https://panoramax.osm-hr.org/permanent/a2/2b/73/68/79ba-4a6b-8434-bf530472c9bf.jpg), [Textile House arch](https://panoramax.osm-hr.org/permanent/ea/59/b8/6b/a724-45d7-adea-8974128f304d.jpg) and [September 2025 corner](https://panoramax.osm-hr.org/permanent/1f/97/b0/b6/41d9-4116-aecc-e26328f0e453.jpg). The angular survey is retained at ground level. The long return uses a curved upper bay and repeated shallow balcony rails. The dated band on the parapet is approximate. |
+| Dečanska 11 | [Kiosk and hostel](https://panoramax.osm-hr.org/permanent/73/db/86/fe/b945-442c-8bfb-050a2c103d70.jpg), [side advertising](https://panoramax.osm-hr.org/permanent/66/1f/26/56/f1cc-4b78-8714-6bbfa4b0e17a.jpg) and [September 2025 junction](https://panoramax.osm-hr.org/permanent/1f/97/b0/b6/41d9-4116-aecc-e26328f0e453.jpg). The lit panel carries original Belgrade lettering. The kiosk is supplied by the existing street system. The other shops use the mapped names. |
+
+## Reproduction
+
+Run the following commands from the project root. Start the Vite dev server before the last one.
+
+```sh
+node scripts/landmarks/bake.mjs nusic-centre nusic-passage nusic-sun nusic-post nusic-aroma
+node --import tsx scripts/landmarks/validate.mjs
+node --import tsx --test tests/streets.test.ts
+node --import tsx scripts/landmarks/nusic-check.mjs http://127.0.0.1:5173/
+```
+
+The last command writes 13 daylight and 13 night shots to `.cache/kolar/nusic/qa`. During the `passage` view it also queries the actual streamed colliders, including furniture and poles, at 161 stations through the service lane and its approach. The minimum observed distance from the centreline was 2.98 m. All eight wall segments of the two shop wings were present. An optional regular expression after the URL limits the camera list.
+
+The five near/far files total 495,973 bytes, 110,206 near and 8,167 distant triangles. Rebuild the skyline archive after geometry changes.

@@ -1,0 +1,43 @@
+/// <reference lib="webworker" />
+import {Heights, TILE, read, type RawSurface, type RawBuilding} from './geo'
+import {transferBatch} from './mesh'
+import {architecture} from './architecture'
+import {terrain} from './terrain'
+import {partitionCity, type CityCell} from './render/city-cells'
+
+let land:Heights,remove:Set<number>,base:string
+export interface TileResult {
+  key:string; tx:number;tz:number
+  buildings:ReturnType<typeof architecture>
+  cells:{shell:CityCell[];details:CityCell[]}
+  ground:ReturnType<typeof terrain>
+}
+const worker=self as unknown as DedicatedWorkerGlobalScope
+worker.onmessage=async({data})=>{
+  if(data.heights){
+    base=data.base
+    land=new Heights(data.heights)
+    remove=new Set<number>(data.remove)
+    return
+  }
+  const {tx,tz,key}=data
+  try{
+    const ox=TILE*tx,oz=TILE*tz
+    const [s,b]=await Promise.all([read<RawSurface>(base+'map/s/'+key+'.bg'),read<RawBuilding[]>(base+'map/b/'+key+'.bg')])
+    // Branko’s masonry pier has an OSM building outline but ends below the deck.
+    const bodies=b.filter(v=>v[0]!==824633146)
+    const buildings=architecture(ox,oz,land,bodies,remove)
+    const ground=terrain(ox,oz,land,s,bodies,data.wear)
+    const cells={
+      shell:partitionCity(buildings.shell,ox,oz,TILE),
+      details:partitionCity(buildings.details,ox,oz,TILE)
+    }
+    const result:TileResult={key,tx,tz,buildings,ground,cells}
+    worker.postMessage(result,[
+      ...transferBatch(buildings.shell),...transferBatch(buildings.details),...transferBatch(ground.floor),...transferBatch(ground.edge),...transferBatch(ground.water),
+      ground.mask,ground.samples.buffer,buildings.signs
+    ])
+  }catch(e){
+    worker.postMessage({key,tx,tz,error:String(e)+'\n'+(e as Error).stack})
+  }
+}

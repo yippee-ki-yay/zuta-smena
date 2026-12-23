@@ -1,0 +1,434 @@
+import {Sidewalk} from './sidewalk'
+import {apron} from './apron'
+import * as T from 'three'
+import type {Block,City} from './city'
+import {type Roads, type Segment,type XZ,type XYZ,random,clamp,d2Seg,onSeg,CURB,mix} from './geo'
+import {Builder,UP,type P} from './mesh'
+import {addBatch,geometry,type Palette} from './materials'
+import type {Collider,Impact} from './physics'
+import {Signs,signQuad} from './signs'
+import {zoneExit} from './zone'
+import {taxiParkingReserved} from './taxi/stops'
+import {customGarden,customBoxes} from './landmarks/streets'
+import {slavijaEastBoxes} from './landmarks/slavija-east.sites'
+import {noviClear,noviBoxes} from './landmarks/novi.sites'
+import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
+import {isMouth} from './spans/portals'
+const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
+const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
+type Litter={id:string;motionId:number;x:number;y:number;z:number;vx:number;vz:number;spin:number;a:number;tip:number;fall:number;idle:number}
+function signpost(b:Builder,x:number,y:number,z:number,h:number,rad=.037){
+  b.tube([x,y-.07,z],[x,y+h,z],rad,galvanized,6,rad*.94,0,.53)
+  b.tube([x,y,z],[x,y+.34,z],rad*1.32,graphite,5,rad*1.17)
+}
+function busstop(m:Builder,labels:Builder,signs:Signs,x:number,y:number,z:number,a:number,name:string){
+  const p=(u:number,h:number,v:number):P=>{const [dx,dz]=right(a,u,v);return [x+dx,y+h,z+dz]}
+  const box=(s:number,h:number,t:number,w:number,H:number,d:number,col:number)=>m.box(...p(s,h,t),w,H,d,col,a)
+  for(const t of [-1.8,1.8]){
+    for(const offset of [.27,1.4])box(offset,1.25,t,.068,2.55,.087,steel)
+    for(const h of [.2,1.15,2.26])box(.82,h,t,1.17,.051,.053,steel)
+  }
+  box(.85,2.55,0,2.05,.18,4.32,0x414e55)
+  box(.85,2.41,0,2.09,.09,4.34,0xb2262b)
+  box(1.36,1.16,0,.07,.078,3.64,steel)
+  box(1.36,2.24,0,.07,.082,3.64,steel)
+  box(1.35,1.24,0,.09,2.51,.072,steel)
+  box(1.09,.49,0,.48,.079,2.82,0x88847e)
+  for(const t of [-1,1])box(1.09,.2,t,.08,.5,.102,steel)
+  box(.81,1.28,-1.83,1.09,1.81,.103,graphite)
+  signQuad(labels,...p(.81,1.28,-1.89),.964,1.68,a,signs.poster(Math.abs(Math.round(x+z))%4))
+  signQuad(labels,...p(.81,1.28,-1.77),.964,1.68,a+Math.PI,signs.poster(Math.abs(Math.round(x+z+1))%4))
+  box(-.28,2.52,0,.14,.57,2.58,0xe6ecea)
+  signQuad(labels,...p(-.36,2.52,0),2.4,.49,a-Math.PI/2,signs.board(name,'bus'))
+  const at=p(-.02,0,3.31)
+  signpost(m,...at,3.2,.058)
+  signQuad(labels,...p(-.02,2.84,3.235),1.22,.42,a,signs.board(name,'bus'))
+}
+function kiosk(m:Builder,labels:Builder,signs:Signs,x:number,y:number,z:number,a:number){
+  const q=(dx:number,h:number,dz:number):P=>{const [u,v]=right(a,dx,dz);return[x+u,y+h,z+v]}
+  m.box(...q(0,1.22,0),1.8,2.63,3.4,0x9e2631,a)
+  m.box(...q(-.02,1.57,0),1.82,1.27,3.42,0x27353b,a)
+  m.box(...q(0,2.54,0),2.13,.23,3.69,0xd12a28,a)
+  m.box(...q(-1.032,1.17,0),.37,.12,2.4,0xd9dcd9,a)
+  for(const t of [-1.65,-.85,.85,1.65])m.box(...q(-.926,1.5,t),.08,1.63,.08,0x9a2724,a)
+  m.box(...q(0,2.25,0),1.98,.37,3.58,0xba2829,a)
+  signQuad(labels,...q(-1,2.26,0),2.35,.37,a-Math.PI/2,signs.board('MOJ KIOSK','notice'))
+  for(const t of [-1,1])signQuad(labels,...q(0,1.32,t*1.72),1.39,1.92,t<0?a:a+Math.PI,signs.poster(t<0?1:2))
+}
+function bench(m:Builder,x:number,y:number,z:number,a:number){
+  const pt=(d:number,h:number,t:number):P=>{const [dx,dz]=right(a,d,t);return [x+dx,y+h,z+dz]}
+  for(const d of [-.61,.61]){
+    m.box(...pt(d,.198,0),.103,.48,.46,graphite,a)
+    m.box(...pt(d,.623,.216),.058,.594,.056,graphite,a)
+  }
+  for(let k=0;k<4;k++)m.box(...pt(0,.47,(k-1.5)*.133),1.79,.054,.115,0x9b6440,a)
+  for(let k=0;k<3;k++)m.box(...pt(0,.604+k*.139,.191),1.79,.115,.055,0x965c3d,a)
+}
+function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side=1){
+  const p=(d:number,h:number,t=0):P=>{const [dx,dz]=right(a,d,t);return[x+dx,y+h,z+dz]}
+  const bar=(u:number,v:number,h:number,w:number,h2:number,d:number,c:number)=>m.box(...p(u,h,v),w,h2,d,c,a)
+  const axis=Math.cos(a*2-.32)<0?3:0
+  const light=(dx:number,hh:number,scale:number)=>{
+    bar(dx,0,hh,.45*scale,1.19*scale,.32,0x222829)
+    bar(dx,-.168,hh,.398*scale,1.14*scale,.019,0x0e1414)
+    for(let i=0;i<3;i++){
+      const h=hh+(.373-.373*i)*scale
+      const r=scale*.147
+      const pos=p(dx,h,-.185)
+      const pnt=(j:number):P=>p(dx+Math.sin(j*Math.PI/6)*r,h+Math.cos(j*Math.PI/6)*r,-.19)
+      for(let q=0;q<12;q++)m.tri(pos,pnt(q),pnt(q+1),0xffffff,6+i+axis)
+      bar(dx,-.239,h+r+.022,.36*scale,.043,.193,0x151b1c)
+    }
+  }
+  m.tube(p(0,-.17),p(0,large?6.29:4.03),.093,steel,7,.065,0,.58)
+  m.tube(p(0,0),p(0,.66),.157,0x4a4a46,7,.119)
+  light(0,3.27,.86)
+  if(large){
+    m.tube(p(0,6.22),p(-3.6*side,6.22),.097,steel,7,.065)
+    m.tube(p(0,5.37),p(-1.42*side,6.22),.047,steel,6)
+    light(-3.52*side,5.58,1.14)
+  }
+}
+function lamp(block:Block,m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
+  const p=(d:number,u:number):P=>[x+Math.cos(a)*d*side,y+u,z+Math.sin(a)*d*side]
+  m.tube(p(0,-.11),p(0,h-.58),.105,steel,7,.059,0,.64)
+  m.tube(p(0,-.02),p(0,.71),.19,0x383e3d,8,.128)
+  m.tube(p(0,.72),p(0,.82),.143,0x4b5353,6,.127)
+  m.tube(p(0,h-.63),p(-.49,h-.19),.058,steel,6,.052)
+  m.tube(p(-.49,h-.19),p(-2.18,h),.055,steel,6,.041)
+  m.box(...p(-2.28,h),.88,.157,.37,0x444947,a)
+  m.box(...p(-2.36,h-.094),.63,.056,.303,0xfff5d9,a,12)
+  const [lx,ly,lz]=p(-2.36,h-.193)
+  block.lamps.push({x:lx,y:ly,z:lz,warm:h<8||Math.cos(.0073*x-.009*z)<.1,reach:h*2.23})
+}
+function column(m:Builder,x:number,y:number,z:number,a:number){
+  m.tube([x,y,z],[x,y+3.55,z],.62,0x46564b,14,.62)
+  m.tube([x,y+.55,z],[x,y+3.01,z],.63,0xd6cbc0,14,.63)
+  m.tube([x,y+3.48,z],[x,y+3.61,z],.82,0x354337,16,.83)
+  m.tube([x,y+3.61,z],[x,y+4.04,z],.83,0x425147,16,.02)
+  m.tube([x,y+4,z],[x,y+4.31,z],.103,0x49534a,8,.002)
+}
+function planter(m:Builder,x:number,y:number,z:number,a:number,rng:()=>number){
+  m.tube([x,y,z],[x,y+.71,z],.39,0xb4ada2,10,.55,0,.65)
+  m.tube([x,y+.64,z],[x,y+.74,z],.58,0xd9cfc5,10,.58)
+  for(let i=0;i<6;i++){
+    const d=i*2.4,r=i?.36:0
+    const q:P=[x+Math.cos(d)*r,y+.68,z+Math.sin(d)*r]
+    const h=.19+rng()*.21
+    m.tube(q,[q[0],q[1]+h,q[2]],.24,[0x57662e,0x637a3c,0x718043,0x59772e][i%4],6,.09)
+    if(i%2===1)m.box(q[0],q[1]+h-.02,q[2],.14,.11,.1,i>2?0xe2546a:0xf2a6a3,a)
+  }
+}
+function shadeTexture(){
+  const c=document.createElement('canvas')
+  c.width=c.height=128
+  const ctx=c.getContext('2d')!,gradient=ctx.createRadialGradient(64,64,0,64,64,62)
+  gradient.addColorStop(0,'rgba(10,6,4,.65)');gradient.addColorStop(.33,'rgba(11,9,5,.29)');gradient.addColorStop(1,'rgba(17,13,13,0)')
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128)
+  return new T.CanvasTexture(c)
+}
+function contact(m:Builder,x:number,y:number,z:number,w:number,d:number){
+  const h=y+.035
+  m.quad([x-w,h,z-d],[x-w,h,z+d],[x+w,h,z+d],[x+w,h,z-d],0xffffff,0,undefined,1,UP)
+}
+function binShape(){
+  const b=new Builder()
+  for(const [base,top,radius,c] of [[0,.18,.217,0x393d3b],[.17,.78,.27,0x4c594b],[.79,.88,.285,0x333a3b],[.88,.89,.224,0x151514]]){
+    b.tube([0,base,0],[0,top,0],radius,c,10,radius)
+  }
+  b.tube([0,.89,0],[0,.884,0],.273,0x171614,10,.001)
+  for(let i=0;i<10;i++){
+    const a=i*.6283
+    b.box(Math.sin(a)*.27,.486,Math.cos(a)*.27,.021,.615,.019,0x2a332f,a)
+  }
+  return geometry(b.finish())
+}
+export class StreetLife {
+  private shade=new T.MeshBasicMaterial({map:shadeTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,toneMapped:false})
+  private populated=new WeakMap<Block,{root:T.Group;bins:Litter[]}>()
+  private bins=new Map<string,Litter>()
+  private nextBin=0
+  private binBatch:T.InstancedMesh
+  private temp=new T.Object3D()
+  constructor(private city:City){
+    // Only the collision-enabled bins move. Keep their velocity attribute
+    // out of the material shared by the otherwise stationary street mesh.
+    const street=city.palette.streets,finish=street.clone()
+    finish.onBeforeCompile=street.onBeforeCompile
+    finish.customProgramCacheKey=street.customProgramCacheKey
+    this.binBatch=new T.InstancedMesh(binShape(),finish,205)
+    this.binBatch.userData.motionIds=new Int32Array(this.binBatch.instanceMatrix.count)
+    this.binBatch.count=0;this.binBatch.frustumCulled=false
+    this.binBatch.castShadow=true;this.binBatch.receiveShadow=true
+    city.scene.add(this.binBatch)
+  }
+  private decorate(block:Block){
+    const {ox,oz}=block,roads=this.city.roads,signs=new Signs(this.city.palette)
+    const m=new Builder(),labels=new Builder(),dark=new Builder()
+    const bins:Litter[]=[],slots=new Set<string>()
+    const rng=random(2945+ox*17+oz)
+    const inside=(x:number,z:number)=>x>=ox&&x<ox+512&&z>=oz&&z<oz+512
+    const own=(x:number,z:number)=>Math.floor(x/2.25)+'|'+Math.floor(z/2.25)
+    const yAt=(x:number,z:number)=>roads.land.at(x,z)+CURB
+    const prefix='f'+ox+'_'+oz+':'
+    let counter=0
+    const pole=(x:number,y:number,z:number,h:number,r:number)=>{
+      block.addWall({kind:'pole',id:prefix+counter++,x,y,z,height:h,radius:r})
+      slots.add(own(x,z));if(r<3)contact(dark,x,y,z,.56+r*2,.56+r*2)
+    }
+    const box=(x:number,y:number,z:number,a:number,w:number,l:number,h:number)=>{
+      block.addWall({kind:'box',id:prefix+counter++,x,y,z,width:w,length:l,height:h,heading:a})
+      slots.add(own(x,z));contact(dark,x,y,z,w,l)
+    }
+    const clear=(x:number,z:number,offset:number)=>{
+      if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z))||slots.has(own(x,z)))return false
+      for(const s of roads.grid.at(x,z))if((!s.elevated||!s.road.tunnel&&Math.min(s.ya,s.yb)<yAt(x,z)+10.3)&&d2Seg(s,x,z)<(s.road.width*.5+offset)**2)return false
+      for(const w of block.walls.at(x,z))if(w.kind!=='wall'&&Math.hypot(w.x-x,w.z-z)<1.2)return false
+      return true
+    }
+    const addBin=(x:number,z:number)=>{
+      if(!clear(x,z,.29))return
+      const y=yAt(x,z)
+      bins.push({id:'bin'+prefix+counter++,motionId:++this.nextBin,x,z,y,spin:0,a:0,tip:0,fall:0,vx:0,vz:0,idle:0})
+      slots.add(own(x,z))
+    }
+    for(const w of block.walls.within(ox+256,oz+256,256)){
+      if(w.kind==='pole'&&String(w.id).startsWith('tree'))contact(dark,w.x,w.y,w.z,1.7,1.7)
+    }
+    for(const [x,z,a,w,d,h] of [[262.57,35.7,-.381,43.15,6.53,.66],[220.63,-31.51,-.359,6.7,10.2,.57]]){
+      if(inside(x,z))block.addWall({kind:'box',id:'royal:'+x,x,y:yAt(x,z),z,heading:a,width:w,length:d,height:h})
+    }
+    for(const [x,z,a,w,d,h] of customBoxes){
+      if(inside(x,z))block.addWall({kind:'box',id:'landmark:'+x+':'+z,x,y:yAt(x,z),z,heading:a,width:w,length:d,height:h})
+    }
+    for(const [x,z,a,w,d,h] of slavijaEastBoxes){
+      if(inside(x,z))block.addWall({kind:'box',id:'slavija-east:'+x+':'+z,x,y:yAt(x,z),z,heading:a,width:w,length:d,height:h})
+    }
+    for(const [x,z,a,w,d,h] of noviBoxes){
+      if(inside(x,z))block.addWall({kind:'box',id:'novi:'+x+':'+z,x,y:yAt(x,z),z,heading:a,width:w,length:d,height:h})
+    }
+    if(inside(-384.14,247.68))box(-384.14,yAt(-384.14,247.68),247.68,-60.08*Math.PI/180,21.1,3.4,4.25)
+    if(inside(-294.51,186.71))pole(-294.51,yAt(-294.51,186.71),186.71,22,3.5)
+    if(inside(384.48,-40.63))pole(384.48,yAt(384.48,-40.63),-40.63,.56,3.8)
+    if(inside(261.13,-263.08)){
+      block.addWall({kind:'box',id:'pašić:basin',x:261.13,z:-263.08,y:yAt(261.13,-263.08),width:59.7,length:7.1,height:.72,heading:.74})
+      pole(230.47,yAt(230.47,-300.28),-300.28,4,2.3)
+    }
+    if(inside(6.26,-716.73)){
+      const x=6.26,z=-716.73,y=yAt(x,z)
+      pole(x,y,z,4.8,3.54)
+      for(const sx of [-5,5])for(const sz of [-5.7,5.7]){
+        pole(x+sx*.742+sz*.67,y,z-sx*.67+sz*.742,4,.193)
+      }
+    }
+    for(const [x,z] of [[559.87,894.25],[563.43,903.25]])if(inside(x,z))pole(x,yAt(x,z),z,4,.22)
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3-134.5*Math.PI/180,s=Math.sin(a),c=Math.cos(a)
+      const x=498.74+s*18.9,z=835.63+c*18.9
+      if(!inside(x,z))continue
+      const y=yAt(x,z)
+      pole(x,y,z,11.8,.16)
+      block.lamps.push({x:x+s*4,z:z+c*4,y:y+11.69,warm:false,reach:24.8})
+    }
+    if(inside(499,836))pole(498.74,yAt(499,836)-.1,835.63,1.21,16.42)
+    // Stone central planters and ornamental advertising columns by Pionirski park.
+    if(inside(388,-128)){
+      for(let j=0;j<33;j++){
+        const t=j/32,x=mix(364,455,t),z=mix(-164,-79.8,t)
+        const y=roads.land.at(x,z)
+        planter(m,x,y,z,.75,rng);pole(x,y,z,1,.43)
+      }
+      for(const [x,z] of [[381,-124],[362,-139]]){
+        const y=yAt(x,z)
+        column(m,x,y,z,.74);pole(x,y,z,3.62,.61)
+        const [u,v]=right(2.35,0,-.64)
+        signQuad(labels,x+u,y+1.84,z+v,1.02,2.37,2.35,signs.poster(3))
+      }
+    }
+    // Mapped individual fixtures.
+    for(const prop of block.props.street){
+      const {x,z,kind,label}=prop
+      if((x-263.04)**2+(z-38.25)**2<2.25)continue
+      const q=roads.snap(x,z,52)
+      if(!q||q.seg.elevated&&kind!==3||!clear(x,z,.16))continue
+      const a=q.angle+((x-q.x)*(-q.seg.dz)+(z-q.z)*q.seg.dx<0?Math.PI:0)
+      const y=yAt(x,z)
+      switch(kind){
+        case 2:lamp(block,m,x,y,z,a,1,8.5);pole(x,y,z,8,.106);break
+        case 3:{
+          const [u,v]=right(a,Math.max(0,q.seg.road.width*.5+.6-q.distance))
+          const xx=x+u,zz=z+v,yy=yAt(xx,zz)
+          busstop(m,labels,signs,xx,yy,zz,a,String(label||'Beograd'))
+          const p=right(a,1.29)
+          box(xx+p[0],yy,zz+p[1],a,.16,3.69,2.6)
+          break
+        }
+        case 4:
+          bench(m,x,y,z,a+Math.PI*.5);box(x,y,z,a+Math.PI*.5,1.81,.58,.86);break
+        case 5:addBin(x,z);break
+        case 6:signpost(m,x,y,z,.84,.069);pole(x,y,z,.84,.08);break
+        case 8:{
+          const p=right(a,.77)
+          kiosk(m,labels,signs,x+p[0],y,z+p[1],a);box(x+p[0],y,z+p[1],a,1.83,3.44,2.73)
+          break
+        }
+      }
+    }
+    const segments=roads.grid.within(ox+256,oz+256,270)
+    for(const s of segments){
+      const exit=zoneExit(s)
+      if(!exit||s.elevated)continue
+      const a=exit.heading,side=exit.rev?-1:1
+      for(const margin of [1.35,1.94,2.56]){
+        const {x,z}=onSeg(s,exit.t,side*(s.road.width*.5+margin))
+        if(!clear(x,z,1.08))continue
+        const y=yAt(x,z)
+        signpost(m,x,y,z,3.06,.061)
+        pole(x,y,z,3.06,.067)
+        const [u,v]=right(a,0,-.08)
+        signQuad(labels,x+u,y+2.74,z+v,2.48,.62,a,signs.taxiZone())
+        break
+      }
+    }
+    const nearbySignals:XZ[]=[]
+    for(const s of segments){
+      const r=s.road
+      if(r.idx===0||s.elevated)continue
+      for(const n of [s.a,s.b]){
+        if(!inside(n.x,n.z)||!n.signal||isMouth(n.x,n.z))continue
+        const primary=n.links.reduce((a,b)=>a.road.idx>b.road.idx||a.road.idx===b.road.idx&&a.length>b.length?a:b)
+        if(s!==primary)continue
+        for(const t of [1,-1]){
+          if(r.one&&t<0||n.direction&&n.direction!==t)continue
+          const a=s.angle+(t<0?Math.PI:0)
+          const amount=n.signal&1?1.1:.74
+          const [dx,dz]=right(a,r.width*.5+amount,n.signal&2?-3.1:-1.1)
+          const x=n.x+dx,z=n.z+dz,y=yAt(x,z)
+          const lit=(n.signal&1)!==0
+          if(!lit&&!clear(x,z,.09))continue
+          if(lit&&nearbySignals.some(q=>Math.hypot(q.x-x,q.z-z)<3.8))continue
+          if(lit){
+            if(roads.grid.at(x,z).some(q=>d2Seg(q,x,z)<(q.road.width*.5-.47)**2))continue
+            nearbySignals.push({x,z})
+            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2)
+            pole(x,y,z,4.2,.124)
+            if(r.name&&r.idx>=4){
+              signQuad(labels,x,y+2.38,z,2.1,.4,a,signs.board(r.name))
+            }
+          }else if(n.signal&6){
+            signpost(m,x,y,z,3.01)
+            pole(x,y,z,3,.042)
+            signQuad(labels,x,y+2.72,z,.72,.72,a,signs.icon(n.signal&4?'stop':'cross'))
+          }
+        }
+      }
+    }
+    for(const s of segments){
+      const r=s.road
+      if(s.elevated||r.idx<2||s.length<7)continue
+      const major=r.idx>=4
+      const rand=random(s.road.id*17+s.i*881)
+      const spacing=major?31:39
+      const first=((s.road.id%spacing)-s.along%spacing+spacing)%spacing
+      for(let d=first;d<s.length;d+=spacing){
+        const side=r.one?1:(Math.floor((s.along+d)/spacing)%2?1:-1)
+        const p=onSeg(s,d/s.length,side*(r.width*.5+1.08))
+        if(!clear(p.x,p.z,.32))continue
+        const {x,z}=p,y=yAt(x,z),h=major?9.1:7.3
+        lamp(block,m,x,y,z,s.angle,side,h)
+        pole(x,y,z,h,.128)
+        const heading=side===-1?s.angle+Math.PI:s.angle
+        const u=rand()
+        if(u<.19||r.name==='Trg Nikole Pašića'){
+          const q=right(heading,0,-.14)
+          signQuad(labels,x+q[0],y+2.56,z+q[1],.655,.655,heading,signs.icon(u<.05?String(Math.min(r.limit,90)):r.idx>=4?'none':'park'))
+        }
+        if(r.idx>=4&&rand()<.29){
+          const q=right(heading,.54,0)
+          signQuad(labels,x+q[0],y+4.94,z+q[1],.91,1.94,heading,signs.poster(r.id%4))
+        }
+        if(major&&rand()<.35)addBin(x-s.dx*3.6,z-s.dz*3.6)
+      }
+      if(r.name&&s.a.links.length>=3&&r.idx>=2&&r.idx<7&&s.length>10){
+        const p=onSeg(s,Math.min(7.7,s.length*.5)/s.length,r.width*.5+1)
+        if(clear(p.x,p.z,.28)){
+          const y=yAt(p.x,p.z)
+          signpost(m,p.x,y,p.z,2.84);pole(p.x,y,p.z,2.88,.04)
+          signQuad(labels,p.x,y+2.66,p.z,2.24,.395,s.angle,signs.board(r.name))
+        }
+      }
+    }
+    const detail=new Sidewalk(m,labels,signs,dark,{
+      add:box,inside,clear,ground:yAt,paving:(x,z)=>inside(x,z)&&block.sample(x,z)===1
+    })
+    for(const s of segments){
+      const road=s.road
+      if(s.elevated||road.idx<2||road.idx>=8||s.length<12||road.bits&14)continue
+      const seed=road.id*67+s.i*3229,sideRng=random(seed)
+      for(const side of [-1,1]){
+        for(let d=6+sideRng()*28;d<s.length-5;d+=29+sideRng()*41){
+          const parking=!!(road.bits&(side>0?32:64))
+          const p=onSeg(s,d/s.length,side*(road.width*.5+(parking?2.78:1.46)+sideRng()*.51))
+          detail.offer(p.x,p.z,s.angle+(side<0?Math.PI:0),Math.floor(sideRng()*0xfffffff),parking)
+        }
+      }
+    }
+    const root=new T.Group()
+    root.name='Streetscape'
+    addBatch(root,m.finish(),this.city.palette.streets,true)
+    if(labels.size){
+      block.materials.push(signs.finish())
+      addBatch(root,labels.finish(),signs.material,true)
+    }
+    addBatch(root,dark.finish(),this.shade,false,false)
+    block.root.add(root)
+    return {root,bins}
+  }
+  collide(x:number,z:number,r:number,out:Collider[]){
+    for(const b of this.bins.values())if(Math.abs(b.x-x)<r+1&&Math.abs(b.z-z)<r+1){
+      out.push({kind:'pole',id:b.id,x:b.x,y:b.y,z:b.z,mass:26,height:b.tip>.95?.53:.91,radius:b.tip>.95?.41:.263,vx:b.vx,vz:b.vz})
+    }
+  }
+  impacts(events:Impact[]){
+    for(const e of events){
+      if(typeof e.id!=='string')continue
+      const b=this.bins.get(e.id)
+      if(!b)continue
+      b.vx=clamp(e.vx,-19,19);b.vz=clamp(e.vz,-19,19)
+      if(e.speed>1.6&&b.tip<.2){b.a=Math.atan2(b.vz,b.vx);b.fall=clamp(e.speed*.6,2.3,11)}
+      b.spin=clamp(e.spin+e.speed*.15,-5,5)
+    }
+  }
+  update(dt:number,p:XYZ){
+    const pool=this.binBatch
+    this.bins.clear();pool.count=0
+    for(const b of this.city.tiles.values()){
+      let detail=this.populated.get(b)
+      if(!detail){
+        if(b.distance>267)continue
+        detail=this.decorate(b);this.populated.set(b,detail)
+      }
+      detail.root.visible=b.distance<265
+      for(const bin of detail.bins){
+        if((p.x-bin.x)**2+(p.z-bin.z)**2>160**2)continue
+        if(pool.count>=pool.instanceMatrix.count)break
+        this.bins.set(bin.id,bin)
+        if(bin.vx||bin.vz||bin.fall){
+          const damp=Math.exp(-dt*(bin.tip>.9?1.24:2.1))
+          bin.x+=bin.vx*dt;bin.z+=bin.vz*dt
+          bin.vx*=damp;bin.vz*=damp;bin.spin*=damp
+          if(bin.fall)bin.fall+=dt*9.8
+          bin.tip+=bin.fall*dt
+          if(bin.tip>Math.PI/2){bin.tip=Math.PI/2;bin.fall=bin.fall>2?-bin.fall*.26:0}
+          bin.a+=bin.spin*dt;bin.y=this.city.roads.ground(bin.x,bin.z,bin.y).y
+        }
+        this.temp.position.set(bin.x,bin.y+Math.sin(bin.tip)*.255,bin.z)
+        this.temp.rotation.set(0,-bin.a,-bin.tip,'YXZ')
+        this.temp.updateMatrix()
+        pool.userData.motionIds[pool.count]=bin.motionId
+        pool.setMatrixAt(pool.count++,this.temp.matrix)
+      }
+    }
+    pool.instanceMatrix.needsUpdate=true
+  }
+}

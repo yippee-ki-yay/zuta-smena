@@ -1,0 +1,238 @@
+# Žuta Smena · Belgrade Taxi
+
+Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions before the timer runs out. A clean trip earns more dinars. People may change the plan on the way.
+
+## Play locally
+
+Use Node.js 22.12+ or 24 and a desktop browser with WebGL 2 and hardware acceleration. The included browser assets include the city, car, people, dialogue and music. Playing requires no map key, paid account, Blender installation or model downloads.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the local game](http://127.0.0.1:5173/). For the optimized local build, run `npm run build`, then `npm run preview -- --port 4173 --strictPort` and open [the preview](http://127.0.0.1:4173/). Serve the folder over HTTP. Opening `index.html` as a file prevents the browser from loading the city worker and compressed tiles.
+
+## First trip
+
+1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the left by the side mirror. Press **Enter** or tap **Accept** for Mila.
+2. Stay in first. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
+3. After she boards, you have two and a half minutes to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
+
+The bottom strip shows the controls needed for the current drive. In the default manual mode the Yugo starts in first and handles the clutch for you.
+
+| Control | Action |
+| --- | --- |
+| Enter | Accept a fare |
+| W / S | Accelerate / brake |
+| A / D | Steer |
+| Q / E | Shift down / up |
+| H / F | Honk / flash the high beams |
+| W + N | Use nitro while accelerating |
+| M | Open the VOZI phone and map, buy nitro or repair |
+| Esc | Pause or change settings |
+
+<details>
+<summary>More shortcuts</summary>
+
+| Control | Action |
+| --- | --- |
+| C | Switch between the driver's seat and chase view |
+| Mouse, Z, B, Y | Look around without clicking, recenter, look back or glance down at the console |
+| 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. |
+| G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
+| Space | Handbrake |
+| Backspace | Skip an offer or cancel an active ride |
+| K, V, [ and ] | Stereo power, radio controls or previous and next tracks |
+| R | Recover the car. After a write-off, start a new shift. |
+| J | Start the optional Slavija challenge |
+| Comma, period, slash | Left indicator, right indicator or hazards |
+| T, L | Cycle the time of day or override automatic headlights |
+| Alt + Enter, O, U, X | Fullscreen, mute, hide the display or save a photo |
+
+</details>
+
+Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. Recovery keeps damage. A new shift resets the taxi and shift earnings while preserving career totals.
+
+## Night traffic
+
+[See a drive with the new traffic](artifacts/Zuta-Smena-Traffic.mp4) or [open the fleet sheet](artifacts/Zuta-Smena-Fleet.jpg). [Compare six scenes](artifacts/Zuta-Smena-Before-After.html) at the same viewpoints in versions 0.5.3 and 0.6.0. Drag the divider or use the arrow keys. The film tracks the vehicles with extra cameras. The overtake on Bulevar Nikole Tesle starts with a clear lane next to a Q3. The taxi honks, flashes its lights and accelerates. The Q3 decides whether to move using the same traffic rules as the game. The in-game cameras remain the driver's seat and chase view.
+
+- Tap **H** to honk or **F** to flash. Hold **F** for longer. Watch for a turn signal before pulling alongside. A driver can change lanes, speed up, ignore the request or answer back. Impatient drivers sometimes overtake, exceed the limit or creep through a red when the junction looks clear.
+- Hold the accelerator and tap **N** for a short burst. Hold **N** for a longer run. The bottle holds six seconds. Use **M** and select **Refill nitro** to spend 40 RSD per second used, up to 240 RSD for an empty bottle. Braking cuts the boost.
+- With a passenger aboard, pass a responding car or use nitro to overtake a moving vehicle within six seconds. A clean pass earns 40 RSD, up to three per trip. Collect the tip at the destination. Parked vehicles, Glovo cyclists and Wolt scooters do not earn tips.
+- The Yugo now starts with 2,000 points of health. Old saves retain their condition percentage and dents. Restore the car between rides before it reaches zero or start a fresh shift after a write-off.
+
+On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride.
+
+## Behind the wheel
+
+[Watch the driver in motion](artifacts/Yugo-gestures.mp4) to see the cockpit at night, a close-up through the driver's window and a drive to the first pickup. The film uses extra camera angles for close-ups. In the game, **C** switches between the driver's seat and chase view. Move the mouse to look around.
+
+[Compare wrist movement at half speed](artifacts/Yugo-wrist-fix.mp4) or [inspect the horn press](artifacts/Yugo-horn-comparison.jpg). Versions 0.5.2 and 0.5.3 replay the same inputs. The driver lifts two fingers to the horn pad and keeps his wrist behind the knuckles. During a tight turn he loosens his grip as a spoke passes underneath. The cabin wheel turns up to about 143° each way. This animation leaves the front tyre angles and handling unchanged.
+
+Wait at the first offer for about seven seconds to see the driver take a drag. He rolls down the left window, exhales and flicks the ash outside. The gesture repeats at irregular intervals while parked or cruising steadily. Steering, braking hard or using the controls takes priority. He only glances toward the window when parked. Reduced motion turns off the smoke, flying ash and automatic glance.
+
+The arms use fixed-length upper arms and forearms, with a moving shoulder and a small delay in each elbow's response. The wrist flexes as the fingers change grip. The [Casio A168WA-1](https://www.casio.com/intl/watches/casio/product.A168WA-1/) model follows the same patch of skin as the forearm turns. It shares the game clock, pauses with the shift and lights up at night.
+
+Run `node scripts/driver/hands.mjs` and `node scripts/driver/forearm.mjs` to rebuild the nine hand poses and skin texture. The watch is built in Three.js. With Vite running and FFmpeg on the path, `node scripts/driver/film.mjs --gestures` records the preview at 60 fps with the game's audio. The [earlier cockpit film](artifacts/Yugo-driver.mp4) and [driver comparison](artifacts/Yugo-driver.html) show the previous rig.
+
+## Driving the Yugo
+
+[Watch the 32-second drive](artifacts/Zuta-Smena-handling.mp4) or open [seven interactive handling comparisons](artifacts/Yugo-handling.html) offline. The film uses keyboard input in the game, with a separate start position and speed for each scene. Two takes show the same handbrake turn from the cabin and the chase camera with the intersection cleared. The comparison viewer plays recorded runs with matching inputs. It includes five comparisons with 0.4.0, an asphalt braking test in dry and wet conditions and two standing starts with different loads.
+
+Tap **A** or **D** to make a small correction. Hold to take a tight turn. At higher speeds the driver uses smaller steering angles and can wind on more opposite lock if the rear breaks loose. Steering, braking and acceleration all draw on the grip at each tyre. Try easing off the accelerator if the nose runs wide. A short pull on **Space** progressively locks the rear wheels. Release it and steer into the slide to recover.
+
+**W** and **S** build pedal pressure gradually. Keyboard and touch braking include a threshold assist. With a standard gamepad, use the left stick, right and left triggers, D-pad up and down to shift, and the bottom face button for the handbrake. Full trigger pressure can lock the wheels. Supported controllers can vibrate on a shift, skid, bump or impact. Switching to the keyboard or enabling reduced motion turns that feedback off.
+
+The default manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. A level run through the gears in the simulator takes about 21.7 seconds from 0 to 100 km/h with the driver alone.
+
+The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
+
+## Drive the new streets
+
+[Watch seven short drives](artifacts/Zuta-Smena-streets.mp4) or [browse all 118 new sites](artifacts/Belgrade-buildings.md). The index links all 333 mapped outlines to OpenStreetMap and lists the reference notes for each stretch. The video uses a fixed 30 fps capture from the game with the original Dorćol 7 cassette.
+
+Open the [street tour](artifacts/Belgrade-streets.html) to compare 82 views in daylight or at night. Select **Compare** and drag the divider between the two game versions. The file works offline. **Drive this street** starts the taxi on a nearby road in the unlisted release. **Street View** requests a nearby panorama in a separate Google Maps tab. The available camera, season and date can differ. The [model notes](scripts/landmarks/README.md) document the mapped outlines, photographs and approximations for each stretch.
+
+Press **M** between fares and search in Latin or Cyrillic. A direct street link also works by adding `?street=vasina` to the game address. The link selects a road for a new pickup. With no street parameter, the game uses the normal shift start or saved stop.
+
+| District | Local launch links |
+|---|---|
+| City centre | [Vasina](http://127.0.0.1:5173/?street=vasina), [Studentski trg](http://127.0.0.1:5173/?street=studenti), [PMF passage](http://127.0.0.1:5173/?street=prolaz), [Uzun Mirkova](http://127.0.0.1:5173/?street=uzun), [Kolarčeva](http://127.0.0.1:5173/?street=kolarceva), [Makedonska](http://127.0.0.1:5173/?street=makedonska), [Nušićeva](http://127.0.0.1:5173/?street=nusiceva), [Francuska](http://127.0.0.1:5173/?street=francuska) |
+| Dorćol | [Kralja Petra](http://127.0.0.1:5173/?street=petar), [Cara Dušana](http://127.0.0.1:5173/?street=dusan) |
+| Novi Beograd | [Šest kaplara](http://127.0.0.1:5173/?street=kaplari), [Mihajla Pupina](http://127.0.0.1:5173/?street=pupin), [Novi Merkator](http://127.0.0.1:5173/?street=merkator), [Bulevar umetnosti](http://127.0.0.1:5173/?street=umetnosti), [Zorana Đinđića](http://127.0.0.1:5173/?street=zorana) |
+
+## Weather and driving area
+
+The [night tour](artifacts/Belgrade-tour.html) opens offline. Click a yellow dot or use the arrows to inspect 16 in-game views on the taxi map. The tour uses the same boundary, road data, taxi stops and landmark coordinates as the game. The [first-fare recording](artifacts/Zuta-Smena-night-rain.mp4) shows the weather changing from the driver's seat. Both are separate from the game download.
+
+Every shift starts at 22:00. The first shower builds after 45–65 seconds of active play. The wipers, rain sounds, headlights, visibility and reflections follow the weather. Rain eases before the road dries, so leave extra braking room. The wipers park inside tunnels. Opening the map or pausing freezes the simulation and the weather.
+
+**M** opens the area overview. A dashed border encloses Novi Beograd, the centre, Dorćol, Banovo brdo, western Karaburma and portions of Vračar and Voždovac. The zone follows the supplied map with a small extension south to keep Požeška and the Banovo brdo stops connected. The three Sava road crossings stay in service. The map zooms to the trip while you have a passenger. Search works with Latin or Cyrillic names. Set a route, relocate or pay for repairs between fares.
+
+A warning appears before you drive out of the service area. Past the line the game returns the taxi to an inward lane, respecting one-way roads. The passenger, fare, balance and vehicle damage carry over. A strip of scenery beyond the perimeter keeps exits visible from the city.
+
+## Graphics
+
+Press **Esc** to change **Graphics**, **Motion blur** or the time of day. Motion blur follows the system’s reduced-motion preference until you set it yourself. Use **X** for a clean PNG with eight subpixel samples and the shutter effect off on HDR-capable hardware.
+
+As you drive, the map workers group dense buildings into smaller areas within each 512 m tile. Each camera, mirror and headlight can skip areas outside its view. The groups share the original vertex buffers and include the full extent of overhanging roofs and balconies.
+
+| Setting | What changes |
+| --- | --- |
+| Economy | Lower display resolution, 1024 px directional shadows, lighter contact shading and sky reflections. Skips live street probes, headlight shadows and planar reflections. |
+| Balanced · default | 2048 px shadows, shadowed low beams, a local street cubemap and projected wet-road or river reflections. |
+| High | Up to 3.84 million output pixels, 3072 px directional shadows, 1024 px headlamp shadows, denser contact sampling and sharper reflections. |
+
+Changing Graphics reuses compiled lighting programs. Economy releases both headlight shadow buffers. The renderer measures sustained frame times and can scale the 3D buffers while keeping the interface and driving controls at their standard resolution. The resolution gradually recovers when the load drops. The phone and instrument displays are protected from shutter blur. The cabin and chase view share the same lighting and exposure.
+
+The renderer filters HDR skies for ambient light and glossy reflections. Night uses a moonlit treatment of the cloud panorama. Normal, roughness and cavity data describe materials from street level to the Yugo’s instruments, skin and clothes. A local cubemap samples the surrounding city. A planar pass handles wet streets and water. Belgrade’s slopes, the number of light sources, and the refresh rate make those reflections approximate. Contact shadows combine shadow maps with short screen-space rays and depth-based occlusion. The final image uses atmospheric scattering, temporal reprojection, bloom, per-pixel velocity blur and an ACES filmic display transform. The game does not require ray-tracing hardware.
+
+WebGL 2 without a renderable floating-point framebuffer uses the direct rendering path with mapped surfaces, directional and local lighting, and simplified reflections. Temporal filtering, screen-space occlusion, bloom and velocity blur require the HDR path. The game uses one shared rear camera for the three mirror panes.
+
+## Patch build
+
+The Patch edition uses three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
+
+```sh
+PCH_VERSION=0.6.0 npm run build:patch
+npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
+npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
+```
+
+Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **unlisted** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. This release uses the closed-source repository setting and unlisted channel. The deployment contains the browser distribution only. The direct Patch game address works for guests. Patch’s version-specific play page requires sign-in. An unlisted link can be forwarded to others.
+
+## Verification
+
+```sh
+npm test
+node scripts/fleet/check.mjs
+node --import tsx scripts/fleet/deliveries.mjs 20
+node --import tsx scripts/dynamics/handling.mjs
+node --import tsx scripts/dynamics/slalom.mjs
+node --import tsx scripts/dynamics/budget.mjs
+node --import tsx scripts/landmarks/validate.mjs
+node --import tsx scripts/landmarks/vasina-check.mjs
+node --import tsx scripts/taxi/stops.mjs --dry --all-pairs
+CHECK=1 node --import tsx scripts/slavija/traffic.mjs 90 1
+```
+
+Browser checks require local Google Chrome. With the dev server listening on port 5173, run the following.
+
+```sh
+node scripts/road-rage.mjs
+node scripts/fleet/streets.mjs
+node scripts/driver/fit.mjs --hz=120 --tag=driver
+node scripts/driver/fit.mjs --hz=40 --aspect=1.29 --tag=narrow
+node scripts/driver/horn-contact.mjs --hz=120 --sweep
+node --import tsx scripts/driver/spokes.mjs .cache/wrist/fit/driver/frames.json --tips --mm=2 --strict
+node scripts/driver/drag-fit.mjs --hz=120 --tag=drag
+node scripts/driver/dynamics.mjs
+node scripts/driver/dynamics.mjs --variable
+node scripts/driver/details.mjs
+node scripts/driver/check.mjs
+node scripts/driver/cabin.mjs
+node scripts/dynamics/controls.mjs
+node scripts/taxi/first-fare.mjs
+node scripts/taxi/journey.mjs --shots
+node scripts/taxi/journey.mjs --resume --shots
+node scripts/taxi/crash.mjs
+node scripts/taxi/area.mjs
+node --import tsx scripts/landmarks/streets-drive.mjs
+node --import tsx scripts/landmarks/streets-clearance.mjs
+node --import tsx scripts/taxi/boundary.mjs
+node --import tsx scripts/taxi/stops-drive.mjs --all --depart
+node scripts/render/weather.mjs --complete
+node scripts/render/drive.mjs wet-drive 1 1 storm 35
+QUALITY=1 node scripts/render/cost.mjs wet-cost
+```
+
+The storm run drives the opening fare with fully wet roads for 35 seconds in Balanced mode. Look in `artifacts/render/wet-drive` for a frame log, the driving view, the range of resolution scales and frame times while moving. The cost check groups draw calls and triangle counts by view and lighting pass.
+
+The slalom check repeats four steering cycles at 25, 50, 70, 90, 110 and 130 km/h on a flat test surface. It pairs left and right runs and varies the road grip, passenger load, stick travel and frequency. It checks how the car settles when the stick returns to centre. Measurements and units are in `artifacts/dynamics/current/slalom.json`.
+
+The handling script writes the latest measurements and paths to `artifacts/dynamics/current`. The comparison baseline in `artifacts/dynamics/before` was recorded using the same script and the 0.4.0 physics module. To recapture it from a separate working tree use `node --import tsx scripts/dynamics/handling.mjs artifacts/dynamics/before /path/to/0.4.0/src/physics.ts`. To rebuild the offline viewer, run `node scripts/dynamics/car-sprite.mjs`, `node scripts/dynamics/replay.mjs` and `node scripts/dynamics/verify-replay.mjs`. To record the film, run `node --import tsx scripts/dynamics/film.mjs` and then `node scripts/dynamics/encode.mjs` with FFmpeg installed. The extra files stay outside the hosted game.
+
+The `--depart` check loads a passenger at each curb, holds first gear for two seconds at full throttle and applies the brake. It repeats the sequence at full road wetness. It checks for rollback and drift, wheel contact, settling after a stop, and collisions with buildings and street furniture. Moving traffic is excluded so each pair uses the same obstacles. [See the individual stop measurements](artifacts/zone/curbs/report.json).
+
+To refresh the local tour after making changes, run `LIGHT=night node --import tsx scripts/taxi/scenery.mjs` for street views. The assembly, stadium and Piramida shots in `artifacts/zone/streets` are separate captures from the fare recording and the two landmark checks. Use `node --import tsx scripts/taxi/tour.mjs` to embed the captures and map in one file, then `node scripts/taxi/tour-check.mjs` to test map pins, images and navigation at five screen sizes.
+
+The virtual driver uses steering, pedals, horn and manual shifts against live traffic. It logs contacts, vehicle damage, route errors and payouts. The first command tests four different traffic-light phases at two speeds. Set `SPEEDS=7,10,5.6` to include cautious driving at 20 km/h. The third starts with one paid trip. The collision test verifies deformation across a page reload, total loss and a new shift. With the optimized preview on port 4173, use `node scripts/walkthrough.mjs` and `node scripts/taxi/cabin.mjs --prod` for keyboard, touch and layout tests. To test a separately hosted game in a clean Chrome profile, run `node scripts/patch/play.mjs GAME_URL --guest` with its direct game URL. Use `WISH=8.4 HEADWAY=9 node scripts/patch/fare.mjs GAME_URL --boost` to finish the first fare as a guest, pay for a partial refill and check the new balance after reloading. Both commands use temporary browser profiles.
+
+To check the graphics presets, time controls, camera cuts, motion vectors, photo capture and live frame times, use the same dev server.
+
+```sh
+node scripts/render/settings.mjs
+node scripts/render/quality.mjs switch-check --cold
+node scripts/render/stability.mjs stability
+node scripts/render/city.mjs http://127.0.0.1:5173/ 1
+node scripts/render/route.mjs http://127.0.0.1:5173/ route perf
+node scripts/render/route.mjs http://127.0.0.1:5173/ fallback ldr
+node scripts/render/drive.mjs night-drive 1 1 dry 35
+node scripts/render/drive.mjs rain-drive 2 2 rain 35
+node scripts/render/drive.mjs storm-drive 1 1 storm 35
+```
+
+The driving benchmark uses the game’s normal animation loop and a virtual gamepad. Arguments are the result folder, quality index, pixel ratio, weather and duration in seconds. The `storm` case uses the same intense forecast every time, keeping the pavement fully wet throughout the 35-second route. Results in `artifacts/render` include frame intervals, actual buffer sizes, a screenshot and any browser errors. The comparison viewer comes from `scripts/render/gallery.mjs` captures of two builds. Run `node scripts/render/compare.mjs previous latest` with aligned sets to rebuild it. For the two traffic releases, use `node scripts/render/compare.mjs night053 done060 --traffic`.
+
+Run `node scripts/patch/benchmark.mjs GAME_URL` to compare a cold visit with a reload. This creates a temporary browser profile and saves only filenames and timing data under `.cache/bench/`.
+
+For a fixed-step first-fare recording, run `WISH=10 WIDTH=1600 HEIGHT=1000 node scripts/slavija/browser.mjs --taxi --film` against the dev server, followed by `node scripts/taxi/film.mjs` with FFmpeg installed. Output goes to `artifacts/Zuta-Smena.mp4`.
+
+## City and credits
+
+The city adds 6,563 shallow, recessed shop bays with displays and lighting by business type. A further 251 bays on constrained sites retain flat displays. These are visual approximations seen from the pavement. The 174 narrow planted medians come from the shipped road graph and terrain tiles. Run `python3 scripts/median-beds.py` with Shapely 2 to rebuild `src/median-beds.json` when rebuilding the road map. The automated clearance check tests both the clipped lawn edges and the raised kerbs against lane widths.
+
+The map uses a December 2026 [OpenStreetMap](https://www.openstreetmap.org/copyright) extract and Copernicus terrain and height data. The 61.83 km² playable area has 31,520 mapped building footprints, 246 individually modelled sites, 43,932 searchable places and addresses, and 112 taxi stops. The 246 sites replace 635 building and building-part outlines and include monuments, landscaping and public spaces. Another 8,104 footprints supply scenery beyond the driving boundary. Landmark models, real mapped business names, numbered entrances, procedural blocks and painted textures share the same street graph. Individual façades, interiors, missing heights, traffic timing and some signs are approximations. Local traffic and people can occasionally queue, clip or take unusual turns. The simulation is unsuitable for real navigation.
+
+The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
+
+- [Data, projection, sources and licences](public/map/README.txt)
+- [Landmarks and visual references](scripts/landmarks/README.md)
+- [Taxi stops and route checks](scripts/taxi/stops.md)
+- [Pedestrians](scripts/people/README.md)
+- [Generated art prompts](scripts/TEXTURES.md) and [texture files](public/textures/)
+- [Sound credits](public/audio/credits.txt), [synthetic Serbian voices](public/audio/voices.txt) and [original music](public/audio/tapes.txt)
+
+The title illustration and selected architecture, shop and foliage textures were made with built-in OpenAI image generation. The scene uses Three.js, Rapier, custom vehicle and crowd code, and baked geometry. Regenerating source assets is optional. Geodata preprocessing dependencies are listed in `scripts/requirements.txt`.

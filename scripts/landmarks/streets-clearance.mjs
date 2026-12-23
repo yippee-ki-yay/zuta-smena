@@ -1,0 +1,108 @@
+// Sweep the Yugo chassis along each mapped lane, using the collision
+// objects actually attached by the game. Run against the development build.
+// node --import tsx scripts/landmarks/streets-clearance.mjs [url]
+import {chromium} from 'playwright-core'
+import {mkdirSync,writeFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {roads} from '../../tests/roads.ts'
+import {onLane} from '../../src/geo.ts'
+import {landmarks} from '../../src/landmarks.ts'
+import {streetStarts} from '../../src/places.ts'
+
+const roadsOfInterest=new Set(['Vase Čarapića','Milentija Popovića','Terazije','Dečanska','Bulevar despota Stefana','Sremska','Braće Jugovića',
+ 'Zmaja od Noćaja','Gospodar Jevremova','Strahinjića Bana','Dobračina','Kralja Petra','Gospodar Jovanova','Kapetan Mišina','Cara Uroša',
+ 'Omladinskih brigada','Trešnjinog cveta','Pariska','Bulevar umetnosti',...Array.from(streetStarts.values(),v=>v.title)])
+const districts=/^(vasina|kolar|press|nusic|francuska|petar|drapsin|spoj|dusan|dorstreet|pupin|blok30|yubc|kaplari)-/
+const sites=landmarks.filter(l=>districts.test(l.id))
+const near=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
+const clusters=new Map(),lengths=new Map()
+for(const road of roads.roads){
+  if(!roadsOfInterest.has(road.name)||road.tunnel||road.bridge||road.idx<2)continue
+  for(const seg of road.segments){
+    if(!sites.some(p=>near(p,seg.a)<140+seg.length))continue
+    const n=Math.ceil(seg.length/.85)
+    for(const rev of road.one?[false]:[false,true]){
+      const lanes=Math.max(1,rev?road.lanes-road.forward:road.forward)
+      for(let lane=0;lane<lanes;lane++)for(let i=0;i<n;i++){
+        const p=onLane({seg,rev},(i+.5)*seg.length/n,lane)
+        if(!sites.some(q=>near(q,p)<114))continue
+        const h=seg.angle+(rev?Math.PI:0),group=Math.round(p.x/220)+'_'+Math.round(p.z/220)
+        if(!clusters.has(group))clusters.set(group,{...p,h,samples:[]})
+        clusters.get(group).samples.push([p.x,p.z,h,road.id,road.name,lane,seg.length/n])
+        lengths.set(road.name,(lengths.get(road.name)||0)+seg.length/n)
+      }
+    }
+  }
+}
+const browser=await chromium.launch({channel:'chrome',headless:true,args:[
+  '--enable-webgl','--ignore-gpu-blocklist','--disable-renderer-backgrounding','--disable-background-timer-throttling'
+]})
+const page=await browser.newPage({viewport:{width:1200,height:750}})
+const errors=[],collisions=[],closest=[],url=process.argv[2]||'http://127.0.0.1:5173/'
+let count=0
+try{
+  await page.routeWebSocket('ws://127.0.0.1:*/**',ws=>ws.send(JSON.stringify({type:'connected'})))
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url().slice(-110)])})
+  await page.goto(url,{waitUntil:'domcontentloaded'})
+  await page.waitForFunction(()=>!!window.game,null,{timeout:50000})
+  await page.evaluate(()=>game.command('free'))
+  for(const [cell,chunk] of clusters){
+    const rows=await page.evaluate(async({x,z,h,samples})=>{
+      // Start near the centre of the loaded collision tiles for this group.
+      const center=samples.reduce((p,r)=>[p[0]+r[0]/samples.length,p[1]+r[1]/samples.length],[0,0])
+      const dist=r=>Math.hypot(center[0]-r[0],center[1]-r[1])
+      const start=samples.reduce((p,r)=>dist(p)<dist(r)?p:r)
+      if(!await game.go(start[0],start[1],start[2],false,undefined,true))throw Error('Invalid lane')
+      const hits=new Map()
+      for(const [x,z,h,way,name,lane,step] of samples){
+        const c=Math.cos(h),s=Math.sin(h),y=game.roads.land.at(x,z)
+        const items=game.city.obstacles(x,z,5).filter(w=>w.y<y+1.56&&w.y+w.height>y+.14)
+        // The rounded chassis extends 1.703+.06 m forward, 1.667+.06 m
+        // back and .71+.06 m to either side. Its centre is .018 m ahead
+        // of the origin. Extending by half the step at both ends covers
+        // the interval between samples. Each segment has constant yaw.
+        const width=.77,length=1.745+step/2
+        const ox=x+.018*s,oz=z-.018*c
+        function box(cx,cz,ax,az,along,across){
+          // Separating axes of the two boxes. A positive result is a
+          // lower bound on the gap. Keep the full corners of the car.
+          const r=(cx-ox)*c+(cz-oz)*s,f=(cx-ox)*s-(cz-oz)*c
+          const a=ax*c+az*s,b=ax*s-az*c,ar=Math.abs(a),af=Math.abs(b)
+          return Math.max(Math.abs(r)-width-ar*along-af*across,
+            Math.abs(f)-length-af*along-ar*across,
+            Math.abs(r*a+f*b)-ar*width-af*length-along,
+            Math.abs(f*a-r*b)-af*width-ar*length-across)
+        }
+        let gap=Infinity,what
+        for(const w of items){
+          let d
+          if(w.kind==='wall'){
+            const dx=w.x2-w.x1,dz=w.z2-w.z1,len=Math.hypot(dx,dz)
+            const half=Math.max(.02,(w.thickness??.12)*.5)
+            d=box(w.x1+dx*.5,w.z1+dz*.5,len?dx/len:1,len?dz/len:0,len*.5+.001+.8*half,half)
+          }else if(w.kind==='pole'){
+            const r=(w.x-ox)*c+(w.z-oz)*s,f=(w.x-ox)*s-(w.z-oz)*c
+            d=Math.hypot(Math.max(0,Math.abs(r)-width),Math.max(0,Math.abs(f)-length))-w.radius
+          }else d=box(w.x,w.z,Math.cos(w.heading),Math.sin(w.heading),w.width*.5,w.length*.5)
+          if(d<gap){gap=d;what=w.id}
+        }
+        if(!Number.isFinite(gap))continue
+        const key=way+'_'+what
+        if(!hits.has(key)||hits.get(key).gap>gap)hits.set(key,{gap,x,z,way,name,lane,what})
+      }
+      return [...hits.values()].sort((a,b)=>a.gap-b.gap)
+    },chunk)
+    count+=chunk.samples.length
+    if(rows[0])closest.push({cell,...rows[0]})
+    collisions.push(...rows.filter(p=>p.gap<=0))
+  }
+  console.log({sites:sites.length,samples:count,streets:lengths.size,laneMetres:Math.round([...lengths.values()].reduce((a,b)=>a+b,0)),hits:collisions.length})
+  for(const {gap,way,x,z,name,what,lane} of collisions.slice(0,26))console.log(name,way,what,lane,gap.toFixed(3),x.toFixed(1),z.toFixed(1))
+  assert.equal(collisions.length,0)
+  assert.deepEqual(errors,[])
+}finally{
+  mkdirSync('artifacts/streets',{recursive:true})
+  writeFileSync('artifacts/streets/clearance.json',JSON.stringify({errors,count,metresByStreet:Object.fromEntries(lengths),closest,collisions},null,2))
+  await browser.close()
+}

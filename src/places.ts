@@ -1,0 +1,137 @@
+import type {Destination} from './navigation'
+import {dist,inside,read,type Roads,type XZ} from './geo'
+import {landmarks} from './landmarks'
+import {stops} from './taxi/stops'
+
+// Arrival points are chosen on a street with a view of each landmark.
+// The exact curb lane and ground elevation are resolved from the road graph.
+const pick=(title:string,detail:string,x:number,z:number,heading:number,alias=''):Destination=>({title,detail,x,z,heading,alias,landmark:true})
+function curb(id:string,title?:string,alias=''){
+  const p=stops.find(a=>a.id===id)!
+  return pick(title||p.title,p.district+' · '+p.street,p.x,p.z,p.heading,alias)
+}
+// Curb starts for the street guide and map. Each start resolves to a
+// driveable lane through Roads.place, even on divided boulevards.
+export const streetStarts=new Map<string,Destination>([
+  ['kolarceva',pick('Kolarčeva','Trg republike · Terazije',38.2,-595.4,.36,'Beogradski sat Naumović Lindt')],
+  ['makedonska',pick('Makedonska','Dom omladine · Trg Politika',210.08,-632.25,1.72,'Radio Beograd Grmeč Radio česma')],
+  ['francuska',pick('Francuska','Trg republike · Skadarlija',104.825,-761.83,.85,'Bioskop Balkan Dom vojske')],
+  ['nusiceva',pick('Nušićeva','Centar · Dečanska',259.7,-522.15,.98,'Nusiceva')],
+  ['vasina',pick('Vasina','Vase Čarapića · Trg republike',2.87,-771.58,-.73,'Vase Čarapića Delfi Lutrija Štark')],
+  ['studenti',pick('Studentski trg','Rektorat · Kolarac',-161.02,-951.36,-.8,'Kapetan Mišino zdanje plato Square Nine')],
+  ['prolaz',pick('Prolaz kroz PMF','Studentski trg 12–16 · od Simine',-17.62,-1065.3,-2.34,'Hemijski Matematički fakultet Akademski park tunel')],
+  ['uzun',pick('Uzun Mirkova','Kinoteka · Rajićeva',-305.25,-1082.43,-.8,'Stara Realka Etnografski muzej Pariska 22')],
+  ['petar',pick('Kralja Petra','Dorćol · Od Uzun Mirkove',-343,-1149,.766,'Crna Ovca Parfimerija Sava Luff')],
+  ['dusan',pick('Cara Dušana','Dorćol · Kralja Petra',-29.192,-1509.945,2.236,'Žitarski dom Greenet Dunav')],
+  ['merkator',pick('Novi Merkator','Novi Beograd · Blok 30',-3527.85,-1112.7,.58,'Mercator centar')],
+  ['umetnosti',pick('Bulevar umetnosti','Novi Beograd · Blok 29',-3658,-907,.57,'Umetnosti 27')],
+  ['zorana',pick('Bulevar Zorana Đinđića','Novi Beograd · Blok 32',-3648.1,-1050.7,2.15,'Zorana Djindjica Comtrade')],
+  ['pupin',pick('Bulevar Mihajla Pupina','Novi Beograd · YU Biznis Centar',-3510,-1450,2.13,'Yu poslovni centar Zijin')],
+  ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
+])
+export function streetFromLink(query:string){
+  return streetStarts.get(new URLSearchParams(query).get('street')??'')
+}
+export const drives=[
+  pick('Narodna skupština','Trg Nikole Pašića',319,-186,2.33,'parliament national assembly skupstina'),
+  pick('Trg republike','Stari grad',39,-589,0,'republic square national museum pozorište'),
+  pick('Hram Svetog Save','Vračar',567,1234,1.62,'temple church saint sava'),
+  pick('Brankov most','Sava',-1238,-516,1.5,"Branko's bridge"),
+  pick('Beograd na vodi','Savski venac',-725,478,3.28,'belgrade waterfront kula beograd galerija'),
+  pick('Terazije','Hotel Moskva',46,-461,3,'moscow hotel terazijska česma'),
+  pick('Slavija','Bulevar oslobođenja',499,943,0,'fountain fontana trg slavija'),
+  pick('Genex','Novi Beograd',-4205,-962,5.23,'geneks western gate zapadna kapija'),
+  pick('Kalemegdan','Pariska',-504,-1165,3.88,'fortress pobednik savska kapija'),
+  pick('Most na Adi','Ada Ciganlija',-2785,1005,2.98,'ada bridge'),
+  curb('banovo','Banovo brdo','Požeška pijaca Čukarica'),
+  pick('Beogradska arena','Novi Beograd',-3003,-674,5.28,'štark stark arena'),
+  pick('Beograđanka','Kralja Milana',214,293,1.3,'palata beograd'),
+  pick('Terazijski tunel','Zeleni venac',-121,-457,1.5,'terazije tunnel'),
+  pick('Vukov spomenik','Zvezdara',1386,549,.83,'vuk karadzic'),
+  curb('bogoslovija','Bogoslovija','Toblerone'),
+  pick('Most Gazela','Sava',-1793,614,2.2,'highway bridge gazelle'),
+  pick('Tašmajdan','Bulevar kralja Aleksandra',610,58,5.39,'sveti marko park post office'),
+  pick('Sava centar','Novi Beograd',-2337,177,1.68,'sava center'),
+  curb('dorcol-plac','Dorćol','dorcol platz plac donji dorcol'),
+  curb('genex','Novi Beograd','New Belgrade NBG'),
+  curb('ada-mall'),curb('roda'),curb('pionir',undefined,'Pionir'),
+  curb('stara-karaburma','Karaburma','Stara Karaburma'),
+  curb('blok-45','Blok 45'),curb('blok-70','Blok 70'),
+  curb('piramida'),curb('bas',undefined,'BAS Blok 42'),
+  curb('tesla','Muzej Nikole Tesle','Vračar Tesla Museum'),
+  curb('marakana',undefined,'Marakana crvena zvezda'),
+  curb('autokomanda'),curb('vozdovac','Voždovac','pijaca'),
+  curb('srbija'),curb('kalenic','Vračar','Kalenić pijaca'),
+  ...streetStarts.values(),
+]
+const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'
+const latin='a b v g d dj e z z i j k l lj m n nj o p r s t c u f h c c dz s'.split(' ')
+export const clean=(s:string)=>s.toLowerCase().replace(/[а-яђјљњћџ]/g,c=>latin[alphabet.indexOf(c)]||c)
+ .replaceAll('đ','dj').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
+type RecordIndex={value:Destination,key:string}
+type RawPlace=[string,string,number,number]
+export class PlaceBook {
+ private primary:RecordIndex[]=[]
+ private entries:RawPlace[]=[]
+ private keys:string[]=[]
+ private loading?:Promise<void>
+ constructor(private roads:Roads){
+   const groups=new Map<string,{x:number,z:number}[]>()
+   const add=(value:Destination)=>{
+     if(inside(value.x,value.z,26))this.primary.push({value,key:clean(value.title+' '+(value.alias||''))})
+   }
+   drives.forEach(add)
+   for(const lm of landmarks){
+     if(drives.some(p=>p.title===lm.name))continue
+     add({title:lm.name,detail:'Landmark',x:lm.x,z:lm.z,landmark:true})
+   }
+   for(const r of roads.roads){
+     if(!r.name||r.points.length<2)continue
+     const center=r.points[r.points.length>>1]
+     if(!inside(center.x,center.z,26))continue
+     if(!groups.has(r.name))groups.set(r.name,[])
+     groups.get(r.name)!.push(center)
+   }
+   for(const [title,points] of groups){
+     const x=points.reduce((a,b)=>a+b.x,0)/points.length,z=points.reduce((a,b)=>a+b.z,0)/points.length
+     const node=points.reduce((a,b)=>dist(a,{x,z})<dist(b,{x,z})?a:b)
+     add({title,detail:'Street',x:node.x,z:node.z})
+   }
+ }
+ load(){
+   return this.loading??=read<RawPlace[]>('./map/places.bg').then(async entries=>{
+     for(let i=0;i<entries.length;){
+       const end=Math.min(i+7200,entries.length)
+       for(;i<end;i++)this.keys.push(clean(entries[i][0]))
+       await new Promise<void>(resolve=>setTimeout(resolve,0))
+     }
+     this.entries=entries
+   })
+ }
+ search(query:string,from:XZ){
+   const key=clean(query).replace(/^ul(ica)? /,'')
+   if(!key)return drives
+   const exactNumber=/\d$/.test(key)
+   const results:{dest:Destination,rank:number}[]=[]
+   const add=(k:string,record:RawPlace|undefined,primary?:Destination)=>{
+     const at=k.indexOf(key)
+     if(at<0||at>0&&key.length<2)return
+     const x=primary?primary.x:record![2],z=primary?primary.z:record![3]
+     const tag=primary?.detail??record![1]
+     const exact=k===key||!!primary?.alias&&clean(primary.title)===key
+     // A long set of aliases must not penalise an exact street title.
+     const rank=(at?8+Math.min(9,at*.42):0)+(exact?0:4+Math.min(.85,(k.length-key.length)*.045))
+       +(primary?.landmark?-2.2:primary?-1.4:tag==='Address'?(exactNumber?-.35:1.5):.2)
+       +Math.min(2,Math.hypot(from.x-x,from.z-z)/4500)
+     if(results.length>=16&&rank>=results[results.length-1].rank)return
+     const dest=primary??{title:record![0],detail:tag,x,z}
+     if(results.some(r=>r.dest.title.toLowerCase()===dest.title.toLowerCase()&&dist(r.dest,dest)<225))return
+     results.push({dest,rank})
+     results.sort((a,b)=>a.rank-b.rank)
+     if(results.length>16)results.pop()
+   }
+   for(const r of this.primary)add(r.key,undefined,r.value)
+   if(key.length>1)for(let i=0;i<this.entries.length;i++)if(this.keys[i].includes(key))add(this.keys[i],this.entries[i])
+   return results.map(v=>v.dest)
+ }
+}

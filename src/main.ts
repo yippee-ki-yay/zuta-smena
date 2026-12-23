@@ -1,0 +1,525 @@
+import '@fontsource-variable/manrope/index.css'
+import '@fontsource/barlow-condensed/700.css'
+import {Roads,clamp,inside,dist} from './geo'
+import {leavingZone,returnLane} from './zone'
+import {View,times} from './view'
+import {Palette} from './materials'
+import {City} from './city'
+import {loadYugo} from './yugo'
+import {createPhysics,type Gear,type Transmission} from './physics'
+import {loadFleet} from './fleet'
+import {loadPeople} from './people'
+import {StreetLife} from './street'
+import {Grove} from './trees'
+import {RoadControls} from './driver/road-controls'
+import {Traffic} from './traffic'
+import {loadTrams} from './trams'
+import {DriveAudio} from './audio'
+import {CabinInput} from './driver/interact'
+import {Radio} from './radio'
+import {TaxiShift,shiftStart} from './taxi/dispatch'
+import {ShiftStatus} from './taxi/status'
+import {CabMarkers} from './taxi/marker'
+import {DashboardPhone} from './taxi/phone'
+import {Curbside} from './taxi/curbside'
+import {KeyExchange} from './taxi/key-exchange'
+import {TaxiPassenger} from './taxi/passenger'
+import {Navigation,type Destination} from './navigation'
+import {CityMap} from './city-map'
+import {streetFromLink} from './places'
+import {start as slavijaStart} from './slavija'
+import {Challenge} from './challenge'
+import {Hud,cameras,$,set} from './hud'
+import {Input,type Action} from './input'
+import {Menu,settings,persist,modes,modeNames,type Preferences} from './menu'
+import {Effects} from './effects'
+import {isInTunnel} from './spans/profiles'
+import {Weather} from './weather'
+
+const splash=$('splash')
+function progress(n:number,label:string){
+  $('bar').style.transform='scaleX('+n+')'
+  set('status',label)
+  set('pct',Math.round(n*100)+'%')
+}
+async function run(){
+  const canvas=$<HTMLCanvasElement>('world')
+  const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
+  const palette=new Palette(),view=new View(palette,canvas)
+  // Update the splash as each real asset arrives. Façade sheets are
+  // individually decoded so a slower connection still shows progress.
+  let loaded=.06
+  const advance=(weight:number)=>{
+    loaded+=weight
+    progress(loaded,'Loading Belgrade…')
+  }
+  async function asset<T>(promise:Promise<T>,weight:number){
+    const result=await promise
+    advance(weight)
+    return result
+  }
+  advance(0)
+  const [roads,car,fleet]=await Promise.all([
+    asset(Roads.load(),.12),asset(loadYugo(),.08),asset(loadFleet(),.04),
+    palette.load(portion=>advance(.24*portion)),asset(view.loadSky(0),.12)
+  ])
+  progress(.68,'Preparing the Yugo…')
+  if(prefs.quality!==1)view.setQuality(prefs.quality)
+  const city=new City(view.scene,roads,palette)
+  const grove=new Grove(palette)
+  const props=new StreetLife(city)
+  const effects=new Effects(view.scene,roads)
+  const traffic=new Traffic(roads,fleet,city)
+  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics(roads.ground,(x,z,r)=>{
+    const out=city.obstacles(x,z,r)
+    traffic.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out)
+    return out
+  })])
+  city.trams=trams
+  roads.railAt=trams.containsRail
+  const state=physics.state
+  view.scene.add(car.root,fleet.root,grove.root,people.root)
+  let busy=false,first=true,menuState:'drive'|'pause'|'map'='drive',focusLost=false
+  let parked=true,horn=false,wetTime=0,restartCrowd=false,lastStreet='',streetTimer=0,rerender=true
+  let lastSafe={x:319,z:-186,h:2.33,y:120}
+  let warned=false
+  const hud=new Hud($('hud'),command)
+  const mission=new Challenge(hud.root,roads,view.scene,()=>command('challenge'),()=>command('free'))
+  const radio=new Radio(hud.root,(label,tuning)=>car.arms.display(()=>car.radio(label,tuning)),(kind,value)=>car.arms.operate(kind,value))
+  const note=(s:string)=>hud.notify(s)
+  const nav=new Navigation(roads,note)
+  const extras=new RoadControls()
+  const taxi=new TaxiShift(roads,mission.run,cue=>audio.cue(cue),()=>audio.voices)
+  for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
+  const atlas=new CityMap(roads,state,nav,()=>change('drive'),jump,note,taxi,command)
+  const shiftStatus=new ShiftStatus(hud.root,taxi,command)
+  const passenger=new TaxiPassenger(view.scene,car,roads)
+  const curbside=new Curbside(view.scene,city)
+  const exchange=new KeyExchange(view.scene,car,roads,passenger)
+  const markers=new CabMarkers(view.scene,roads)
+  markers.root.userData.omitFromProbe=mission.markings.userData.omitFromProbe=true
+  const phone=new DashboardPhone(hud.root,car,roads,view,taxi,nav,command)
+  const menu=new Menu(prefs,view,command,edit)
+  const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
+  function release(){
+    horn=false;audio.horn(false);extras.reset();view.highBeam=false;taxi.book.flush()
+  }
+  window.addEventListener('pagehide',()=>taxi.book.flush())
+  const input=new Input(canvas,canDrive,command,(dx,dy)=>view.drag(dx,dy),(x,y)=>{if(!radio.open)view.look(x,y)},()=>{void audio.unlock().catch(()=>{})},release,selectGear,()=>prefs.transmission==='auto')
+  const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
+  function syncSettings(){
+    people.density=prefs.pedestrians;traffic.density=prefs.traffic
+    view.pipeline.motionBlur=prefs.motionBlur
+    car.paint(prefs.paint)
+    hud.hints=prefs.hints
+    audio.setMuted(prefs.muted);audio.setVoices(prefs.voices);radio.setMuted(prefs.muted)
+    view.setTime(view.time)
+    rerender=true
+  }
+  function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
+    if(key==='time'){view.setTime(+value);view.automaticLights=true}
+    else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
+    else{
+      Object.assign(prefs,{[key]:value})
+      if(key==='traffic'||key==='pedestrians')restartCrowd=true
+      if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
+      if(key==='hints')hud.showHints()
+      if(key==='quality')view.setQuality(prefs.quality)
+      persist(prefs)
+    }
+    syncSettings()
+  }
+  function change(next:typeof menuState){
+    const before=menuState
+    if(before===next)return
+    input.clear()
+    menuState=next
+    hud.root.hidden=next!=='drive'
+    if(next==='drive'){
+      if(restartCrowd){
+        traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
+        restartCrowd=false
+      }
+      canvas.focus({preventScroll:true})
+    }
+    menu.visible(next==='pause')
+    if(next==='map')atlas.open();else if(before==='map')atlas.hide()
+    audio.pause(!canDrive());radio.pause(!canDrive())
+    rerender=true
+  }
+  function photo(){
+    const guide=mission.markings.visible
+    const sign=markers.root.visible
+    mission.markings.visible=markers.root.visible=false
+    try{view.draw(true)}finally{
+      markers.root.visible=sign
+      mission.markings.visible=guide
+    }
+    canvas.toBlob(blob=>{
+      if(!blob){note('Unable to save photo');return}
+      const url=URL.createObjectURL(blob),el=document.createElement('a')
+      el.href=url;el.download='Beograd-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.png'
+      el.click();setTimeout(()=>URL.revokeObjectURL(url),12000)
+      if(menuState==='drive')note('Photo saved')
+    },'image/png')
+  }
+  function selectGear(gear:Gear){
+    if(!canDrive())return
+    if(state.transmission==='auto')edit('transmission','manual')
+    const error=physics.shift(gear,input.clutch)
+    if(error)note(error)
+  }
+  function command(action:Action){
+    if(busy)return
+    if(taxi.wrecked){
+      if(action==='accept'||action==='recover'||action==='restartShift')void beginShift(true)
+      return
+    }
+    if(action==='restartShift'){change('drive');void beginShift(true);return}
+    if(action==='refill'){
+      if(menuState!=='map')return
+      const price=taxi.book.refillPrice
+      if(taxi.book.refill()){
+        change('drive');audio.cue('bonus');note('Nitro full · −'+price+' RSD')
+      }
+      return
+    }
+    if(action==='fix'){
+      if(taxi.active||Math.abs(state.speed)>.6||!taxi.book.canRepair)return
+      if(taxi.book.repair()){
+        car.repair();hud.damage=0
+        change('drive');note('Yugo repaired')
+      }
+      return
+    }
+    if(action==='cancel'&&radio.open){radio.close();return}
+    if(action==='cancel'||action==='pause'){
+      change(menuState==='drive'?'pause':'drive');return
+    }
+    if(action==='map'){change(menuState==='map'?'drive':'map');return}
+    if(action==='fullscreen'){
+      const f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
+      f?.catch(()=>note('Full screen unavailable'));return
+    }
+    if(action==='photo'){if(menuState!=='map')photo();return}
+    if(action==='accept'||action==='skip'){
+      if(menuState!=='drive'||taxi.locked)return
+      if(!taxi.active)phone.tap(action==='accept')
+      if(action==='skip'){
+        if(taxi.active){taxi.cancel();mission.stop()}
+        else if(taxi.stage==='offer')taxi.offer(state)
+        else taxi.off()
+      }else if(taxi.stage==='offer'){
+        nav.clear();mission.stop();taxi.accept(state)
+        hud.showHints()
+      }else if(taxi.stage==='missed'){
+        if(taxi.fare.intro)void beginShift(false,true)
+        else{taxi.stage='offer';taxi.accept(state)}
+      }else if(!taxi.active){nav.clear();mission.stop();taxi.offer(state)}
+      return
+    }
+    if(action==='challenge'||(action==='recover'&&mission.run.retry)){
+      change('drive');void beginChallenge();return
+    }
+    if(action==='free'){
+      taxi.off();mission.stop();change('drive');note('Free drive · Enter for fares');return
+    }
+    if(action==='recover'){
+      if(!taxi.locked){change('drive');recover('Back on the road')}
+      return
+    }
+    if(menuState!=='drive')return
+    switch(action){
+      case 'center':view.center();break
+      case 'console':
+        if(Math.abs(state.speed)>2.5)note('Stop to inspect the dashboard')
+        else{
+          if(!view.inCabin)edit('camera',1)
+          view.inspectConsole()
+          if(view.consoleView)note('Click controls · Y to look up')
+        }
+        break
+      case 'radio':radio.togglePanel();break
+      case 'power':radio.power();break
+      case 'tunePrev':radio.tune(-1);break
+      case 'tuneNext':radio.tune(1);break
+      case 'gearbox':{
+        const i=(modes.indexOf(prefs.transmission)+1)%3
+        edit('transmission',modes[i]);note(modeNames[i]);break
+      }
+      case 'upshift':case 'downshift':selectGear(clamp(state.gear+(action==='upshift'?1:-1),-1,4) as Gear);break
+      case 'restartTap':{
+        if(state.stalled){
+          physics.shift(0,1)
+          physics.start(1)
+          car.switches.ignition()
+          note('Engine started · Neutral')
+        }
+        break
+      }
+      case 'starter':{
+        const stopped=state.stalled,err=physics.start(input.clutch)
+        if(stopped&&!err)car.switches.ignition()
+        note(err||(stopped?'Engine started':'Engine running'));break
+      }
+      case 'time':edit('time',(view.time+1)%3);note(times[view.time]);break
+      case 'sound':edit('muted',!prefs.muted);note(prefs.muted?'Sound off':'Sound on');break
+      case 'camera':edit('camera',(view.mode+1)%cameras.length);note(cameras[view.mode]);break
+      case 'turnLeft':car.switches.select(-1);break
+      case 'turnRight':car.switches.select(1);break
+      case 'hazard':car.switches.select(2);break
+      case 'lights':view.automaticLights=false;view.lights=!view.lights;car.switches.dipper(view.lights);note(view.lights?'Headlights on':'Headlights off');break
+      case 'hud':hud.toggle();break
+    }
+  }
+  function jump(p:Destination){
+    go(p.x,p.z,p.heading,p.title==='Narodna skupština').then(ok=>{if(ok)note(p.title)})
+  }
+  async function beginChallenge(){
+    nav.clear()
+    const {x,z,h}=slavijaStart
+    const ok=await go(x,z,h,true,undefined,true)
+    if(ok)mission.run.start()
+  }
+  async function beginShift(restart:boolean,retry=false){
+    nav.clear()
+    const stop=first&&!restart&&taxi.book.rides?taxi.resumeStop:undefined
+    const {x,z,h}=stop?{x:stop.x,z:stop.z,h:stop.heading}:shiftStart
+    const ok=await go(x,z,h,true,undefined,true)
+    if(!ok)return
+    if(restart){
+      taxi.restart()
+      view.automaticLights=true
+      view.setTime(2)
+      car.repair();hud.damage=0
+      view.mode=1;view.reset(true)
+      radio.pause(false);audio.pause(false)
+      hud.showHints()
+    }else if(first&&taxi.book.rides)taxi.resume(state)
+    else{
+      taxi.first()
+      if(retry)taxi.accept(state)
+    }
+  }
+  async function go(x:number,z:number,h?:number,intro=false,y?:number,exact=false,keepRide=false){
+    if(busy)return false
+    const p=roads.place(x,z,h,false,y)
+    if(!p||!inside(exact?x:p.x,exact?z:p.z,keepRide?6:24)){note('Choose a street inside the taxi zone');return false}
+    if(exact){
+      p.x=x;p.z=z;p.y=y??roads.land.at(x,z);p.heading=h??p.heading
+    }
+    mission.stop();if(!keepRide)taxi.off()
+    busy=true;input.clear();audio.pause(true);radio.pause(true)
+    if(!first&&dist(p,state)>190){
+      splash.hidden=false;progress(.12,p.road.name||'Beograd')
+    }
+    try{
+      await city.prepare(p,n=>progress(first?.70+n*.10:.15+n*.8,p.road.name||'Preparing streets…'))
+      physics.reset(p.x,p.y,p.z,p.heading)
+      view.pipeline.reset(true)
+      car.arms.reset(state.gear)
+      parked=true
+      grove.update(city,p.x,p.z);props.update(0,state)
+      traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
+      if(keepRide)taxi.recovered(state)
+      effects.reset();hud.damage=taxi.book.severity/1000;wetTime=streetTimer=0
+      lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false
+      lastStreet=p.road.name
+      view.reset(intro);view.lookingBack=false;rerender=true
+      progress(first?.81:1,first?'Lighting the streets…':'Ready')
+      return true
+    }catch(e){
+      console.error(e)
+      if(first)throw e
+      note('Unable to load that part of the city')
+      return false
+    }finally{
+      busy=false;audio.pause(!canDrive());radio.pause(!canDrive())
+      if(!first)splash.hidden=true
+    }
+  }
+  function recover(message:string,safe=false){
+    const p=safe?lastSafe:{x:state.x,z:state.z,h:state.heading,y:state.y}
+    go(p.x,p.z,p.h,false,p.y,false,true).then(ok=>{
+      if(ok)note(message)
+      else if(!safe)recover(message,true)
+    })
+  }
+  function returnToZone(){
+    const lane=returnLane(roads,state)
+    const label='Back in the taxi zone'
+    if(!lane){recover(label,true);return}
+    go(lane.x,lane.z,lane.heading,false,lane.y,true,true).then(ok=>{
+      if(ok)note(label)
+      else recover(label,true)
+    })
+  }
+  syncSettings()
+  physics.setTransmission(prefs.transmission)
+  const street=streetFromLink(location.search)
+  if(street&&!taxi.book.totaled&&await go(street.x,street.z,street.heading)){
+    // An explicit street link starts on that road and offers a local
+    // pickup. The usual URL still starts with Mila or resumes the shift.
+    taxi.resume(state)
+  }else await beginShift(false)
+  busy=true
+  trams.prime(state,view.time===2||weather.headlights)
+  await view.pipeline.warmup(view.scene,view.camera,view.quality,n=>progress(.84+n*.14,'Lighting the streets…'))
+  busy=false
+  progress(.99,'Starting your shift…')
+  first=false
+  audio.pause(!canDrive());radio.pause(!canDrive())
+  function tick(dt:number){
+    if(busy||focusLost)return
+    const controls=input.poll(dt,physics.willStep(dt))
+    if(!canDrive()){
+      if(rerender&&menuState==='pause')render(0,false)
+      return
+    }
+    if(taxi.wrecked){if(rerender)render(0,true);return}
+    weather.advance(dt)
+    roads.wet=palette.rain.value=weather.wet
+    view.raining=weather.rain>.035
+    view.overcast(weather.clouds)
+    if(taxi.locked){
+      controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
+      controls.brakeOnly=true;controls.handbrake=false
+    }
+    controls.horn=controls.horn||cockpit.horn
+    const hint=extras.prepare(dt,controls,taxi.book.nitro,taxi.locked)
+    if(hint)note(hint)
+    view.highBeam=extras.flashing
+    if(extras.flashStarted)car.switches.flash()
+    view.lookingBack=controls.lookBack
+    horn=controls.horn
+    // Leave the handbrake set until the first pedal input on a hill start.
+    if(parked&&(controls.throttle>.03||controls.brake>.03||controls.handbrake||Math.abs(state.speed)>.6))parked=false
+    if(parked&&state.transmission==='clutch')controls.handbrake=true
+    physics.setPassenger(passenger.weightOnSeat)
+    const s=physics.step(dt,controls,taxi.book.nitro)
+    if(physics.nitroUsed>0){
+      taxi.book.spendNitro(physics.nitroUsed)
+      if(!taxi.book.nitro)note('Nitro empty · Open the map to refill')
+    }else taxi.book.flush()
+    input.roadFeel(dt,s)
+    for(const e of s.impacts){
+      if(e.energy>0){
+        car.dent(e.localX,e.localZ,e.energy);view.shake(e.energy)
+        hud.damage+=e.energy
+      }
+    }
+    traffic.impacts(s.impacts);props.impacts(s.impacts)
+    const trafficLights=view.time===2||weather.headlights
+    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,controls)
+    if(reply?.kind==='retort')audio.reply(reply,s)
+    if(taxi.stage==='riding'&&!taxi.locked){
+      const earned=taxi.passes.update(dt,s,traffic.cars,reply)
+      if(earned){
+        hud.notify('Clean pass · +'+earned+' RSD tip',1550)
+        audio.cue('bonus')
+      }
+    }
+    trams.update(dt,s,traffic.cars,traffic.clock,trafficLights)
+    people.update(dt,s,traffic.cars,traffic.clock,car.arms.honking,
+      taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.fare.drop:taxi.keys?taxi.via:undefined)
+    audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles)
+    city.update(s.x,s.z)
+    grove.update(city,s.x,s.z);props.update(dt,s)
+    palette.trafficTime.value=traffic.clock
+    const tunnel=isInTunnel(roads,s)
+    if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
+    effects.update(dt,s,tunnel?0:weather.rain,tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
+    if(nav.route){mission.stop();if(taxi.stage!=='off')taxi.off()}
+    mission.update(dt,s,hud.clean)
+    taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy})
+    hud.damage=taxi.book.severity/1000
+    if(taxi.wrecked){
+      input.clear();radio.close();radio.pause(true);car.switches.select(2)
+      setTimeout(()=>{if(taxi.wrecked)audio.pause(true)},980)
+    }
+    markers.update(dt,taxi,s,hud.clean)
+    nav.update(dt,s)
+    streetTimer-=dt
+    if(streetTimer<=0){
+      const road=roads.snap(s.x,s.z,38,s.y,false,s.heading)
+      lastStreet=road?.seg.road.name||'Beograd'
+      streetTimer=.19
+      if(warned&&inside(s.x,s.z,185))warned=false
+      if(!warned&&!taxi.wrecked&&leavingZone(s)){
+        warned=true;hud.notify('Taxi zone ends ahead · Turn back',3000)
+      }
+      if(road&&s.surface==='road'&&inside(s.x,s.z,70)&&s.grounded&&!road.seg.road.tunnel&&road.seg.road.idx>=2&&dist(s,lastSafe)>30)lastSafe={x:s.x,z:s.z,y:s.y,h:s.heading}
+    }
+    if(taxi.wrecked){render(dt,true);return}
+    wetTime=s.surface==='water'?wetTime+dt:0
+    if(!inside(s.x,s.z)){
+      returnToZone()
+      return
+    }
+    if(wetTime>.78||s.y<58){
+      recover(wetTime?'Recovered from the water':'Back on the road',true)
+      return
+    }
+    render(dt,controls.handbrake)
+  }
+  function render(dt:number,handbrake:boolean){
+    const s=physics.renderState
+    car.root.position.set(s.x,s.y,s.z)
+    car.root.quaternion.copy(s.quaternion)
+    const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain:0
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,reverse:s.gear<0,cockpit:view.inCabin})
+    curbside.update(dt,taxi,s)
+    exchange.update(dt,s,taxi.exchange)
+    passenger.update(dt,s,taxi.passenger,exchange.reach)
+    car.passengerWindow(exchange.windowOpen,dt)
+    car.door(passenger.doorOpen)
+    audio.door(passenger.doorOpen,view.inCabin,car.windowFraction,car.arms.smoking.window)
+    audio.voices?.position(view.inCabin,view.orbit)
+    radio.speech(!!audio.voices?.talking,dt)
+    car.forHire(taxi.available)
+    audio.horn(car.arms.honking)
+    audio.instruments(car,s,rain,view.inCabin)
+    view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights||view.highBeam,view.time===2||weather.headlights,view.quality)
+    view.update(dt,s,car,city)
+    if(menuState==='drive'){
+      phone.update(dt,s,lastStreet)
+      shiftStatus.update(dt,s)
+      hud.retry=mission.run.retry
+      hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,taxi.active?'':taxi.prompt)
+    }
+    view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
+    view.draw();rerender=false
+  }
+  let prev=performance.now()
+  document.addEventListener('visibilitychange',()=>{
+    focusLost=document.hidden
+    audio.pause(!canDrive());radio.pause(!canDrive())
+    prev=performance.now()
+    view.pipeline.reset()
+    view.pipeline.budget.idle()
+  })
+  window.addEventListener('resize',()=>{rerender=true})
+  function frame(t:number){
+    const elapsed=t-prev
+    if(canDrive()&&!taxi.wrecked)view.pipeline.budget.observe(elapsed)
+    else view.pipeline.budget.idle()
+    const dt=clamp(elapsed*.001,.0001,.065);prev=t
+    tick(dt);requestAnimationFrame(frame)
+  }
+  tick(.016)
+  busy=true
+  await view.pipeline.ready()
+  busy=false
+  progress(1,'Ready')
+  prev=performance.now()
+  splash.hidden=true
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,mission,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
+  requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
+}
+run().catch(e=>{
+  splash.hidden=false;set('status',String(e))
+  console.error(e)
+  const button=document.createElement('button')
+  button.textContent='Try again';button.className='subtle';button.onclick=()=>location.reload()
+  splash.append(button)
+})
