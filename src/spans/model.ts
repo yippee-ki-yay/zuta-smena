@@ -52,6 +52,13 @@ export class SpanModel{
   rail(b:Builder,d:number,e:number,r:number,h:number,size:number,col:number){
     b.tube(this.point(d,r,h),this.point(e,r,h),size,col,5)
   }
+  // For masonry abutments with individual faces. Heights are absolute so
+  // their collisions can stop below the moving traffic on the upper deck.
+  solidFace(d:number,r:number,e:number,s:number,y:number,top:number,thickness=.24){
+    const a=this.point(d,r,0),b=this.point(e,s,0)
+    const list=supports.get(this.roads)
+    if(list)list.push({kind:'wall',id:'span_pier_'+list.length,x1:a[0],z1:a[2],x2:b[0],z2:b[2],y,height:top-y,thickness})
+  }
   /** The driving surfaces are streamed. Keep the whole structural slab visible. */
   slab(start:number,end:number,w:number,h:number,col:number,step=12){
     const p=this.point,b=this.body

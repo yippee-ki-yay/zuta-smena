@@ -1,3 +1,5 @@
+import {savamalaPylon} from './branko-east'
+import {westApproach} from './branko-west'
 import type {Roads} from '../geo'
 import {SpanModel,streetlight,stick} from './model'
 import {approaches,assembly} from './sajmiste'
@@ -9,7 +11,7 @@ export function branko(roads:Roads){
   m.slab(0,m.length,12.33,1.63,blue)
   // The haunched steel girders sit on the retained masonry supports of
   // King Alexander Bridge. The river opening is 261 metres.
-  for(const d of [43,96,157,204,274,535,615]){
+  for(const d of [43,96,157,204,274,535]){
     const heavy=d===274||d===535
     m.pier(d,heavy?23.9:17.3,heavy?8.75:3.4,heavy?-8.4:-1.61,0xa99d8b,heavy)
     if(heavy){
@@ -41,6 +43,8 @@ export function branko(roads:Roads){
     m.box(b,d,r,3.64,4.2,.42,4.73,0x7f8d8d)
   }
   for(let d=6;d<m.length;d+=31.8)streetlight(m,d,-.41,[-1,1],d<211?'y':'double')
+  savamalaPylon(m)
+  westApproach(m)
   return m
 }
 

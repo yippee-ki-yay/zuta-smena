@@ -6,6 +6,7 @@ import {random} from '../src/geo'
 import {lightPhase} from '../src/pavement'
 import type {VehicleState} from '../src/physics'
 import {Course,Traffic,type Agent,type TrafficReply,type TrafficSignals} from '../src/traffic'
+import {BICYCLE,SCOOTER} from '../src/traffic/kinds'
 import {driverFor} from '../src/traffic/drivers'
 import {separation,type Pedestrian} from '../src/yielding'
 import {roads} from './roads'
@@ -16,9 +17,9 @@ const horn={horn:true,flash:false}
 const flash={horn:false,flash:true}
 const dt=1/30
 
-function car(id:number,lane=1,speed=8,segment=tesle,offset=0){
-  const route=new Course(roads,segment,.35,false,lane,random(id),false)
-  const a:Agent={id,route,driver:driverFor(id,0),type:0,pace:.93,speed,target:speed,parked:false,
+function car(id:number,lane=1,speed=8,segment=tesle,offset=0,type=0){
+  const route=new Course(roads,segment,.35,false,lane,random(id),false,type)
+  const a:Agent={id,route,driver:type?undefined:driverFor(id,0),type,pace:.93,speed,target:speed,parked:false,
     x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,braking:false,color:'#bbc',
     vx:0,vz:0,omega:0,stuck:0,crashed:false}
   route.s+=offset
@@ -171,3 +172,65 @@ test('an impatient driver protests a close cut-in with one horn and a double fla
   }
 })
 
+test('a double flash moves even the drivers who refuse the horn on Jurija Gagarina',()=>{
+  const segment=roads.byId.get(188128385)!.segments[1]
+  for(let id=1;id<=48;id++){
+    const a=car(id,2,10,segment),t=scene(a),s=behind(a,49)
+    const {x,z,heading}=a
+    const reply=tap(t,s,flash)
+    assert.equal(reply?.kind,'right','driver '+id)
+    assert.equal(a.indicator,1)
+    for(let i=0;i<86;i++){
+      Object.assign(s,behind(a,16))
+      t.update(dt,s,true,[],i===15?flash:undefined)
+    }
+    const lateral=(a.x-x)*Math.cos(heading)+(a.z-z)*Math.sin(heading)
+    assert.ok(lateral>2.9&&lateral<3.5,'id '+id+' lateral '+lateral+' lane '+a.route!.lane)
+  }
+  const a=car(3),t=scene(a),s=behind(a)
+  assert.equal(tap(t,s,horn)?.kind,'retort')
+  assert.equal(tap(t,s,flash)?.kind,'right')
+})
+
+test('a driver waits for a blocked lane to open after a single double flash',()=>{
+  const a=car(3),other=car(5,0),t=scene(a,other),s=behind(a)
+  assert.equal(tap(t,s,flash)?.kind,'go')
+  assert.equal(!!a.route!.merge,false)
+  t.cars=[a]
+  for(let j=0;j<15;j++)t.update(dt,s)
+  assert.equal(a.route!.merge?.side,1)
+})
+
+test('on a two-way street drivers and couriers ease toward the kerb, then straighten',()=>{
+  const segment=roads.byId.get(111656899)!.segments[18]
+  for(const type of [0,BICYCLE,SCOOTER]){
+    const a=car(9,0,5,segment,0,type),t=scene(a),s=behind(a)
+    const {x,z,heading}=a
+    const offset=()=>(a.x-x)*Math.cos(heading)+(a.z-z)*Math.sin(heading)
+    assert.equal(tap(t,s,flash)?.kind,'go')
+    let max=0
+    const finish=a.route!.s+27
+    for(let j=0;j<230&&a.route!.s<finish;j++){
+      t.update(dt,s)
+      max=Math.max(offset(),max)
+      assert.ok(offset()>-.05&&offset()<.75,`${type} t=${j} offset=${offset()} d=${a.route!.s}`)
+    }
+    assert.ok(max>.16&&Math.abs(offset())<.05,'type '+type+' moved '+max+' final '+offset())
+  }
+})
+
+test('the kerb manoeuvre keeps clear of a parked vehicle even when its engine is off',()=>{
+  const segment=roads.byId.get(111656899)!.segments[18]
+  const a=car(23,0,5,segment),parked=car(21,0,0,segment,10)
+  parked.parked=true
+  parked.route=null
+  parked.x+=Math.cos(a.heading)*2.06
+  parked.z+=Math.sin(a.heading)*2.06
+  const t=scene(a,parked)
+  tap(t,behind(a),flash)
+  assert.equal(a.route!['tuck'],undefined)
+  for(let j=0;j<28;j++){
+    t.update(dt,behind(a))
+    assert.ok(separation(a,parked)>.12)
+  }
+})

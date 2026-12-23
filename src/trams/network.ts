@@ -2,11 +2,12 @@ import {Buckets,clamp,dist,heading,mix,type XYZ,type XZ,type Roads} from '../geo
 
 type PathData=[id:number, flags:number, points:number[]]
 type Direction=[id:number, ref:string, to:string, paths:number[], stops:[number,number,string][], back:number]
-type StopData=[x:number,z:number,label:string,code:string,refs:string[]]
+export type Island=[cyrillic:string,yaw:number,length:number,depth:number]
+type StopData=[x:number,z:number,label:string,code:string,refs:string[],island?:Island]
 export type TramData=[PathData[],Direction[],StopData[]]
 export interface RailPoint extends XYZ {d:number}
 export interface Edge {a:RailPoint;b:RailPoint;id:number;flags:number;rightA:XZ;rightB:XZ}
-export interface Platform extends XZ {label:string;code:string;refs:string[]}
+export interface Platform extends XZ {label:string;code:string;refs:string[];island?:Island}
 export interface Schedule {id:number; ref:string; destination:string; display:number}
 export interface Marker {d:number;stop?:string;speed?:number;signal?:number}
 const ada=new Set([144000331,503600613])
@@ -168,6 +169,7 @@ export class TramNetwork {
   services:Schedule[]=[]
   loops:Circuit[]=[]
   stops:Platform[]=[]
+  private islands=new Buckets<{x:number;z:number;c:number;s:number;half:number;side:number}>(32)
   seeds=new Buckets<Occupation>(128)
   constructor(roads:Roads,raw:TramData){
     const [ways,directions,stops]=raw
@@ -200,7 +202,21 @@ export class TramNetwork {
         this.seeds.insert({circuit:c,d},p.x,p.z)
       }
     }
-    for(const [x,z,label,code,refs] of stops)this.stops.push({x:x*.01,z:z*.01,label,code,refs})
+    for(const [u,v,label,code,refs,island] of stops){
+      const x=u*.01,z=v*.01
+      this.stops.push({x,z,label,code,refs,island})
+      if(!island)continue
+      const [,yaw,len,depth]=island,c=Math.cos(yaw),s=Math.sin(yaw),half=len/2
+      this.islands.insert({x,z,c,s,half,side:depth/2},x-half*c,z-half*s,x+half*c,z+half*s,5)
+    }
+  }
+  // Keep generated bus stops, trees and catenary supports off platforms.
+  onIsland(x:number,z:number,pad=0){
+    for(const a of this.islands.at(x,z)){
+      const dx=x-a.x,dz=z-a.z
+      if(Math.abs(dx*a.c+dz*a.s)<=a.half+pad&&Math.abs(dz*a.c-dx*a.s)<=a.side+pad)return true
+    }
+    return false
   }
   near(x:number,z:number,r=1.6,y?:number){
     const p={x,z}

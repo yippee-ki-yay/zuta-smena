@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 
 import osmium
+from gagarina import add_reservation
 from shapely.geometry import LineString, Point
 
 cache, out = Path('.cache'), Path('public/trams')
@@ -153,6 +154,7 @@ def main():
         flags=int('bridge' in t)|(2 if uid in active else 0)|(4 if t.get('service') else 0)
         polylines.append([uid,flags,[round(100*v) for p in line for v in p]])
     data=[polylines,route_list,list(platforms.values())]
+    add_reservation(data)
     raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode('utf8')
     encoded=gzip.compress(raw,mtime=0)
     (out/'network.bg').write_bytes(encoded)
@@ -160,4 +162,3 @@ def main():
 
 if __name__=='__main__':
     main()
-

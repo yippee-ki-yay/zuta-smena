@@ -64,23 +64,29 @@ test('nitro accounts for partial seconds, only debits available money, coalesces
     assert.ok(!('savedNitro' in JSON.parse(store.getItem())))
   }finally{done()}
 })
-test('quick taps carry through a short frame, high beams are momentary, and lifting or braking cuts the burst',()=>{
+test('a tap gives two high and dark intervals, a held key repeats and braking or lifting cuts nitro',()=>{
   const control=new RoadControls()
   const frame=(flash=false,nitro=false,throttle=1,brake=0,handbrake=false,remaining=6)=>{
     const i={throttle,brake,handbrake,steer:0,flash,nitro}
     const hint=control.prepare(.05,i,remaining)
-    return {on:i.nitro,high:control.flashing,start:control.flashStarted,hint}
+    return {on:i.nitro,high:control.flashing,dark:control.dark,start:control.flashStarted,hint}
   }
-  assert.ok(frame(true,true).start)
-  for(let i=0;i<6;i++){
+  for(const held of [false,true]){
+    control.reset()
+    for(let i=0;i<48;i++){
+      const f=frame(i===0||held,true)
+      const active=held||i<16
+      assert.equal(f.start,active&&i%16===0)
+      assert.equal(f.high,active&&i%8<4)
+      assert.equal(f.dark,active&&i%8>=4)
+    }
     const f=frame()
-    assert.ok(f.on&&f.high&&!f.start)
+    assert.ok(!f.high&&!f.dark&&!f.start)
   }
+  assert.ok(frame(false,true).on)
+  for(let i=0;i<6;i++)assert.ok(frame().on)
   assert.equal(frame(false,false,0).on,false)
   assert.equal(frame().on,false)
-  assert.equal(frame().high,false)
-  for(let i=0;i<32;i++)assert.ok(frame(true,true).on)
-  assert.ok(control.flashing)
   assert.equal(frame(false,true,1,.1).on,false)
   assert.equal(frame(false,true,1,0,true).on,false)
   control.reset()

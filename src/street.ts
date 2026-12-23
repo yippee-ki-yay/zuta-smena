@@ -13,6 +13,7 @@ import {customGarden,customBoxes} from './landmarks/streets'
 import {slavijaEastBoxes} from './landmarks/slavija-east.sites'
 import {noviClear,noviBoxes} from './landmarks/novi.sites'
 import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
+import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
 const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
 const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
@@ -335,6 +336,8 @@ export class StreetLife {
         const p=onSeg(s,d/s.length,side*(r.width*.5+1.08))
         if(!clear(p.x,p.z,.32))continue
         const {x,z}=p,y=yAt(x,z),h=major?9.1:7.3
+        // Short fixtures mounted to the girders light these lanes.
+        if(brankoRoof({x,y,z},2))continue
         lamp(block,m,x,y,z,s.angle,side,h)
         pole(x,y,z,h,.128)
         const heading=side===-1?s.angle+Math.PI:s.angle

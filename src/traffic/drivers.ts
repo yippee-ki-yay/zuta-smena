@@ -6,7 +6,7 @@ import {lightPhase} from '../pavement'
 import type {VehicleState} from '../physics'
 import type {Agent,Course} from '../traffic'
 import type {Section} from '../trams/service'
-import {obstacleGap,type Pedestrian} from '../yielding'
+import {obstacleGap,separation,type Pedestrian} from '../yielding'
 
 export type TrafficSignals={horn:boolean;flash:boolean}
 export type TrafficReply={kind:'left'|'right'|'go'|'retort';id:number;x:number;z:number}
@@ -27,7 +27,7 @@ export function driverFor(id:number,clock:number):Driver{
 
 // The nearest vehicle masks vehicles beyond it, even if this one is
 // parked, coming the other way or busy completing a manoeuvre.
-function ahead(s:VehicleState,cars:Agent[],range:number){
+function ahead(s:VehicleState,cars:Agent[],range:number,flash=false){
   const sin=Math.sin(s.heading),cos=Math.cos(s.heading)
   let first:Agent|undefined
   for(const car of cars){
@@ -37,7 +37,7 @@ function ahead(s:VehicleState,cars:Agent[],range:number){
     first=car
     range=d
   }
-  if(!first?.route||first.route.merge||first.type===4||courier(first.type)||first.crashed||first.parked||
+  if(!first?.route||first.route.merge||first.type===4||(!flash&&courier(first.type))||first.crashed||first.parked||
     Math.cos(first.heading-s.heading)<.8)return
   return first
 }
@@ -85,19 +85,40 @@ function gapClear(a:Agent,side:-1|1,next:Course,s:VehicleState,cars:Agent[],
 }
 
 function switchLane(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],
-  clock:number,fast:boolean){
+  clock:number,fast:boolean,prompt=false){
   if(a.speed<3.2||!a.route||!a.driver||a.route.merge)return
   // Yield to the right where possible. Impatient drivers prefer passing
   // on the left, but will happily undertake if that's the open lane.
   const first=fast?-1:1
   for(const side of [first,-first] as (-1|1)[]){
-    const next=a.route.changeLane(side,a.speed,a.id*2119+Math.round(clock*10),fast)
+    // Flashing asks for a quicker sweep, never a smaller safety gap.
+    const next=a.route.changeLane(side,a.speed,a.id*2119+Math.round(clock*10),fast||prompt)
     if(!next||!gapClear(a,side,next,s,cars,city,people,fast))continue
     a.route=next
     a.driver.blinkAt=clock
     a.driver.tryAt=clock+8
     return side<0?'left':'right'
   }
+}
+
+function giveRoom(a:Agent,cars:Agent[],city:City,people:readonly Pedestrian[]){
+  if(!a.route)return false
+  const pose={x:a.x,z:a.z,y:a.y,heading:a.heading,type:a.type}
+  // Don't sidestep into a parked car, a scooter filtering alongside or
+  // a car already committed to the same space.
+  const neighbors=cars.filter(b=>b!==a&&Math.abs(b.y-a.y)<2.35&&(b.x-a.x)**2+(b.z-a.z)**2<75**2)
+  return a.route.keepRight(a.type,a.speed,(p,bearing,d)=>{
+    if(a.route?.roads.railAt?.(p.x,p.z,1.15,p.y))return false
+    if(people.some(b=>Math.abs(b.y-p.y)<2.35&&(p.x-b.x)**2+(p.z-b.z)**2<2.4**2))return false
+    pose.x=p.x;pose.z=p.z;pose.y=p.y;pose.heading=bearing
+    const time=d/a.speed
+    for(const b of neighbors){
+      const q=b.route?.merge?b.route.target(b.speed*time):{x:b.x+b.vx*time,z:b.z+b.vz*time}
+      if(Math.abs(q.x-p.x)>10||Math.abs(q.z-p.z)>10)continue
+      if(separation(pose,{x:q.x,z:q.z,y:b.y,heading:b.heading,type:b.type})<.34)return false
+    }
+    return !city.obstacles?.(p.x,p.z,4).some(b=>obstacleGap(pose,b)<.28)
+  })
 }
 
 // Some drivers anticipate the green by a little over a second. Only
@@ -136,21 +157,27 @@ export class TrafficDrivers {
   private next=0
   private serial=0
   private lastComplaint=-6
-  private pending?:{car:Agent;at:number;range:number;roll:number;flash:boolean}
+  private pending?:{car:Agent;at:number;until:number;range:number;roll:number;flash:boolean;answered:boolean}
 
   respond(s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number,input?:TrafficSignals):TrafficReply|undefined{
     const horn=!!input?.horn,flash=!!input?.flash
-    const tap=horn&&!this.horn||flash&&!this.flash
+    const pull=flash&&!this.flash
+    const tap=horn&&!this.horn
     this.horn=horn;this.flash=flash
-    if(tap&&!this.pending&&clock>=this.next){
-      const range=flash?53:35,car=ahead(s,cars,range)
+    // A driver may ignore a horn. The light signal is a separate, explicit
+    // request to pass. It takes priority even just after a refused honk.
+    if(pull||tap&&!this.pending&&clock>=this.next){
+      const range=pull?55:35,car=ahead(s,cars,range,pull)
       if(car){
-        const driver=car.driver??=driverFor(car.id,clock)
-        if(clock>=driver.coolUntil){
+        const driver=courier(car.type)?undefined:car.driver??=driverFor(car.id,clock)
+        if(pull&&this.pending?.car===car&&this.pending.flash){
+          this.pending.until=clock+3.6
+        }else if(pull||driver&&clock>=driver.coolUntil){
           const r=random(car.id*5113+(++this.serial)*911)
-          this.pending={car,at:clock+.17+r()*.26,range,roll:r(),flash}
+          this.pending={car,at:clock+(pull?.14+r()*.11:.17+r()*.26),range,roll:r(),flash:pull,
+            until:clock+3.6,answered:false}
           this.next=clock+1.25
-          driver.coolUntil=clock+3.5+r()*1.5
+          if(driver)driver.coolUntil=clock+3.5+r()*1.5
         }
       }
     }
@@ -162,21 +189,35 @@ export class TrafficDrivers {
     if(clock<q.at)return
     this.pending=undefined
     const a=q.car
-    if(a!==ahead(s,cars,q.range+6)||!a.route||!a.driver)return
+    if(a!==ahead(s,cars,q.range+6,q.flash)||!a.route)return
     const {id,x,z,driver}=a
-    const chance=(q.flash?.83:.73)-(driver.bold?.18:0)
-    if(q.roll<chance){
-      const lane=switchLane(a,s,cars,city,people,clock,false)
+    if(!driver){
+      // Couriers keep to the edge of the carriageway. Never send them into
+      // another lane, or turn a bicycle into a speeding car.
+      if(q.flash&&courier(a.type)&&giveRoom(a,cars,city,people))return {kind:'go',id,x,z}
+      return
+    }
+    if(q.flash||q.roll<.73-(driver.bold?.18:0)){
+      const lane=switchLane(a,s,cars,city,people,clock,false,q.flash)
       if(lane)return {kind:lane,id,x,z}
-      // A signal never overrides yielding or a red light. Raise the
-      // desired speed temporarily only when there is actually room.
+      // Keep looking for a gap if traffic blocks a requested move. Stay
+      // in the regular following and junction forecasts the whole time.
+      if(q.flash&&clock<q.until){
+        q.at=clock+.18
+        this.pending=q
+        driver.tryAt=Math.max(driver.tryAt,q.at+.06)
+      }
+      if(q.answered)return
+      const space=q.flash&&giveRoom(a,cars,city,people)
       if(a.target>Math.max(2.5,a.speed-.45)&&a.route.speed(clock,a)>a.speed-.45){
         driver.rushUntil=clock+4.5
         driver.tryAt=Math.max(driver.tryAt,driver.rushUntil)
+        q.answered=true
         return {kind:'go',id,x,z}
       }
+      if(space){q.answered=true;return {kind:'go',id,x,z}}
     }
-    if(q.roll>(driver.bold?.68:.88)||q.roll<.23)return {kind:'retort',id,x,z}
+    if(!q.flash&&(q.roll>(driver.bold?.68:.88)||q.roll<.23))return {kind:'retort',id,x,z}
   }
 
   // An impatient driver will sometimes object if the taxi cuts into

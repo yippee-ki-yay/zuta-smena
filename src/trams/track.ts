@@ -4,6 +4,7 @@ import {addBatch} from '../materials'
 import {coat} from '../driver/surface'
 import {CURB,d2Seg,mix,heading,type XYZ} from '../geo'
 import type {Block,City} from '../city'
+import {buildIsland,signUV,signRows} from './platform'
 import {railDist,type TramNetwork,type Edge} from './network'
 
 const iron=0x465257, bronze=0x51483c
@@ -13,10 +14,10 @@ const width=1.34
 function makeSigns(network:TramNetwork){
   // One original bilingual platform atlas, including the actual line numbers.
   const page=document.createElement('canvas')
-  page.width=2048;page.height=2048
+  page.width=2048;page.height=signRows(network.stops.length)*128
   const ctx=page.getContext('2d')!
-  ctx.fillStyle='#eef1ec';ctx.fillRect(0,0,2048,2048)
-  network.stops.forEach(({label,refs,code},i)=>{
+  ctx.fillStyle='#eef1ec';ctx.fillRect(0,0,page.width,page.height)
+  network.stops.forEach(({label,refs,code,island},i)=>{
     ctx.save()
     ctx.translate(i%8*256,(i>>3)*128)
     ctx.fillStyle='#21344a';ctx.fillRect(0,0,256,68)
@@ -30,6 +31,11 @@ function makeSigns(network:TramNetwork){
     ctx.fillRect(24,44,2,4);ctx.fillRect(38,44,2,4)
     ctx.fillStyle='#fff';ctx.font='bold 21px Arial';ctx.fillText(label,63,33,183)
     ctx.fillStyle='#d7e4ec';ctx.font='bold 15px Arial';ctx.fillText('ТРАМВАЈ   ·   '+code,64,53,178)
+    if(island){
+      ctx.fillStyle='#b93030';ctx.fillRect(0,68,256,6)
+      ctx.fillStyle='#21344a';ctx.font='bold 26px Arial';ctx.textAlign='center'
+      ctx.fillText(island[0],128,110,236)
+    }
     refs.forEach((v,k)=>{
       ctx.fillStyle='#c03032';ctx.fillRect(9+k*48,77,41,41)
       ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 28px Arial';ctx.fillText(v,29+k*48,108,37)
@@ -46,6 +52,8 @@ function makeSigns(network:TramNetwork){
 export class Trackside {
   private tiles=new WeakMap<Block,T.Group>()
   private signs:T.MeshStandardMaterial
+  private glass=new T.MeshStandardMaterial({transparent:true,depthWrite:false,
+    color:0x819e9e,roughness:.16,metalness:.09,opacity:.3,side:T.DoubleSide})
   constructor(private city:City,private network:TramNetwork){this.signs=makeSigns(network)}
   private decorate(block:Block){
     const {roads}=this.city
@@ -53,11 +61,11 @@ export class Trackside {
     const inside=(x:number,z:number)=>x>=ox&&z>=oz&&x<ox+512&&z<oz+512
     const root=new T.Group()
     root.name='Metre-gauge tram permanent way'
-    const road=new Builder(),overhead=new Builder(),labels=new Builder()
+    const road=new Builder(),overhead=new Builder(),labels=new Builder(),glazing=new Builder()
     const poles:XYZ[]=[],cross:XYZ[]=[]
     const clear=(x:number,z:number,y:number,offset:number)=>{
       if(Math.hypot(x-498.74,z-835.63)<23)return false
-      if(!inside(x,z)||this.network.near(x,z,offset+1.28,y)||block.sample(x,z)>=3&&block.sample(x,z)<=4)return false
+      if(!inside(x,z)||this.network.onIsland(x,z,offset+.23)||this.network.near(x,z,offset+1.28,y)||block.sample(x,z)>=3&&block.sample(x,z)<=4)return false
       for(const s of roads.grid.at(x,z)){
         if(s.elevated&&Math.abs(s.ya-y)>4.8)continue
         if(d2Seg(s,x,z)<(s.road.width*.5+offset)**2)return false
@@ -175,6 +183,10 @@ export class Trackside {
     for(let i=0;i<this.network.stops.length;i++){
       const p=this.network.stops[i]
       if(!inside(p.x,p.z))continue
+      if(p.island){
+        buildIsland(block,roads,p,p.island,signUV(i,this.network.stops.length),road,overhead,labels,glazing)
+        continue
+      }
       const e=Array.from(this.network.edges.within(p.x,p.z,14)).sort((a,b)=>railDist(a,p)-railDist(b,p))[0]
       if(!e)continue
       const ang=heading(e.a,e.b)
@@ -189,16 +201,17 @@ export class Trackside {
         for(let k=0;k<9;k++){
           overhead.box(x,y+1.54+k*.053,z,.36,.006,.12,k===8?0xc5372c:0x74777b,ang)
         }
-        const u=(i%8)/8,v=1-(i>>3)/16
+        const uv=signUV(i,this.network.stops.length)
         for(const side of [-1,1]){
           const pt=(s:number,h:number)=>q(s*side,h,.037*side)
-          labels.quad(pt(-.69,2.572),pt(-.69,3.267),pt(.69,3.267),pt(.69,2.572),0xffffff,0,[u+.001,v-.0618,u+.124,v-.0004])
+          labels.quad(pt(-.69,2.572),pt(-.69,3.267),pt(.69,3.267),pt(.69,2.572),0xffffff,0,uv)
         }
         break
       }
     }
     addBatch(root,road.finish(),this.city.palette.streets)
     addBatch(root,overhead.finish(),this.city.palette.streets,true)
+    if(glazing.size)addBatch(root,glazing.finish(),this.glass,false,false)
     if(labels.size){
       const sign=addBatch(root,labels.finish(),this.signs,false,true)!
       sign.material.side=T.DoubleSide

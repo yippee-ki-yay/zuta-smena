@@ -242,7 +242,7 @@ export class DriveMix {
     }
   }
 
-  private engine(t: number, state: VehicleState, throttle: number, cockpit: boolean) {
+  private engine(t: number, state: VehicleState, throttle: number, cockpit: boolean, radioLevel: number) {
     if (this.gear !== undefined && this.gear !== state.gear && (Math.abs(state.speed) > 1 || state.transmission!=='auto')) {
       play(this.mix, this.metal, cockpit ? 0.14 : 0.065, 1.35, 0.15, .234)
       play(this.mix, this.knock, cockpit ? 0.16 : 0.10, 1.8, 0.1, 0.41)
@@ -255,7 +255,10 @@ export class DriveMix {
     // The drivetrain already filters the pedal and opens the clutch on
     // assisted shifts. Follow its actual torque cut and the driver's blips.
     const load = clip(state.engineLoad ?? throttle)
-    const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1)
+    // Leave a little room for the receiver under acceleration. The motor
+    // ramps below smooth the change. Tyre and warning cues are independent.
+    const volume = 1 - .39 * clip(radioLevel*2)
+    const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1) * volume
     smooth(this.intake.frequency, (1450 + 2200 * rev + 1400 * load) * (cockpit ? 0.57 : 1), t)
     smooth(this.fallback.pitch, rpm / 120, t, 0.031)
     smooth(this.fallback.level, this.motor.length ? 0 : level * 0.34, t, 0.08)
@@ -317,14 +320,14 @@ export class DriveMix {
     }
   }
 
-  update(dt: number, state: VehicleState, throttle: number, cockpit: boolean, nearby: AudibleCar[], trams: readonly AudibleTram[] = []) {
+  update(dt: number, state: VehicleState, throttle: number, cockpit: boolean, nearby: AudibleCar[], trams: readonly AudibleTram[] = [], radioLevel=0) {
     if (this.silent) return
     const t = this.ctx.currentTime
     // After a recovery or pause the last suspension sample is stale.
     if (this.gear === undefined) for (let i = 0; i < 4; i++) this.travel[i] = state.travel[i]
     smooth(this.exteriorLevel, cockpit ? 0.66+.28*this.taxi.opening : 1, t, 0.11)
     smooth(this.exterior.frequency, cockpit ? 2130+7380*this.taxi.opening : 15800, t, 0.085)
-    this.engine(t, state, throttle, cockpit)
+    this.engine(t, state, throttle, cockpit, radioLevel)
     this.rush.update(state.boost || 0, state.rpm, cockpit)
     this.surfaces(t, state)
     this.rails.update(state, trams)

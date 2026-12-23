@@ -74,6 +74,18 @@ try{
   assert.equal(remote.size,0)
   if(!flags.includes('--live-only')){
     await press('KeyK')
+    await playing('kolo')
+    assert.equal(await read('rx-title'),'Gagarinovo kolo')
+    await press('BracketLeft')
+    await playing('folk-pop')
+    assert.equal(await read('rx-title'),'Žuti taksi')
+    await press('BracketRight')
+    await playing('kolo')
+    await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.14})
+    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
+    await playing('ballad')
+    await shot('radio-narodna')
+    await click('rx-tape')
     await playing('tape1')
     await shot('radio-tape')
     if(!flags.includes('--short')){

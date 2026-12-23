@@ -5,7 +5,7 @@ import {clamp,delta,mix, type XYZ} from './geo'
 import type {Palette} from './materials'
 import type {City} from './city'
 import type {VehicleState} from './physics'
-import {isInTunnel} from './spans/profiles'
+import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Pipeline} from './render/pipeline'
 import {Atmosphere} from './atmosphere'
 import type {Yugo} from './yugo'
@@ -42,6 +42,8 @@ export class View {
   automaticLights=true
   lights=false
   highBeam=false
+  flashDark=false
+  get beamOn(){return !this.flashDark&&(this.highBeam||this.lights)}
   private boost=0
   lookingBack=false
   consoleView=false
@@ -238,7 +240,7 @@ export class View {
     this.consoleView=false;this.inspect=0
     this.inertia.reset()
     this.boost=0
-    this.highBeam=false
+    this.highBeam=this.flashDark=false
   }
   private blockDistance(city:City,origin:T.Vector3,dir:T.Vector3,range:number){
     let best=range
@@ -324,7 +326,7 @@ export class View {
       const pitch=new T.Vector3(0,0,-1).applyQuaternion(s.quaternion).y
       this.chasePitch=this.ready?T.MathUtils.damp(this.chasePitch,pitch,10,dt):pitch
       const inTunnel=isInTunnel(city.roads,s)
-      const elevation=clamp(.231+this.tilt-this.chasePitch*Math.cos(this.orbit)*.8,.06,inTunnel?.315:1.16)
+      const elevation=clamp(.231+this.tilt-this.chasePitch*Math.cos(this.orbit)*.8,.06,inTunnel?.315:1.16-.68*brankoRoof(s,11))
       const dir=horizontal.clone().multiplyScalar(Math.cos(elevation))
       dir.y=Math.sin(elevation)
       const wall=this.blockDistance(city,this.focal,dir,range)
@@ -352,9 +354,9 @@ export class View {
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.palette.sunDir.value,170)
     for(let i=0;i<2;i++){
       const l=this.headlights[i],side=i?1:-1
-      l.intensity=this.highBeam?5360:this.lights?1590:0
+      l.intensity=this.beamOn?(this.highBeam?5360:1590):0
       l.distance=this.highBeam?96:54
-      l.shadow.needsUpdate=(this.lights||this.highBeam)&&this.quality>0
+      l.shadow.needsUpdate=this.beamOn&&this.quality>0
       l.position.set(.575*side,.58,-1.76).applyQuaternion(s.quaternion).add(car.root.position)
       l.target.position.set(side*(this.highBeam?.97:1.74),this.highBeam?.48:-.85,-20).applyQuaternion(s.quaternion).add(car.root.position)
     }

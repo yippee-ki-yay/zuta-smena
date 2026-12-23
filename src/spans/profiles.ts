@@ -1,3 +1,5 @@
+import {prepareWest,westHeight} from './branko-west'
+import {eastHeight} from './savamala'
 import {closestT,d2Seg,mix,type Roads,type Road,type RoadNode,type Segment,type XYZ} from '../geo'
 
 // Straight cuts next to an underpass keep its crossing road at the terrain height.
@@ -84,17 +86,12 @@ export function adjustProfiles(roads:Roads){
   river(roads,705814578,91.1,600,680)
   river(roads,593948550,95.5,203,208)
   river(roads,593948551,95.5,208,165)
+  prepareWest(roads)
   // Preserve exact heights at forks on the approaches. An OSM way can be
   // split in the middle of a carrying span, e.g. on the east bank at Branko.
   for(const r of roads.roads){
     if(r.name==='Brankov most'&&r.bridge){
-      const west=r.points[0].x<r.points.at(-1)!.x
-      const high=west?83.55:84.18
-      profile(r,(d,p)=>{
-        const h=92.1-15.5*(1-grade(p.x+1346.5,363))-8.3*(1-grade(-690-p.x,179))
-        const toe=Math.max(0,p.x+1346.5)
-        return h+.45*Math.min(1,toe/13)*(1-grade(toe,93))+(high-83.8)*(1-grade(-690-p.x,55))
-      })
+      profile(r,(_d,p)=>p.x< -960?westHeight(p.x):eastHeight(p.x))
     }
     if(r.tunnel)bore(roads,r)
   }
@@ -106,4 +103,16 @@ export function isInTunnel(roads:Roads,p:XYZ) {
     if(Math.abs(p.y-mix(s.ya,s.yb,t))<1.65&&d2Seg(s,p.x,p.z,t)<(s.road.width*.5+1)**2)return true
   }
   return false
+}
+
+// Brankov's slab extends past the outer lane edges. Blend the rain shadow
+// at the fascia and ease high chase angles down before entering. The lower
+// street stays wet, and cars crossing on top never trigger the mask.
+export function brankoRoof(p:XYZ,lead=0) {
+  if(p.x< -1356||p.x> -692||p.z< -590||p.z> -472)return 0
+  const distance=Math.abs(p.z+513+(p.x+1346)*46/656)
+  if(distance>13.65+lead)return 0
+  const y=p.x< -960?westHeight(p.x):eastHeight(p.x)
+  if(p.y>y-3.45)return 0
+  return grade(13.65+lead-distance,2.45+lead*.5)
 }

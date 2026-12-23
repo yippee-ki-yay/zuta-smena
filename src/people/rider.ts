@@ -48,7 +48,7 @@ export class Riders {
     this.poses=new WeakMap()
     this.visible.length=0
   }
-  update(cars:readonly FleetCar[],dt:number,eye:XZ,horn:boolean){
+  update(cars:readonly FleetCar[],dt:number,eye:XZ&{heading?:number},horn:boolean,flash=false){
     this.visible.length=0
     for(const car of cars){
       if(!courier(car.type)||car.parked)continue
@@ -74,6 +74,10 @@ export class Riders {
       r.spin=car.spin
       r.foot+=(clamp(1-car.speed/.9)-r.foot)*(1-Math.exp(-dt*10))
       if(horn&&(car.x-eye.x)**2+(car.z-eye.z)**2<14**2)r.glance=.88
+      if(flash&&eye.heading!==undefined&&Math.abs(delta(eye.heading,car.heading))<.66){
+        const x=car.x-eye.x,z=car.z-eye.z,c=Math.cos(eye.heading),f=Math.sin(eye.heading)
+        if(x*f-z*c>1&&x*f-z*c<42&&Math.abs(x*c+z*f)<2.5)r.glance=.82
+      }
       r.glance=Math.max(0,r.glance-dt)
       const target=courierGlance(car)||(r.glance>0?clamp(delta(car.heading,heading(car,eye)),-.82,.82):
         -r.roll*.88+Math.sin(car.spin*.06+a.appearance.seed)*.063)

@@ -95,8 +95,7 @@ https://polyhaven.com/a/concrete_wall_004
 Architecture and tree texture sets include original images created with OpenAI
 image generation. The sources, model scripts and reference notes are included
 in the project. See ../audio/credits.txt for sound sources and ../audio/tapes.txt
-for the original cassette instrumentals. Optional internet radio uses direct
+for the original Narodna and cassette instrumentals. Optional internet radio uses direct
 live streams from the respective broadcasters.
 https://rts.rs/lat/radio/frekvencije.html
 https://www.playradio.rs/
-

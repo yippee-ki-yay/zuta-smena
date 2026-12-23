@@ -4,6 +4,11 @@ import { icon } from './icons'
 import './radio.css'
 
 const tape=['Most na Savi','Dorćol 7','Noćna vožnja'].map((name,i)=>({name,url:'./audio/tape-'+(i+1)+'.mp3'}))
+const narodna=[
+  {name:'Gagarinovo kolo',url:'./audio/narodna/gagarinovo-kolo.mp3'},
+  {name:'Do zore na Savi',url:'./audio/narodna/do-zore-na-savi.mp3'},
+  {name:'Žuti taksi',url:'./audio/narodna/zuti-taksi.mp3'}
+]
 type Track=typeof tape[number]
 const rts=(id:number)=>'https://rtsradio-live.morescreens.com/RTS_2_00'+id+'/playlist.m3u8'
 const hosted=import.meta.env.MODE==='patch'
@@ -18,29 +23,33 @@ const clock=(n:number)=>pad(n/60)+':'+pad(n%60)
 const bind=(id:string,fn:()=>void)=>$(id).addEventListener('click',()=>{fn();$(id).blur()})
 const volumeKey='beograd.stereo.level'
 
-/** Tapes and FM have independent channel memory. The first power-up is local.
+/** Narodna, tapes and FM have independent channel memory. The first power-up is local.
  * Live streams are only requested after selecting an FM preset. */
 export class Radio {
   private audio?:HTMLAudioElement
   private hls?:Hls
   private playlist:Track[]=[]
-  private band:'tape'|'fm'|'file'='tape'
-  private index={tape:0,fm:3,file:0}
+  private band:'narodna'|'tape'|'fm'|'file'='narodna'
+  private index={narodna:0,tape:0,fm:3,file:0}
   private active=false
   private paused=false
   private muted=false
   private attenuation=1
   private connecting=false
   private message=''
-  private level=58
+  private level=66
   private watchdog=0
   private position=0
   private previousDial=''
   private presets:HTMLButtonElement[]
-  private get channels(){return this.band==='fm'?stations:this.band==='file'?this.playlist:tape}
+  private get channels(){return this.band==='fm'?stations:this.band==='file'?this.playlist:this.band==='narodna'?narodna:tape}
   private get current(){return this.channels[this.index[this.band]]}
   private get live(){return this.band==='fm'}
   get powered(){return this.active}
+  get mixLevel(){
+    if(!this.active||this.paused||this.muted||this.connecting)return 0
+    return this.audio?.volume??0
+  }
   get open(){return !$('receiver').hidden}
   constructor(root:HTMLElement,private dial:(text:string,freq:number)=>void,
     private operate:(kind:'power'|'volume'|'tune',value:number)=>void=()=>{}){
@@ -68,12 +77,13 @@ export class Radio {
         <output id="rx-level" for="rx-volume"></output>
       </div>
       <div class="rx-keys">
+        <button id="rx-narodna" title="Serbian folk music">Narodna</button>
         <button id="rx-tape" title="Play original cassette">${icon('tape',17)} Tape</button>
         <button id="rx-file" title="Play audio files from this device">Load music</button>
         <input type="file" id="rx-load" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
       </div>
-      <div class="rx-bandlabel">${hosted?'Cassettes <span>Belgrade sessions</span>':'FM <span>Live from Belgrade</span>'}</div>
-      <div class="rx-keys">${hosted?tape.map((s,i)=>`<button id="rx-local-${i}" title="${s.name}">${s.name}</button>`).join(''):stations.map((s,i)=>`<button id="rx-fm-${i}" title="${s.name} · ${s.freq} FM" aria-label="${s.name}, ${s.freq} FM">${s.freq}</button>`).join('')}</div>
+      <div class="rx-bandlabel">${hosted?'<b id="rx-list">Narodna</b> <span>Belgrade sessions</span>':'FM <span>Live from Belgrade</span>'}</div>
+      <div class="rx-keys rx-presets">${hosted?narodna.map((s,i)=>`<button id="rx-local-${i}" title="${s.name}">${s.name}</button>`).join(''):stations.map((s,i)=>`<button id="rx-fm-${i}" title="${s.name} · ${s.freq} FM" aria-label="${s.name}, ${s.freq} FM">${s.freq}</button>`).join('')}</div>
     `
     root.append(player)
     const playing=document.createElement('button')
@@ -88,6 +98,7 @@ export class Radio {
     bind('rx-power',()=>this.power())
     bind('rx-prev',()=>this.tune(-1))
     bind('rx-next',()=>this.tune(1))
+    bind('rx-narodna',()=>this.choose('narodna',this.index.narodna))
     bind('rx-tape',()=>this.choose('tape',this.index.tape))
     const file=$<HTMLInputElement>('rx-load')
     bind('rx-file',()=>{
@@ -102,9 +113,9 @@ export class Radio {
       file.value=''
       this.choose('file',0)
     })
-    this.presets=hosted?tape.map((_s,i)=>{
+    this.presets=hosted?narodna.map((_s,i)=>{
       const id='rx-local-'+i
-      bind(id,()=>this.choose('tape',i))
+      bind(id,()=>this.choose(this.band==='tape'?'tape':'narodna',i))
       return $<HTMLButtonElement>(id)
     }):stations.map((_s,i)=>{
       const id='rx-fm-'+i
@@ -231,7 +242,7 @@ export class Radio {
   private fail(m:HTMLAudioElement,blocked=false){
     if(this.audio!==m)return
     this.active=false
-    this.message=blocked?'Tap power':this.live?'No signal':this.band==='file'?'File error':'Tape error'
+    this.message=blocked?'Tap power':this.live?'No signal':this.band==='file'?'File error':this.band==='narodna'?'Track error':'Tape error'
     this.disconnect()
     this.paint()
   }
@@ -284,23 +295,31 @@ export class Radio {
   private paint(){
     const n=this.index[this.band]
     const label=this.current.name
-    const band=this.live?'FM':(this.band==='file'?'AUX ':'TAPE ')+pad(n+1)
+    const band=this.live?'FM':(this.band==='file'?'AUX ':this.band==='narodna'?'NARODNA ':'TAPE ')+pad(n+1)
     const note=this.message||(!this.active?'Off':this.muted?'Muted':this.paused?'Paused':this.connecting?'Tuning…':this.live?'Live':'Playing')
-    const dial=this.active?(this.live?'FM '+stations[n].freq:band+' '+label.slice(0,11)):''
+    const dial=this.active?(this.live?'FM '+stations[n].freq:this.band==='narodna'?'NAR '+pad(n+1)+' '+label:band+' '+label.slice(0,11)):''
     if(dial!==this.previousDial){
       this.dial(dial,this.live?(+stations[n].freq-87.5)/20.5:(n+1)/(this.channels.length+1))
       this.previousDial=dial
     }
     $('playing').hidden=this.open||(!this.active&&!this.message)
-    $('rx-symbol').innerHTML=icon(this.live?'radio':'tape',17)
+    $('rx-symbol').innerHTML=icon(this.live||this.band==='narodna'?'radio':'tape',17)
     set('rx-label',this.message||this.connecting||this.muted?note+' · '+label:label)
     $('receiver').classList.toggle('on',this.active)
     $('radio').classList.toggle('on',this.active)
     $('rx-power').setAttribute('aria-pressed',String(this.active))
+    $('rx-narodna').setAttribute('aria-pressed',String(this.band==='narodna'))
     $('rx-tape').setAttribute('aria-pressed',String(this.band==='tape'))
     $('rx-file').setAttribute('aria-pressed',String(this.band==='file'))
     set('rx-file',this.band==='file'?'Change music':this.playlist.length?'My music':'Load music')
-    this.presets.forEach((el,i)=>el.setAttribute('aria-pressed',String((hosted?this.band==='tape':this.live)&&n===i)))
+    if(hosted)set('rx-list',this.band==='tape'?'Cassettes':'Narodna')
+    this.presets.forEach((el,i)=>{
+      if(hosted){
+        const name=(this.band==='tape'?tape:narodna)[i].name
+        if(el.title!==name)el.textContent=el.title=name
+      }
+      el.setAttribute('aria-pressed',String((hosted?this.band!=='file':this.live)&&n===i))
+    })
     set('rx-band',band);set('rx-title',label);set('rx-status',note)
     this.time()
   }

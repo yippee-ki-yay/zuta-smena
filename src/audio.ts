@@ -38,8 +38,8 @@ export class DriveAudio {
     this.mix?.silence(muted || this.paused)
   }
 
-  update(dt: number, state: VehicleState, throttle: number, cockpit: boolean, nearbyCars: AudibleCar[], trams: readonly AudibleTram[] = []) {
-    this.mix?.update(dt, state, throttle, cockpit, nearbyCars, trams)
+  update(dt: number, state: VehicleState, throttle: number, cockpit: boolean, nearbyCars: AudibleCar[], trams: readonly AudibleTram[] = [], radioLevel=0) {
+    this.mix?.update(dt, state, throttle, cockpit, nearbyCars, trams, radioLevel)
   }
 
   reply(car:{x:number;z:number;id:number},s:VehicleState){

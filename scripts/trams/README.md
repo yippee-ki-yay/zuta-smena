@@ -17,6 +17,8 @@ The [Geofabrik Serbia extract](https://download.geofabrik.de/europe/serbia.html)
 
 The compiler kept 279 ways tagged `railway=tram`, including sidings, and 118 platforms with available route membership. Only the 12 complete route relations entirely on that track set run simulated services. The remaining mapped services use incomplete, disused or under-construction stretches. For real journeys check [BG Prevoz changes](https://www.bgprevoz.rs/index.php/linije/aktuelne-izmene/1095/4009?smer=1). Service intervals, fleet allocations, signal logic, travel times and dwell durations are simulated.
 
+The [Jurija Gagarina reservation](gagarina.py) adds 13 physical ways tagged as disused in the snapshot and 22 platform faces with individual names and stop numbers. Of these, 19 have room for a shelter. In total the game has 292 ways and 140 platforms. The additional rails, catenary and signs are scenery. The six active route pairs stay unchanged. The [street photograph on Wikimedia Commons](https://commons.wikimedia.org/wiki/File%3A%D0%A3%D0%BB%D0%B8%D1%86%D0%B0_%D0%88%D1%83%D1%80%D0%B8%D1%98%D0%B0_%D0%93%D0%B0%D0%B3%D0%B0%D1%80%D0%B8%D0%BD%D0%B0.jpg) provides a visual reference for the centre of the boulevard.
+
 A signed index preserves way direction. A shortest-path search follows permitted links at turning loops. The route compiler groups stop positions and nearby platform locations before projecting them onto the correct journey. It separates the opposing rail alignments on Beogradska and Bulevar oslobođenja by up to 0.86 m per side where raw map spacing would cause the bodies to intersect. In the game, the terrain and surveyed centerlines determine grade and the viaduct transitions use fitted profiles. The existing Ada span owns its central tracks. Contact-wire span spacing and pole locations are procedural. Poles and stop signs are omitted when no clear anchor is found.
 
 `network.bg` is gzip-compressed UTF-8 JSON. Its three arrays contain way records, directed service records and platform records, in the order specified by `TramData` in [network.ts](../../src/trams/network.ts). Coordinates are local centimeters under the game's projection. The network is baked once.
@@ -30,6 +32,8 @@ A signed index preserves way direction. A shortest-path search follows permitted
 - [sound.ts](../../src/trams/sound.ts) generates traction hum, steel-wheel rumble, flange squeal and a two-strike warning bell. Stereo position follows the closest section. The game's shared exterior mix handles the cockpit filter, mute and pause.
 
 ## Regeneration and checks
+
+The full compiler incorporates the reservation. To rebuild only that section on top of an existing network, run `.venv/bin/python scripts/trams/gagarina.py`, then `.venv/bin/python scripts/tiles.py --gagarina` to refresh the affected surface tiles. Both commands require the original map inputs and Shapely 2.
 
 Use the repository's Python environment with `osmium` and `shapely` and the same input files as the map compiler. Inputs are `.cache/serbia.osm.pbf`, `.cache/ways.ndjson` and `.cache/nodes.ndjson`. To validate the shipped network directly, skip the first command.
 

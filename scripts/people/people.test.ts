@@ -252,3 +252,23 @@ test('a bus across the entire zebra makes pedestrians return and wait on the pav
   assert.ok(a.crossing&&a.x<124)
   p.dispose()
 })
+
+test('a flash makes walkers clear the crossing, wait on the kerb or ignore a taxi facing away',()=>{
+  for(const mode of ['crossing','waiting','outside']){
+    const {p,zebra,s}=crossing(3)
+    const a=p['spawn'](zebra,0,1,0,1.46)!
+    p['refresh']=100
+    assert.ok(a)
+    a.crossing=mode!=='waiting'
+    if(a.crossing){a.x+=zebra.dx*2;a.z+=zebra.dz*2}
+    a.idle=0
+    s.x=a.x;s.z=a.z+16;s.heading=mode==='outside'?Math.PI:0
+    for(let i=0;i<24;i++)p.update(1/30,s,[],17+i/30,false,undefined,i===0)
+    if(mode==='waiting'){
+      assert.ok(!a.crossing&&a.stop&&a.watch>0)
+    }else if(mode==='crossing'){
+      assert.ok(a.pace>2.35&&a.watch>0&&a.crossing)
+    }else assert.ok(a.pace<1.6&&a.hurry===0)
+    p.dispose()
+  }
+})

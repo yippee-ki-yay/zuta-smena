@@ -33,7 +33,7 @@ try{
   await save('power')
   await wait(1220)
   await click(521,275,'Tune')
-  await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Dorćol 7')
+  await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
   await wait(520)
   await save('tune')
   await wait(1100)

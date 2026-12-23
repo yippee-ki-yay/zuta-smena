@@ -25,7 +25,7 @@ const paints=[
 ]
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
- ['Shift down / up','Q','E'],['Honk','H'],['Flash high beams','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Pause','Esc','P']
+ ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Pause','Esc','P']
 ]
 const extraKeys=[
  ['Skip or cancel','Backspace'],['Recover or retry','R'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
@@ -79,7 +79,7 @@ export class Menu {
         </details>
       </div>
       <div class="tab-page" hidden>
-        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk or flash to ask for space. Some drivers will move over. Open the map to refill nitro or repair between fares.</p>
+        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to refill nitro or repair between fares.</p>
         ${keys(driving)}
         <details><summary>More shortcuts</summary>${keys(extraKeys)}</details>
         <details><summary>Driving the Yugo</summary>
@@ -91,7 +91,7 @@ export class Menu {
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
           <p>In the Slavija challenge, pass three exits and take the fourth onto Nemanjina. Press R to retry.</p>
         </details>
-        <details><summary>Radio</summary><p>Click the left knob for power, the right knob to tune or the display for stations. Scroll a knob to adjust it. ${import.meta.env.MODE==='patch'?'Use the bracket keys to change cassettes.':'Brackets step through stations or tape tracks. Live FM connects to the broadcaster over the internet when selected.'} Load music plays files from your device.</p></details>
+        <details><summary>Radio</summary><p>Press K to start Narodna, a trio of original Serbian folk instrumentals. Press V to switch to the cassette deck or your own music. Click the left knob for power, the right knob to tune or the display for stations. Scroll a knob to adjust it. ${import.meta.env.MODE==='patch'?'Use the bracket keys to change tracks.':'Brackets step through stations or tracks. Live FM connects to the broadcaster over the internet when selected.'} Load music plays files from your device.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
           <p>Hold the arrows to drive. Use − and + to shift or tap the gear display to change transmission mode. Drag to look around. Tap the phone for directions.</p>
           <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake, B for the camera and X for recovery. Hold the left bumper and press Y to take a fare. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
@@ -107,7 +107,7 @@ export class Menu {
         <h3>Art and sound</h3>
         <p>Original Yugo 45, traffic, crowds, bridges and buildings. Sky and surface textures from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0). Title illustration and additional facade and foliage sheets made with OpenAI image generation. <a target="_blank" href="./audio/credits.txt">Field recordings and effects</a>.</p>
         <p>Fictional passengers speak Serbian with English captions. Synthetic voices generated locally using <a href="https://huggingface.co/daremc86/sr-cv-vits" target="_blank" rel="noopener">daremc86’s sr-cv-vits</a> (CC BY 4.0). <a href="./audio/voices.txt" target="_blank" rel="noopener">Voice credits</a>.</p>
-        <p>Original <a href="./audio/tapes.txt" target="_blank" rel="noopener">cassette music</a>.${import.meta.env.MODE==='patch'?'':' Optional live radio from <a href="https://rts.rs/lat/radio/frekvencije.html" target="_blank" rel="noopener">Radio Beograd</a> and <a href="https://www.playradio.rs/" target="_blank" rel="noopener">Play Radio</a>. Broadcasts belong to their respective owners.'}</p>
+        <p>Original <a href="./audio/tapes.txt" target="_blank" rel="noopener">radio music</a>.${import.meta.env.MODE==='patch'?'':' Optional live radio from <a href="https://rts.rs/lat/radio/frekvencije.html" target="_blank" rel="noopener">Radio Beograd</a> and <a href="https://www.playradio.rs/" target="_blank" rel="noopener">Play Radio</a>. Broadcasts belong to their respective owners.'}</p>
         <p>Built with Three.js, Rapier and Blender. <a href="./licenses.txt" target="_blank" rel="noopener">Software licenses</a>. Signs and routes in this game are for simulation only.</p>
       </div>
     </div>`

@@ -1,7 +1,9 @@
-import {type XZ, type Travel, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
+import {type XZ,type XYZ, type Travel, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
 import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
 import {Junctions,closing,obstacleGap,type Pedestrian} from './yielding'
 import {slavijaEastParking} from './landmarks/slavija-east.sites'
+import {jgsParking} from './landmarks/jgs.sites'
+import {jgwParking} from './landmarks/jgw.sites'
 import {dorcolParking} from './landmarks/dorcol.sites'
 import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
 import {shove,slide} from './traffic/impact'
@@ -137,6 +139,7 @@ export class Course {
   // Both the visual pose and the collision forecasts sample the same
   // continuous curve between the old lane and the new route.
   merge?:{source:Course;origin:number;start:number;end:number;side:-1|1}
+  private tuck?:{start:number;end:number;blend:number;offset:number;bearing:number}
   dead=false
   current=0
   s=0
@@ -273,6 +276,39 @@ export class Course {
     }
     if(this.current>24){this.line.splice(0,this.current-10);this.current=10}
   }
+  // A courier or a driver without another legal lane can still make room
+  // inside the outside lane. Bound the path by actual kerb clearance, end
+  // it before a junction and leave space for mirrors and steering.
+  keepRight(type:number,speed:number,clear:(p:XYZ,bearing:number,d:number)=>boolean){
+    if(this.bus||this.merge||this.correction||this.tuck||speed<1.7)return false
+    const first=this.line[this.current+1],blend=clamp(speed*.95,5.2,14)
+    let length=Math.min(this.remaining-4,blend*2+Math.max(10,speed*2.5))
+    let offset=courier(type)?.55:.71
+    for(let i=this.current+1;i<this.line.length;i++){
+      const p=this.line[i],r=p.path.seg.road
+      if(p.lane!==0||r.bits&8||Math.abs(delta(first.bearing,p.bearing))>.1){
+        length=Math.min(length,this.line[i-1].d-this.s-4)
+        break
+      }
+      const outside=trackLane(p.path,0,this.vehicle)
+      offset=Math.min(offset,r.width*.5-outside-width(type)*.5-(courier(type)?.26:.29))
+      if(p.stop||p.sharpness>.12||to(p.path).links.length>2){
+        length=Math.min(length,p.d-this.s-6-p.clearance)
+        break
+      }
+      if(p.d-this.s>=length+4)break
+    }
+    if(offset<.17||length<2*blend+2)return false
+    const start=this.s+1
+    this.tuck={start,end:this.s+length,blend,offset,bearing:first.bearing}
+    for(let d=1;d<length+1;d+=1.8){
+      if(!clear(this.target(d),first.bearing,d)){
+        this.tuck=undefined
+        return false
+      }
+    }
+    return true
+  }
   changeLane(side:-1|1,speed:number,seed:number,fast:boolean){
     if(this.bus||courier(this.vehicle)||this.merge||this.correction)return
     const q=this.line[this.current+1],{seg,rev}=q.path,road=seg.road
@@ -304,7 +340,7 @@ export class Course {
       const d=i*clear/4,old=this.target(d),p=next.target(d)
       const dx=p.x-old.x,dz=p.z-old.z
       const lateral=(dx*cos+dz*sin)*side
-      if(lateral<2.42||lateral>4.25||Math.abs(dx*sin-dz*cos)>1.42||Math.abs(p.y-old.y)>.93)return
+      if(lateral<2.42||lateral>(this.tuck?4.8:4.25)||Math.abs(dx*sin-dz*cos)>1.42||Math.abs(p.y-old.y)>.93)return
     }
     const start=next.s+lead
     next.merge={source:this,origin:next.s,start,end:start+span,side}
@@ -334,6 +370,12 @@ export class Course {
       }
     }
     let y=mix(a.y,b.y,u)
+    const tuck=this.tuck
+    if(tuck&&t>tuck.start&&t<tuck.end){
+      const f=clamp(Math.min(t-tuck.start,tuck.end-t)/tuck.blend)
+      const by=tuck.offset*f*f*(3-2*f)
+      x+=by*Math.cos(tuck.bearing);z+=by*Math.sin(tuck.bearing)
+    }
     const lane=this.merge
     if(lane&&t<lane.end){
       const p=lane.source.target(t-lane.origin)
@@ -374,6 +416,7 @@ export class Course {
   place(car:Agent,dt:number){
     this.s+=car.speed*dt
     if(this.merge&&this.s>this.merge.end+4)this.merge=undefined
+    if(this.tuck&&this.s>this.tuck.end+4)this.tuck=undefined
     if(this.correction&&this.s>this.correction.until+12)this.correction=undefined
     this.extend()
     while(this.current<this.line.length-2&&this.line[this.current+1].d<this.s)this.current++
@@ -700,11 +743,14 @@ export class Traffic {
     }
     if(!this.density)return
     const dorcol=Math.abs(s.x+450)<360&&Math.abs(s.z+2160)<270
-    if(slavija||dorcol){
-      // Painted spaces at Slavija and 25. maj use their own stable ID
-      // ranges, separate from roadside spaces derived from way IDs.
-      const start=dorcol?-12_000_000_000_000:-11_000_000_000_000
-      const bays=dorcol?dorcolParking:slavijaEastParking
+    const market=Math.abs(s.x+5325)<365&&Math.abs(s.z-730)<235
+    const station=Math.abs(s.x+3293)<435&&Math.abs(s.z-741)<216
+    if(slavija||dorcol||market||station){
+      // Hand-placed parking bays get stable IDs outside the range derived
+      // from street segment IDs, so a car survives nearby tile changes.
+      const district=station?14:market?13:dorcol?12:11
+      const start=-district*1_000_000_000_000
+      const bays=station?jgsParking:market?jgwParking:dorcol?dorcolParking:slavijaEastParking
       for(const [i,[x,z,heading]] of bays.entries()){
         const slot=start-i
         if(this.cars.length>=150)break

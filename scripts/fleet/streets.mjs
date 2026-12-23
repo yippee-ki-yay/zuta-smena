@@ -5,27 +5,33 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { boulevard } from '../landmarks/boulevard.mjs'
 import { forecast } from '../render/forecast.mjs'
 
+const jurija = process.argv.includes('--gagarina')
 const film = process.argv.includes('--film')
-const out = process.env.OUT || '.cache/road/' + (film ? 'take' : 'proof')
+const out = process.env.OUT || (jurija ? '.cache/jg/' : '.cache/road/') + (film ? 'take' : 'proof')
 const width = film ? 1920 : 1120,
   height = (width * 9) / 16,
   hz = 30
-const plan = [
-  ['cab', 92, 2, false],
-  ['glovo', 86, 1, false],
-  ['wolt', 80, 1, false],
-  ['bug', 62, 1, false],
-  ['niva', 58, 0, false],
-  ['q3', 54, 2, true],
-  ['yaris', 54, 1, false],
-  ['golf', 56, 1, false],
-  ['g63', 53, 2, true],
-  ['stojadin', 63, 1, false],
-  ['pass', 238, 2, false],
-  ['ring', 85, 2, true],
-].filter(([id]) => !process.env.SHOTS || process.env.SHOTS.split(',').includes(id))
+const plan = (
+  jurija
+    ? boulevard
+    : [
+        ['cab', 92, 2, false],
+        ['glovo', 86, 1, false],
+        ['wolt', 80, 1, false],
+        ['bug', 62, 1, false],
+        ['niva', 58, 0, false],
+        ['q3', 54, 2, true],
+        ['yaris', 54, 1, false],
+        ['golf', 56, 1, false],
+        ['g63', 53, 2, true],
+        ['stojadin', 63, 1, false],
+        ['pass', 238, 2, false],
+        ['ring', 85, 2, true],
+      ]
+).filter(([id]) => !process.env.SHOTS || process.env.SHOTS.split(',').includes(id))
 fs.mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({
   headless: true,
@@ -67,9 +73,10 @@ try {
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForFunction(() => window.game?.view.skies[1], null, { timeout: 65000 })
   await page.evaluate(
-    async ({ film, width, height, hz }) => {
+    async ({ film, width, height, hz, jurija }) => {
       const g = game,
         { view: v, state: s, car, traffic, people, keys, roads, physics } = g
+      const preview = jurija ? await import('/scripts/landmarks/boulevard.mjs') : null
       const { Course } = await import('/src/traffic.ts')
       const { driverFor } = await import('/src/traffic/drivers.ts')
       const { random } = await import('/src/geo.ts')
@@ -182,6 +189,8 @@ try {
           lean: 0,
           turn: false,
           beam: false,
+          dark: false,
+          pulses: 0,
           boost: false,
           net: 0,
           blinker: false,
@@ -190,7 +199,9 @@ try {
         }
         v.mode = shot === 'cab' || shot === 'pass' ? 1 : 0
         v.setTime(time)
-        if (['pass', 'stojadin'].includes(shot)) {
+        if (preview) {
+          focus = await preview.boulevardShot(g, shot, leadVehicle)
+        } else if (['pass', 'stojadin'].includes(shot)) {
           const seg = roads.byId.get(478280102).segments[1]
           const lane = 1,
             start = 0.205
@@ -237,6 +248,7 @@ try {
       window.take = async ([frame, render]) => {
         i = frame
         show = render
+        if (preview) preview.drive(g, shot, i, n)
         if (shot === 'cab') {
           if (i === 10) g.command('accept')
           if (i === 57) keys.add('KeyF')
@@ -254,7 +266,10 @@ try {
           if (i === 191) keys.delete('KeyN')
           if (i === 220) keys.delete('KeyW')
         }
+        const wasHigh = v.highBeam
         g.tick(1 / hz)
+        if (v.highBeam && !wasHigh) report.pulses++
+        report.dark ||= !!v.flashDark
         report.impacts += s.impacts.length
         report.turn ||= !!focus?.route?.merge
         report.blinker ||= !!focus?.blinking
@@ -276,6 +291,7 @@ try {
         if (render) {
           const source = v.renderer.domElement
           ctx.drawImage(source, 0, 0, width, height)
+          if (preview) preview.caption(g, ctx, shot, width, height)
           ctx.fillStyle = 'rgba(255,255,255,.76)'
           ctx.shadowBlur = 5
           ctx.shadowColor = '#000'
@@ -290,15 +306,17 @@ try {
         return { jpg, report: i === n - 1 ? report : null }
       }
     },
-    { film, width, height, hz }
+    { film, width, height, hz, jurija }
   )
   for (const [id, count, time, rain] of plan) {
     await page.evaluate(forecast, rain)
     await page.evaluate(args => window.scene(args), [id, count, time])
     const cuts =
-      id === 'pass'
-        ? [0, 18, 40, 60, 73, 103, 122, 147, 172, 204, 237]
-        : [0, Math.floor(count * 0.5), count - 1]
+      id === 'double'
+        ? [0, 14, 22, 27, 34, 47, 61, 80, 103, 126, 154, 187, 216]
+        : id === 'pass'
+          ? [0, 18, 40, 60, 73, 103, 122, 147, 172, 204, 237]
+          : [0, Math.floor(count * 0.5), count - 1]
     for (let k = 0; k < count; k++) {
       const show = film || cuts.includes(k)
       const { jpg, report } = await page.evaluate(args => window.take(args), [k, show])
@@ -328,7 +346,12 @@ try {
   for (const result of stats) {
     assert.equal(result.gl, 0)
     assert.equal(result.impacts, 0)
-    if (result.shot === 'pass') {
+    if (result.shot === 'double') {
+      assert.equal(result.pulses, 2)
+      assert.ok(result.dark)
+      assert.equal(result.replies.length, 1)
+    }
+    if (result.shot === 'pass' || result.shot === 'double') {
       assert.ok(result.turn && result.blinker && result.boost && result.beam && result.net > 8)
       assert.equal(result.replies[0][1], 'right')
     }
@@ -338,7 +361,8 @@ try {
   await browser.close()
 }
 if (film) {
-  if (plan.length !== 12) throw Error('For excerpts use proof mode. The demo reel needs the full shot list.')
+  if (plan.length !== (jurija ? boulevard.length : 12))
+    throw Error('For excerpts use proof mode. The demo reel needs the full shot list.')
   fs.mkdirSync('artifacts', { recursive: true })
   const duration = counter / hz
   const ffmpeg = process.env.FFMPEG || 'ffmpeg'
@@ -371,7 +395,7 @@ if (film) {
       '-c:v',
       'libx264',
       '-crf',
-      '16',
+      jurija?'19':'16',
       '-preset',
       'medium',
       '-color_primaries',
@@ -381,14 +405,18 @@ if (film) {
       '-colorspace',
       'bt709',
       '-af',
-      'volume=3dB,afade=t=in:d=0.1,afade=t=out:st=' + (duration - 0.66) + ':d=0.66',
+      'volume=3dB,alimiter=limit=0.94:level=0:latency=1,afade=t=in:d=0.1,afade=t=out:st=' +
+        (duration - 0.66) +
+        ':d=0.66',
       '-c:a',
       'aac',
       '-b:a',
       '192k',
       '-movflags',
       '+faststart',
-      'artifacts/Zuta-Smena-Traffic.mp4',
+      '-metadata',
+      jurija ? 'title=Žuta Smena · Narodna, Jurija Gagarina' : 'title=Žuta Smena · Traffic',
+      jurija ? 'artifacts/Zuta-Smena-Narodna.mp4' : 'artifacts/Zuta-Smena-Traffic.mp4',
     ],
     { stdio: 'inherit' }
   )

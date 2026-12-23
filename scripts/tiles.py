@@ -2,6 +2,7 @@
 Only partial cells contain tessellation input. Every other 32 m cell is implicitly land.
 """
 from geography import *
+from trams.gagarina import RESERVATION
 import multiprocessing as mp
 from concurrent.futures import ThreadPoolExecutor
 import sys
@@ -57,6 +58,10 @@ def gather():
             code=1 if k=='cycleway' else (2 if k=='pedestrian' else 3 if k=='track' else 0)
             width=min(20,max(1,num(t.get('width'),5.8 if k=='pedestrian' else (2.9 if k=='track' else 1.7))))
             paths.push(LineString(p).simplify(.18),(code,round(width*10)))
+        # The Jurija Gagarina rails still occupy the centre of the boulevard.
+        # Cut through the raised pavement without adding them to live service.
+        if rail=='disused' and i in RESERVATION:
+            roads.push(LineString(p).buffer(1.48,quad_segs=5,join_style='round'))
         if rail in ('tram','light_rail','rail'):
             paths.push(LineString(p).simplify(.16),(4 if rail=='tram' else 5,14))
             # Provide continuous, level flangeways and recess the kerbs through crossings.
@@ -131,6 +136,10 @@ if __name__=='__main__':
     (PUBLIC/'s').mkdir(exist_ok=True)
     tiles=sorted([(x,z) for x in range(X0//TILE,X1//TILE) for z in range(Z0//TILE,Z1//TILE)],key=lambda a:math.hypot(a[0]-.3,a[1]+.7))
     if sys.argv[1:]==['--slavija']:tiles=[(0,1),(1,1)]
+    elif sys.argv[1:]==['--gagarina']:
+        alignments=[LineString(p) for i,p,t in source('ways') if i in RESERVATION]
+        tiles=[(x,z) for x,z in tiles if (PUBLIC/f's/{x}_{z}.bg').exists()
+               and any(g.intersects(cell(x,z,10)) for g in alignments)]
     elif len(sys.argv)>1:tiles=tiles[:int(sys.argv[1])]
     # GEOS vector operations release the GIL.
     with ThreadPoolExecutor(max_workers=4) as pool:

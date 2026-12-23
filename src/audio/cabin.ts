@@ -47,6 +47,7 @@ export class CabinSound {
   private fader:AudioParam
   private direction:AudioParam
   private last=false
+  private highBeam=false
   private toggle=0
   private dial=false
   private pressed=false
@@ -92,6 +93,10 @@ export class CabinSound {
     smooth(this.breath.level,(inside?1:.105)*(.103*inhale+.169*breath),t,.049)
     smooth(this.airTone,795+907*inhale+316*breath,t,.088)
     if(shed)hit(.036,2.16,-.65)
+    if(this.highBeam!==s.highBeam){
+      this.highBeam=s.highBeam
+      hit(s.highBeam?.116:.082,s.highBeam?1.71:1.35,-.24)
+    }
     if(this.last!==relay){
       hit(relay?.24:.174,relay?1.39:1.12,-.187)
       hit(.077,relay?1.77:1.37,-.153,.012)

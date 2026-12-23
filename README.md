@@ -2,6 +2,14 @@
 
 Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions before the timer runs out. A clean trip earns more dinars. People may change the plan on the way.
 
+[Play Žuta Smena](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/) · [Start at Branko’s Bridge](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=savamala) · [Drive Jurija Gagarina](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=gagarina)
+
+![The yellow Yugo at the Delta City crossing at night](docs/jurija-gagarina.webp)
+
+*In-game view of Jurija Gagarina. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
+
+The links launch the unlisted Patch build. Anyone with a link can play. The source repository is private. Files under `artifacts/` are local recordings and verification outputs, excluded from source control and the game download.
+
 ## Play locally
 
 Use Node.js 22.12+ or 24 and a desktop browser with WebGL 2 and hardware acceleration. The included browser assets include the city, car, people, dialogue and music. Playing requires no map key, paid account, Blender installation or model downloads.
@@ -54,11 +62,23 @@ The bottom strip shows the controls needed for the current drive. In the default
 
 Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. Recovery keeps damage. A new shift resets the taxi and shift earnings while preserving career totals.
 
+## Narodna radio
+
+Turn the radio on with **K**. The first station is **Narodna**. Use **[** and **]** to change songs or **V** to open the stereo, adjust the level and select a preset. The original cassette is still available under **Tape**. Each band remembers the last song during the session. Passenger dialogue briefly lowers the music. The engine mix makes space for the radio while it is audible.
+
+| Song | Style | Time |
+|---|---|---|
+| [Gagarinovo kolo](public/audio/narodna/gagarinovo-kolo.mp3) | Accordion-led kolo | 2m 02s |
+| [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
+| [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
+
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. All six tracks are served with the game. The first song loads when you turn the stereo on.
+
 ## Night traffic
 
 [See a drive with the new traffic](artifacts/Zuta-Smena-Traffic.mp4) or [open the fleet sheet](artifacts/Zuta-Smena-Fleet.jpg). [Compare six scenes](artifacts/Zuta-Smena-Before-After.html) at the same viewpoints in versions 0.5.3 and 0.6.0. Drag the divider or use the arrow keys. The film tracks the vehicles with extra cameras. The overtake on Bulevar Nikole Tesle starts with a clear lane next to a Q3. The taxi honks, flashes its lights and accelerates. The Q3 decides whether to move using the same traffic rules as the game. The in-game cameras remain the driver's seat and chase view.
 
-- Tap **H** to honk or **F** to flash. Hold **F** for longer. Watch for a turn signal before pulling alongside. A driver can change lanes, speed up, ignore the request or answer back. Impatient drivers sometimes overtake, exceed the limit or creep through a red when the junction looks clear.
+- Tap **F** for two headlight flashes. Hold to repeat. The lights go dark between pulses and resume their previous setting afterward. Drivers ahead can signal and move right, or hug the curb where there is room. A flash reaches roughly 55 m. Parked vehicles, blocked lanes and crossing traffic can prevent a move. **H** honks and can get a reply. Watch the indicators before passing. Impatient drivers sometimes overtake, exceed the limit or creep through a red when the junction looks clear.
 - Hold the accelerator and tap **N** for a short burst. Hold **N** for a longer run. The bottle holds six seconds. Use **M** and select **Refill nitro** to spend 40 RSD per second used, up to 240 RSD for an empty bottle. Braking cuts the boost.
 - With a passenger aboard, pass a responding car or use nitro to overtake a moving vehicle within six seconds. A clean pass earns 40 RSD, up to three per trip. Collect the tip at the destination. Parked vehicles, Glovo cyclists and Wolt scooters do not earn tips.
 - The Yugo now starts with 2,000 points of health. Old saves retain their condition percentage and dents. Restore the car between rides before it reaches zero or start a fresh shift after a write-off.
@@ -89,6 +109,18 @@ The default manual mode lifts the throttle for upshifts and matches revs on down
 
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 
+## Brankov most and Jurija Gagarina
+
+![Karađorđeva and the masonry pier in Savamala](docs/savamala.webp)
+
+*Game reconstruction. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
+
+Start at [Karađorđeva](http://127.0.0.1:5173/?street=savamala) to take the uphill branch under the bridge. The masonry pier separates it from the street by the river. The upper lanes meet Brankova at grade. Across the Sava, Bulevar Mihajla Pupina climbs over both lanes of Sajmište. [Bridge notes and checks](scripts/spans/README.md) describe the terrain corrections and photographic references.
+
+Start at [Jurija Gagarina](http://127.0.0.1:5173/?street=gagarina) for the shops and tram platforms at Belvil. The 34 additions between the station and Blok 45 include Delta City, A Blok, the old Blok 70 market, Pijaca Blok 44, Petica and the fuel stations. The market appears in its pre-fire form. The bus station combines several stages of construction. See the [site notes](scripts/landmarks/README.md) for reference dates and approximations.
+
+The local [radio film](artifacts/Zuta-Smena-Narodna.mp4) shows a pass and samples all three instrumentals. An Audi Q3 starts with a clear adjacent lane. The normal traffic logic responds to **F**. The two [bridge](artifacts/Brankov-most.html) and [boulevard](artifacts/Jurija-Gagarina.html) comparisons let you drag between versions 0.6.0 and 0.7.0.
+
 ## Drive the new streets
 
 [Watch seven short drives](artifacts/Zuta-Smena-streets.mp4) or [browse all 118 new sites](artifacts/Belgrade-buildings.md). The index links all 333 mapped outlines to OpenStreetMap and lists the reference notes for each stretch. The video uses a fixed 30 fps capture from the game with the original Dorćol 7 cassette.
@@ -99,9 +131,10 @@ Press **M** between fares and search in Latin or Cyrillic. A direct street link 
 
 | District | Local launch links |
 |---|---|
+| Savamala | [Karađorđeva](http://127.0.0.1:5173/?street=savamala) |
 | City centre | [Vasina](http://127.0.0.1:5173/?street=vasina), [Studentski trg](http://127.0.0.1:5173/?street=studenti), [PMF passage](http://127.0.0.1:5173/?street=prolaz), [Uzun Mirkova](http://127.0.0.1:5173/?street=uzun), [Kolarčeva](http://127.0.0.1:5173/?street=kolarceva), [Makedonska](http://127.0.0.1:5173/?street=makedonska), [Nušićeva](http://127.0.0.1:5173/?street=nusiceva), [Francuska](http://127.0.0.1:5173/?street=francuska) |
 | Dorćol | [Kralja Petra](http://127.0.0.1:5173/?street=petar), [Cara Dušana](http://127.0.0.1:5173/?street=dusan) |
-| Novi Beograd | [Šest kaplara](http://127.0.0.1:5173/?street=kaplari), [Mihajla Pupina](http://127.0.0.1:5173/?street=pupin), [Novi Merkator](http://127.0.0.1:5173/?street=merkator), [Bulevar umetnosti](http://127.0.0.1:5173/?street=umetnosti), [Zorana Đinđića](http://127.0.0.1:5173/?street=zorana) |
+| Novi Beograd | [Jurija Gagarina](http://127.0.0.1:5173/?street=gagarina), [Šest kaplara](http://127.0.0.1:5173/?street=kaplari), [Mihajla Pupina](http://127.0.0.1:5173/?street=pupin), [Novi Merkator](http://127.0.0.1:5173/?street=merkator), [Bulevar umetnosti](http://127.0.0.1:5173/?street=umetnosti), [Zorana Đinđića](http://127.0.0.1:5173/?street=zorana) |
 
 ## Weather and driving area
 
@@ -133,10 +166,10 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
-The Patch edition uses three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
+The Patch edition includes three Narodna instrumentals, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.6.0 npm run build:patch
+PCH_VERSION=0.7.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
@@ -153,6 +186,10 @@ node --import tsx scripts/dynamics/handling.mjs
 node --import tsx scripts/dynamics/slalom.mjs
 node --import tsx scripts/dynamics/budget.mjs
 node --import tsx scripts/landmarks/validate.mjs
+node --import tsx scripts/landmarks/jgs-check.mjs
+node --import tsx scripts/spans/check.mjs
+node --import tsx scripts/spans/clearance.mjs
+node scripts/spans/branko.mjs
 node --import tsx scripts/landmarks/vasina-check.mjs
 node --import tsx scripts/taxi/stops.mjs --dry --all-pairs
 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 90 1
@@ -162,6 +199,8 @@ Browser checks require local Google Chrome. With the dev server listening on por
 
 ```sh
 node scripts/road-rage.mjs
+node scripts/gear-radio.mjs
+node scripts/fleet/streets.mjs --gagarina
 node scripts/fleet/streets.mjs
 node scripts/driver/fit.mjs --hz=120 --tag=driver
 node scripts/driver/fit.mjs --hz=40 --aspect=1.29 --tag=narrow
@@ -220,11 +259,13 @@ Run `node scripts/patch/benchmark.mjs GAME_URL` to compare a cold visit with a r
 
 For a fixed-step first-fare recording, run `WISH=10 WIDTH=1600 HEIGHT=1000 node scripts/slavija/browser.mjs --taxi --film` against the dev server, followed by `node scripts/taxi/film.mjs` with FFmpeg installed. Output goes to `artifacts/Zuta-Smena.mp4`.
 
+For the local radio film, use `node scripts/fleet/streets.mjs --gagarina --film` with FFmpeg on PATH or supply its executable in `FFMPEG`. For either gallery see the [capture guide](scripts/landmarks/README.md).
+
 ## City and credits
 
 The city adds 6,563 shallow, recessed shop bays with displays and lighting by business type. A further 251 bays on constrained sites retain flat displays. These are visual approximations seen from the pavement. The 174 narrow planted medians come from the shipped road graph and terrain tiles. Run `python3 scripts/median-beds.py` with Shapely 2 to rebuild `src/median-beds.json` when rebuilding the road map. The automated clearance check tests both the clipped lawn edges and the raised kerbs against lane widths.
 
-The map uses a December 2026 [OpenStreetMap](https://www.openstreetmap.org/copyright) extract and Copernicus terrain and height data. The 61.83 km² playable area has 31,520 mapped building footprints, 246 individually modelled sites, 43,932 searchable places and addresses, and 112 taxi stops. The 246 sites replace 635 building and building-part outlines and include monuments, landscaping and public spaces. Another 8,104 footprints supply scenery beyond the driving boundary. Landmark models, real mapped business names, numbered entrances, procedural blocks and painted textures share the same street graph. Individual façades, interiors, missing heights, traffic timing and some signs are approximations. Local traffic and people can occasionally queue, clip or take unusual turns. The simulation is unsuitable for real navigation.
+The map uses a December 2026 [OpenStreetMap](https://www.openstreetmap.org/copyright) extract and Copernicus terrain and height data. The 61.83 km² playable area has 31,520 mapped building footprints, 280 individually modelled sites, 43,932 searchable places and addresses, and 112 taxi stops. The 280 sites replace 805 building and building-part outlines and include monuments, landscaping and public spaces. Another 8,104 footprints supply scenery beyond the driving boundary. Landmark models, real mapped business names, numbered entrances, procedural blocks and painted textures share the same street graph. Individual façades, interiors, missing heights, traffic timing and some signs are approximations. Local traffic and people can occasionally queue, clip or take unusual turns. The simulation is unsuitable for real navigation.
 
 The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
 

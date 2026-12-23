@@ -5,24 +5,41 @@ export async function soundtrack(game,hz){
   const rate=48000
   const ctx=new OfflineAudioContext(2,rate*215,rate)
   const mix=game.audio.mix=new DriveMix(ctx)
-  const tape=await fetch('/audio/tape-1.mp3').then(r=>r.arrayBuffer()).then(d=>ctx.decodeAudioData(d))
+  // A take can include tuning. Use the very same local files and band
+  // as the receiver. Live streams and imported user files stay out.
+  const recordings=new Map()
+  for(const track of game.radio.channels){
+    if(!track.url.startsWith('./audio/'))continue
+    const bytes=await fetch(track.url).then(r=>r.arrayBuffer())
+    recordings.set(track.url,await ctx.decodeAudioData(bytes))
+  }
   const gain=ctx.createGain()
   gain.connect(ctx.destination)
   gain.gain.value=0
   mix.silence(false)
   await mix.load(new AbortController().signal)
   mix.voices.prepare(game.taxi.fare,['intro','hello','smile','thanks'])
-  let active=false,rendered,frames=0
+  let active,rendered,frames=0
   window.audioFrame=async()=>{
     const time=ctx.currentTime
     const on=game.radio.powered
-    if(on&&!active){
-      const cassette=ctx.createBufferSource()
-      cassette.buffer=tape
-      cassette.connect(gain)
-      cassette.start(time)
+    const track=on?recordings.get(game.radio.current.url):undefined
+    if(track!==active?.buffer){
+      if(active){
+        active.level.gain.setTargetAtTime(0,time,.008)
+        active.source.stop(time+.07)
+        active=undefined
+      }
+      if(track){
+        const source=ctx.createBufferSource(),level=ctx.createGain()
+        source.buffer=track
+        source.connect(level);level.connect(gain)
+        level.gain.setValueAtTime(0,time)
+        level.gain.setTargetAtTime(1,time,.012)
+        source.start(time)
+        active={source,buffer:track,level}
+      }
     }
-    active=on
     const level=on?(game.radio.audio?.volume??.24):0
     gain.gain.setTargetAtTime(level,time,.012)
     const pending=ctx.suspend(++frames/hz)

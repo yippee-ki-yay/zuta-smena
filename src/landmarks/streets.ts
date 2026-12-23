@@ -1,3 +1,5 @@
+import {jgsBoxes,jgsClear,jgsTrees} from './jgs.sites'
+import {jgwBoxes,jgwClear} from './jgw.sites'
 import {vracarBoxes,vracarTrees,vracarClear} from './vracar.sites'
 import {kolarBoxes,kolarClear} from './kolar.sites'
 import {pressBoxes,pressClear,pressTrees} from './press.sites'
@@ -27,7 +29,7 @@ import {slavijaNeClear,slavijaNeTrees,slavijaNeBoxes} from './slavija-ne.sites'
 import {slavijaNwClear,slavijaNwTrees,slavijaNwBoxes} from './slavija-nw.sites'
 
 /** Surveyed landscaping shared by the grove, street furniture and walks. */
-const gardens=[francuskaClear,kaplariClear,drapsinClear,pressClear,petarClear,kolarClear,vracarClear,kalenicClear,
+const gardens=[jgsClear,jgwClear,francuskaClear,kaplariClear,drapsinClear,pressClear,petarClear,kolarClear,vracarClear,kalenicClear,
   marakanaClear,dorcolClear,vozdovacClear,banovoClear,istokClear,skadarlijaClear,waterfrontClear,
   maderaClear,nemanjinaClear,fortClear,hramClear,slavijaSwClear,slavijaNeClear,slavijaNwClear
 ]
@@ -35,7 +37,7 @@ export function customGarden(x:number,z:number){
   for(const reserved of gardens)if(reserved(x,z))return true
   return false
 }
-export const customTrees=[...francuskaTrees,...kaplariTrees,...drapsinTrees,...pressTrees,...petarTrees,...blok30Trees,...dorstreetTrees,...dusanTrees,...vracarTrees,...kalenicTrees,
+export const customTrees=[...jgsTrees,...francuskaTrees,...kaplariTrees,...drapsinTrees,...pressTrees,...petarTrees,...blok30Trees,...dorstreetTrees,...dusanTrees,...vracarTrees,...kalenicTrees,
   ...marakanaTrees,...dorcolTrees,...vozdovacTrees,...istokTrees,...skadarlijaTrees,...waterfrontTrees,
   ...maderaTrees,...nemanjinaTrees,...fortTrees,...hramTrees,...slavijaSwTrees,
   ...slavijaEastTrees,...slavijaNeTrees,...slavijaNwTrees
@@ -52,5 +54,5 @@ const platoBoxes=[
 export const customBoxes=[...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
   ...marakanaBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
   ...waterfrontBoxes,...maderaBoxes,...nemanjinaBoxes,...fortBoxes,...hramBoxes,...slavijaSwBoxes,
-  ...slavijaNeBoxes,...slavijaNwBoxes
+  ...slavijaNeBoxes,...slavijaNwBoxes,...jgwBoxes,...jgsBoxes
 ]

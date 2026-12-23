@@ -47,10 +47,31 @@ try{
     await page.setViewportSize({width:1440,height:900})
     await page.evaluate(()=>document.querySelector('#splash').hidden=true)
   }
+  // No radio downloads until the driver powers it. Check all three songs
+  // from the guest origin, plus the original cassette and band memory.
+  assert.ok(![...assets].some(url=>url.includes('/narodna/')))
+  const radioTrack=async (title,suffix)=>{
+    await page.waitForFunction(([title,suffix])=>{
+      const a=document.querySelector('#rx-stream')
+      return a&&!a.paused&&a.currentTime>.14&&a.currentSrc.endsWith(suffix)&&
+        document.querySelector('#rx-title').textContent===title
+    },[title,suffix],{timeout:20000})
+    assert.ok([...assets].some(url=>url.endsWith(suffix)),suffix)
+  }
+  await key('k')
+  await radioTrack('Gagarinovo kolo','gagarinovo-kolo.mp3')
   await key('v')
   await page.locator('#rx-local-1').click()
-  await page.waitForFunction(()=>{const a=document.querySelector('#rx-stream');return a&&!a.paused&&a.currentTime>.14})
+  await radioTrack('Do zore na Savi','do-zore-na-savi.mp3')
   await shot('radio')
+  await key('BracketRight')
+  await radioTrack('Žuti taksi','zuti-taksi.mp3')
+  await page.locator('#rx-tape').click()
+  await radioTrack('Most na Savi','tape-1.mp3')
+  await page.locator('#rx-local-1').click()
+  await radioTrack('Dorćol 7','tape-2.mp3')
+  await page.locator('#rx-narodna').click()
+  await radioTrack('Žuti taksi','zuti-taksi.mp3')
   await key('v')
   await key('m')
   await page.locator('#atlas').waitFor({state:'visible'})
@@ -107,7 +128,7 @@ try{
     await sleep(480)
     await shot('resumed')
   }
-  const primary=[...assets].filter(k=>/vehicles\.bin\.gz|yugo45\.glb|hands\.yg|forearms\.webp|\.hdr(\.gz)?$|terrain\.bin|city-surfaces\.webp|surfaces\.bin\.gz|(?:asphalt|leaf|bark)_surface\.webp/.test(k))
+  const primary=[...assets].filter(k=>/vehicles\.bin\.gz|narodna\/.*\.mp3|yugo45\.glb|hands\.yg|forearms\.webp|\.hdr(\.gz)?$|terrain\.bin|city-surfaces\.webp|surfaces\.bin\.gz|(?:asphalt|leaf|bark)_surface\.webp/.test(k))
   if(process.env.EXPECT_RELEASE)for(const path of primary)assert.ok(path.startsWith('/_patch/r/'+process.env.EXPECT_RELEASE+'/'),path)
   const report={ready,profiles,origins:[...requests],assets:primary,stage:await page.locator('.vozi-phone').getAttribute('data-state'),failures,consoleErrors}
   console.log(JSON.stringify(report))

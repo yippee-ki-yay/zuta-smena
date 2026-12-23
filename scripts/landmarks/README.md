@@ -4,7 +4,34 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 246 distinct sites with near and distant meshes and replaces 635 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 280 distinct sites with near and distant meshes and replaces 805 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+
+### Jurija Gagarina in version 0.7.0
+
+The 34 new models replace 170 mapped outlines. They share the same street, terrain and collision data as the taxi.
+
+| Stretch | Sites | Outlines | Source notes |
+|---|---:|---:|---|
+| Station and offices | 13 | 42 | [BAS, Novi Beograd station, viaduct, BBC and workshops](jgs.md) |
+| Belvil and A Blok | 5 | 31 | [Delta City, Jedro, towers and shops](jgd.md) |
+| Blok 70 to Blok 45 | 16 | 97 | [Old market, fuel stations, local shopping centres and terminus](jgw.md) |
+
+The station includes stationary coaches and a commuter train. Its architecture combines construction stages. The old Blok 70 market shows the pre-fire shops. Façade details and paving are visual interpretations. The [tram notes](../trams/README.md) explain the central reservation and platforms.
+
+#### Capture the comparison galleries
+
+Run the current dev server on port 5173. Supply a separate checkout of the version 0.6.0 tag as `BASELINE_ROOT` for the earlier captures. Both builds need installed dependencies. Run from the current project with Chrome available.
+
+```sh
+BASELINE_ROOT=../zuta-smena-060 node scripts/landmarks/gagarina.mjs http://127.0.0.1:5173/ jurija060
+node scripts/landmarks/gagarina.mjs http://127.0.0.1:5173/ jurija070
+node scripts/render/compare.mjs jurija060 jurija070 --gagarina
+BASELINE_ROOT=../zuta-smena-060 node scripts/landmarks/gagarina.mjs http://127.0.0.1:5173/ branko060 . --branko
+node scripts/landmarks/gagarina.mjs http://127.0.0.1:5173/ branko070 . --branko
+node scripts/render/compare.mjs branko060 branko070 --branko
+```
+
+Outputs are local in `artifacts/Jurija-Gagarina.html` and `artifacts/Brankov-most.html`. On the boulevard the camera transforms must match. On the bridge the same driving position and view settings follow the revised road height.
 
 ### Streets in version 0.4.0
 

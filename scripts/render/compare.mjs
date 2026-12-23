@@ -6,7 +6,30 @@ const path='artifacts/render/gallery/'
 const old=process.argv[2]||'previous',current=process.argv[3]||'latest'
 const [before,after]=[old,current].map(dir=>JSON.parse(readFileSync(path+dir+'/frames.json')))
 const traffic=process.argv.includes('--traffic')
-const views=traffic?[
+const boulevard=process.argv.includes('--gagarina')
+const bridge=process.argv.includes('--branko')
+const wide=boulevard||bridge
+const views=bridge?[
+  ['near','Karađorđeva','14:30','The uphill branch now runs on a lower terrace under the steelwork. The taxi sits level across its lane.'],
+  ['cross','Under the span','14:30','The old chase camera went inside the bridge. The replacement road leaves over six metres of headroom.'],
+  ['cabin','Driver’s seat','22:00','The way out is visible through the windscreen. Warm lamps hang below the transverse beams.'],
+  ['stone','Savamala','14:30','The two carriageways pass on opposite sides of the masonry pier with its triple arcade.'],
+  ['brankova','Brankova','14:30','On the upper road the abutment ends beneath the asphalt. Both directions are clear.'],
+  ['west','Sajmište','22:00','On the opposite bank the approach now climbs before the crossing, leaving two clear lanes below.']
+]:boulevard?[
+  ['enter','Delta City','22:00','Look at the curved glass corner, shop directory and illuminated upper floor above the crossing.'],
+  ['ablok','A Blok','14:30','Compare the balconies, banded brickwork and street-level shops behind the trees.'],
+  ['bas','Blok 42','22:00','Follow the station canopy past the traffic lights to the illuminated coach bays and the crane.'],
+  ['market','Blok 70','14:30','The old market keeps its original roofline. The red and white towers stand behind the parking aisles.'],
+  ['rails','Agostina Neta','22:00','See the tram stop sign, shelter and overhead wires across the road in the rain.'],
+  ['belvil','Belvil','22:00','Watch the separate apartment blocks fan out above the row of shops.'],
+  ['petica','Petica','14:30','Look for the curved podium at the crossroads and the alternating brick piers above it.'],
+  ['mall','Tram platforms','14:30','The tram shelters, handrails and station nameplates run down the middle of the boulevard.'],
+  ['shops','Shopfronts','18:45','The afternoon sun catches the projecting balconies over the shops at A Blok.'],
+  ['pijaca','Blok 44','18:45','The green market roof and lettering are visible through the line of trees.'],
+  ['omv','Fuel station','22:00','Look to the right of the road for the illuminated forecourt, takeaway and apartments.'],
+  ['end','Blok 45','14:30','Compare the end of the boulevard, the new apartment façades and the Euro Petrol canopy.']
+]:traffic?[
   ['street','Bulevar','14:30','Watch for the cyclist beside the Beetle and the parked scooter by the shops.'],
   ['cabin','Driver’s seat','22:00','Look past the left pillar at the riders and compare the light falling across the shop windows.'],
   ['golden','Golden hour','18:45','Look at the colour of the plaster, tree canopies and the reflections in the Yugo’s glass.'],
@@ -25,7 +48,13 @@ const frames=[]
 for(const [id,title,time,detail] of views){
   assert.equal(before[id].period,after[id].period)
   assert.equal(before[id].error+after[id].error,0)
-  assert.ok(before[id].view.every((v,i)=>Math.abs(v-after[id].view[i])<.0001),'Camera mismatch on '+title)
+  // Raising and lowering a road moves the follow camera with the suspension.
+  // Match driving inputs and street coordinates for those comparisons.
+  if(bridge){
+    const a=before[id],b=after[id]
+    for(const k of ['cabin','yaw','tilt'])assert.equal(a[k],b[k])
+    assert.ok(Math.hypot(a.xyz[0]-b.xyz[0],a.xyz[2]-b.xyz[2])<.25)
+  }else assert.ok(before[id].view.every((v,i)=>Math.abs(v-after[id].view[i])<.0001),'Camera mismatch on '+title)
   const encode=async(dir,w=1920)=>{
     const file=path+dir+'/'+id+'.png'
     const data=await sharp(file).resize(w).jpeg({quality:w>300?95:84,mozjpeg:true,chromaSubsampling:'4:4:4'}).toBuffer()
@@ -48,13 +77,13 @@ const html=`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Žuta Smena · ${traffic?'Belgrade traffic':'Belgrade in a different light'}</title>
+<title>Žuta Smena · ${bridge?'Brankov most':boulevard?'Jurija Gagarina':traffic?'Belgrade traffic':'Belgrade in a different light'}</title>
 <style>
 ${fonts}
 *{box-sizing:border-box}
 :root{--yellow:#ffcb45;--dim:#afb5bd;--ink:#121419;color-scheme:dark;background:#0b0d10;color:#fafafa;font:550 14px Manrope,system-ui,sans-serif}
 body{margin:0;min-height:100dvh;display:grid;place-items:center}
-main{width:min(95vw,1536px,max(840px,(100dvh - 215px)*1.6));padding:12px 0}
+main{width:min(95vw,1536px,max(840px,(100dvh - ${boulevard?278:215}px)*${wide?1.7778:1.6}));padding:12px 0}
 header,.actions,.caption,.brand,.tools{display:flex;align-items:center}
 header,.caption{justify-content:space-between}
 header{gap:12px;padding:0 0 14px}
@@ -72,7 +101,7 @@ button:hover{background:#25292f}
 .tools [aria-pressed=true]{background:#ffcb45;color:var(--ink)}
 #big{padding:8px;display:grid;place-items:center;border:1px solid #3b3e45;border-radius:9px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-#stage{--split:47%;position:relative;cursor:ew-resize;aspect-ratio:1.6;touch-action:pan-y;isolation:isolate;background:#13161a;user-select:none}
+#stage{--split:47%;position:relative;cursor:ew-resize;aspect-ratio:${wide?'16/9':'1.6'};touch-action:pan-y;isolation:isolate;background:#13161a;user-select:none}
 #stage img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #earlier{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
 #bar{position:absolute;inset:0 auto 0 var(--split);width:2px;transform:translateX(-50%);background:#ffffffdc;box-shadow:0 0 12px #000a;pointer-events:none}
@@ -93,7 +122,7 @@ footer{display:flex;justify-content:space-between;gap:12px;padding-top:14px;font
 a{color:inherit}
 [hidden]{display:none!important}
 main:fullscreen{display:grid;place-items:center;background:black;width:100vw;padding:0}
-main:fullscreen #stage{width:min(100vw,160vh)}
+main:fullscreen #stage{width:min(100vw,${wide?177.7778:160}vh)}
 main:fullscreen :is(header,nav,footer,.caption){display:none}
 @media(max-width:950px){
 main{width:96vw}
@@ -117,7 +146,7 @@ footer{flex-wrap:wrap}
 </style>
 <main>
 <header>
-<div class="brand"><i class="check" aria-hidden="true"></i><h1>Žuta <i>Smena</i></h1><span class="kicker">${traffic?'Street traffic':'Graphics comparison'}</span></div>
+<div class="brand"><i class="check" aria-hidden="true"></i><h1>Žuta <i>Smena</i></h1><span class="kicker">${bridge?'Brankov most':boulevard?'Jurija Gagarina':traffic?'Street traffic':'Graphics comparison'}</span></div>
 <div class="actions"><div class="tools" aria-label="View">
 <button data-pos="100">Before</button><button data-pos="47">Compare</button><button data-pos="0">After</button>
 </div>
@@ -125,12 +154,12 @@ footer{flex-wrap:wrap}
 </header>
 <div id="stage" role="slider" aria-label="Amount of the original frame visible" aria-valuemin="0" aria-valuemax="100" tabindex="0">
 <img id="new" draggable="false" alt=""><img id="earlier" draggable="false" alt="">
-<span id="left" class="tag">${traffic?'0.5.3':'Before'}</span><span id="right" class="tag">${traffic?'0.6.0':'After'}</span>
+<span id="left" class="tag">${wide?'0.6.0':traffic?'0.5.3':'Before'}</span><span id="right" class="tag">${wide?'0.7.0':traffic?'0.6.0':'After'}</span>
 <div id="bar"><div id="knob"><svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg></div></div>
 </div>
 <div class="caption" aria-live="polite"><b><span id="name"></span><time></time></b><span id="detail"></span></div>
 <nav aria-label="In-game scenes"></nav>
-<footer><span>Drag the divider or use ← → &nbsp; · &nbsp; 1–6 select a scene</span><span>1920 × 1200 &nbsp; · &nbsp; Balanced &nbsp; · &nbsp; Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span></footer>
+<footer><span>Drag the divider or use ← → &nbsp; · &nbsp; ${boulevard?'↑ ↓ change scene':'1–6 select a scene'}</span><span>1920 × ${wide?'1080 &nbsp; · &nbsp; High':'1200 &nbsp; · &nbsp; Balanced'} &nbsp; · &nbsp; Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span></footer>
 </main>
 <script>
 const frames=${JSON.stringify(frames)}
@@ -182,5 +211,5 @@ window.onkeydown=e=>{
 show(0);split(pos)
 </script>
 </html>`
-writeFileSync(traffic?'artifacts/Zuta-Smena-Before-After.html':'artifacts/Render-comparison.html',html)
+writeFileSync(bridge?'artifacts/Brankov-most.html':boulevard?'artifacts/Jurija-Gagarina.html':traffic?'artifacts/Zuta-Smena-Before-After.html':'artifacts/Render-comparison.html',html)
 console.log('Exported',frames.length,'aligned scenes,',Buffer.byteLength(html),'bytes')

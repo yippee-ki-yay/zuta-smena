@@ -33,7 +33,7 @@ import {Hud,cameras,$,set} from './hud'
 import {Input,type Action} from './input'
 import {Menu,settings,persist,modes,modeNames,type Preferences} from './menu'
 import {Effects} from './effects'
-import {isInTunnel} from './spans/profiles'
+import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Weather} from './weather'
 
 const splash=$('splash')
@@ -76,7 +76,7 @@ async function run(){
     return out
   })])
   city.trams=trams
-  roads.railAt=trams.containsRail
+  roads.railAt=trams.trackAt
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
   let busy=false,first=true,menuState:'drive'|'pause'|'map'='drive',focusLost=false
@@ -102,7 +102,7 @@ async function run(){
   const menu=new Menu(prefs,view,command,edit)
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
-    horn=false;audio.horn(false);extras.reset();view.highBeam=false;taxi.book.flush()
+    horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush()
   }
   window.addEventListener('pagehide',()=>taxi.book.flush())
   const input=new Input(canvas,canDrive,command,(dx,dy)=>view.drag(dx,dy),(x,y)=>{if(!radio.open)view.look(x,y)},()=>{void audio.unlock().catch(()=>{})},release,selectGear,()=>prefs.transmission==='auto')
@@ -389,6 +389,7 @@ async function run(){
     const hint=extras.prepare(dt,controls,taxi.book.nitro,taxi.locked)
     if(hint)note(hint)
     view.highBeam=extras.flashing
+    view.flashDark=extras.dark
     if(extras.flashStarted)car.switches.flash()
     view.lookingBack=controls.lookBack
     horn=controls.horn
@@ -410,7 +411,7 @@ async function run(){
     }
     traffic.impacts(s.impacts);props.impacts(s.impacts)
     const trafficLights=view.time===2||weather.headlights
-    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,controls)
+    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted})
     if(reply?.kind==='retort')audio.reply(reply,s)
     if(taxi.stage==='riding'&&!taxi.locked){
       const earned=taxi.passes.update(dt,s,traffic.cars,reply)
@@ -421,14 +422,14 @@ async function run(){
     }
     trams.update(dt,s,traffic.cars,traffic.clock,trafficLights)
     people.update(dt,s,traffic.cars,traffic.clock,car.arms.honking,
-      taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.fare.drop:taxi.keys?taxi.via:undefined)
-    audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles)
+      taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.fare.drop:taxi.keys?taxi.via:undefined,extras.flashStarted)
+    audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)
     grove.update(city,s.x,s.z);props.update(dt,s)
     palette.trafficTime.value=traffic.clock
     const tunnel=isInTunnel(roads,s)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
-    effects.update(dt,s,tunnel?0:weather.rain,tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
+    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
     if(nav.route){mission.stop();if(taxi.stage!=='off')taxi.off()}
     mission.update(dt,s,hud.clean)
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy})
@@ -466,8 +467,8 @@ async function run(){
     const s=physics.renderState
     car.root.position.set(s.x,s.y,s.z)
     car.root.quaternion.copy(s.quaternion)
-    const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain:0
-    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,reverse:s.gear<0,cockpit:view.inCabin})
+    const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin})
     curbside.update(dt,taxi,s)
     exchange.update(dt,s,taxi.exchange)
     passenger.update(dt,s,taxi.passenger,exchange.reach)
@@ -479,7 +480,7 @@ async function run(){
     car.forHire(taxi.available)
     audio.horn(car.arms.honking)
     audio.instruments(car,s,rain,view.inCabin)
-    view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights||view.highBeam,view.time===2||weather.headlights,view.quality)
+    view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights,view.time===2||weather.headlights,view.quality)
     view.update(dt,s,car,city)
     if(menuState==='drive'){
       phone.update(dt,s,lastStreet)

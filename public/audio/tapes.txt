@@ -1,4 +1,19 @@
-BEOGRAD DRIVE  •  YUGO 45
+ŽUTA SMENA  •  YUGO 45
+
+NARODNA
+
+01   Gagarinovo kolo    2m 02s   Kolo
+     narodna/gagarinovo-kolo.mp3
+
+02   Do zore na Savi    2m 28s   Starogradska
+     narodna/do-zore-na-savi.mp3
+
+03   Žuti taksi         2m 14s   Folk pop
+     narodna/zuti-taksi.mp3
+
+Three original instrumental recordings generated for Žuta Smena with
+OpenAI Sound. Edited for consistent levels and radio fades.
+Stereo MP3 at 48 kHz and 128 kbps. Plays locally.
 
 ORIGINAL CASSETTES
 

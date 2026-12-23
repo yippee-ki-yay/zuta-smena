@@ -36,9 +36,11 @@ for(const s of tracked){
 }
 console.log('Surface checks',samples,'samples across',tracked.length,'segments; failures',errors.length,errors.slice(0,8))
 const runs=[
-  [23650408,1360181825,1360181826,705363890],[822320893,676108741],[23789021],[23789072,704657434],
+  [705363889,973137675,23650408,1360181825,1360181826,705363890],[822320893,676108741,973137676],[23789021],[23789072,704657434],
   [593948550],[593948551,724298010],[23428571,919864848],[919864847,23428586],
-  [147150003],[311139077],[162252947],[705814578],
+  // Pupin and Ostružnica are outside the compact driving boundary. Exercise
+  // their decks only in the full-city dataset that still contains them.
+  ...[147150003,311139077,162252947,705814578].filter(id=>roads.byId.has(id)).map(id=>[id]),
   [448103775,23672605],[23672605],[-23672605], [1217525928,23102985],
   ...roads.roads.filter(r=>r.tunnel&&![23672605,23102985,1217525928].includes(r.id)).map(r=>[r.id])
 ]

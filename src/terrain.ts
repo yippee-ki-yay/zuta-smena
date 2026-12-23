@@ -324,6 +324,10 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
       type===10&&ox===-4096&&oz===-1536&&a.length===12&&a[0]===2598&&a[1]===3856||
       type===7&&ox===-512&&oz===-1024&&a.length===6&&a[0]===3395&&a[1]===1131
     ))continue
+    // The two L-shaped abutment outlines lie below Brankova. Their upper
+    // edges are modelled with the bridge, never across the travel lanes.
+    if(type===10&&ox===-1024&&oz===-1024&&a.length===8&&
+      ((a[0]===3206&&a[1]===4641)||(a[0]===3209&&a[1]===4683)))continue
     const p=decode(a,ox,oz)
     for(let j=1;j<p.length;j++){
       const a=p[j-1],b=p[j],l=Math.hypot(a.x-b.x,a.z-b.z),n=Math.ceil(l/5)

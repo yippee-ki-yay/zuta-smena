@@ -34,6 +34,9 @@ import { waterfrontSites } from './landmarks/waterfront.sites'
 import { skadarlijaSites } from './landmarks/skadarlija.sites'
 import { istokSites } from './landmarks/istok.sites'
 import { banovoSites } from './landmarks/banovo.sites'
+import { jgdSites } from './landmarks/jgd.sites'
+import { jgsSites } from './landmarks/jgs.sites'
+import { jgwSites } from './landmarks/jgw.sites'
 import { blokSites } from './landmarks/blok.sites'
 import { site, type Landmark } from './landmarks/runtime'
 export type { Landmark } from './landmarks/runtime'
@@ -56,6 +59,9 @@ export const landmarks: Landmark[] = [
   ...istokSites,
   ...banovoSites,
   ...blokSites,
+  ...jgdSites,
+  ...jgsSites,
+  ...jgwSites,
   ...vozdovacSites,
   ...vracarSites,
   ...kalenicSites,

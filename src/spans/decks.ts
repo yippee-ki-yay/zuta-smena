@@ -14,6 +14,7 @@ export function family(s:Segment):Span{
     case 'Pupinov most':return 'pupin'
   }
   switch(s.road.id){
+    case 973137675:case 973137676:case 705363889:return 'branko'
     case 919864847:case 919864848:return 'pancevo'
     case 162252947:case 705814578:return 'ostruz'
   }
@@ -91,6 +92,19 @@ function parapet(s:Segment,p:Section,b:Builder,side:number,kind:Span){
   flat(b,p,side-.09,side+.09,h,0,l,0xddd9cc,17)
   wall(b,p,side+k*.082,.04,h,0,l,0x8a8986,17)
 }
+// Branko's mapped centre lines converge over the river. Centre the only
+// median in the measured gap so opposite inner lanes have equal room.
+function divider(s:Segment,roads:Roads,p:Section):Section{
+  function offset(x:number,z:number){
+    let best=11.1**2
+    for(const q of roads.grid.within(x,z,12)){
+      if(q.dx<0&&family(q)==='branko')best=Math.min(best,d2Seg(q,x,z))
+    }
+    return s.road.width*.5-Math.sqrt(best)*.5
+  }
+  const a=offset(s.a.x,s.a.z),b=offset(s.b.x,s.b.z)
+  return (d,r,h)=>p(d,r+mix(a,b,d/s.length),h)
+}
 function skirt(s:Segment,p:Section,m:Builder,r:number,kind:Span,depth:number){
   const l=s.length,k=Math.sign(r)
   const c=paint[kind]
@@ -129,7 +143,14 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
         rail.tube(p(0,off,1.057),p(l,off,1.057),.053,0x888783,6)
         run(s,2.96,d=>rail.tube(p(d,off,.8),p(d,off,1.063),.035,0x888783,4))
       }
-    }else if(s.dx>0)parapet(s,p,m,edge-.376,familyName)
+    }else{
+      if(s.dx>0){
+        const middle=divider(s,r,p)
+        parapet(s,middle,m,edge,familyName)
+        barrier(add,'deck'+s.road.id+'_'+s.i+'_-1',middle,edge,0,l,.18,.55)
+      }
+      continue
+    }
     if(median&&gazela&&s.dx>0){
       run(s,.57,d=>{
         const x=edge-1.63

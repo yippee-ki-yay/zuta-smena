@@ -50,6 +50,8 @@ try {
         return {
           lit: v.lights,
           high: v.highBeam,
+          dark: v.flashDark,
+          intensity: v.headlights.map(l=>l.intensity),
           range: v.headlights[0].distance,
           nitro: b.nitro,
           price: b.refillPrice,
@@ -86,13 +88,26 @@ try {
   assert.equal(high.gl, 0)
   assert.equal(await p.evaluate(() => !!document.fullscreenElement), false)
   await photo('flash')
-  assert.equal((await step(24)).high, false)
+  for(const pulse of [false,true,false]){
+    const phase=await step(12)
+    assert.equal(phase.high,pulse)
+    assert.equal(phase.dark,!pulse)
+    assert.ok(phase.intensity.every(l=>pulse?l>before.intensity[0]:l===0))
+    assert.ok(phase.lit)
+    assert.equal(phase.gl,0)
+  }
+  const restored=await step(12)
+  assert.deepEqual(restored.intensity,before.intensity)
+  assert.ok(!restored.high&&!restored.dark)
   await p.keyboard.press('KeyL')
   await p.keyboard.down('KeyF')
   const manual = await step(30)
   assert.ok(!manual.lit && manual.high)
+  const held=await step(26)
+  assert.ok(!held.lit&&held.high)
   await p.keyboard.up('KeyF')
-  const off = await step(3)
+  const off = await step(45)
+  assert.deepEqual(off.intensity,[0,0])
   assert.ok(!off.lit && !off.high)
   await p.keyboard.press('KeyL')
   await p.keyboard.press('KeyN')

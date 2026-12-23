@@ -27,6 +27,8 @@ export const streetStarts=new Map<string,Destination>([
   ['umetnosti',pick('Bulevar umetnosti','Novi Beograd · Blok 29',-3658,-907,.57,'Umetnosti 27')],
   ['zorana',pick('Bulevar Zorana Đinđića','Novi Beograd · Blok 32',-3648.1,-1050.7,2.15,'Zorana Djindjica Comtrade')],
   ['pupin',pick('Bulevar Mihajla Pupina','Novi Beograd · YU Biznis Centar',-3510,-1450,2.13,'Yu poslovni centar Zijin')],
+  ['savamala',pick('Karađorđeva','Savamala · Ispod Brankovog mosta',-720.2,-545.3,-.407,'Karadjordjeva Crnogorska Savski kej Brankov most podvožnjak')],
+  ['gagarina',pick('Jurija Gagarina','Novi Beograd · Belvil i Delta City',-4048.11,625.76,-1.51,'Jurija Gagarina Belville Blok 67 Delta Siti A Blok Jedro')],
   ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
 ])
 export function streetFromLink(query:string){

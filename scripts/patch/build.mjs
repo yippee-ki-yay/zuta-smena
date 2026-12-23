@@ -44,10 +44,12 @@ for(const file of files){
 }
 for(const item of ['index.html','map/roads.bg','yugo/yugo45.glb.gz','fleet/vehicles.bin.gz','textures/zuta-smena.webp',
   'textures/city-surfaces.webp','textures/asphalt_surface.webp','textures/bark_surface.webp','textures/leaf_surface.webp',
-  'yugo/surfaces.bin.gz','yugo/trim.webp','yugo/hands.yg','yugo/forearms.webp','audio/tape-1.mp3','licenses.txt'])assert(files.includes(item))
+  'yugo/surfaces.bin.gz','yugo/trim.webp','yugo/hands.yg','yugo/forearms.webp','audio/tape-1.mp3','audio/tape-2.mp3','audio/tape-3.mp3',
+  'audio/narodna/gagarinovo-kolo.mp3','audio/narodna/do-zore-na-savi.mp3','audio/narodna/zuti-taksi.mp3','licenses.txt'])assert(files.includes(item))
 const credits=[
   {files:'map/b/**',license:'ODbL-1.0',author:'OpenStreetMap contributors',source:'https://www.openstreetmap.org/copyright'},
   {files:'map/s/**',license:'ODbL-1.0',author:'OpenStreetMap contributors',source:'https://www.openstreetmap.org/copyright'},
+  {files:'trams/*.bg',license:'ODbL-1.0',author:'OpenStreetMap contributors',source:'https://www.openstreetmap.org/copyright'},
   {files:'map/*.bg',license:'ODbL-1.0',author:'OpenStreetMap contributors',source:'https://www.openstreetmap.org/copyright'},
   {files:'audio/dialogue/**',license:'CC-BY-4.0',author:'daremc86, sr-cv-vits voice model',source:'https://huggingface.co/daremc86/sr-cv-vits'},
   {files:'textures/*.hdr.gz',license:'CC0-1.0',author:'Poly Haven',source:'https://polyhaven.com/license'},

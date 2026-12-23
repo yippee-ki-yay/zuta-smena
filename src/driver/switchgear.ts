@@ -11,6 +11,7 @@ const { smoothstep: smooth, clamp, damp } = T.MathUtils
 export class Switchgear {
   signal: Blinker = 0
   lit = false
+  highBeam = false
   which: Button = 'turn'
   reach = 0
   brake = 0
@@ -84,7 +85,7 @@ export class Switchgear {
     this.leading = false
     this.elapsed = 30
     this.keyTime = -1
-    this.lit = this.turned = false
+    this.highBeam = this.lit = this.turned = false
     this.stalk.rotation.y = this.stalk.rotation.z = 0
     this.ratchet.rotation.x = 0
   }
@@ -128,6 +129,7 @@ export class Switchgear {
     const press = arm ? 0.114 : 0.257
     const clicked = t > press
     this.advanceHand(dt, holdReach)
+    this.highBeam = !!s.highBeam
     this.stalk.rotation.y = damp(this.stalk.rotation.y, s.highBeam ? 0.115 : 0, 26, dt)
     if (clicked || !arm) this.stalk.rotation.z = damp(this.stalk.rotation.z, -this.side * 0.155, 33, dt)
     if (this.button !== 'lights' || clicked)

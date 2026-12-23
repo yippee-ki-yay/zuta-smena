@@ -16,7 +16,8 @@ export class Trams extends TramService {
     this.infrastructure=new Trackside(city,this.network)
     city.scene.add(this.view.root)
   }
-  containsRail=(x:number,z:number,buffer=1.6,y?:number)=>this.network.near(x,z,buffer,y)
+  trackAt=(x:number,z:number,buffer=1.6,y?:number)=>this.network.near(x,z,buffer,y)
+  containsRail=(x:number,z:number,buffer=1.6,y?:number)=>this.trackAt(x,z,buffer,y)||this.network.onIsland(x,z,buffer)
   prime(s:Driver,night:boolean){
     this.view.update(this.vehicles,s,night)
   }

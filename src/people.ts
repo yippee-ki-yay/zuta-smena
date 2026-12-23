@@ -12,7 +12,7 @@ interface Walker extends Figure {
   p:Path; dir:number; lane:number; cruise:number
   idle:number; turn:number; pause:number; scan:number
   run:number; escapeX:number; escapeZ:number; recover:number
-  gaze:number; watch:number; entry:boolean; crossing:boolean; stop:boolean
+  gaze:number; watch:number; hurry:number; entry:boolean; crossing:boolean; stop:boolean
   avoid:number; blocked:number; friend?:Walker
 }
 interface Car extends XZ {
@@ -135,7 +135,7 @@ export class People {
       heading:driveVec(p,dir)+(idle?(rng()-.5)*1.6:0),
       phase:rng(),pace:idle||p.kind==='zebra'?0:cruise,appearance,lean:0,slope:0,
       headTurn:0,alarm:0,turn:0,pause:6+rng()*30,scan:rng()*.15,
-      run:0,escapeX:0,escapeZ:0,recover:0,gaze:0,watch:0,stop:false,entry:false,crossing:false,avoid:0,blocked:0
+      run:0,escapeX:0,escapeZ:0,recover:0,gaze:0,watch:0,hurry:0,stop:false,entry:false,crossing:false,avoid:0,blocked:0
     }
     if(friend){
       a.friend=friend;friend.friend=a
@@ -187,15 +187,15 @@ export class People {
       a.entry=false
     }
     if(a.friend){a.friend.friend=undefined;a.friend=undefined}
-    a.crossing=false;a.turn=.38;a.blocked=0;a.avoid=0
+    a.crossing=false;a.hurry=0;a.turn=.38;a.blocked=0;a.avoid=0
   }
 
   private consider(a:Walker,s:VehicleState,clock:number,horn:boolean){
-    const p=a.p,walk=a.cruise,dx=p.dx*a.dir,dz=p.dz*a.dir
+    const p=a.p,walk=a.crossing&&a.hurry>0?2.62:a.cruise,dx=p.dx*a.dir,dz=p.dz*a.dir
     const atZebra=p.kind==='zebra'&&!a.entry&&!a.crossing
-    let wait=false,avoid=0,detour=Infinity,nearest=Infinity
+    let wait=atZebra&&a.hurry>0,avoid=0,detour=Infinity,nearest=Infinity
     const crossingSpeed=Math.max(1.46,walk)
-    if(atZebra&&p.signal!==undefined){
+    if(atZebra&&!wait&&p.signal!==undefined){
       wait=lightPhase(clock,p.signal)!=='red'||lightPhase(clock+p.length/crossingSpeed+.72,p.signal)!=='red'
     }
     if(horn&&sq(a,s)<22**2&&Math.abs(a.y-s.y)<3.5){
@@ -295,7 +295,7 @@ export class People {
     }
   }
 
-  private step(a:Walker,dt:number,s:VehicleState,clock:number,horn:boolean){
+  private step(a:Walker,dt:number,s:VehicleState,clock:number,horn:boolean,flash:boolean){
     const p=a.p,zebra=p.kind==='zebra'
     for(const c of this.vehicles.at(a.x,a.z)){
       if(Math.abs(c.y-a.y)<2.4&&carAt(c,a.x,a.z,.16))this.separate(a,c)
@@ -305,7 +305,21 @@ export class People {
     const start=a.dir>0?0:p.length
     a.run-=dt;a.turn-=dt;a.scan-=dt;a.idle-=dt;a.watch-=dt;a.pause-=dt;a.recover-=dt
     a.alarm=Math.max(0,a.alarm-dt*.81)
-    if(a.scan<=0||horn)this.consider(a,s,clock,horn)
+    a.hurry=Math.max(0,a.hurry-dt)
+    // Walkers already on the stripes hurry to the far kerb. Those at the
+    // edge wait a moment before stepping out, even with a green signal.
+    if(flash&&Math.abs(a.y-s.y)<2.6){
+      const x=a.x-s.x,z=a.z-s.z,c=Math.cos(s.heading),f=Math.sin(s.heading)
+      const ahead=x*f-z*c
+      if(ahead>1&&ahead<34&&Math.abs(x*c+z*f)<2.4+.215*ahead){
+        a.gaze=heading(a,s);a.watch=1.32
+        if(zebra){
+          a.hurry=a.crossing?2.65:1.28
+          if(a.crossing){a.idle=0;a.alarm=Math.max(a.alarm,.58)}
+        }
+      }
+    }
+    if(a.scan<=0||horn||flash)this.consider(a,s,clock,horn)
     if(a.pause<=0&&!zebra&&!a.friend){
       a.idle=.7+this.rng()*4;a.pause=22+this.rng()*43
     }
@@ -325,7 +339,7 @@ export class People {
     const turning=delta(a.heading,target)
     a.heading+=clamp(turning,-dt*(alarm?10:4.85),dt*(alarm?10:4.85))
     const waiting=a.stop||a.idle>0||a.turn>0||Math.abs(turning)>1.12||(zebra&&!a.entry&&!a.crossing)
-    let speed=alarm?3.36:waiting?0:zebra?Math.max(a.cruise,1.46):a.cruise
+    let speed=alarm?3.36:waiting?0:zebra?Math.max(a.cruise,a.crossing&&a.hurry>0?2.62:1.46):a.cruise
     if(a.friend&&speed>0&&!alarm){
       const gap=(a.friend.x-a.x)*p.dx*a.dir+(a.friend.z-a.z)*p.dz*a.dir
       speed*=clamp(1+.42*gap,.4,1.16)
@@ -384,10 +398,10 @@ export class People {
     a.headTurn+=clamp(clamp(attention,-1.16,1.16)-a.headTurn,-dt*2.65,dt*2.65)
   }
 
-  update(dt:number,s:VehicleState,cars:FleetCar[],clock:number,horn:boolean,pickup?:{x:number,z:number,heading:number}){
+  update(dt:number,s:VehicleState,cars:FleetCar[],clock:number,horn:boolean,pickup?:{x:number,z:number,heading:number},flash=false){
     this.pickup=pickup
     dt=clamp(dt,0,.095)
-    const deliveries=this.riders.update(cars,dt,s,horn)
+    const deliveries=this.riders.update(cars,dt,s,horn,flash)
     if(this.density<=0){
       this.root.visible=!!deliveries.length
       if(this.root.visible)this.ensemble.draw([],clock,s,this.city.roads.wet,deliveries)
@@ -399,7 +413,7 @@ export class People {
     const target=Math.round(clamp(this.density*88,0,152))
     const refill=this.warm||this.refresh<=0||target!==this.population
     this.indexCars(s,cars)
-    if(refill||this.scan<=0||horn){
+    if(refill||this.scan<=0||horn||flash){
       this.neighbors.cells.clear()
       for(const a of this.walkers)this.neighbors.insert(a,a.x,a.z,a.x,a.z,2.4)
       this.scan=.07
@@ -415,7 +429,7 @@ export class People {
       this.seed(s,target)
       this.population=target;this.warm=false;this.refresh=.84
     }
-    for(const a of this.walkers)this.step(a,dt,s,clock,horn)
+    for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash)
     this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries)
   }
 }

@@ -2,6 +2,14 @@
 
 The game separates the streamed driving lanes from the large structures visible across the rivers. Both use the same road stations and elevation profiles. There are six driveable river crossings, two railway bridges and the Novi savski construction site. Twenty-one tunnel ways include the two parts of the Ruzveltova underpass. Railway tracks, tram reservations and the construction site are scenery.
 
+## Brankov most
+
+The [Savamala approach](../../src/spans/savamala.ts) places both branches of Karađorđeva on a lower terrace. The exit onto Brankova stays level with both carriageways. Ground meshes, collision samples, pedestrians and traffic share this adjustment. The two mapped abutment walls end under the roadway. [Bulevar Mihajla Pupina](../../src/spans/branko-west.ts) rises before crossing Sajmište. A single median follows the changing distance between the eastbound and westbound road axes.
+
+The [Savamala anchorage](../../src/spans/branko-east.ts) follows [OSM way 824633146](https://www.openstreetmap.org/way/824633146). [Zoran Cvetković’s photographs of Brankov most](https://www.srbijaplus.net/beograd-brankov-most.htm) guided the stepped masonry, triple arch, roundel and supporting steelwork. Heights, materials, service doors, lights and street furnishings are approximations for the game. The model contains no photographs.
+
+Use `node scripts/spans/branko.mjs` to launch an isolated local Vite and Chrome session. It exercises the Yugo on both levels and checks buses, sedans and headroom against the loaded scenery. `node --import tsx scripts/spans/check.mjs` runs the broader driving checks without Chrome. The [capture guide](../landmarks/README.md) documents the comparison.
+
 ## Map and engineering references
 
 Road axes, names, approaches, portals and water crossings use [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the Open Database License. The local street graph and the terrain model come from the main map build. Bridge outlines consulted include ways 540062894, 540062890, 692644526, 41170049, 662893894, 816463575, 540062893 and 931130775. The construction site follows ways 1418627883 and 1418627885.

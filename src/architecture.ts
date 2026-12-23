@@ -75,6 +75,26 @@ function trim(m:Builder,s:Face,from:number,to:number,y:number,h:number,ext:numbe
   const c=pt(s,(from+to)/2,y,ext*.5-deep*.5)
   m.box(c[0],y,c[2],to-from,h,ext+deep,col,s.angle)
 }
+// The uphill end of Gvožđara 1870 exposes the basement of the pub. Step
+// the masonry along the grade so the window sills stay clear of the paving.
+function gvozdara(m:Builder,s:Face,l:number,floor:number,land:Heights){
+  const n=Math.max(1,Math.round(l/3.62)),bay=l/n
+  const lip=0xae9c82
+  trim(m,s,0,l,floor-.07,.2,.183,lip)
+  for(let j=0;j<n;j++){
+    const x=bay*j,mid=x+bay/2
+    const sample=(u:number)=>{const [a,,z]=pt(s,u,0,.25);return land.at(a,z)+CURB}
+    const h=Math.max(sample(x),sample(x+bay))
+    if(h>floor-.21)continue
+    for(let y=floor-.29;y>h-.25;y-=.51)trim(m,s,x,x+bay-.036,y,.452,.068,0x9c8f7f)
+    if(h>floor-1.39)continue
+    trim(m,s,mid-1.06,mid+1.06,floor-.97,1.14,.113,0x544f49)
+    trim(m,s,mid-.92,mid+.92,floor-1,.88,.13,0x273137)
+    for(let i=-3;i<=3;i++)trim(m,s,mid+i*.25-.023,mid+i*.25+.023,floor-1,.93,.172,0x525657)
+    trim(m,s,mid-1.15,mid+1.15,floor-.39,.15,.205,lip)
+    trim(m,s,mid-1.15,mid+1.15,floor-1.49,.134,.209,lip)
+  }
+}
 function balcony(m:Builder,s:Face,at:number,y:number,w:number,col:number,style:number){
   const from=at-w/2,to=at+w/2
   trim(m,s,from,to,y,.165,1.01,col)
@@ -273,8 +293,12 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         // At 25. maj, the tip of the restaurant is suspended over the
         // service road. Its two inclined edges meet way 982300898.
         const suspended=id===341935498&&Math.min(a.x,v.x)>-343&&Math.max(a.z,v.z)<-2291
-        if(!low&&!suspended&&base<1.6&&!(flags&8)&&!(ignore&&(id===-20501339||id===203161878||id===203161795||id===203161799||id===907660540||id===1263886804))){
-          walls.push({kind:'wall',id:'w'+id+'_'+r+'_'+i,x1:a.x,z1:a.z,x2:v.x,z2:v.z,y:min-.75,height:ht+2+max-min,thickness:.16})
+        // These shelters and the filling stations on Jurija Gagarina are drive-through.
+        // The Blok 42 ticket hall sits under the elevated carriageway.
+        const open=ignore&&(id===-20501339||id===203161878||id===203161795||id===203161799||
+          id===907660540||id===1263886804||id===1093119444||id===381195220||id===1363426552||id===914393304||id===914393303)
+        if(!low&&!suspended&&base<1.6&&!(flags&8)&&!open){
+          walls.push({kind:'wall',id:'w'+id+'_'+r+'_'+i,x1:a.x,z1:a.z,x2:v.x,z2:v.z,y:min-.75,height:ignore&&id===973255130?4.75:ht+2+max-min,thickness:.16})
         }
         if(ignore)continue
         const s={x:a.x,z:a.z,u:dx/l,v:dz/l,len:l,angle:Math.atan2(dz,dx)}
@@ -317,6 +341,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           if(!base)shell.quad(pt(s,0,bottom1),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,bottom2),colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
         }
         if(!active)continue
+        if(id===295105653&&i===9&&r===0)gvozdara(trimBatch,s,l,floor,land)
         const special=!!actual||!!front?.length
         if(l>3.6&&(floors>=3||pitched)) {
           // Eaves, string courses, roof flashing and projecting bays contribute to the silhouette.

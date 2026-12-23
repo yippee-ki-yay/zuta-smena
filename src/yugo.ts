@@ -29,6 +29,7 @@ export interface YugoState {
   reverse: boolean
   lights: boolean
   highBeam?: boolean
+  flashDark?: boolean
   boost?: number
   speed: number
   rpm: number
@@ -282,7 +283,7 @@ export class Yugo {
     this.tach.rotation.z = 2.30 - 4.60 * clamp(s.rpm / 7000, 0, 1)
     this.stop.emissiveIntensity = s.braking ? 1.8 : s.lights ? .33 : .015
     this.reverse.emissiveIntensity = s.reverse ? 1.6 : 0
-    this.head.emissiveIntensity = s.highBeam ? 11.7 : s.lights ? 4.05 : .02
+    this.head.emissiveIntensity = s.flashDark ? .02 : s.highBeam ? 11.7 : s.lights ? 4.05 : .02
     this.gauges.emissiveIntensity = s.lights ? .69 : .07
   }
 
