@@ -3,7 +3,7 @@ import { Quaternion } from 'three'
 import { Contacts } from './physics/contacts'
 import { DT } from './physics/powertrain'
 import { RunningGear } from './physics/wheels'
-import type { DriveInput, Ground, Nearby, VehicleState, Gear, Transmission } from './physics/types'
+import type { DriveInput, Ground, Nearby, VehicleState, Gear, Transmission, Setup } from './physics/types'
 
 export type {
   Collider,
@@ -12,6 +12,7 @@ export type {
   Impact,
   Nearby,
   ObjectId,
+  Setup,
   Surface,
   VehicleState,
   Gear,
@@ -98,6 +99,11 @@ export class Physics {
   setPassenger(seated: number) {
     const load = Math.min(1, Math.max(0, seated))
     this.contacts.setPassenger(70 * load, 0.68 * (1 - load))
+  }
+
+  /** Fit the running gear with other parts. Takes effect on the next tick. */
+  tune(setup: Readonly<Setup>) {
+    this.car.tune(setup)
   }
 
   get mass() {

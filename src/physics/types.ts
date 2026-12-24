@@ -65,6 +65,28 @@ export interface DriveInput {
   brakeOnly?: boolean
 }
 
+/** What the parts on the car change, as factors on the stock Yugo unless said otherwise. */
+export interface Setup {
+  grip: number
+  /** Share of the grip lost in the rain that is still lost. */
+  wet: number
+  rolling: number
+  steer: number
+  /** Duration of a gear change. */
+  shift: number
+  torque: number
+  drag: number
+  /** Newtons for each (m/s)². None on the stock car. */
+  downforce: number
+  antiRoll: number
+  spring: number
+  /** Share of the grip lost on cobbles and grass that is won back, 0 to 1. */
+  rough: number
+}
+export const stock: Readonly<Setup> = {
+  grip: 1, wet: 1, rolling: 1, steer: 1, shift: 1, torque: 1, drag: 1, downforce: 0, antiRoll: 1, spring: 1, rough: 0,
+}
+
 export interface Impact {
   id: ObjectId
   /** World point of contact, then point relative to the Yugo's axle midpoint. */

@@ -200,6 +200,10 @@ export class Cigarette {
     this.plume.update(tip, dt, speed, cockpit, night)
     this.plume.mesh.material.opacity = 1 - 0.78 * inhale
   }
+  /** The better brand comes in brown paper. */
+  paper(fine: boolean) {
+    this.mesh.material.color.setHex(fine ? 0x8a5a38 : 0xffffff)
+  }
   reset() {
     this.plume.reset()
     this.brokenAsh.value = 0

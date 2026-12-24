@@ -1,0 +1,184 @@
+import {icon} from '../icons'
+import type {Action} from '../input'
+import type {ShiftBook} from '../taxi/ledger'
+import {categories,items,itemOf,perkLabels,perksOf,pocket,refit,type Angle,type Category,type Item} from './catalogue'
+import type {Refreshments} from './refreshments'
+import './shop.css'
+
+const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
+export interface ShopWindow{
+  /** Show the car with these parts on, seen from here. */
+  preview(fitted:readonly string[],angle:Angle,lamp:boolean):void
+  /** Something was bought, fitted or taken off. */
+  changed(item:Item,what:'bought'|'fitted'|'removed'):void
+  refused():void
+  close():void
+}
+
+/** Kod Žike: parts, smells and drinks for the Yugo, paid with fares. */
+export class Shop{
+  readonly root=document.createElement('section')
+  private tab:Category='wheels'
+  private picked:Item=items[0]
+  private list:HTMLElement
+  private detail:HTMLElement
+  constructor(private book:ShiftBook,private front:ShopWindow){
+    this.root.id='shop';this.root.hidden=true
+    this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','Kod Žike, parts for the Yugo')
+    this.root.innerHTML=`<header>
+        <div class="shop-sign"><b>Kod Žike</b><span>Auto-delovi · radi dok ima svetla</span></div>
+        <strong id="shopCash"></strong>
+        <button type="button" id="shopClose" aria-label="Close the shop" title="Back to the Yugo (J)">${icon('close',18,2.4)}</button>
+      </header>
+      <nav aria-label="Departments">${categories.map(c=>`<button type="button" data-tab="${c.id}" title="${c.local}">${c.name}</button>`).join('')}</nav>
+      <div class="shop-list" role="listbox" aria-label="Parts"></div>
+      <article class="shop-detail" aria-live="polite"></article>
+      <footer></footer>`
+    document.body.append(this.root)
+    this.list=this.root.querySelector('.shop-list')!
+    this.detail=this.root.querySelector('.shop-detail')!
+    this.root.querySelector<HTMLElement>('#shopClose')!.onclick=()=>front.close()
+    for(const b of this.root.querySelectorAll<HTMLElement>('[data-tab]'))b.onclick=()=>this.turn(b.dataset.tab as Category)
+    this.root.addEventListener('keydown',ev=>{
+      const step={ArrowDown:1,ArrowUp:-1}[ev.code],side={ArrowRight:1,ArrowLeft:-1}[ev.code]
+      if(step)this.move(step)
+      else if(side)this.shift(side)
+      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!ev.repeat&&!(ev.target as HTMLElement).closest('nav,header'))this.act()
+      else return
+      ev.preventDefault();ev.stopPropagation()
+    })
+  }
+  get visible(){return !this.root.hidden}
+  open(){
+    this.root.hidden=false
+    this.turn(this.tab,this.picked)
+  }
+  hide(){this.root.hidden=true}
+  /** The controller's buttons arrive as driving commands. True when the shop used it. */
+  command(action:Action){
+    if(action==='upshift')this.move(-1)
+    else if(action==='downshift')this.move(1)
+    else if(action==='tunePrev')this.shift(-1)
+    else if(action==='tuneNext')this.shift(1)
+    else if(action==='refuel'||action==='accept')this.act()
+    else if(action==='camera')this.front.close()
+    else return false
+    return true
+  }
+  private get shelf(){return items.filter(i=>i.category===this.tab)}
+  private move(by:number){
+    const shelf=this.shelf,i=shelf.indexOf(this.picked)
+    this.pick(shelf[(i+by+shelf.length)%shelf.length])
+  }
+  private shift(by:number){
+    const i=categories.findIndex(c=>c.id===this.tab)
+    this.turn(categories[(i+by+categories.length)%categories.length].id)
+  }
+  private turn(tab:Category,item?:Item){
+    this.tab=tab
+    for(const b of this.root.querySelectorAll<HTMLElement>('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===tab))
+    this.list.replaceChildren(...this.shelf.map(i=>{
+      const b=document.createElement('button')
+      b.type='button';b.className='shop-item';b.dataset.id=i.id
+      b.setAttribute('role','option')
+      b.innerHTML=`<span><b></b><small></small></span><em></em>`
+      b.querySelector('b')!.textContent=i.name
+      b.querySelector('small')!.textContent=perkLabels(i).join(' · ')
+      b.onclick=()=>this.pick(i)
+      b.ondblclick=()=>this.act()
+      return b
+    }))
+    this.list.scrollTop=0
+    this.pick(item?.category===tab?item:this.shelf.find(i=>this.book.fitted.includes(i.id))??this.shelf[0])
+  }
+  private pick(item:Item){
+    this.picked=item
+    this.refresh()
+    const row=this.list.querySelector<HTMLElement>(`[data-id="${item.id}"]`)!
+    row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})
+    this.show()
+  }
+  private show(){
+    const i=this.picked
+    this.front.preview(i.supply?this.book.fitted:refit(this.book.fitted,i.id,true),i.angle,i.id==='beacon')
+  }
+  /** What the button does now: buy it, fit it, take it off, or nothing. */
+  private get offer(){
+    const b=this.book,i=this.picked,on=b.fitted.includes(i.id)
+    if(i.supply)return b.stock(i.id)>=pocket?{label:'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
+    if(on)return i.permanent?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
+    if(b.owns(i.id))return {label:'Fit it again',can:true}
+    return {label:'Buy and fit',can:b.canBuy(i.id)}
+  }
+  private act(){
+    const b=this.book,i=this.picked
+    if(!this.offer.can){this.front.refused();return}
+    const owned=b.owns(i.id),on=b.fitted.includes(i.id)
+    if(owned){b.fit(i.id,!on);this.front.changed(i,on?'removed':'fitted')}
+    else{b.buy(i.id);this.front.changed(i,'bought')}
+    this.refresh()
+    // Taking a part off should show the car without it.
+    if(on)this.front.preview(b.fitted,i.angle,false);else this.show()
+  }
+  refresh(){
+    const b=this.book,i=this.picked
+    this.root.querySelector('#shopCash')!.textContent=rsd(b.dinars)
+    for(const row of this.list.querySelectorAll<HTMLElement>('.shop-item')){
+      const item=itemOf(row.dataset.id!)!,tag=row.querySelector('em')!,n=b.stock(item.id)
+      const state=item.supply?'sale':b.fitted.includes(item.id)?'on':b.owns(item.id)?'owned':'sale'
+      row.setAttribute('aria-selected',String(item===i))
+      row.dataset.state=state
+      row.classList.toggle('dear',state==='sale'&&b.dinars<item.price)
+      tag.textContent=state==='on'?'On the car':state==='owned'?'In the garage':(n?n+' in the glovebox · ':'')+rsd(item.price)
+    }
+    const {label,can}=this.offer,short=i.price-b.dinars,sale=i.supply||!b.owns(i.id)
+    // A part that shares its place with another says what it replaces.
+    const rival=i.slot&&!b.fitted.includes(i.id)?b.fitted.map(itemOf).find(o=>o?.slot===i.slot):undefined
+    this.detail.innerHTML=`<h2></h2><p></p><small></small><button type="button" class="shop-buy"><span></span><b></b></button>`
+    this.detail.querySelector('h2')!.textContent=i.local
+    this.detail.querySelector('p')!.textContent=i.about
+    this.detail.querySelector('small')!.textContent=rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.owns(i.id)?'Fitted for good.':''
+    const buy=this.detail.querySelector<HTMLButtonElement>('.shop-buy')!
+    buy.disabled=!can
+    buy.querySelector('span')!.textContent=!can&&sale&&short>0?'Earn '+rsd(short)+' more':label
+    buy.querySelector('b')!.textContent=sale?rsd(i.price):''
+    buy.onclick=()=>this.act()
+    const p=perksOf(b.fitted)
+    this.root.querySelector('footer')!.textContent=p.tips?'Your cab gets a big tip on about '+Math.round(p.tips*100)+' of 100 good rides.':'A big tip is 60% of the fare on top. A nicer cab gets more of them.'
+  }
+}
+
+const quick=[['rakija','5','Šljivovica'],['coffee','6','Kafa'],['treat','7','Ratluk'],['beacon','8','Rotacija']] as const
+/** The glovebox in the HUD: what is left to drink or hand out, and the switch for the lamp. */
+export class Glovebox{
+  private root=document.createElement('div')
+  private slots:{id:typeof quick[number][0];button:HTMLButtonElement;last:string}[]
+  constructor(hud:HTMLElement,command:(action:Action)=>void){
+    this.root.id='glovebox'
+    this.root.setAttribute('role','group');this.root.setAttribute('aria-label','Glovebox')
+    this.slots=quick.map(([id,key,name])=>{
+      const button=document.createElement('button')
+      button.type='button';button.hidden=true
+      button.innerHTML=`<kbd>${key}</kbd><span>${name}</span><b></b>`
+      button.onclick=()=>{command(id);button.blur()}
+      this.root.append(button)
+      return {id,button,last:''}
+    })
+    hud.append(this.root)
+  }
+  update(book:ShiftBook,fresh:Refreshments){
+    for(const s of this.slots){
+      const lamp=s.id==='beacon',n=lamp?0:book.stock(s.id)
+      const active=s.id==='beacon'?fresh.beacon:fresh.active(s.id),left=s.id==='beacon'?0:fresh.left(s.id)
+      const seconds=s.id==='rakija'||s.id==='coffee'?Math.ceil(fresh[s.id]):0
+      const text=lamp?active?'On':'Off':active?seconds?seconds+' s':'Served':'×'+n
+      const key=[text,active,n,lamp&&book.fitted.includes('beacon')].join()
+      if(key===s.last)continue
+      s.last=key
+      s.button.hidden=lamp?!book.fitted.includes('beacon'):!n&&!active
+      s.button.classList.toggle('active',active)
+      s.button.style.setProperty('--left',String(lamp?+active:left))
+      s.button.querySelector('b')!.textContent=text
+    }
+  }
+}

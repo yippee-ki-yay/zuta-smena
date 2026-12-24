@@ -6,7 +6,7 @@ import {
 import { Steering } from './steering'
 import { DisplayPose } from './pose'
 import { Tyre } from './tyre'
-import type { DriveInput, Ground, Surface, VehicleState } from './types'
+import { stock, type DriveInput, type Ground, type Setup, type Surface, type VehicleState } from './types'
 
 const UP = new Vector3(0, 1, 0)
 const GRIP = { road: 0.92, paving: 0.82, grass: 0.54, water: 0.31 }
@@ -60,9 +60,16 @@ export class RunningGear {
   private readonly velocity = new Vector3()
   private readonly omega = new Vector3()
   private readonly scratchOrigin = new Vector3()
+  private setup: Readonly<Setup> = stock
   private airTime = 0
   private height = 0
   private surface: Surface = 'road'
+
+  tune(setup: Readonly<Setup>) {
+    this.setup = setup
+    this.power.tune(setup)
+    this.steering.gain = setup.steer
+  }
 
   /**
    * Query at each wheel, fitting a support plane across the two average axle
@@ -82,8 +89,12 @@ export class RunningGear {
       point.y = sample.y - origin.y
       wheel.surface = sample.surface
       wheel.condition = clamp(sample.grip ?? 1, 0.05, 1.5)
-      wheel.grip = GRIP[sample.surface] * wheel.condition
-      wheel.rolling = ROLLING[sample.surface]
+      const { setup } = this, base = GRIP[sample.surface]
+      // Long suspension keeps the tyre pressed into cobbles and ruts.
+      const hold = base + (GRIP.road - base) * setup.rough
+      const lost = 1 - wheel.condition
+      wheel.grip = hold * (1 - (lost > 0 ? Math.min(0.95, lost * setup.wet) : lost)) * setup.grip
+      wheel.rolling = ROLLING[sample.surface] * setup.rolling
       minY = Math.min(minY, point.y)
       maxY = Math.max(maxY, point.y)
     }
@@ -193,7 +204,7 @@ export class RunningGear {
     // rear transverse leaf spring. Lifted wheels cannot pull on the ground.
     for (let i = 0; i < 4; i += 2) {
       const left = wheels[i], right = wheels[i + 1]
-      const antiRoll = (left.travel - right.travel) * (i === 0 ? 5500 : 2100)
+      const antiRoll = (left.travel - right.travel) * (i === 0 ? 5500 : 2100) * this.setup.antiRoll
       if (left.normalForce > 0 && right.normalForce > 0) {
         const transfer = clamp(antiRoll, -left.normalForce, right.normalForce)
         left.normalForce += transfer
@@ -242,8 +253,11 @@ export class RunningGear {
       body.addForceAtPoint(this.force, w.contact, true)
     }
     // Air resistance of the upright hatchback. Double the area in a slide.
-    const drag = 0.426 * velocity.length() + 0.46 * Math.abs(velocity.dot(right))
+    const drag = 0.426 * this.setup.drag * velocity.length() + 0.46 * Math.abs(velocity.dot(right))
     body.addForce(this.force.copy(velocity).multiplyScalar(-drag), true)
+    // A wing presses the body down onto its springs, and they load the tyres.
+    if (this.setup.downforce && state.grounded)
+      body.addForce(this.force.copy(this.normal).multiplyScalar(-this.setup.downforce * speed * speed), true)
     // Springs, tyre ratings and maximum brake pressures stay unchanged
     // when carrying a fare. Acceleration follows the actual gross weight.
     state.longitudinalG = (longitudinal - drag * speed) / (contacts.mass * GRAVITY)
@@ -277,7 +291,7 @@ export class RunningGear {
     // Solve the load balance implicitly over the fixed tick. A shallow
     // pothole unloads the patch before the whole hub follows it down.
     const tyre = 149000
-    const spring = w.load / (TRAVEL - w.load / tyre)
+    const spring = (w.load / (TRAVEL - w.load / tyre)) * this.setup.spring
     const rate = tyre + spring
     const mismatch = tyre * compression - rate * w.travel
     const base = (w.front ? 2680 : 1770) * (mismatch < 0 ? 1.15 : .86)

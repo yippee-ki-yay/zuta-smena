@@ -13,8 +13,11 @@ const finish: Record<string, number> = {
   Knees: 3,
   Gearstick: 1,
 }
+/** 1 with the leopard covers on the seats. */
+export const leopard = { value: 0 }
 const shape = `
   uniform sampler2D uCabinGrain;
+  uniform float uLeopard;
   vec3 cabSample(vec3 p,vec3 n){
     vec3 b=abs(n);
     b*=b;b*=b;b*=b;
@@ -28,6 +31,25 @@ const patina = `
   vec3 trim=cabSample(vAutoP*4.7,vAutoN)-.5;
   float fabric=0.;
   #if TRIM == 2
+    if(uLeopard>.5){
+      // Broken rings around the points of a jittered grid.
+      vec3 side=abs(vAutoN);
+      vec2 pelt=(side.y>max(side.x,side.z)?vAutoP.xz:side.x>side.z?vAutoP.zy:vAutoP.xy)*21.;
+      float near=9.,bearing=0.;vec2 own=vec2(0.);
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+        vec2 cell=floor(pelt)+vec2(float(i),float(j));
+        vec2 seed=fract(sin(vec2(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3))))*43758.5453);
+        vec2 off=cell+.18+.64*seed-pelt;
+        float d=length(off*vec2(1.,.84+.3*seed.x));
+        if(d<near){near=d;bearing=atan(off.y,off.x);own=seed;}
+      }
+      float size=.27+.13*own.x,soft=fwidth(near)+.03;
+      float ring=smoothstep(size-.13-soft,size-.13+soft,near)*(1.-smoothstep(size-soft,size+soft,near));
+      ring*=smoothstep(-.62,-.38,sin(bearing*(2.+floor(own.y*2.))+own.x*19.));
+      float heart=1.-smoothstep(size-.12,size-.02,near);
+      vec3 fur=mix(vec3(.60,.33,.115),vec3(.34,.135,.035),heart);
+      diffuseColor.rgb=mix(fur,vec3(.018,.012,.009),ring)*(1.+trim.b*.9);
+    }
     float piping=smoothstep(.89,.98,sin(vAutoP.x*129.4+.008*sin(vAutoP.y*212.)));
     diffuseColor.rgb*=vec3(.875,.905,.949)*(1.+trim.g*.94-.062*piping);
     diffuseColor.rgb+=vec3(.009,.008,.006)*abs(vAutoN.y);
@@ -99,6 +121,7 @@ export function dressCabin(model: T.Group, light: ConsoleLamp) {
     mat.onBeforeCompile = program => {
       if (finish[obj.name] <= 1) light.illuminate(program)
       program.uniforms.uCabinGrain = { value: texture }
+      program.uniforms.uLeopard = leopard
       program.fragmentShader =
         shape +
         program.fragmentShader.replace(

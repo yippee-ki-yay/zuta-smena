@@ -36,6 +36,7 @@ export class Hud {
           ${button('atlasButton','map','VOZI phone and map (M)')}
           ${button('radio','radio','Car radio (V)')}
           ${button('camera','camera','Change camera (C)')}
+          ${button('shopButton','shop','Kod Žike, parts for the Yugo (J)')}
         </div>
         <button id="settings" type="button" aria-label="Settings" title="Settings (Esc)" aria-haspopup="dialog">${icon('settings',22,2)}<span>Settings</span></button>
       </div>
@@ -61,7 +62,7 @@ export class Hud {
       <a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
       <output id="speed" class="assistive" aria-live="off" aria-label="Speed in kilometres per hour">0</output>`
     this.speedEl=$('speed')
-    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',settings:'pause',guidance:'map'})){
+    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',shopButton:'shop',settings:'pause',guidance:'map'})){
       const btn=$(id)
       const fire=()=>{this.command(key as Action);btn.blur()}
       const paddle=id==='upshift'||id==='downshift'||id==='ignition'

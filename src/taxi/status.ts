@@ -1,7 +1,7 @@
-import {nitroCapacity,rebuildPrice} from './ledger'
+import {rebuildPrice} from './ledger'
 import {standingLine} from './reputation'
 import type {CloudSave} from './cloud'
-import {tankLitres,towPrice} from '../fuel/tank'
+import {towPrice} from '../fuel/tank'
 import {icon} from '../icons'
 import {dial,segments} from '../segments'
 import {set,$} from '../hud'
@@ -27,6 +27,7 @@ export class ShiftStatus{
   private fuel=-1
   private figures=-1
   private title=''
+  private sizes=''
   /** The nearest pump, for the low fuel and repair hints. */
   pump?:{name:string;distance:number}
   /** The controller is in use, so name its button in the tow hint. */
@@ -96,8 +97,8 @@ export class ShiftStatus{
     $('newShift').querySelector('kbd')!.hidden=pay
     set('endMoneyLabel',pay?'Cash in hand':'Take-home pay')
     set('endRep',b.tier.name+' · '+standingLine(b.reputation))
-    set('endNote',pay?'Rebuilding carries this shift on with the rest of your cash. A new shift starts with a fresh car and none of it.'
-      :'A rebuild costs '+amount(rebuildPrice)+'. A new shift starts with a fresh car and no cash. You stay '+b.tier.name+'.')
+    set('endNote',pay?'Rebuilding carries this shift on with the rest of your cash. A new shift starts with a fresh car and none of it. Your parts come along either way.'
+      :'A rebuild costs '+amount(rebuildPrice)+'. A new shift starts with a fresh car and no cash. You stay '+b.tier.name+(b.parts.length?' and keep your parts.':'.'))
     $('keepCareer').hidden=cloud?.state!=='guest'
     const kept=cloud?.state==='saved'||cloud?.state==='offline'
     $('endAccount').hidden=!kept
@@ -130,12 +131,15 @@ export class ShiftStatus{
     }
     const boost=$('boostGauge')
     boost.classList.toggle('flow',s.boost>.05&&b.nitro>0)
+    // A bigger bottle or tank changes the scale of its gauge.
+    const sizes=b.nitroSize+'/'+b.tankSize+'/'+b.perks.armour
+    if(this.sizes!==sizes){this.sizes=sizes;this.nitro=this.fuel=this.health=-1}
     const quantity=Math.ceil(b.nitro*10-1e-6)
     if(this.nitro!==quantity){
       this.nitro=quantity
       boost.classList.toggle('empty',!quantity)
       boost.querySelector('b')!.textContent=quantity?(quantity/10).toFixed(1)+' s':'Refill'
-      boost.style.setProperty('--life',String(100*quantity/(nitroCapacity*10)))
+      boost.style.setProperty('--life',String(100*quantity/(b.nitroSize*10)))
       boost.title=quantity?'Accelerate with N · Refill from the map':'Open the map to refill nitro'
     }
     const litres=Math.ceil(b.fuel-1e-6)
@@ -145,8 +149,8 @@ export class ShiftStatus{
       gauge.classList.toggle('low',b.lowFuel&&!b.dry)
       gauge.classList.toggle('dry',b.dry)
       gauge.querySelector('b')!.textContent=litres?litres+' L':'Empty'
-      gauge.style.setProperty('--life',String(100*b.fuel/tankLitres))
-      gauge.title='Fuel · '+litres+' of '+tankLitres+' litres'
+      gauge.style.setProperty('--life',String(100*b.fuel/b.tankSize))
+      gauge.title='Fuel · '+litres+' of '+b.tankSize+' litres'
     }
     if(this.health!==b.health){
       this.health=b.health
@@ -155,7 +159,7 @@ export class ShiftStatus{
       gauge.style.setProperty('--life',String(b.condition))
       gauge.classList.toggle('low',b.condition<=24)
       gauge.style.setProperty('--status',b.condition>60?'#6fdc5c':b.condition>24?'#ffb02e':'#ff4a2e')
-      gauge.title='Yugo condition · '+b.health+' / '+b.capacity
+      gauge.title='Yugo condition · '+Math.round(b.health*(1+b.perks.armour))+' / '+Math.round(b.capacity*(1+b.perks.armour))
     }
     this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
     const cash=Math.round(this.cash)
@@ -204,7 +208,7 @@ export class ShiftStatus{
     }else if(t.stage==='receipt'){
       // A new tier is the headline. Otherwise the ride's pay is, with what it did for the driver's name.
       label=(t.promoted?'Now '+t.promoted+'  ·  ':'')+'+'+amount(t.charge+t.tip)
-      detail=t.promoted?b.tier.perk:'Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
+      detail=t.promoted?b.tier.perk:'Fare '+t.charge+'  ·  '+(t.bakshish?'Big tip ':'Tip ')+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
       symbol='destination'
     }else if(t.stage==='missed'){
       label=t.reason;detail='Try again or find a new fare'+(t.standing?'  ·  Rep '+signed(t.standing):'');symbol='undo'

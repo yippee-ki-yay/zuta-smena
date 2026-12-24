@@ -39,6 +39,9 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, buy nitro or find a gas station |
+| J | Open Žika's shop. The street waits meanwhile. |
+| 5 / 6 / 7 | Drink a šljivovica, drink a coffee or offer the rider ratluk |
+| 8 | Switch the "police" light on or off |
 | Esc, P | Open Settings and pause the game |
 
 <details>
@@ -63,6 +66,21 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers two ways on. With 3,000 RSD in hand the Yugo can be rebuilt, and the shift carries on with the rest of the cash. A new shift starts with a fresh car and no cash, and keeps career totals and reputation.
 
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
+
+## Žika's shop
+
+Press **J** or the shop button to spend the shift's dinars. The car turns to show each part before you pay. Parts are kept through a wreck and a new shift, and can be taken off and put back for free. Two parts for the same place, such as two sets of rims, swap over.
+
+A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD. A stock Yugo never gets one. Each item below that mentions tips adds to the chance, up to 90%.
+
+| Shelf | What is on it |
+| --- | --- |
+| Wheels | Four sets of flashy rims (+10% to +16% tips), rain, sport and semi-slick tyres, big suspension, lowered springs, racing gloves (+5% steering) |
+| Engine | Short shifter, sport exhaust, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
+| Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%) |
+| Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog and leopard seat covers, all for tips |
+| Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
+| Kafana | Šljivovica (about 10% more top speed for a minute), coffee (sharper steering for 90 seconds) and ratluk (+25% tips on this ride) |
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 

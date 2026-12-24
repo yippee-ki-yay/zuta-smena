@@ -9,7 +9,8 @@ import type {Section} from '../trams/service'
 import {obstacleGap,separation,type Pedestrian} from '../yielding'
 
 /** waiting: the game itself holds the taxi still, for a fare or before the first move of a shift. */
-export type TrafficSignals={horn:boolean;flash:boolean;waiting?:boolean}
+/** beacon: the blue lamp on the roof is turning. */
+export type TrafficSignals={horn:boolean;flash:boolean;waiting?:boolean;beacon?:boolean}
 export type TrafficReply={kind:'left'|'right'|'go'|'retort';id:number;x:number;z:number}
 export type TrafficHonk={kind:'tap'|'double'|'long';id:number;x:number;z:number}
 export interface Driver {
@@ -261,13 +262,15 @@ export class TrafficDrivers {
 
   respond(s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number,input?:TrafficSignals):TrafficReply|undefined{
     const horn=!!input?.horn,flash=!!input?.flash
-    const pull=flash&&!this.flash
+    // The blue lamp asks everyone in reach, one car after another.
+    const lamp=!!input?.beacon&&!flash&&!horn&&!this.pending&&clock>=this.next&&s.speed>2.5
+    const pull=flash&&!this.flash||lamp
     const tap=horn&&!this.horn
     this.horn=horn;this.flash=flash
     // A driver may ignore a horn. The light signal is a separate, explicit
     // request to pass. It takes priority even just after a refused honk.
     if(pull||tap&&!this.pending&&clock>=this.next){
-      const range=pull?55:35,car=ahead(s,cars,range,pull)
+      const range=lamp?80:pull?55:35,car=ahead(s,cars,range,pull)
       if(car){
         const driver=courier(car.type)?undefined:car.driver??=driverFor(car.id,clock)
         if(pull&&this.pending?.car===car&&this.pending.flash){
@@ -276,7 +279,7 @@ export class TrafficDrivers {
           const r=random(car.id*5113+(++this.serial)*911)
           this.pending={car,at:clock+(pull?.14+r()*.11:.17+r()*.26),range,roll:r(),flash:pull,
             until:clock+3.6,answered:false}
-          this.next=clock+1.25
+          this.next=clock+(lamp?.55:1.25)
           if(driver)driver.coolUntil=clock+3.5+r()*1.5
         }
       }

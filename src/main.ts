@@ -42,7 +42,11 @@ import {Forecourt} from './fuel/forecourt'
 import {PumpPanel,type PumpOffer} from './fuel/panel'
 import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
-import {burnRate,litrePrice,reserveLitres,tankLitres} from './fuel/tank'
+import {burnRate,reserveLitres} from './fuel/tank'
+import {bestChance,setupOf} from './garage/catalogue'
+import {Refreshments} from './garage/refreshments'
+import {stageFor} from './garage/showroom'
+import {Glovebox,Shop} from './garage/shop'
 import type {FuelSite} from './fuel/sites'
 
 const splash=$('splash')
@@ -90,7 +94,7 @@ async function run(){
   roads.railAt=trams.trackAt
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
-  let busy=false,first=true,menuState:'drive'|'pause'|'map'='drive',focusLost=false
+  let busy=false,first=true,menuState:'drive'|'pause'|'map'|'shop'='drive',focusLost=false
   // Standing where the game put the taxi: at the start of a shift, or at
   // the kerb for a fare, until it first drives off. Nobody honks at that.
   let settled=true
@@ -113,6 +117,33 @@ async function run(){
   await cloud.connect()
   for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),jump,note,taxi,command)
+  // What Žika sold the driver: the parts on the car, and what is being drunk.
+  const fresh=new Refreshments(()=>tune())
+  const tune=()=>physics.tune(setupOf(taxi.book.perks,fresh.rakija>0,fresh.coffee>0))
+  const fitOut=()=>{
+    if(!taxi.book.fitted.includes('beacon'))fresh.beacon=false
+    tune();car.kit.show(taxi.book.fitted)
+  }
+  fitOut()
+  taxi.charm=()=>{
+    const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance)
+    fresh.treat=false
+    return chance
+  }
+  let display:{angle:Parameters<typeof stageFor>[0];lamp:boolean;turn:number}|undefined
+  const shop=new Shop(taxi.book,{
+    preview:(fitted,angle,lamp)=>{
+      car.kit.show(fitted)
+      display={angle,lamp,turn:display?.turn??0}
+    },
+    changed:(_item,what)=>{
+      fitOut()
+      audio.till(what==='bought')
+    },
+    refused:()=>audio.till(false),
+    close:()=>change('drive')
+  })
+  const glovebox=new Glovebox(hud.root,command)
   const wreck=new WreckScene(view,canvas,()=>wreck.skip())
   const shiftStatus=new ShiftStatus(hud.root,taxi,command)
   const pump=new PumpPanel(hud.root,command)
@@ -130,7 +161,7 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined}
   }
-  accountChanged=()=>{shiftStatus.refresh();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{shiftStatus.refresh();fitOut();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
@@ -175,6 +206,11 @@ async function run(){
     }
     menu.visible(next==='pause')
     if(next==='map')atlas.open();else if(before==='map')atlas.hide()
+    if(next==='shop')shop.open()
+    else if(before==='shop'){
+      shop.hide();display=undefined
+      view.present();fitOut()
+    }
     audio.pause(!canDrive());radio.pause(!canDrive())
     rerender=true
   }
@@ -231,6 +267,13 @@ async function run(){
       if(menuState==='drive'&&!taxi.locked&&(action!=='refuel'||!atPump()))serve(action==='refuel')
       return
     }
+    if(menuState==='shop'){
+      if(action==='cancel'||action==='shop'||action==='pause')change('drive')
+      else if(action==='map'||action==='fullscreen'){if(action==='map')change('map')}
+      else shop.command(action)
+      if(action!=='fullscreen')return
+    }
+    if(action==='shop'){change('shop');return}
     if(action==='cancel'&&radio.open){radio.close();return}
     if(action==='cancel'||action==='pause'){
       change(menuState==='drive'?'pause':'drive');return
@@ -264,6 +307,25 @@ async function run(){
     }
     if(menuState!=='drive')return
     switch(action){
+      case 'rakija':case 'coffee':{
+        if(fresh.left(action)>.9)break
+        const rakija=action==='rakija'
+        if(!taxi.book.use(action)){note((rakija?'No šljivovica left':'No coffee left')+' · J for Žika’s shop');break}
+        fresh.take(action)
+        audio.cue('bonus');note(rakija?'Živeli! The Yugo feels lighter':'Strong coffee · Sharper hands')
+        break
+      }
+      case 'treat':
+        if(fresh.treat)note(taxi.fare.name+' already has a ratluk')
+        else if(taxi.stage!=='riding')note('Ratluk is for a rider in the cab')
+        else if(!taxi.book.use('treat'))note('No ratluk left · J for Žika’s shop')
+        else{fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
+        break
+      case 'beacon':
+        if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · J for the shop');break}
+        fresh.beacon=!fresh.beacon
+        note(fresh.beacon?'Blue light on · Traffic moves over':'Blue light off')
+        break
       case 'portrait':
         if(Math.abs(state.speed)>.5)note('Stop to see the driver')
         else view.reset(false,!view.portrait)
@@ -331,7 +393,7 @@ async function run(){
     if(Math.abs(state.speed)>.6){note('Stop at the pump first');return}
     if(fuel){
       const sale=PumpSale.start(b,false)
-      if(!sale){note(tankLitres-b.fuel<2?'The tank is full':'Not enough cash for fuel');return}
+      if(!sale){note(b.tankSize-b.fuel<2?'The tank is full':'Not enough cash for fuel');return}
       service={site:station,sale,restart:state.stalled&&prefs.transmission!=='clutch'}
     }else{
       if(!b.damage){note('Nothing to repair');return}
@@ -359,7 +421,7 @@ async function run(){
       // An automatic that ran dry starts again by itself once there is fuel.
       if(restart&&state.stalled&&!b.dry&&!physics.start(1))car.switches.ignition()
       const litres=(sale.amount<9.95?sale.amount.toFixed(1):Math.round(sale.amount))+' L'
-      note(cost?(b.fuel>tankLitres-.5?'Tank full':'Topped up')+' · +'+litres+cost:'The attendant spots you '+litres)
+      note(cost?(b.fuel>b.tankSize-.5?'Tank full':'Topped up')+' · +'+litres+cost:'The attendant spots you '+litres)
     }
     audio.cue('bonus');hud.showHints()
   }
@@ -382,6 +444,7 @@ async function run(){
     if(!ok)return
     if(restart){
       taxi.restart()
+      fresh.clear();fitOut()
       wreck.clear()
       view.automaticLights=true
       view.setTime(2)
@@ -488,7 +551,8 @@ async function run(){
     if(busy||focusLost)return
     const controls=input.poll(dt,physics.willStep(dt))
     if(!canDrive()){
-      if(rerender&&menuState==='pause')render(0,false)
+      if(menuState==='shop'&&!busy&&!first)render(dt,true)
+      else if(rerender&&menuState==='pause')render(0,false)
       return
     }
     if(taxi.wrecked&&!wreck.playing){if(rerender)render(0,true);return}
@@ -520,6 +584,9 @@ async function run(){
     if(parked&&(controls.throttle>.03||controls.brake>.03||controls.handbrake||Math.abs(state.speed)>.6))parked=false
     if(parked&&state.transmission==='clutch')controls.handbrake=true
     physics.setPassenger(passenger.weightOnSeat)
+    fresh.update(dt)
+    // Whatever the rider was offered, it was for that ride.
+    if(fresh.treat&&taxi.stage!=='riding'&&taxi.stage!=='leaving')fresh.treat=false
     const s=physics.step(dt,controls,taxi.book.nitro)
     if(physics.nitroUsed>0){
       taxi.book.spendNitro(physics.nitroUsed)
@@ -534,7 +601,7 @@ async function run(){
     else if(had>reserveLitres&&tank.lowFuel&&nearPump)hud.notify('Fuel low · '+nearPump.site.name+' is '+Math.round(nearPump.distance/10)*10+' m away',3200)
     shiftStatus.pump=nearPump&&{name:nearPump.site.name,distance:nearPump.distance}
     shiftStatus.pad=input.onPad
-    forecourt.update(dt,s,palette.night.value,tank.fuel<tankLitres*.3||tank.condition<=60)
+    forecourt.update(dt,s,palette.night.value,tank.fuel<tank.tankSize*.3||tank.condition<=60)
     const bayNow=forecourt.bay(s)
     if(bayNow!==station){station=bayNow;hud.showHints()}
     input.roadFeel(dt,s)
@@ -547,7 +614,7 @@ async function run(){
     const trafficLights=view.time===2||weather.headlights
     if(taxi.locked||service||station&&Math.abs(s.speed)<1)settled=true
     else if(Math.abs(s.speed)>2)settled=false
-    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted,waiting:settled})
+    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted,waiting:settled,beacon:fresh.beacon})
     if(reply?.kind==='retort')audio.reply(reply,s)
     for(const honk of traffic.honks)audio.reply(honk,s,honk.kind)
     if(taxi.stage==='riding'&&!taxi.locked){
@@ -569,9 +636,15 @@ async function run(){
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
     effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars)
     if(nav.route&&taxi.stage!=='off')taxi.off()
+    const stage=taxi.stage
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort'})
-    if(taxi.wrecked&&!wreck.playing){car.writeOff();endShift(false)}
+    if(taxi.stage==='receipt'&&stage!=='receipt'){
+      if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
+      // Say once that there is something to spend it on.
+      else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify('J opens Žika’s shop · Rims, jelkice, rakija',3600)
+    }
+    if(taxi.wrecked&&!wreck.playing){fresh.clear();car.writeOff();endShift(false)}
     markers.update(dt,taxi,s,hud.clean)
     nav.update(dt,s)
     streetTimer-=dt
@@ -602,7 +675,7 @@ async function run(){
   function pumpOffer(speed:number):PumpOffer|undefined{
     const b=taxi.book
     // The figure climbs while the pump runs.
-    const tank=Math.ceil(b.fuel-1e-6)+' / '+tankLitres+' L'
+    const tank=Math.ceil(b.fuel-1e-6)+' / '+b.tankSize+' L'
     const pad=input.onPad
     if(service){
       const {sale,site}=service
@@ -610,12 +683,12 @@ async function run(){
         detail:sale.repair?'Condition '+b.condition+'%':'+'+sale.amount.toFixed(1)+' L',price:rsd(sale.paid),done:sale.done}}
     }
     if(!station||Math.abs(speed)>1.6||taxi.locked||taxi.wrecked)return
-    const room=tankLitres-b.fuel,litres=Math.round(b.fuelOffer)
+    const room=b.tankSize-b.fuel,litres=Math.round(b.fuelOffer)
     return {station:station.name,tank,pad,
       fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':' · stop any time'),price:rsd(b.fuelPrice),enabled:true}
         :b.fuelOnTheSlate?{label:'Refuel',detail:'A few litres on the slate',price:rsd(0),enabled:true}
-        :room>=2?{label:'Refuel',detail:'Not enough cash',price:rsd(Math.ceil(room*litrePrice)),enabled:false}
-        :{label:'Tank full',detail:Math.round(b.fuel)+' of '+tankLitres+' L',price:'',enabled:false},
+        :room>=2?{label:'Refuel',detail:'Not enough cash',price:rsd(Math.ceil(room*b.litre)),enabled:false}
+        :{label:'Tank full',detail:Math.round(b.fuel)+' of '+b.tankSize+' L',price:'',enabled:false},
       repair:b.damage?{label:'Repair',detail:!b.canRepair?'Not enough cash':b.condition+'% → '+Math.ceil(100*(b.health+b.repairOffer)/b.capacity)+'%'+(b.repairOffer<b.damage?' · all the cash covers':' · stop any time'),
         price:rsd(b.canRepair?b.repairOfferPrice:b.repairPrice),enabled:b.canRepair}
         :{label:'No repairs needed',detail:'Condition 100%',price:'',enabled:false}}
@@ -623,13 +696,22 @@ async function run(){
   function render(dt:number,handbrake:boolean){
     const s=physics.renderState
     if(view.portrait&&(Math.abs(s.speed)>.5||view.lookingBack))view.reset()
-    car.root.position.set(s.x,s.y-wreck.depth,s.z)
     car.root.quaternion.copy(s.quaternion)
+    // On other springs the body rides higher or lower over the same wheels.
+    car.root.position.set(0,car.ride,0).applyQuaternion(s.quaternion)
+    car.root.position.x+=s.x;car.root.position.y+=s.y-wreck.depth;car.root.position.z+=s.z
+    if(display){
+      display.turn+=dt*.45
+      const below=innerWidth<=760
+      view.present(stageFor(display.angle,display.turn,below?.6:Math.min(450,innerWidth*.46)/innerWidth,below))
+    }
+    // Nobody gets in or out while the driver is at the counter.
+    const passing=menuState==='shop'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
-    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin})
-    curbside.update(dt,taxi,s)
-    exchange.update(dt,s,taxi.exchange)
-    passenger.update(dt,s,taxi.passenger,exchange.reach)
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
+    curbside.update(passing,taxi,s)
+    exchange.update(passing,s,taxi.exchange)
+    passenger.update(passing,s,taxi.passenger,exchange.reach)
     car.passengerWindow(exchange.windowOpen,dt)
     car.door(passenger.doorOpen)
     audio.door(passenger.doorOpen,view.inCabin,car.windowFraction,car.arms.smoking.window)
@@ -642,6 +724,7 @@ async function run(){
     view.update(dt,s,car,city)
     if(menuState==='drive'){
       phone.update(dt,s,lastStreet)
+      glovebox.update(taxi.book,fresh)
       shiftStatus.update(dt,s,wreck.playing)
       const offer=pumpOffer(s.speed)
       pump.show(offer)
@@ -676,7 +759,7 @@ async function run(){
   progress(1,'Ready')
   prev=performance.now()
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

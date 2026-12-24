@@ -11,6 +11,7 @@ import {Atmosphere} from './atmosphere'
 import type {Yugo} from './yugo'
 import {cabinGain,DriverInertia} from './driver/inertia'
 import {shotRange,shotRise} from './taxi/wreck'
+import type {Stage} from './garage/showroom'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
@@ -48,7 +49,24 @@ export class View {
   mode:0|1=1
   portrait=false
   shot?:Shot
-  get inCabin(){return this.mode===1&&!this.portrait&&!this.shot}
+  /** The shop's camera, looking at a part of the parked car. */
+  stage?:Stage
+  private stageEye=new T.Vector3()
+  private stageAim=new T.Vector3()
+  get inCabin(){return this.stage?this.stage.inside:this.mode===1&&!this.portrait&&!this.shot}
+  /** Move to another part, or with nothing to show, hand the view back. */
+  present(stage?:Stage){
+    const before=this.stage
+    this.stage=stage
+    if(before?.inside===stage?.inside&&before&&stage)return
+    // Žika works under a lamp. The street keeps its own light otherwise.
+    if(!before||!stage)this.overcast(this.cloudCover,true)
+    if(!before&&stage)this.renderer.toneMappingExposure*=this.level(1,1.15,2.1)
+    // Cut between the street, the cabin and the way back to driving.
+    if(stage){this.stageEye.copy(stage.eye);this.stageAim.copy(stage.aim)}
+    this.ready=false
+    this.pipeline.reset()
+  }
   time=2
   private stageAge=0
   private daylightBlend=0
@@ -287,7 +305,7 @@ export class View {
   }
   reset(active=false,portrait=false){
     this.portrait=portrait
-    this.shot=undefined
+    this.shot=this.stage=undefined
     this.pipeline.reset()
     this.gaze=undefined;this.ready=false;this.orbit=0;this.tilt=0;this.hold=0;this.intro=active
     this.pendingImpact=0;this.zoom=1
@@ -345,12 +363,30 @@ export class View {
     const gain=inside?cabinGain(cam.aspect,innerHeight):1
     const boost=this.motionPreference?.matches||this.lookingBack||this.consoleView?0:s.boost||0
     this.boost=T.MathUtils.damp(this.boost,boost,boost>this.boost?7:4,dt)
-    const newFov=this.portrait?58+Math.max(0,1-cam.aspect)*36:(inside?65:45.7)+this.boost*(inside?3.1:4.6)+motion.fov*gain*(inside?.78:1)+(cam.aspect<1.22?(1.22-cam.aspect)*28:0)
+    const newFov=this.stage?this.stage.fov+(cam.aspect<1?8:0):this.portrait?58+Math.max(0,1-cam.aspect)*36:(inside?65:45.7)+this.boost*(inside?3.1:4.6)+motion.fov*gain*(inside?.78:1)+(cam.aspect<1.22?(1.22-cam.aspect)*28:0)
     if(Math.abs(this.previousFov-newFov)>.01||!this.ready){
       cam.near=inside?.047:.095
       cam.fov=newFov;cam.updateProjectionMatrix();this.previousFov=newFov
     }
-    if(this.portrait){
+    if(this.stage){
+      const {eye,aim,inside,covered,below}=this.stage,ease=1-Math.exp(-dt*5.5)
+      this.stageEye.lerp(eye,ease);this.stageAim.lerp(aim,ease)
+      this.focal.copy(this.stageAim).applyQuaternion(s.quaternion).add(car.root.position)
+      cam.position.copy(this.stageEye).applyQuaternion(s.quaternion).add(car.root.position)
+      if(!inside){
+        const dir=cam.position.clone().sub(this.focal),range=dir.length()*(1+clamp(1.15-cam.aspect)*.45)
+        dir.normalize()
+        const free=this.blockDistance(city,this.focal,dir,range)
+        cam.position.copy(this.focal).addScaledVector(dir,free)
+        const ground=city.roads.ground(cam.position.x,cam.position.z,s.y)
+        if(ground.y-s.y<3)cam.position.y=Math.max(cam.position.y,ground.y+.3)
+      }
+      cam.lookAt(this.focal)
+      // Put the part in the middle of what the shop leaves free.
+      const half=Math.tan(T.MathUtils.degToRad(cam.fov/2))
+      if(below)cam.rotateX(-Math.atan(half*covered))
+      else cam.rotateY(-Math.atan(half*cam.aspect*covered))
+    }else if(this.portrait){
       // A temporary dash-mounted camera. Stay inside the glass and below
       // the mirror as the player drags around the seated driver.
       const angle=.32+this.orbit

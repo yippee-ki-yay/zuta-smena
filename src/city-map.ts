@@ -1,4 +1,3 @@
-import {nitroCapacity} from './taxi/ledger'
 import {$,set} from './hud'
 import {icon,button} from './icons'
 import {asLL,dist,inside,type Roads,type XZ} from './geo'
@@ -155,7 +154,7 @@ export class CityMap {
     const boost=$<HTMLButtonElement>('mapNitro')
     boost.hidden=!b.refillPrice
     boost.disabled=!b.canRefill
-    const seconds=Math.max(.1,nitroCapacity-b.nitro).toFixed(1)
+    const seconds=Math.max(.1,b.nitroSize-b.nitro).toFixed(1)
     boost.querySelector('span')!.textContent=(b.canRefill?'Refill nitro':'Nitro refill')+' · +'+seconds+' s'
     boost.querySelector('strong')!.textContent=amount(b.refillPrice)
     boost.title=b.canRefill?'Fill the bottle with fare money':'Earn '+amount(Math.max(0,b.refillPrice-b.dinars))+' more to refill'

@@ -311,6 +311,10 @@ export class Driver {
     this.smoke = new Exhale(root)
     this.lever.rotation.set(fore(1), 0, bank(1))
   }
+  /** Brown paper for the better brand. */
+  smokes(fine: boolean) {
+    this.cigarette.paper(fine)
+  }
   tapPhone(position: T.Vector3, q: T.Quaternion) {
     if (this.held || this.push > 0.08 || this.tapTime < 0.78 || this.controls.reach > 0.12) return
     this.tapTime = 0

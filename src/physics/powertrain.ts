@@ -1,5 +1,5 @@
 import type { Tyre } from './tyre'
-import type { DriveInput, Gear, Transmission } from './types'
+import { stock, type DriveInput, type Gear, type Setup, type Transmission } from './types'
 
 export const DT = 1 / 120
 export const MASS = 775 // 700 kg car plus 75 kg driver
@@ -66,6 +66,14 @@ export class Powertrain {
   clutch = 0
   stalled = false
   private stalledFor = 0
+  private setup: Readonly<Setup> = stock
+  tune(setup: Readonly<Setup>) {
+    this.setup = setup
+  }
+  /** Seconds the driver needs for a gear change. */
+  private get shiftTime() {
+    return SHIFT_DURATION * this.setup.shift
+  }
   get shifting() {
     return this.shiftLeft > 0
   }
@@ -125,8 +133,8 @@ export class Powertrain {
     this.gear = target
     this.cutNitro()
     this.clutch = 1
-    this.shiftLeft = this.transmission === 'manual' ? SHIFT_DURATION : 0.119
-    this.matching = this.transmission === 'manual' && target !== 0 ? SHIFT_DURATION + 0.32 : 0
+    this.shiftLeft = this.transmission === 'manual' ? this.shiftTime : 0.119 * this.setup.shift
+    this.matching = this.transmission === 'manual' && target !== 0 ? this.shiftTime + 0.32 : 0
     this.accelerator = 0
     return ''
   }
@@ -186,12 +194,12 @@ export class Powertrain {
         if (this.gear < 4 && geared > 3400 + 2380 * gas && gas > 0.1) {
           this.gear = (this.gear + 1) as Gear
           this.clutch = 1
-          this.shiftLeft = SHIFT_DURATION
+          this.shiftLeft = this.shiftTime
           this.matching = this.shiftLeft + 0.32
         } else if (this.gear > 1 && geared < 1350 + 1300 * gas) {
           this.gear = (this.gear - 1) as Gear
           this.clutch = 1
-          this.shiftLeft = SHIFT_DURATION * 0.75
+          this.shiftLeft = this.shiftTime * 0.75
           this.matching = this.shiftLeft + 0.32
         }
       }
@@ -223,7 +231,7 @@ export class Powertrain {
     const response = this.throttleTarget > this.accelerator ? (input.digitalPedals ? 10 : 14) : 26
     this.accelerator += (this.throttleTarget - this.accelerator) * (1 - Math.exp(-DT * response))
     if (this.stalled || this.accelerator < 0.0001) this.accelerator = 0
-    const gate = assist ? clamp(this.shiftLeft / (SHIFT_DURATION * 0.55)) : this.shifting ? 1 : 0
+    const gate = assist ? clamp(this.shiftLeft / (this.shiftTime * 0.55)) : this.shifting ? 1 : 0
     const pedal = Math.max(auto ? 0 : clamp(input.clutch ?? 0), gate)
     this.clutch += clamp(pedal - this.clutch, -DT * (assist ? 6 : 2.25), DT * 17)
   }
@@ -282,12 +290,12 @@ export class Powertrain {
       this.metering += (allowance - this.metering) * SLIP_RESPONSE
       shot = this.boost * SHOT_NM[index] * gas * clamp((6750 - this.rpm) / 600) * this.metering
     }
-    const engine = engineTorque(this.rpm) * gas + shot + governor - pumping * (1 - reserve)
+    const engine = engineTorque(this.rpm) * this.setup.torque * gas + shot + governor - pumping * (1 - reserve)
     const rpmPerNm = (DT * 30) / (Math.PI * 0.125)
     const free = this.stalled ? 0 : this.rpm + engine * rpmPerNm
     // The kit adds clamp load in proportion to the extra torque. The
     // clutch pedal and shift cut still disconnect the wheels completely.
-    let capacity = (this.stalled ? 15 : 103 + shot) * contact * contact
+    let capacity = (this.stalled ? 15 : 103 * Math.max(1, this.setup.torque) + shot) * contact * contact
     if (this.matching > 0) capacity = Math.min(capacity, 66)
     if (assist && shaft < launch) {
       const bite = this.throttleTarget ? 1 : clamp(gas * 1.6)

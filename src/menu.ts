@@ -25,10 +25,11 @@ const paints=[
 ]
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
- ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Settings','Esc','P']
+ ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Settings','Esc','P']
 ]
 const extraKeys=[
  ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
+ ['Šljivovica, coffee','5','6'],['Ratluk for the rider','7'],['Blue light','8'],
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
  ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
@@ -64,7 +65,8 @@ export class Menu {
     this.root.innerHTML=`<div class="settings-panel" role="dialog" aria-modal="true" aria-label="Settings">
       <div class="menu-heading">${logo}${button('full','fullscreen','Full screen (Alt + Enter)')}${button('closeMenu','close','Close settings')}</div>
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
-        <button id="showMap" class="subtle">${icon('map',18)} City map</button></div>
+        <button id="showMap" class="subtle">${icon('map',18)} City map</button>
+        <button id="showShop" class="subtle">${icon('shop',18)} Žika’s shop</button></div>
       <div id="career" hidden><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button></div>
       <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
       <div class="tab-page">
@@ -122,7 +124,7 @@ export class Menu {
     }
     document.addEventListener('fullscreenchange',fullscreen)
     fullscreen()
-    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',photo:'photo'})){
+    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',showShop:'shop',photo:'photo'})){
       $(id).addEventListener('click',()=>command(k as Action))
     }
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})

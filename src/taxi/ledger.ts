@@ -1,6 +1,7 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
+import {itemOf,perksOf,pocket,refit,type Perks} from '../garage/catalogue'
 import {PumpSale} from '../fuel/sale'
 import {adjust,earned,missPenalty,tierOf,wreckPenalty} from './reputation'
 
@@ -35,6 +36,11 @@ export class ShiftBook{
   dents:[number,number,number][]=[]
   /** Standing with the dispatcher. Kept from shift to shift. */
   reputation=0
+  /** Parts bought from Žika, which of them are on the car, and what is in the glovebox. Kept from shift to shift. */
+  parts:string[]=[]
+  fitted:string[]=[]
+  pantry:Record<string,number>={}
+  #perks:Perks=perksOf([])
   /** When this was last written, in ms. Two copies of a save are told apart by it. */
   at=0
   /** Called after each write that is worth keeping somewhere else too. */
@@ -52,9 +58,15 @@ export class ShiftBook{
     const max=p?.capacity??1000
     if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return false
     for(const k of props)this[k]=p[k]
+    // The parts come first: they decide how much fuel and nitro fits.
+    const known=(a:unknown)=>Array.isArray(a)?[...new Set(a)].filter((id):id is string=>typeof id==='string'&&!!itemOf(id)&&!itemOf(id)!.supply):[]
+    this.parts=known(p.parts)
+    this.wear(known(p.fitted).filter(id=>this.parts.includes(id)).concat(this.parts.filter(id=>itemOf(id)!.permanent)))
+    this.pantry={}
+    for(const [id,n] of Object.entries(p.pantry??{}))if(itemOf(id)?.supply&&Number.isSafeInteger(n)&&(n as number)>0)this.pantry[id]=Math.min(pocket,n as number)
     this.damage=Math.round(p.damage*durability/max)
-    this.nitro=this.savedNitro=Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity?p.nitro:nitroCapacity
-    this.fuel=this.savedFuel=Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=tankLitres?p.fuel:tankLitres
+    this.nitro=this.savedNitro=Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=this.nitroSize?p.nitro:this.nitroSize
+    this.fuel=this.savedFuel=Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=this.tankSize?p.fuel:this.tankSize
     this.lastStop=typeof p.lastStop==='string'?p.lastStop:''
     this.lastFare=Number.isSafeInteger(p.lastFare)&&p.lastFare>=0?p.lastFare:0
     this.dents=p.damage&&Array.isArray(p.dents)?p.dents.filter((a:unknown)=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.abs(a[0])<4&&Math.abs(a[1])<5&&a[2]>.026&&a[2]<=1).slice(-24):[]
@@ -83,6 +95,52 @@ export class ShiftBook{
     this.save()
     return true
   }
+  /** Put exactly these parts on the car, one to a slot. */
+  private wear(ids:readonly string[]){
+    this.fitted=ids.reduce<string[]>((on,id)=>refit(on,id,true),[])
+    this.#perks=perksOf(this.fitted)
+  }
+  /** What the parts on the car add up to. */
+  get perks():Readonly<Perks>{return this.#perks}
+  get tankSize(){return tankLitres+this.#perks.tank}
+  /** RSD a litre, for petrol or for plin. */
+  get litre(){return litrePrice-this.#perks.cheaper}
+  get nitroSize(){return nitroCapacity+this.#perks.nitro}
+  owns(id:string){return this.parts.includes(id)}
+  stock(id:string){return this.pantry[id]??0}
+  canBuy(id:string){
+    const item=itemOf(id)
+    return !!item&&!this.totaled&&this.dinars>=item.price&&(item.supply?this.stock(id)<pocket:!this.owns(id))
+  }
+  /** Pay for something and fit it, or put it in the glovebox. */
+  buy(id:string){
+    const item=itemOf(id)
+    if(!item||!this.canBuy(id))return false
+    this.dinars-=item.price
+    if(item.supply)this.pantry[id]=this.stock(id)+1
+    else{
+      const nitro=this.nitroSize
+      this.parts.push(id)
+      this.wear([...this.fitted,id])
+      this.nitro+=this.nitroSize-nitro
+    }
+    this.save(true)
+    return true
+  }
+  /** Fit a part from the garage or take it off. */
+  fit(id:string,on:boolean){
+    if(!this.owns(id)||this.fitted.includes(id)===on||!on&&itemOf(id)!.permanent)return false
+    this.wear(refit(this.fitted,id,on))
+    this.save(true)
+    return true
+  }
+  /** Take one out of the glovebox. */
+  use(id:string){
+    if(!this.stock(id))return false
+    if(!--this.pantry[id])delete this.pantry[id]
+    this.save(true)
+    return true
+  }
   get tier(){return tierOf(this.reputation)}
   get health(){return durability-this.damage}
   get totaled(){return this.health<=0}
@@ -90,12 +148,12 @@ export class ShiftBook{
   // The glass, engine smoke and repair shop use the old 0–1000 scale.
   get severity(){return 1000*this.damage/durability}
   get repairPrice(){return this.damage?Math.ceil((95+this.severity*.98)/10)*10:0}
-  get refillPrice(){return Math.ceil((nitroCapacity-this.nitro)*refillRate-1e-7)||0}
+  get refillPrice(){return Math.ceil((this.nitroSize-this.nitro)*refillRate-1e-7)||0}
   get canRefill(){return !this.totaled&&this.refillPrice>0&&this.dinars>=this.refillPrice}
   refill(){
     if(!this.canRefill)return false
     this.dinars-=this.refillPrice
-    this.nitro=nitroCapacity
+    this.nitro=this.nitroSize
     this.save(true)
     return true
   }
@@ -119,14 +177,14 @@ export class ShiftBook{
   get lowFuel(){return this.fuel<=reserveLitres}
   /** Litres the pump can sell now: what fits, or what the cash covers. */
   get fuelOffer(){
-    const room=tankLitres-this.fuel
+    const room=this.tankSize-this.fuel
     if(room<2)return 0
-    return Math.min(room,this.dinars/litrePrice)
+    return Math.min(room,this.dinars/this.litre)
   }
-  get fuelPrice(){return Math.min(this.dinars,Math.ceil(this.fuelOffer*litrePrice-1e-7))}
+  get fuelPrice(){return Math.min(this.dinars,Math.ceil(this.fuelOffer*this.litre-1e-7))}
   // A driver with an empty pocket and an empty tank is lent a few litres
   // by the attendant, enough to reach the next fare.
-  get fuelOnTheSlate(){return this.fuel<reserveLitres/2&&this.dinars<litrePrice&&!this.totaled}
+  get fuelOnTheSlate(){return this.fuel<reserveLitres/2&&this.dinars<this.litre&&!this.totaled}
   get canRefuel(){return !this.totaled&&(this.fuelOffer>=1||this.fuelOnTheSlate)}
   /** Litres the attendant lends when the pocket is empty too. */
   get slate(){return slateLitres-this.fuel}
@@ -168,11 +226,11 @@ export class ShiftBook{
     this.save(true)
     return true
   }
-  /** A new shift in a fresh car. Cash goes, standing stays, less a little for a car that was not rebuilt. */
+  /** A new shift in a fresh car. Cash goes. Žika moves the parts over. Standing stays, less a little for a car that was not rebuilt. */
   restart(){
     const {best,career}=this
     const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
-    Object.assign(this,fresh(),{best,career,reputation,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',lastFare:0,dents:[]})
+    Object.assign(this,fresh(),{best,career,reputation,nitro:this.nitroSize,fuel:this.tankSize,lastStop:'',lastFare:0,dents:[]})
     this.save(true)
   }
   credit(amount:number,stars:number,stop='',fare=0){
@@ -199,7 +257,7 @@ export class ShiftBook{
         this.dents.push([x,z,e])
       }
     }
-    const lost=Math.round((Math.max(0,peak-.014)+.14*(sum-peak))*1150)
+    const lost=Math.round((Math.max(0,peak-.014)+.14*(sum-peak))*1150/(1+this.#perks.armour))
     if(lost>0){
       this.damage=clamp(this.damage+lost,0,durability)
       this.save(this.totaled)

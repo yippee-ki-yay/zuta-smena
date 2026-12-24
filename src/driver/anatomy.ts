@@ -120,6 +120,8 @@ export class DriverLight {
     this.level.value.set(period === 2 ? 1 : period === 1 ? 0.31 : 0.06, heat)
   }
 }
+/** 1 while the driver wears the racing gloves. */
+export const gloves = { value: 0 }
 export function skin(light: DriverLight, arm = false) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.612, metalness: 0, side: T.DoubleSide })
   // Approximate warm scattering at fingertips using available diffuse
@@ -128,10 +130,21 @@ export function skin(light: DriverLight, arm = false) {
     if (arm) light.illuminate(shader)
     light.consoleLamp.illuminate(shader, true)
     if (!arm) {
+      shader.uniforms.uGloves = gloves
       shader.vertexShader = 'attribute vec2 handDetail; varying vec2 skinMask;\n' + shader.vertexShader
       shader.fragmentShader =
-        'varying vec2 skinMask;\n' +
+        'varying vec2 skinMask;\nuniform float uGloves;\n' +
         shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+        #include <color_fragment>
+        // Red leather with a black palm and pale stitching across the back.
+        float seam=(1.-smoothstep(.0006,.0014,abs(abs(vAutoP.x)-.021)))*step(.35,fract(vAutoP.z*210.));
+        vec3 leather=mix(vec3(.022,.021,.022),vec3(.42,.021,.018),smoothstep(.3,.6,skinMask.x));
+        leather=mix(leather,vec3(.62,.58,.47),seam*skinMask.x);
+        diffuseColor.rgb=mix(diffuseColor.rgb,leather,uGloves);
+      `
+        ).replace(
           '#include <map_fragment>',
           `
         vec3 unpainted=diffuseColor.rgb;

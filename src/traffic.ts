@@ -850,7 +850,8 @@ export class Traffic {
     this.controlTime-=dt;this.spawnTime-=dt
     const think=this.controlTime<=0
     if(think){this.compute(s,people);this.controlTime=.09}
-    this.drivers.vent(s,this.cars,this.city,people,this.clock,think,this.honks,signals?.waiting)
+    // Nobody leans on the horn at a blue light.
+    if(!signals?.beacon)this.drivers.vent(s,this.cars,this.city,people,this.clock,think,this.honks,signals?.waiting)
     const bodies=[s,...this.cars,...this.city.trams?.sections??[]]
     let others:Parameters<typeof slide>[4]|undefined
     const old={x:0,y:0,z:0,heading:0,type:0}

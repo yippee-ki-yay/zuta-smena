@@ -22,6 +22,8 @@ export function steeringLock(speed: number) {
  */
 export class Steering {
   angle = 0
+  /** Lock and quickness of the rack, against the stock car. */
+  gain = 1
   private axis = 0
 
   reset() {
@@ -30,7 +32,7 @@ export class Steering {
 
   step(input: DriveInput, forward: number, side: number, yaw: number) {
     const speed = Math.abs(forward)
-    const lock = steeringLock(Math.hypot(forward, side))
+    const lock = Math.min(PARK_LOCK, steeringLock(Math.hypot(forward, side)) * this.gain)
     const command = clamp(input.steer, -1, 1)
     // The centre of mass naturally moves sideways in a tight turn. Only
     // offer opposite lock if the back contact patches are also sliding.
@@ -66,7 +68,7 @@ export class Steering {
     const rate = Math.max(
       unwind ? Math.max(0.96, lock * (keys ? 7.5 : 5.7)) : Math.max(keys ? 0.9 : 0.51, Math.min(lock * (keys ? 5.6 : 3.65), 1.92)),
       slipping * 2.4
-    )
+    ) * this.gain
     const response = keys ? 30 : unwind ? 19 : 16.5
     this.angle += clamp((target - this.angle) * (1 - Math.exp(-DT * response)), -rate * DT, rate * DT)
     if (!target && Math.abs(this.angle) < 1e-6) this.angle = 0

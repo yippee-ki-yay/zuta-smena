@@ -49,6 +49,18 @@ export class DriveAudio {
   cue(cue:RideCue){
     if(!this.paused&&!this.muted)this.mix?.taxi.cue(cue)
   }
+  /** The shop's cash drawer, or a dull knock when nothing was sold. Heard while the street is paused. */
+  till(sold:boolean){
+    const ctx=this.context
+    if(!ctx||this.muted)return
+    for(const [hz,at,length,level] of sold?[[1870,0,.07,.05],[2793,.075,.5,.07],[4186,.075,.34,.035],[5588,.08,.2,.02]]:[[172,0,.11,.09]]){
+      const tone=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime+at
+      tone.type=sold?'sine':'triangle';tone.frequency.value=hz
+      gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(level,t+.004);gain.gain.exponentialRampToValueAtTime(.0001,t+length)
+      tone.connect(gain).connect(ctx.destination)
+      tone.start(t);tone.stop(t+length+.02)
+    }
+  }
   door(fraction:number,inside:boolean,window=0,driver=0){this.mix?.taxi.update(fraction,inside,window,driver)}
   instruments(car:Yugo,s:VehicleState,rain:number,inside:boolean){
     this.mix?.cabin.update(car,s.x,s.z,s.heading,s.speed,rain,inside)

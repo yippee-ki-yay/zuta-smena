@@ -27,6 +27,9 @@ export interface PassengerCue{
 }
 
 export const shiftStart={x:792.042,z:204.236,h:-.8755057}
+/** A big tip against the fare, and the least one a rider leaves. */
+export const bakshishShare=.6
+export const bakshishFloor=150
 const at=(id:string)=>stops.find(p=>p.id===id)!
 // A learner crossing the boulevard at 25 km/h can catch three red
 // phases. Give Mila's introductory trip time for those and a curb stop.
@@ -177,6 +180,10 @@ export class TaxiShift{
   charge=0
   tip=0
   readonly passes=new CleanPass()
+  /** Chance of a big tip, from the parts on the car and what the rider was offered. Asked once for each ride paid. */
+  charm=()=>0
+  /** The big tip in the last ride's pay, if the rider left one. */
+  bakshish=0
   stars=5
   reason=''
   /** What the last ride did to the driver's standing, and the tier it reached, if any. */
@@ -201,7 +208,7 @@ export class TaxiShift{
     const place=this.via
     if(this.keys&&place)return {id:this.fare.id,x:place.x,z:place.z,heading:place.heading,elapsed:this.handoff}
   }
-  constructor(readonly roads:Roads,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined,random:()=>number=Math.random){
+  constructor(readonly roads:Roads,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined,private random:()=>number=Math.random){
     this.talk=new CabTalk(random)
     this.rides=new Navigation(roads,()=>{})
   }
@@ -370,7 +377,7 @@ export class TaxiShift{
     this.budget=this.remaining=this.fare.intro&&dist(s,dest)<75?65:Math.ceil((path?timeFor(path):dist(s,dest)/6)*1.65+62)
     this.nearDist=dist(s,dest)
     this.stars=5
-    this.charge=this.tip=0
+    this.charge=this.tip=this.bakshish=0
     this.asked=this.viaDone=false
     const {intro,urgent,drop}=this.fare
     this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?['late',destinationLine(drop),'deadline']:['greeting',destinationLine(drop),'thanks'])
@@ -409,7 +416,10 @@ export class TaxiShift{
     this.stars=Math.round(clamp(this.stars,1,5))
     this.tip=this.stars>=4&&this.remaining>this.budget*.13?10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10):0
     this.charge=this.fare.price
-    this.tip+=this.story.bonus+this.passes.tips
+    // A nice cab gets a rider to round up, even after a ride that was only fair.
+    const chance=this.charm()
+    this.bakshish=this.stars>=3&&chance>0&&this.random()<chance?Math.max(bakshishFloor,10*Math.round(this.fare.price*bakshishShare/10)):0
+    this.tip+=this.story.bonus+this.passes.tips+this.bakshish
     const before=this.book.reputation,tier=this.book.tier
     this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id)
     this.standing=this.book.reputation-before
