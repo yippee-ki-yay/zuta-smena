@@ -212,6 +212,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.13.0 sells paint jobs at Žika's shop: cream, white, red, Danube blue, olive and graphite. The car shows each colour before it is paid for, and going back to taxi yellow is free. The Settings screen is rebuilt out of the cab's own switches and lamps. The colour, traffic and pedestrian controls and the Free drive and Save a photo buttons are gone from it. X still saves a photo.
+
 Version 0.12.0 cuts ride times by about half. A rider whose time runs out now makes the driver stop, gets out and walks away without paying, and the next call is somebody else. The craters that cost condition are bigger, darker and ringed with pale broken asphalt, while small potholes stay harmless and look it. The phone sits above the radio, clear of the door mirror, and nitro refills are sold at Žika's shop. Black blocks no longer spread over wet streets.
 
 Version 0.11.1 leaves the driver's arms out of the shop's views of the cabin. They stuck out from between the leopard seats.
@@ -235,7 +237,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.12.0 npm run build:patch
+PCH_VERSION=0.13.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
