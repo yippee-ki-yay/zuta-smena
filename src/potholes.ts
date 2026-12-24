@@ -18,15 +18,22 @@ export interface Pothole extends XZ {
 }
 /** Marks the holes in the batch of road paint. */
 export const potholeKind=44
-// The shader draws a ragged rim, so its panel reaches past the oval.
-const margin=1.5
+// The shader draws a ragged rim, so its panel reaches past the oval. Around a
+// crater it also strews broken asphalt.
+const margin=(hole:Pothole)=>hole.size<CRATER?1.5:1.95
+/** Metres to one unit of vertex colour. */
+const colourScale=1.5
+/** Half length by size. Nothing lies between the two kinds, so the driver can
+ * tell a harmless hole from one worth steering around. The shader reads the
+ * size back out of the length. */
+export const halfLength=(size:number)=>size<CRATER?.17+.36*size:.72+.8*(size-CRATER)
 
 // Metres of lane to one hole. Side streets wait longest for new asphalt.
 const spacing=(road:Road)=>road.idx>=10?230:road.idx>=6?115:80
 
 function shape(rng:()=>number,big:boolean){
   const size=big?CRATER+.4*rng():.08+.36*rng()
-  const long=.23+.5*size
+  const long=halfLength(size)
   return {size,long,wide:long*(.66+.3*rng()),depth:.026+.058*size}
 }
 
@@ -102,28 +109,40 @@ export function dipAt(hole:Pothole,x:number,z:number){
 /** One panel over the road. Its colour carries the size and bearing to the shader. */
 export function drawPothole(b:Builder,hole:Pothole,roads:Roads){
   const sin=Math.sin(hole.angle),cos=Math.cos(hole.angle),first=b.size
-  const colour=[hole.long,hole.wide,(hole.angle/(2*Math.PI)%1+1)%1].map(n=>Math.round(n*255))
-  for(let i=0;i<4;i++){
-    const u=(i===1||i===2?1:-1)*hole.long*margin,v=(i>1?1:-1)*hole.wide*margin
+  const colour=[hole.long/colourScale,hole.wide/colourScale,(hole.angle/(2*Math.PI)%1+1)%1].map(n=>Math.round(n*255))
+  // A crater spans more than one cell of the terrain. Follow its grades.
+  const cells=hole.size<CRATER?1:4,reach=margin(hole)
+  for(let i=0;i<=cells;i++)for(let j=0;j<=cells;j++){
+    const u=(2*i/cells-1)*hole.long*reach,v=(2*j/cells-1)*hole.wide*reach
     const x=hole.x+u*sin+v*cos,z=hole.z-u*cos+v*sin
     b.pos.push(x,roads.land.at(x,z)+.036,z)
     b.norm.push(0,127,0);b.uv.push(u,v);b.col.push(...colour);b.tag.push(potholeKind)
+    if(!i||!j)continue
+    const c=first+i*(cells+1)+j,a=c-cells-2
+    b.indices.push(a,a+cells+1,c,a,c,a+1)
   }
-  b.indices.push(first,first+1,first+2,first,first+2,first+3)
 }
 
 /** Fragment of the road paint material. Looks down into the hole along the
  * view ray, so the near wall hides the bottom until the taxi is close. */
 export const potholeShader=`
   float bearing=vColor.b*6.2831853;
-  vec2 radii=vColor.rg,ahead=vec2(sin(bearing),-cos(bearing)),across=vec2(cos(bearing),sin(bearing));
-  float depth=.026+.058*clamp((radii.x-.23)/.5,0.,1.);
+  vec2 radii=vColor.rg*${colourScale.toFixed(1)},ahead=vec2(sin(bearing),-cos(bearing)),across=vec2(cos(bearing),sin(bearing));
+  float crater=step(.55,radii.x);
+  float depth=.026+.058*clamp(mix((radii.x-.17)/.36,.6+(radii.x-.72)/.8,crater),0.,1.);
   // Slabs break away unevenly. Lobes give every hole its own outline and the
   // road's own scan, slightly blurred, chips the edge.
   float turn=atan(tex.y/radii.y,tex.x/radii.x),seed=bearing*7.+radii.x*41.;
   float ragged=smoothstep(.12,.32,texture2D(cracked,surfaceUV*.47,1.6).r);
   float edge=1.-length(tex/radii)+.12*sin(2.*turn+seed)+.1*sin(3.*turn+seed*2.3)+.065*sin(7.*turn+seed*4.1)+.24*(ragged-.5);
-  if(edge<-.13)discard;
+  // Tyres drag lumps of pale asphalt out of a crater and strew them around it,
+  // thinner with distance. That ring is what shows from far down the street.
+  // Single lumps blur away with distance, so close the gaps between them.
+  float far=smoothstep(6.,16.,length(worldP-cameraPosition));
+  vec2 panel=abs(tex)/(radii*1.95);
+  float lumps=clamp(.55+.3*far+4.*(texture2D(cracked,surfaceUV*.83+seed).r-.255)+6.*(texture2D(cracked,surfaceUV*2.1+seed).r-.255),0.,1.);
+  float spill=crater*smoothstep(-.78,-.12,edge)*(1.-smoothstep(.8,1.,max(panel.x,panel.y)));
+  if(edge<-.13&&lumps<1.-spill)discard;
   vec3 ray=worldP-cameraPosition;
   vec2 lean=vec2(dot(ray.xz,ahead),dot(ray.xz,across))/max(-ray.y,.09*length(ray));
   // Step down the ray until it meets the bowl.
@@ -149,7 +168,11 @@ export const potholeShader=`
   // Crumbled asphalt around the lip is dry and pale, with a dark crack.
   float crumb=smoothstep(-.13,-.02,edge)*(1.-smoothstep(0.,.06,edge));
   vec3 lip=under*(1.+.3*crumb*(1.-.6*wet))*(1.-.62*smoothstep(-.07,0.,edge));
-  diffuseColor.rgb=mix(lip,bottom*(1.-.45*wall*(1.-wall)*4.),step(0.,edge));
+  vec3 rubble=mix(vec3(.075,.07,.063),vec3(.35,.33,.29)*(1.+.3*far),smoothstep(.12,.6,lumps))*(1.-.35*wet);
+  lip=mix(lip,rubble,crater*smoothstep(.01,-.05,edge));
+  // The deep ones fall away into black under the near wall.
+  bottom*=1.-crater*(.5-.3*smoothstep(.3,1.,fall)+.35*far);
+  diffuseColor.rgb=mix(lip,bottom*(1.-(.45+.3*crater)*wall*(1.-wall)*4.),step(0.,edge));
   if(edge>0.){
     slope=clamp(-(ahead*outward.x+across*outward.y)*steep,-.8,.8)+gravel.xy*1.5;
     roughnessFactor=.95;

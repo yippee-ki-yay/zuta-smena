@@ -4,7 +4,7 @@ import {createPhysics,type Ground} from '../src/physics'
 import {stock} from '../src/physics/types'
 import {CRATER} from '../src/physics/wheels'
 import {HALF_TRACK} from '../src/physics/powertrain'
-import {dipAt,Potholes,type Pothole} from '../src/potholes'
+import {dipAt,halfLength,Potholes,type Pothole} from '../src/potholes'
 import {ShiftBook} from '../src/taxi/ledger'
 import {roads} from './roads'
 
@@ -13,7 +13,7 @@ const coast={steer:0,throttle:0,brake:0,handbrake:false,brakeOnly:true}
 
 // One hole on an endless flat road, 12 m ahead of the taxi in one wheel track.
 async function pass(t:TestContext,size:number|undefined,kmh:number,side=1,setup=stock){
-  const hole:Pothole={x:side*HALF_TRACK,y:0,z:-12,long:.23+.5*(size??0),wide:.8*(.23+.5*(size??0)),depth:.026+.058*(size??0),angle:0,size:size??0}
+  const hole:Pothole={x:side*HALF_TRACK,y:0,z:-12,long:halfLength(size??0),wide:.72*halfLength(size??0),depth:.026+.058*(size??0),angle:0,size:size??0}
   const ground:Ground=(x,z)=>{
     const dip=size===undefined?0:dipAt(hole,x,z)
     return dip?{y:-dip,surface:'road',pothole:hole,dip}:{y:0,surface:'road'}
@@ -57,7 +57,8 @@ test('a hole pulls the wheel to its own side and lets the driver straighten up a
 })
 
 test('only a crater taken at speed costs condition, once, and without a dent',async t=>{
-  assert.equal((await pass(t,.4,120)).impacts.length,0)
+  // The largest of the small ones, on either side, up to flat out.
+  for(const kmh of [30,50,80,110,140])for(const side of [-1,1])assert.equal((await pass(t,.44,kmh,side)).impacts.length,0)
   assert.equal((await pass(t,1,22)).impacts.length,0)
   const town=await pass(t,1,50),fast=await pass(t,1,100)
   for(const {impacts} of [town,fast]){
@@ -78,6 +79,8 @@ test('potholes are common, mostly small, and the same on every visit',()=>{
   const lanes=roads.roads.filter(r=>r.idx>=2&&!r.tunnel&&!r.bridge).reduce((n,r)=>n+r.length*r.lanes,0)
   const gap=lanes/potholes.all.length
   assert.ok(gap>60&&gap<160,'one to '+gap+' m of lane')
+  // Nothing in between: small stays under a metre, a crater is well over.
+  for(const h of potholes.all)assert.ok(h.size<CRATER?h.long<.35:h.long>.7&&h.wide>.4)
   const big=potholes.all.filter(h=>h.size>=CRATER).length/potholes.all.length
   assert.ok(big>.1&&big<.3,'share of craters '+big)
   assert.deepEqual(new Potholes(roads).all.slice(0,400),potholes.all.slice(0,400))
@@ -92,4 +95,26 @@ test('every hole lies in the asphalt of its own street and leaves the heights ar
     const x=h.x+h.long*1.5,z=h.z+h.long*1.5
     if([...potholes.within(x,z,1)].every(o=>o===h||Math.hypot(o.x-x,o.z-z)>1))assert.deepEqual(potholes.ground(x,z,h.y),roads.ground(x,z,h.y))
   }
+})
+
+test('driving over the small holes of the real city never costs condition',async t=>{
+  const p=await createPhysics(potholes.ground,()=>[])
+  t.after(()=>p.dispose())
+  const small=potholes.all.filter(h=>h.size<CRATER)
+  let struck=0
+  for(let i=0;i<150;i++){
+    const h=small[Math.floor(i*small.length/150)],kmh=[30,50,70,90][i%4],side=i%2?1:-1
+    const sin=Math.sin(h.angle),cos=Math.cos(h.angle),x=h.x-3*sin-side*HALF_TRACK*cos,z=h.z+3*cos-side*HALF_TRACK*sin
+    // Leave out approaches that run over a crater or off the asphalt first.
+    if([...potholes.within(h.x,h.z,7)].some(o=>o.size>=CRATER))continue
+    p.reset(x,roads.ground(x,z,h.y).y,z,h.angle,kmh/3.6)
+    const book=new ShiftBook()
+    for(let d=0;d<4;d+=kmh/3.6/60){
+      const s=p.step(1/60,coast)
+      if(s.pothole)struck++
+      book.impact(s.impacts)
+    }
+    assert.equal(book.damage,0,'damage at '+h.x+', '+h.z)
+  }
+  assert.ok(struck>100,'only '+struck+' holes were hit')
 })
