@@ -9,8 +9,8 @@ export const durability = 4000
 const scales=[1000,2000,durability]
 export const nitroCapacity = 6
 const refillRate = 40 // RSD per second
-/** A written-off Yugo put back on the road. Dearer than any repair made in time. */
-export const rebuildPrice = 1800
+/** A written-off Yugo put back on the road: about three times the dearest repair made in time, or four good fares. */
+export const rebuildPrice = 3000
 const record='zuta-smena.counter.v2'
 const fresh=()=>({rides:0,dinars:0,gross:0,stars:0,missed:0,damage:0,best:0,career:0})
 export class ShiftBook{

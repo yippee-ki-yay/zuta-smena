@@ -8,7 +8,7 @@ import {CabTalk} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
-import {tiers,premiumCall,premiumRate,type Tier} from './reputation'
+import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
 
 export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
 type Quote={price:number; duration:number; distance:number}
@@ -96,7 +96,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
   const far=standing.long&&trip>3?[0,0,3400,0,0,4100,0][id%7]:0
   const target=trip===2?1050:trip===3?1420:far||[1650,2450,940,1350,2600,1300,1820][id%7]
   const premium=premiumCall(standing,trip,urgent)
-  const pay=standing.rate*(premium?premiumRate:1)
+  const pay=standing.rate*(premium?premiumRate:1)*(far?longRate:1)
   const fee=(metres:number,stop=false)=>10*Math.round((25+metres*.023+(urgent?13:0)+(stop?11:0))*pay)
   const fit=(p:TaxiStop)=>Math.abs(target*.76-dist(p,from))+.12*dist(p,from)
   const list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))

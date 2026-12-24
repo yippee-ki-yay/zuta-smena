@@ -4,7 +4,7 @@ import {roads} from './roads'
 import type {VehicleState} from '../src/physics'
 import {TaxiShift,makeFare,shiftStart} from '../src/taxi/dispatch'
 import {ShiftBook,rebuildPrice} from '../src/taxi/ledger'
-import {adjust,earned,missPenalty,premiumCall,premiumRate,progress,standingLine,tierOf,tiers,wreckPenalty} from '../src/taxi/reputation'
+import {adjust,earned,longRate,missPenalty,premiumCall,premiumRate,progress,standingLine,tierOf,tiers,wreckPenalty} from '../src/taxi/reputation'
 import {CloudSave,merge,type PatchApi} from '../src/taxi/cloud'
 
 const withStorage=<T>(run:(store:{saved:string})=>T)=>{
@@ -24,53 +24,61 @@ const car=(p:{x:number,z:number,heading?:number})=>({x:p.x,z:p.z,y:roads.land.at
 const [rookie,regular,trusted,legend]=tiers
 
 test('tiers begin at their thresholds and a tier once reached is kept',()=>{
-  assert.deepEqual([0,14,15,44,45,99,100,5000].map(n=>tierOf(n).name),['Rookie','Rookie','Regular','Regular','Trusted','Trusted','Legend','Legend'])
+  assert.deepEqual([0,9,10,39,40,119,120,5000].map(n=>tierOf(n).name),['Rookie','Rookie','Regular','Regular','Trusted','Trusted','Legend','Legend'])
   assert.deepEqual([5,4,3,2,1].map(earned),[3,2,1,0,-1])
   assert.equal(adjust(20,-missPenalty),18)
-  assert.equal(adjust(16,-wreckPenalty),15)
+  assert.equal(adjust(11,-wreckPenalty),10)
   assert.equal(adjust(3,-wreckPenalty),0)
-  assert.deepEqual(progress(30),{part:.5,left:15,next:trusted})
-  assert.equal(standingLine(30),'15 to Trusted')
+  assert.deepEqual(progress(25),{part:.5,left:15,next:trusted})
+  assert.equal(standingLine(25),'15 to Trusted')
   assert.equal(standingLine(140),'Top of the rank')
   for(let i=1;i<tiers.length;i++)assert.ok(tiers[i].from>tiers[i-1].from&&tiers[i].rate>tiers[i-1].rate)
+  // Five-star fares alone: the first step inside a first sitting, and each later one a longer haul.
+  const fares=tiers.map(t=>Math.ceil(t.from/earned(5)))
+  assert.ok(fares[1]<=5,'Regular after '+fares[1]+' perfect fares')
+  for(let i=2;i<tiers.length;i++)assert.ok(fares[i]-fares[i-1]>=2*(fares[i-1]-fares[i-2]))
 })
 test('good rides build reputation, a missed fare costs some, and a new shift keeps it',()=>withStorage(()=>{
   const b=new ShiftBook()
-  for(let i=0;i<5;i++)b.credit(500,5)
-  assert.equal(b.reputation,15)
-  assert.equal(b.tier,regular)
+  for(let i=0;i<3;i++)b.credit(500,5)
+  assert.deepEqual([b.reputation,b.tier],[9,rookie])
+  b.credit(500,4)
+  assert.deepEqual([b.reputation,b.tier],[11,regular])
   b.miss()
-  assert.equal(b.reputation,15,'a tier once reached is kept')
+  assert.equal(b.reputation,regular.from,'a tier once reached is kept')
   b.credit(500,5);b.miss()
-  assert.equal(b.reputation,16)
+  assert.equal(b.reputation,regular.from+1)
   // An undamaged car handed in costs nothing. A wreck left at the kerb does.
   b.credit(500,5);b.credit(500,5)
   b.restart()
-  assert.deepEqual([b.reputation,b.dinars,b.rides],[22,0,0])
+  assert.deepEqual([b.reputation,b.dinars,b.rides],[regular.from+7,0,0])
   b.writeOff();b.restart()
-  assert.deepEqual([b.reputation,b.tier,b.totaled],[16,regular,false])
-  assert.equal(new ShiftBook().reputation,16,'reputation is written with the shift')
+  assert.deepEqual([b.reputation,b.tier,b.totaled],[regular.from+1,regular,false])
+  assert.equal(new ShiftBook().reputation,regular.from+1,'reputation is written with the shift')
 }))
 test('a written-off Yugo can be rebuilt for cash, and the shift carries on',()=>withStorage(()=>{
   const t=new TaxiShift(roads)
   t.first()
   const b=t.book
-  for(let i=0;i<3;i++)b.credit(500,5,'dvor',i+1)
+  for(let i=0;i<3;i++)b.credit(rebuildPrice/4,5,'dvor',i+1)
   b.writeOff()
   t.update(.05,car(shiftStart))
   assert.equal(b.totaled,true)
-  assert.equal(b.canRebuild,false,'1,500 RSD does not cover it')
+  assert.equal(b.canRebuild,false,'three quarters of the price does not cover it')
   assert.equal(t.rebuild(car(shiftStart)),false)
-  b.credit(500,5,'dvor',4)
+  b.credit(rebuildPrice/4+200,5,'dvor',4)
   t.drown()
   assert.deepEqual([t.wrecked,b.canRebuild,b.canRepair],[true,true,false])
   const reputation=b.reputation
   assert.equal(t.rebuild(car(shiftStart)),true)
-  assert.deepEqual([t.wrecked,t.stage,b.condition,b.dinars,b.rides,b.reputation,b.dents.length],[false,'offer',100,2000-rebuildPrice,4,reputation,0])
+  assert.deepEqual([t.wrecked,t.stage,b.condition,b.dinars,b.rides,b.reputation,b.dents.length],[false,'offer',100,200,4,reputation,0])
   assert.ok(b.fuel>0)
   assert.equal(b.rebuild(),false,'only a wreck is rebuilt')
+  // It costs more than any repair made in time, and no more than a handful of rookie fares.
+  b.writeOff()
+  assert.ok(rebuildPrice>=2*b.repairPrice&&rebuildPrice<=5*750)
   // The same choice is there after a reload.
-  b.credit(1800,5);b.writeOff()
+  b.credit(rebuildPrice,5);b.writeOff()
   const again=new TaxiShift(roads)
   again.resume(car(shiftStart))
   assert.deepEqual([again.wrecked,again.book.canRebuild],[true,true])
@@ -80,7 +88,7 @@ test('a shift saved before reputation existed is credited with its rides',()=>wi
   const b=new ShiftBook()
   assert.deepEqual([b.rides,b.dinars,b.reputation,b.tier],[6,900,15,regular])
   store.saved=JSON.stringify({...b.snapshot(),reputation:-4})
-  assert.equal(new ShiftBook().reputation,15)
+  assert.equal(new ShiftBook().reputation,15,'a nonsense value is worked out again from the rides')
 }))
 test('a better name brings better-paid fares, long hauls and premium riders',()=>{
   const s=car(shiftStart)
@@ -93,6 +101,12 @@ test('a better name brings better-paid fares, long hauls and premium riders',()=
   for(const trip of [2,3])assert.deepEqual(makeFare(roads,s,trip,undefined,trip,regular)!.drop,makeFare(roads,s,trip,undefined,trip)!.drop)
   const lengths=(tier:typeof rookie)=>Array.from({length:28},(_,i)=>makeFare(roads,s,i+4,undefined,i+4,tier)!.distance)
   assert.ok(Math.max(...lengths(regular))>Math.max(...lengths(rookie))+400)
+  // A long haul earns more for each minute on its clock than the same driver's short fares do.
+  const calls=Array.from({length:28},(_,i)=>makeFare(roads,s,i+4,undefined,i+4,regular)!).filter(f=>!f.urgent&&!f.via)
+  const perMinute=(list:typeof calls)=>list.reduce((n,f)=>n+f.price,0)/list.reduce((n,f)=>n+f.duration,0)
+  const hauls=calls.filter(f=>f.distance>3000),hops=calls.filter(f=>f.distance<2200)
+  assert.ok(hauls.length>2&&hops.length>2&&longRate>1)
+  assert.ok(perMinute(hauls)>perMinute(hops),perMinute(hauls)+' against '+perMinute(hops))
   assert.equal(premiumCall(regular,10,false),false)
   assert.deepEqual([3,5,10,13,15].map(n=>premiumCall(trusted,n,n===13)),[false,true,true,false,true])
   assert.ok(Array.from({length:30},(_,i)=>i+1).filter(n=>premiumCall(legend,n,false)).length>Array.from({length:30},(_,i)=>i+1).filter(n=>premiumCall(trusted,n,false)).length)
@@ -109,8 +123,8 @@ test('a better name brings better-paid fares, long hauls and premium riders',()=
 test('a promotion is announced with the ride that earned it',()=>withStorage(()=>{
   const t=new TaxiShift(roads)
   t.first()
-  for(let i=0;i<4;i++)t.book.credit(500,5)
-  assert.equal(t.book.reputation,12)
+  for(let i=0;i<3;i++)t.book.credit(500,5)
+  assert.deepEqual([t.book.reputation,t.book.tier],[9,rookie])
   t.accept(car(shiftStart))
   t.stage='leaving'
   ;(t as unknown as {pay():void}).pay()

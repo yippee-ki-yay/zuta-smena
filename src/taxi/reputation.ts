@@ -15,10 +15,14 @@ export interface Tier{
 }
 export const tiers:readonly Tier[]=[
   {name:'Rookie',from:0,rate:1,long:false,premium:0,perk:'City fares'},
-  {name:'Regular',from:15,rate:1.1,long:true,premium:0,perk:'Long hauls, and fares pay 10% more'},
-  {name:'Trusted',from:45,rate:1.2,long:true,premium:5,perk:'Premium riders, and fares pay 20% more'},
-  {name:'Legend',from:100,rate:1.3,long:true,premium:3,perk:'More premium riders, and fares pay 30% more'}
+  // The first step comes within a first sitting of four or five good fares.
+  // Each one after takes about three times as long as the one before.
+  {name:'Regular',from:10,rate:1.1,long:true,premium:0,perk:'Long hauls, and fares pay 10% more'},
+  {name:'Trusted',from:40,rate:1.2,long:true,premium:5,perk:'Premium riders, and fares pay 20% more'},
+  {name:'Legend',from:120,rate:1.3,long:true,premium:3,perk:'More premium riders, and fares pay 30% more'}
 ]
+/** A long haul pays a little over the meter, or its minutes would earn less than a short hop's. */
+export const longRate=1.15
 /** A premium rider pays half as much again. */
 export const premiumRate=1.5
 export const missPenalty=2
