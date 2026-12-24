@@ -211,6 +211,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.12.0 cuts ride times by about half. A rider whose time runs out now makes the driver stop, gets out and walks away without paying, and the next call is somebody else. The craters that cost condition are bigger, darker and ringed with pale broken asphalt, while small potholes stay harmless and look it. The phone sits above the radio, clear of the door mirror, and nitro refills are sold at Žika's shop. Black blocks no longer spread over wet streets.
+
 Version 0.11.1 leaves the driver's arms out of the shop's views of the cabin. They stuck out from between the leopard seats.
 
 Version 0.11.0 opens Žika's shop, where dinars buy rims, tyres, engine parts, spoilers, cabin extras and stickers, along with rakija, coffee and ratluk for the glovebox. Clean rides can end with a big tip. The streets have potholes, and signposts, benches and other small street furniture break when the Yugo hits them. The driver has a reputation with the dispatcher, a wrecked Yugo can be rebuilt, and a signed-in player's shift is saved to their Patch account. The pump sells part of a tank or part of a repair. Condition and nitro are large lit bars. The approach to Brankov most is repaired. Every shift starts at the usual place or the last completed stop, and neither the map nor the address moves the taxi.
@@ -232,7 +234,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.11.1 npm run build:patch
+PCH_VERSION=0.12.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
@@ -301,7 +303,7 @@ The `--depart` check loads a passenger at each curb, holds first gear for two se
 
 To refresh the local tour after making changes, run `LIGHT=night node --import tsx scripts/taxi/scenery.mjs` for street views. The assembly, stadium and Piramida shots in `artifacts/zone/streets` are separate captures from the fare recording and the two landmark checks. Use `node --import tsx scripts/taxi/tour.mjs` to embed the captures and map in one file, then `node scripts/taxi/tour-check.mjs` to test map pins, images and navigation at five screen sizes.
 
-The virtual driver uses steering, pedals, horn and manual shifts against live traffic. It logs contacts, vehicle damage, route errors and payouts. The first command tests four different traffic-light phases at two speeds. Set `SPEEDS=7,10,5.6` to include cautious driving at 20 km/h. The third starts with one paid trip. The collision test verifies deformation across a page reload, total loss and a new shift. With the optimized preview on port 4173, use `node scripts/walkthrough.mjs` and `node scripts/taxi/cabin.mjs --prod` for keyboard, touch and layout tests. To test a separately hosted game in a clean Chrome profile, run `node scripts/patch/play.mjs GAME_URL --guest` with its direct game URL. Use `WISH=8.4 HEADWAY=9 node scripts/patch/fare.mjs GAME_URL --boost` to finish the first fare as a guest, pay for a partial refill and check the new balance after reloading. Both commands use temporary browser profiles.
+The virtual driver uses steering, pedals, horn and manual shifts against live traffic. It logs contacts, vehicle damage, route errors and payouts. The first command tests four different traffic-light phases at two speeds. Set `SPEEDS` to try others, in metres per second. The third starts with one paid trip. The collision test verifies deformation across a page reload, total loss and a new shift. With the optimized preview on port 4173, use `node scripts/walkthrough.mjs` and `node scripts/taxi/cabin.mjs --prod` for keyboard, touch and layout tests. To test a separately hosted game in a clean Chrome profile, run `node scripts/patch/play.mjs GAME_URL --guest` with its direct game URL. Use `WISH=8.4 HEADWAY=9 node scripts/patch/fare.mjs GAME_URL --boost` to finish the first fare as a guest, pay for a partial refill and check the new balance after reloading. Both commands use temporary browser profiles.
 
 To check the graphics presets, time controls, camera cuts, motion vectors, photo capture and live frame times, use the same dev server.
 
