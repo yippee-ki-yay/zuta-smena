@@ -209,6 +209,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.11.1 leaves the driver's arms out of the shop's views of the cabin. They stuck out from between the leopard seats.
+
 Version 0.11.0 opens Žika's shop, where dinars buy rims, tyres, engine parts, spoilers, cabin extras and stickers, along with rakija, coffee and ratluk for the glovebox. Clean rides can end with a big tip. The streets have potholes, and signposts, benches and other small street furniture break when the Yugo hits them. The driver has a reputation with the dispatcher, a wrecked Yugo can be rebuilt, and a signed-in player's shift is saved to their Patch account. The pump sells part of a tank or part of a repair. Condition and nitro are large lit bars. The approach to Brankov most is repaired. Every shift starts at the usual place or the last completed stop, and neither the map nor the address moves the taxi.
 
 Version 0.10.0 adds fuel, with refuelling and repairs at 41 of Belgrade's gas stations. The in-game display is now a taximeter with three dials, a printed slip and a yellow road sign. The gearbox starts in automatic, and the radio plays as soon as it is turned on. Wrecking the Yugo or driving it into the river plays a closing scene before the shift ends, and the recover command is gone.
@@ -228,7 +230,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.11.0 npm run build:patch
+PCH_VERSION=0.11.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
