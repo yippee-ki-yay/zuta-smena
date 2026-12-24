@@ -97,7 +97,7 @@ async function run(mobile=false,landscape=false){
  }
  check('speed after acceleration '+await page.locator('#speed').textContent())
  assert.ok(Number(await page.locator('#speed').textContent())>3)
- await click('#pause')
+ await click('#settings')
  await page.locator('#resume').waitFor()
  await shot('menu')
  await click('#moreSettings summary')

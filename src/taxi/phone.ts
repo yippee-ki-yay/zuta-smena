@@ -177,7 +177,7 @@ export class DashboardPhone{
     const t=this.taxi
     this.position()
     this.since+=dt
-    const label=t.stage+'-'+t.fare.id+'-'+t.message+'-'+!!t.messageFor+'-'+t.challenge.status+'-'+t.prompt+'-'+(this.nav.step?.street||'')
+    const label=t.stage+'-'+t.fare.id+'-'+t.message+'-'+!!t.messageFor+'-'+t.prompt+'-'+(this.nav.step?.street||'')
     const changed=this.previous!==label
     if(!changed&&!this.dirty&&this.since<1/18)return
     this.since=0;this.dirty=false;this.previous=label

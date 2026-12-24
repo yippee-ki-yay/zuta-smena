@@ -10,11 +10,10 @@ try{
   await page.waitForFunction(()=>window.game,null,{timeout:30000})
   await page.waitForTimeout(1550)
   await page.evaluate(quiet=>{
-    const {view,car,mission,people,trams,traffic}=game
+    const {view,car,people,trams,traffic}=game
     document.getElementById('hud').style.visibility='hidden'
     view.mode=0
     view.reset()
-    mission.stop()
     view.camera.near=1.1
     const draw=view.draw.bind(view)
     view.draw=()=>{

@@ -5,10 +5,13 @@ import { Buckets, CURB, clamp, delta, heading, random, type XZ } from './geo'
 import { lightPhase } from './pavement'
 import type { VehicleState } from './physics'
 import { Ensemble, look, type Figure } from './people/ensemble'
+import { ShoppingTrip, approach, marketPath } from './people/shopping'
+import type { MarketDoors } from './market-doors'
 import { Riders } from './people/rider'
 import { Routes, along, offset, onPath, type Path } from './people/routes'
 
 interface Walker extends Figure {
+  shopping?:ShoppingTrip
   p:Path; dir:number; lane:number; cruise:number
   idle:number; turn:number; pause:number; scan:number
   run:number; escapeX:number; escapeZ:number; recover:number
@@ -58,6 +61,8 @@ export class People {
   density=1
   private routes:Routes
   private walkers:Walker[]=[]
+  private markets:MarketDoors[]=[]
+  private nextVisit=new WeakMap<MarketDoors,number>()
   get crossingUsers(){return this.density>0?this.walkers:[]}
   private vehicles=new Buckets<Car>(21)
   private pool:Car[]=[]
@@ -86,6 +91,9 @@ export class People {
   reset(s:VehicleState,cars:FleetCar[]=[]){
     this.rng=random(1948+Math.round(s.x)*4096+Math.round(s.z))
     this.riders.reset()
+    for(const doors of this.markets)doors.reset()
+    this.markets.length=0
+    this.nextVisit=new WeakMap()
     this.walkers.length=0
     this.vehicles.cells.clear()
     this.neighbors.cells.clear()
@@ -172,6 +180,44 @@ export class People {
       const cruise=(paired?1.03:1.15)+rng()*.46
       const a=this.spawn(p,d,dir,lane,cruise)
       if(paired&&a)this.spawn(p,clamp(d+(rng()-.5)*.6,0,p.length),dir,.43,cruise,a)
+    }
+  }
+
+  private shopTraffic(s:VehicleState,clock:number,target:number){
+    this.markets.length=0
+    for(const block of this.city.tiles.values())for(const doors of block.markets??[]){
+      const m=doors.market,d=sq(m,s)
+      if(d>110**2){
+        if(doors.root.visible)doors.reset()
+        continue
+      }
+      doors.root.visible=true
+      this.markets.push(doors)
+      if(!target||d>67**2||clock<(this.nextVisit.get(doors)??0)||this.walkers.some(a=>a.shopping?.doors===doors))continue
+      let shopper:Walker|undefined,best=81
+      for(const a of this.walkers){
+        const gap=sq(a,m)
+        if(gap>=best||a.shopping||a.friend||a.p.kind==='zebra'||a.run>0||a.recover>0||Math.abs(a.y-m.y)>.9)continue
+        if(!approach(doors,a,this.routes))continue
+        shopper=a;best=gap
+      }
+      // Populate a real pedestrian path on arrival, before filling the
+      // general crowd. Never create a shopper in front of a stationary cab.
+      if(!shopper&&(this.warm||d>42**2)){
+        const path=marketPath(doors,this.routes)
+        if(path){
+          // Give an incoming storefront a slot by retiring a distant
+          // unpaired pedestrian outside the close crowd.
+          if(this.walkers.length>=target){
+            const index=this.walkers.findIndex(a=>!a.friend&&!a.crossing&&!a.shopping&&sq(a,s)>110**2)
+            if(index>=0)this.walkers.splice(index,1)
+          }
+          if(this.walkers.length<target)shopper=this.spawn(path.p,path.d,this.rng()<.5?1:-1,0,1.23)
+        }
+      }
+      if(!shopper)continue
+      shopper.shopping=new ShoppingTrip(doors,shopper)
+      shopper.idle=shopper.turn=shopper.pace=0
     }
   }
 
@@ -296,6 +342,15 @@ export class People {
   }
 
   private step(a:Walker,dt:number,s:VehicleState,clock:number,horn:boolean,flash:boolean){
+    if(a.shopping){
+      const trip=a.shopping
+      if(!trip.step(a,dt,clock,(x,z)=>this.room(a,x,z,false),(x,z)=>this.city.roads.land.at(x,z)+CURB+.007)){
+        this.nextVisit.set(trip.doors,clock+3+this.rng()*6)
+        a.shopping=undefined;a.shopLight=0
+        a.entry=true;a.scan=0;a.turn=.18;a.pause=15
+      }
+      return
+    }
     const p=a.p,zebra=p.kind==='zebra'
     for(const c of this.vehicles.at(a.x,a.z)){
       if(Math.abs(c.y-a.y)<2.4&&carAt(c,a.x,a.z,.16))this.separate(a,c)
@@ -403,6 +458,9 @@ export class People {
     dt=clamp(dt,0,.095)
     const deliveries=this.riders.update(cars,dt,s,horn,flash)
     if(this.density<=0){
+      this.refresh-=dt
+      if(this.refresh<=0){this.shopTraffic(s,clock,0);this.refresh=.84}
+      for(const doors of this.markets)doors.update(dt,[])
       this.root.visible=!!deliveries.length
       if(this.root.visible)this.ensemble.draw([],clock,s,this.city.roads.wet,deliveries)
       this.warm=true
@@ -426,9 +484,11 @@ export class People {
         if(a.friend)a.friend.friend=undefined
         this.walkers.splice(i,1)
       }
+      this.shopTraffic(s,clock,target)
       this.seed(s,target)
       this.population=target;this.warm=false;this.refresh=.84
     }
+    for(const doors of this.markets)doors.update(dt,this.walkers)
     for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash)
     this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries)
   }

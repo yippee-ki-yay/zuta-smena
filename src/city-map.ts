@@ -163,7 +163,7 @@ export class CityMap {
     cost.disabled=!b.canRepair||!stopped
     cost.querySelector('span')!.textContent=stopped?'Repair Yugo · '+b.condition+'%':'Stop before repairs'
     cost.querySelector('strong')!.textContent=amount(b.repairPrice)
-    $('mapTrip').hidden=t.stage==='off'&&(!!this.nav.route||t.challenge.active)
+    $('mapTrip').hidden=t.stage==='off'&&!!this.nav.route
     set('mapAction',t.stage==='offer'?a.name+' · '+amount(a.price):t.active?t.stopText:t.stage==='receipt'?'Trip complete':t.stage==='missed'?t.reason:'Free drive')
     set('mapTime',t.active?t.locked?'':clock(t.remaining):t.stage==='offer'?clock(a.duration):b.rides+' rides')
     set('mapFare',t.active||t.stage==='offer'?a.pickup.title+' → '+a.drop.title:t.stage==='receipt'?'+'+amount(t.charge+t.tip):'Beograd')

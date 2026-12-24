@@ -14,8 +14,14 @@ import {cabinGain,DriverInertia} from './driver/inertia'
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
 const lightDirections=[new T.Vector3(-.75,.769,.64),new T.Vector3(-.89,.149,.51),new T.Vector3(.56,.41,-.46)]
-const sunBearing=[.626,.675,.626]
-const stormFog=[new T.Color(0x8b9cab),new T.Color(0x8b9cab),new T.Color(0x273449)]
+const skyYaw=lightDirections.map((v,k)=>(k===1?.675:.626)-Math.atan2(v.z,v.x))
+const stageSeconds=90,fadeSeconds=6
+const colors=(...values:number[])=>values.map(hex=>new T.Color(hex))
+const sunlight=colors(0xffedcf,0xffc38e,0x9bbcff)
+const skylight=colors(0xe8f4ff,0xdeefff,0x8ca4ca)
+const groundLight=colors(0xd4bba1,0xc09774,0x7a6454)
+const clearFog=colors(0xbed1df,0xf7caa2,0x283344)
+const stormFog=colors(0x8b9cab,0x8b9cab,0x273449)
 export class View {
   renderer:T.WebGLRenderer
   readonly pipeline:Pipeline
@@ -36,8 +42,12 @@ export class View {
   skies:T.DataTexture[]=[]
   headlights:T.SpotLight[]=[]
   mode:0|1=1
-  get inCabin(){return this.mode===1}
+  portrait=false
+  get inCabin(){return this.mode===1&&!this.portrait}
   time=2
+  private stageAge=0
+  private daylightBlend=0
+  private stormColor=new T.Color()
   raining=false
   automaticLights=true
   lights=false
@@ -93,12 +103,12 @@ export class View {
       this.headlights.push(light)
       this.scene.add(light,light.target)
     }
-    this.setTime(this.time)
+    this.refreshTime()
     this.resize()
     window.addEventListener('resize',()=>this.resize())
     canvas.addEventListener('webglcontextrestored',()=>{
       this.sky.invalidate()
-      this.setTime(this.time)
+      this.refreshTime()
     })
   }
   resize(){
@@ -127,39 +137,65 @@ export class View {
       if(pixels[i]>cap)pixels[i]=cap
     }
     this.skies[index]=hdr
-    if(index===(this.time===1?1:0))this.setTime(this.time)
+    if(index===(this.time===1?1:0))this.refreshTime()
     return hdr
   }
-  setTime(k:number) {
+  setTime(k:number){
+    this.stageAge=0
+    this.daylightBlend=0
     this.time=k
-    const night=k===2,late=k===1
-    this.palette.night.value=night?1:late?.15:0
-    this.sun.color.setHex(night?0x9bbcff:late?0xffc38e:0xffedcf)
-    this.hemi.color.setHex(night?0x8ca4ca:late?0xdeefff:0xe8f4ff)
-    this.hemi.groundColor.setHex(night?0x7a6454:late?0xc09774:0xd4bba1)
-    this.palette.sunDir.value.copy(lightDirections[k]).normalize()
-    this.shadowSide.crossVectors(this.sun.up,this.palette.sunDir.value).normalize()
-    this.shadowUp.crossVectors(this.palette.sunDir.value,this.shadowSide).normalize()
-    const hdr=this.skies[late?1:0]||this.skies[0]
-    const theta=Math.atan2(this.palette.sunDir.value.z,this.palette.sunDir.value.x)
+    this.refreshTime()
+  }
+  advanceTime(dt:number){
+    this.stageAge+=dt
+    if(this.stageAge>=stageSeconds){
+      const elapsed=this.stageAge
+      this.setTime((this.time+Math.floor(elapsed/stageSeconds))%times.length)
+      this.stageAge=elapsed%stageSeconds
+    }
+    if(this.stageAge<=stageSeconds-fadeSeconds)return
+    this.daylightBlend=T.MathUtils.smoothstep(this.stageAge,stageSeconds-fadeSeconds,stageSeconds)
+    this.blendLighting()
+    this.overcast(this.cloudCover,true)
+  }
+  refreshTime(){
+    const k=this.time
+    const hdr=this.skies[k===1?1:0]||this.skies[0]
     this.scene.background=this.fog.color
-    this.sky.update(hdr,k,sunBearing[k]-theta,this.fog.color)
+    this.sky.update(hdr,k,skyYaw[k],this.fog.color)
     const skyKey=k+'-'+hdr?.uuid
     if(this.skyKey!==skyKey){this.pipeline.reset(true);this.skyKey=skyKey}
+    this.blendLighting()
     this.overcast(this.cloudCover,true)
-    if(this.automaticLights)this.lights=night||late||this.cloudCover>.66
+    if(this.automaticLights)this.lights=k!==0||this.cloudCover>.66
+  }
+  private blendLighting(){
+    const k=this.time,next=(k+1)%times.length,t=this.daylightBlend
+    this.sky.transition(this.skies[next===1?1:0]||this.skies[0],skyYaw[next],t)
+    this.palette.night.value=this.level(0,.15,1)
+    this.sun.color.lerpColors(sunlight[k],sunlight[next],t)
+    this.hemi.color.lerpColors(skylight[k],skylight[next],t)
+    this.hemi.groundColor.lerpColors(groundLight[k],groundLight[next],t)
+    this.palette.sunDir.value.lerpVectors(lightDirections[k],lightDirections[next],t).normalize()
+    this.shadowSide.crossVectors(this.sun.up,this.palette.sunDir.value).normalize()
+    this.shadowUp.crossVectors(this.palette.sunDir.value,this.shadowSide).normalize()
+  }
+  private level(day:number,gold:number,night:number){
+    const t=this.daylightBlend
+    return this.time===0?mix(day,gold,t):this.time===1?mix(gold,night,t):mix(night,day,t)
   }
   overcast(cover:number,force=false){
     if(!force&&this.cloudCover===cover)return
     this.cloudCover=cover
-    const night=this.time===2,late=this.time===1
-    this.fog.color.setHex(night?0x283344:late?0xf7caa2:0xbed1df).lerp(stormFog[this.time],.78*cover)
-    this.fog.density=(night?.00226:late?.00139:.00116)*(1+.68*cover)
-    this.sun.intensity=(night?.41:late?4.1:3.91)*(1-.53*cover)
-    const ambient=this.pipeline.hdr?(night?.315:late?.274:.398):(night?.66:late?1.95:2.29)
+    const k=this.time,next=(k+1)%times.length,t=this.daylightBlend
+    this.stormColor.lerpColors(stormFog[k],stormFog[next],t)
+    this.fog.color.lerpColors(clearFog[k],clearFog[next],t).lerp(this.stormColor,.78*cover)
+    this.fog.density=this.level(.00116,.00139,.00226)*(1+.68*cover)
+    this.sun.intensity=this.level(3.91,4.1,.41)*(1-.53*cover)
+    const ambient=this.pipeline.hdr?this.level(.398,.274,.315):this.level(2.29,1.95,.66)
     this.hemi.intensity=ambient*(1-.07*cover)
-    this.scene.environmentIntensity=night?1.11:late?.53:.715
-    this.renderer.toneMappingExposure=(night?1.32:late?.991:.98)*(1+(night?.08:.13)*cover)
+    this.scene.environmentIntensity=this.level(.715,.53,1.11)
+    this.renderer.toneMappingExposure=this.level(.98,.991,1.32)*(1+this.level(.13,.13,.08)*cover)
     this.sky.overcast(cover)
     if(this.pipeline.hdr)this.scene.environment=this.sky.environment(this.renderer)
   }
@@ -198,7 +234,7 @@ export class View {
   // The mouse is a gaze target in the windscreen. A broad centre and a
   // resting zone over the phone and wheel keep clickable controls steady.
   look(x:number,y:number){
-    if(this.consoleView||this.lookingBack)return
+    if(this.portrait||this.consoleView||this.lookingBack)return
     const side=x*2-1,up=y*2-1
     const axis=(v:number,dead:number)=>Math.sign(v)*clamp((Math.abs(v)-dead)/(1-dead))**1.26
     let turn=axis(side,.103),pitch=axis(up,.138)
@@ -214,6 +250,7 @@ export class View {
     this.hold=turn||pitch?1.68:.32
   }
   center(){
+    if(this.portrait)this.reset()
     this.consoleView=false
     this.gaze={x:0,y:0}
     this.intro=false
@@ -228,12 +265,18 @@ export class View {
       this.inspect=0
     }
     this.intro=false
+    if(this.portrait){
+      this.orbit=clamp(this.orbit-dx*.006,-1.13,.19)
+      this.tilt=clamp(this.tilt+dy*.001,-.045,.08)
+      return
+    }
     this.orbit-=dx*.006
     this.tilt=clamp(this.tilt+dy*.004,this.inCabin?-.53:-.16,this.inCabin?1.09:.81)
     this.hold=2.1
     if(this.inCabin){this.orbit=clamp(this.orbit,-1.84,1.84)}
   }
-  reset(active=false){
+  reset(active=false,portrait=false){
+    this.portrait=portrait
     this.pipeline.reset()
     this.gaze=undefined;this.ready=false;this.orbit=0;this.tilt=0;this.hold=0;this.intro=active
     this.pendingImpact=0;this.zoom=1
@@ -290,12 +333,20 @@ export class View {
     const gain=inside?cabinGain(cam.aspect,innerHeight):1
     const boost=this.motionPreference?.matches||this.lookingBack||this.consoleView?0:s.boost||0
     this.boost=T.MathUtils.damp(this.boost,boost,boost>this.boost?7:4,dt)
-    const newFov=(inside?65:45.7)+this.boost*(inside?3.1:4.6)+motion.fov*gain*(inside?.78:1)+(cam.aspect<1.22?(1.22-cam.aspect)*28:0)
+    const newFov=this.portrait?58+Math.max(0,1-cam.aspect)*36:(inside?65:45.7)+this.boost*(inside?3.1:4.6)+motion.fov*gain*(inside?.78:1)+(cam.aspect<1.22?(1.22-cam.aspect)*28:0)
     if(Math.abs(this.previousFov-newFov)>.01||!this.ready){
       cam.near=inside?.047:.095
       cam.fov=newFov;cam.updateProjectionMatrix();this.previousFov=newFov
     }
-    if(inside){
+    if(this.portrait){
+      // A temporary dash-mounted camera. Stay inside the glass and below
+      // the mirror as the player drags around the seated driver.
+      const angle=.32+this.orbit
+      cam.position.set(-.344-.52*Math.sin(angle),1.083+this.tilt,.086-.52*Math.cos(angle))
+        .applyQuaternion(s.quaternion).add(car.root.position)
+      this.focal.set(-.344,1,.086).applyQuaternion(s.quaternion).add(car.root.position)
+      cam.lookAt(this.focal)
+    }else if(inside){
       const pos=car.cockpit.clone()
       if(speed>2.5)this.consoleView=false
       this.inspect=T.MathUtils.damp(this.inspect,this.consoleView?1:0,10,dt)

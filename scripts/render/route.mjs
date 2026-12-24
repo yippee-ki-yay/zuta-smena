@@ -101,7 +101,11 @@ try{
       await page.evaluate(forecast,true);await record('rain')
       await control('camera');await record('rain-cabin')
       await control('time');await record('wet-day')
-      await page.evaluate(forecast,false);await control('challenge')
+      await page.evaluate(forecast,false)
+      await page.evaluate(async()=>{
+        const {start}=await import('/scripts/slavija/route.ts')
+        await game.go(start.x,start.z,start.h,true,undefined,true)
+      })
       await page.waitForFunction(()=>Math.abs(game.state.z-922)<60&&Math.abs(game.state.x-496)<20)
       await page.waitForTimeout(1100)
       await record('slavija')

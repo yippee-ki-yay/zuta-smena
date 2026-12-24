@@ -11,7 +11,7 @@ const art={
  moon:'<path d="M21 14.4A9.4 9.4 0 0 1 9.6 3 9.5 9.5 0 1 0 21 14.4Z"/><path d="M16.5 2v5M14 4.5h5"/>',
  rain:'<path d="M6 14a4.5 4.5 0 1 1 .3-9 6.3 6.3 0 0 1 11.4 2A3.5 3.5 0 0 1 18 14M7 17l-1 3m6-4-1 5m6-4-1 3"/>',
  play:'<path fill="currentColor" d="M7 4v16l13-8z"/>',
- pause:'<g stroke="none" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></g>',
+ settings:'<g transform="translate(1 .55) scale(.9167)"><path d="M10 2h4l.5 2.5 1.6.7 2.2-1.4 2.8 2.8-1.3 2.2.7 1.7L23 11v3l-2.5.5-.7 1.7 1.3 2.2-2.8 2.8-2.2-1.4-1.6.7L14 23h-4l-.5-2.5-1.6-.7-2.2 1.4-2.8-2.8 1.3-2.2-.7-1.7L1 14v-3l2.5-.5.7-1.7-1.3-2.2 2.8-2.8 2.2 1.4 1.6-.7Z"/><circle cx="12" cy="12.5" r="3.6"/></g>',
  camera:'<path d="M3.4 6.9h4L9.1 4h5.8l1.7 2.9h4A1.4 1.4 0 0 1 22 8.3v10.3a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 18.6V8.3a1.4 1.4 0 0 1 1.4-1.4Z"/><circle cx="12" cy="13" r="4.1"/>',
  fullscreen:'<path d="M3 9V3h6m6 0h6v6M9 21H3v-6m18 0v6h-6"/>',
  reduce:'<path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>',

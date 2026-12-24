@@ -195,6 +195,8 @@ class Part:
             bsdf.inputs['Coat Weight'].default_value = .5
             bsdf.inputs['Coat Roughness'].default_value = .145
         mesh.materials.append(mat)
+        if self is driver:
+            occupant.finish(obj)
 
 
 pieces = []
@@ -1261,91 +1263,13 @@ def oval(part, c, profiles, cols, n=14):
     part.poly(rows[0][::-1],cols[0],-Y)
     part.poly(rows[-1],cols[-1],Y)
 
-# The driver from the opening illustration. Broad shoulders, white cotton
-# undershirt, receding hair and a thick drooping moustache.
-oval(driver,rider,
-     [(.44,.146,.099,.031),(.54,.194,.146,-.010),(.614,.226,.178,-.037),(.738,.235,.179,-.025),
-      (.836,.223,.159,-.016),(.886,.205,.124,.000),(.939,.183,.101,.010),(.966,.122,.084,.013)],
-     ['282e36','272b34','ddd8c5','f0eddd','f5f3e8','e4dfd7','dedbce','d7d2c9'],24)
-oval(driver,rider,
-     [(.842,.084,.043,-.129),(.889,.112,.081,-.071),(.936,.124,.079,-.052),
-      (.965,.099,.085,.001),(1.046,.083,.084,.014)],
-     ['9d5e44','aa694e','b67751','a05d42','ac6949'],22)
+# Build the upper body separately from the knees visible in the cockpit.
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from yugo_driver import DriverModel
+occupant=DriverModel(driver,rider,tube,rgb,shade)
+occupant.sculpt()
 for s in [-1,1]:
-    oval(driver,rider+s*X*.176,[(.78,.048,.072,-.023),(.852,.081,.093,-.021),(.905,.086,.09,0),
-        (.953,.076,.061,.02),(.966,.045,.045,.023)],['995133','bc7450','c77d54','cb865f','b8744e'],14)
-    tube(driver,[rider+Vector((s*x,y,z)) for x,y,z in [(.0,.833,-.179),(.055,.852,-.169),
-        (.098,.892,-.145),(.117,.955,-.069),(.119,.972,.012),(.12,.958,.08)]],.009,'f5f3e8',8)
-    tube(driver,[rider+Vector((s*x,y,z)) for x,y,z in [(.001,.873,-.178),(.035,.884,-.162),
-        (.091,.926,-.122),(.099,.957,-.06),(.099,.969,.005)]],.0021,'c89a46',7)
-for s in [-1,1]:
-    # Vest straps and bound seam across the clavicle.
-    band=[]
-    for v,z,w in [(.845,-.174,.071),(.865,-.156,.096),(.917,-.119,.122),(.953,-.065,.137),
-                  (.972,.001,.138),(.965,.053,.137),(.93,.084,.138)]:
-        band.append([rider+Vector((s*(w+x),v+h,z)) for x,h in
-                     [(-.017,.001),(-.013,.003),(.004,.003),(.015,0)]])
-    driver.grid(band,lambda i,j:shade('f4f2e5',.88 if j in (0,3) else 1.),Y*.675-Z)
-    for i in [0,3]:
-        tube(driver,[r[i] for r in band],.0024,'e2dfce',6)
-oval(driver,rider,
-     [(.971,.057,.079,.002),(1.008,.083,.098,-.002),(1.041,.091,.110,-.008),
-      (1.082,.095,.106,-.004),(1.125,.086,.101,-.002),(1.156,.087,.093,.002),
-      (1.204,.076,.085,.006),(1.225,.052,.065,.008),(1.236,.020,.040,.014)],
-     ['99593d','ae6b4e','c47d58','cc8462','cf8f67','d6976b','d3946b','c68a62','b47c59'],36)
-oval(driver,rider,
-     [(1.036,.067,.033,.070),(1.075,.084,.059,.049),(1.121,.096,.071,.033),
-      (1.154,.096,.089,.020),(1.185,.09,.082,.024),(1.219,.077,.076,.018),
-      (1.237,.043,.056,.016),(1.241,.021,.037,.015)],
-     ['342722','2b201b','302321','352822','392c28','342721','3b2f2b','392d27'],20)
-oval(driver,rider,
-     [(1.077,.016,.019,-.111),(1.09,.019,.023,-.117),(1.132,.009,.009,-.098)],
-     ['a86142','ce8660','bb734f'],12)
-for s in [-1,1]:
-    p=lambda u,v,w:rider+Vector((s*u,v,w))
-    tube(driver,[p(.003,1.076,-.125),p(.019,1.076,-.122),p(.041,1.069,-.117),p(.057,1.051,-.102)],.0102,'241915',10)
-    for i in range(4):
-        tube(driver,[p(.006,1.083-.003*i,-.134),p(.021,1.082-.003*i,-.131),
-                  p(.044+i*.003,1.071-.005*i,-.124),p(.06+i*.002,1.056-.004*i,-.102)],.0023,
-              ['45302a','31211e','34211d','221919'][i],5)
-    tube(driver,[p(.012,1.135,-.107),p(.039,1.142,-.101),p(.061,1.137,-.082)],.005,'382b25',7)
-for s in [-1,1]:
-    ear=rider+X*s*.093+Y*1.103-Z*.006
-    oval(driver,ear,[(-.019,.004,.009,0),(0,.010,.014,.001),(.022,.005,.011,.002)],
-         ['8e4f3e','c47e59','b77452'],8)
-    tube(driver,[rider+Vector((.094*s,1.125,-.003)),rider+Vector((.069*s,1.123,-.091)),
-                 rider+Vector((.008*s,1.122,-.115))],.003,RUBBER,5)
-    # Thin metal teardrop frame and the cool sky caught in the tint.
-    focus=rider+Vector((s*.039,1.116,-.107))
-    shape=ay(-s*.322)
-    outline=[focus+shape@Vector((s*(.031*sin(a)+.002*cos(a)),.019*cos(a)+.0028*sin(a),-.0025))
-             for a in steps(28,0,2*pi)[:-1]]
-    tube(driver,outline,.0018,'8f7754',6,True)
-    def lens(u,v,d):
-        return focus+shape@Vector((s*u,v,d))
-    lensrows=[]
-    for j in range(-6,7):
-        v=j/6.02
-        w=.0305*sqrt(1-v*v)
-        lensrows.append([lens(.002*v+w*u,.019*v+.0028*w*u/.031,-.005+.003*u*u) for u in steps(9,-1,1)])
-    driver.grid(lensrows,lambda i,j:['171618','282427','413b35','47423b','414140','292a2f','242729',
-                                    '25282e','2a3236','39414d','545f64','65757a','7a7874'][i],-Z)
-    tube(driver,[lens(.026,.012,.0002),lens(.043,.011,.001)],.003,'9c8b64',6)
-    # Ears, sideburns and the strands above the temples.
-    tube(driver,[rider+Vector((s*x,y,z)) for x,y,z in
-                 [(.089,1.096,-.034),(.091,1.133,-.029),(.087,1.162,-.028),(.079,1.192,-.025)]],
-         [.004,.009,.012,.007],'32241f',9)
-    tube(driver,[ear+Vector((s*.009,y,z)) for y,z in [(-.009,-.002),(.009,-.005),(.013,0),(.003,.006)]],
-         .0025,'d38b63',6)
-    for j in range(6):
-        tube(driver,[rider+Vector((s*x,y-.003*j,z+.003*j)) for x,y,z in
-                     [(.048,1.222,-.049),(.063,1.217,-.042),(.079,1.198,-.026),(.086,1.173,-.016)]],
-             .0021,'453830' if j%3 else '6a544a',5)
-    # Lower nostril and cheek line, tapering into the moustache.
-    tube(driver,[rider+Vector((s*x,y,z)) for x,y,z in [(.004,1.084,-.131),(.01,1.083,-.129),(.015,1.085,-.124)]],
-         .0019,'5c2e25',6)
-    tube(driver,[rider+Vector((s*x,y,z)) for x,y,z in [(.021,1.085,-.112),(.035,1.077,-.111),(.049,1.064,-.102)]],
-         [.001,.0012,.00055],'a65f47',5)
     # The visible forearms and articulated hands are attached by src/driver.ts.
     tube(jeans,[rider+Vector((.084*s,.469,-.034)),rider+Vector((.115*s,.531,-.39)),
                  rider+Vector((.119*s,.432,-.503))],[.093,.083,.061],'30323e',16)
@@ -1353,25 +1277,9 @@ for s in [-1,1]:
          [(-.041,.076,.076,.003),(.013,.084,.087,.002),(.067,.077,.08,0),(.102,.046,.058,.015),(.107,.014,.021,.022)],
          ['252732','333441','343641','3e4048','434552'],14)
     tube(jeans,[rider+Vector((s*x,y,z)) for x,y,z in [(.17,.493,-.057),(.184,.548,-.262),(.188,.58,-.382)]],.0014,'836b50',5)
-box(driver,rider+Vector((0,1.118,-.116)),(.026,.007,.004),'2b221f')
-for i in range(3):
-    tube(driver,[rider+Vector((q,1.051-.0027*i-.038*abs(q),-.121+.001*i+.004*(q/.03)**2)) for q in steps(10,-.029,.029)],
-         .00195,['91412f','5d3227','b36750'][i],7)
-# Smile creases, lower lip and shadow below the chin.
-for v in (1.158,1.169):
-    tube(driver,[rider+Vector((q,v-.002*cos(q*59),-.091+(v-1.158)*.45+.016*(q/.05)**2))
-                 for q in steps(16,-.047,.047)],.00077,'bd825d',5)
-tube(driver,[rider+Vector((q,1.03+q*q,-.115+.009*(q/.042)**2)) for q in steps(14,-.027,.027)],
-    .0011,'a16950',6)
-tube(driver,[rider+Vector((q,1.085,-.098+abs(q)*.23)) for q in [-.014,0,.014]],
-     .002,'8f482f',6)
-tube(driver,[rider+Vector((-.194,.949,.02)),rider+Vector((-.137,.945,-.099)),rider+Vector((-.028,.829,-.185)),
-             rider+Vector((.104,.685,-.202)),rider+Vector((.173,.543,-.031))],.015,'202129',6)
 
 
 def export_yugo():
-    import sys
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
     from yugo_taxi import build_taxi
     build_taxi(globals())
     for comp in pieces:
@@ -1388,7 +1296,7 @@ def export_yugo():
     duplicate_wheels()
     bpy.ops.export_scene.gltf(
         filepath=str(OUT / 'yugo45.glb'), export_format='GLB', export_yup=True,
-        export_texcoords=False, export_normals=True, export_vertex_color='ACTIVE',
+        export_texcoords=True, export_normals=True, export_vertex_color='ACTIVE',
         export_animations=False, export_skins=False, export_morph=False, export_lights=False,
         export_cameras=False, export_tangents=False, export_meshopt_compression_enable=True,
         export_meshopt_extension='EXT_meshopt_compression')

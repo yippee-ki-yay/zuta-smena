@@ -1,9 +1,12 @@
 import earcut from 'earcut'
-import {canopy,cutFront,recess,shopFrame,shopInterior,shopLight,shopPoint as pt,type ShopLight,type ShopFace as Face,type Bay} from './shop-display'
+import {hasApartmentDetails,type ApartmentFace} from './apartment-details'
+import {lobby,moulding,streetWindows} from './frontage-trim'
+import type {Market} from './market-interior'
+import {automaticEntrance,canopy,cutFront,insetDepth,signProjection,type Opening,recess,shopFrame,shopInterior,shopLight,shopPoint as pt,type ShopLight,type ShopFace as Face,type Bay} from './shop-display'
 import {frontagePlan} from './entrances'
 import {paintBoard,frontage,postal} from './shopfronts'
 import {Builder, colorScale, UP, type P, type UV} from './mesh'
-import {Heights, random, decode, rings, clamp, CURB, type Shop, type RawBuilding, type XZ} from './geo'
+import {Heights, random, decode, rings, clamp, CURB, type RawBuilding, type XZ} from './geo'
 import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
 import type {Collider} from './physics'
@@ -107,7 +110,11 @@ function balcony(m:Builder,s:Face,at:number,y:number,w:number,col:number,style:n
   m.tube(pt(s,from,y+.88,1),pt(s,to,y+.88,1),.039,frame,4)
   for(const v of [from,to])m.quad(pt(s,v,y,.02),pt(s,v,y+.8,.02),pt(s,v,y+.8,1),pt(s,v,y,1),colorScale(col,.76))
 }
-function doorway(m:Builder,s:Face,sheet:SignSheet,land:Heights,at:number,evidence:number,label:string,plateOnly:boolean,seed:number,style:number,floors:number,stone:number,ceiling:number){
+type StreetFace={shell:Builder;m:Builder;s:Face;loops:XZ[][];openings:Opening[];retail:boolean;sheet:SignSheet;
+  land:Heights;seed:number;style:number;floors:number;stone:number;ceiling:number}
+function doorway(front:StreetFace,door:ReturnType<typeof frontagePlan>['doors'][number]){
+  const {shell,m,s,loops,openings,retail,sheet,land,seed,style,floors,stone,ceiling}=front
+  const {at,evidence,label,plateOnly}=door
   const p=pt(s,at,0,.22),bottom=land.at(p[0],p[2])+CURB
   // Face orientation is reversed when the observer looks in from the street.
   const panel=(l:number,r:number,b:number,t:number,out:number,col:number,k=0,uv?:UV,ao=1)=>
@@ -132,6 +139,23 @@ function doorway(m:Builder,s:Face,sheet:SignSheet,land:Heights,at:number,evidenc
   const l=at-half,r=at+half,t=bottom+h
   const edge=colorScale(stone,.79),shadow=colorScale(stone,.43)
   const outer=Math.min(.83,at-.05,s.len-at-.05),out=old?.143:.104
+  const depth=retail||evidence===2?insetDepth(s,l,r,loops,.67):0
+  if(depth){
+    openings.push({left:l,right:r,bottom,lintel:t,depth})
+    lobby(shell,m,s,l,r,bottom+.04,t,depth,variant,stone,ceiling)
+    const x=at+(at>s.len*.5?-1:1)*(half+.281)
+    if(x>.185&&x<s.len-.185){
+      if(label){
+        moulding(m,s,x-.18,x+.18,bottom+1.764,bottom+2.016,0,.086,0x383d42)
+        plate(x,bottom+1.89,.09)
+      }
+      moulding(m,s,x-.087,x+.087,bottom+1.128,bottom+1.506,0,.074,0x252827)
+      panel(x-.069,x+.069,bottom+1.15,bottom+1.469,.077,0xaea99c,65)
+      panel(x-.054,x+.054,bottom+1.361,bottom+1.435,.08,0x182831)
+      for(let i=0;i<3;i++)panel(x-.044,x+.044,bottom+1.19+i*.052,bottom+1.21+i*.052,.081,0x444747)
+    }else if(label)plate(at,t-.19,-depth+.024)
+    return
+  }
   // Recess the texture between real, shadowed jambs. All trim stays in a
   // single batch, including the threshold, return, lintel and number.
   panel(at-outer,at+outer,bottom-.095,t+.133,.026,edge,0,undefined,.62)
@@ -163,19 +187,19 @@ function doorway(m:Builder,s:Face,sheet:SignSheet,land:Heights,at:number,evidenc
     }
   }
 }
-function display(shell:Builder,m:Builder,s:Face,b:Bay,sheet:SignSheet){
+function display(shell:Builder,m:Builder,s:Face,b:Bay,sheet:SignSheet,market?:Market){
   const {left:l,right:r,bottom,top,category:k,name:nm,code,seed,lintel}=b
   const wide=r-l,signH=top-lintel,base=bottom+.04
   const name=sheet.write(nm,k,wide/signH)
   const [bg]=livery(nm,k)
   const col=Number.parseInt(bg.slice(1),16)
   const metal=code===43||code===38?0x9a7950:k===1||k===8?0xbbc2c1:0x3e4140
-  if(b.depth)shopInterior(shell,m,s,b,metal,b.postal?{board:name,number:i=>sheet.plate(i)}:undefined)
+  if(b.depth)shopInterior(shell,m,s,b,metal,b.postal?{board:name,number:i=>sheet.plate(i)}:undefined,market)
   else{
     const unit=seed%113
     m.quad(pt(s,l,base,.046),pt(s,l,lintel,.046),pt(s,r,lintel,.046),pt(s,r,base,.046),0xffffff,code,[unit+.992,.019,unit+.008,code>=32?.985:.735],.83)
   }
-  m.quad(pt(s,l,lintel,.14),pt(s,l,top,.14),pt(s,r,top,.14),pt(s,r,lintel,.14),0xffffff,31,[name[2],name[1],name[0],name[3]])
+  m.quad(pt(s,l,lintel,signProjection),pt(s,l,top,signProjection),pt(s,r,top,signProjection),pt(s,r,lintel,signProjection),0xffffff,31,[name[2],name[1],name[0],name[3]])
   shopFrame(m,s,b,col,metal)
   const cross=k===1&&/apoteka|benu|pharmacy/i.test(nm)
   if(!cross&&seed%4===0&&wide>3.4&&code!==46&&(b.postal||code!==32)&&code!==38){
@@ -244,7 +268,8 @@ function addRoof(m:Builder,points:P[],holes:number[],y:number,pitched:boolean,co
 export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false){
   const shell=new Builder(),trimBatch=new Builder()
   const walls:Collider[]=[]
-  const shopLights:ShopLight[]=[]
+  const apartments:ApartmentFace[]=[]
+  const shopLights:ShopLight[]=[],markets:Market[]=[]
   const plates=new Set<string>()
   if(!low)for(const b of blocks)for(const e of b[10]??[])if(e[3])plates.add(e[3])
   // Counter numbers can share the compact address-plate slots.
@@ -254,7 +279,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
   const count=Math.ceil(plates.size/4)+blocks.reduce((n,b)=>n+(b[7]?b[7].length:0)+(addresses[b[0]]?.board?1:0),0)
   const sheet=new SignSheet(low?1:Math.max(1,Math.ceil(count/4)))
   for(const b of blocks){
-    const [id,floors,h,st,flags,poly,num,shops,paint]=b
+    const [id,floors,h,st,flags,poly,,shops,paint]=b
     const actual=addresses[id],style=actual?.section??st,ht=actual?.height??h*.1
     const ignore=omit.has(id)
     const outlines=rings(poly).map(r=>decode(r,ox,oz))
@@ -334,8 +359,15 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           return bay
         })
         const uv:UV=[start,phase,start+tx,phase+(tags===15?ht/6:(floors-base/story)*.5)]
-        if(displays?.some(t=>t.depth)){
-          cutFront(shell,s,displays,{base:baseY,top:y,bottom1,bottom2,color,trim:colorScale(trimCol,.78),tags,uv,ao:bands?.67:.74})
+        const openings:Opening[]=displays?.slice()??[]
+        if(units?.doors.length){
+          const facade={shell,m:trimBatch,s,loops,openings,retail:!!displays?.length,sheet,land,
+            seed:seed+i*73,style,floors,stone:trimCol,ceiling:Math.min(y,floor+story-.13)}
+          for(const door of units.doors)doorway(facade,door)
+        }
+        if(openings.some(t=>t.depth)){
+          openings.sort((a,b)=>a.left-b.left)
+          cutFront(shell,s,openings,{base:baseY,top:y,bottom1,bottom2,color,trim:colorScale(trimCol,.78),tags,uv,ao:bands?.67:.74})
         }else{
           shell.quad(pt(s,0,baseY),pt(s,0,y),pt(s,l,y),pt(s,l,baseY),color,tags,uv,bands?.67:.74)
           if(!base)shell.quad(pt(s,0,bottom1),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,bottom2),colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
@@ -352,14 +384,22 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           }
         }
         if(!usable)continue
+        const residential=!actual&&hasApartmentDetails(style,story,l/tx)
+        let apartment:ApartmentFace|undefined
+        if(residential){
+          const gaps:[number,number][]=(displays??[]).map(b=>[b.left-.12,b.right+.12])
+          for(const door of units?.doors??[])gaps.push([door.at-1.02,door.at+1.02])
+          apartment={...s,style,story,floor,floors,tint,stone:trimCol,start,phase,repeats:tx,gaps}
+          apartments.push(apartment)
+        }
         if(units&&displays){
           for(const bay of displays){
-            display(shell,trimBatch,s,bay,sheet)
+            const market=automaticEntrance(s,bay,loops)
+            if(market)markets.push(market)
+            display(shell,trimBatch,s,bay,sheet,market)
             shopLights.push(shopLight(s,bay))
           }
-          for(const {at,evidence,label,plateOnly} of units.doors){
-            doorway(trimBatch,s,sheet,land,at,evidence,label,plateOnly,seed+i*73,style,floors,trimCol,Math.min(y,floor+story-.13))
-          }
+          if(!residential&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)
         }
         if(bands&&l>2.5&&special){
           for(let f=1;f<floors;f++)trim(trimBatch,s,0,l,floor+f*story,.095,.068,stripe)
@@ -373,12 +413,18 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         }
         if(l>6.7&&l<55&&floors>2&&((style===5||style===10||style===6)||(!bands&&style>=3&&rng()<.17))){
           const at=l*(rng()<.5?.5:.34),w=Math.min(l*.35,style===10?4.7:2.86)
-          for(let j=1;j<Math.min(floors,9);j++)balcony(trimBatch,s,at,floor+story*j+.06,w,trimCol,style)
+          // The concrete and brick sheets already specify their loggias.
+          if(!residential||style!==5&&style!==6){
+            if(apartment)apartment.balcony={at,width:w}
+            for(let j=1;j<Math.min(floors,9);j++)balcony(trimBatch,s,at,floor+story*j+.06,w,trimCol,style)
+          }
         }else if(l>6&&floors>1&&style>=3&&style<8&&rng()<.33){
           const at=l*(.23+.54*rng())
           const y=floor+story*(1+Math.floor(rng()*(floors-1)))+.14
-          trim(trimBatch,s,at-.44,at+.44,y,.58,.38,0xe1ded7)
-          trim(trimBatch,s,at-.34,at+.05,y,.39,.389,0x64605a)
+          if(!residential){
+            trim(trimBatch,s,at-.44,at+.44,y,.58,.38,0xe1ded7)
+            trim(trimBatch,s,at-.34,at+.05,y,.39,.389,0x64605a)
+          }
         }
         if((historic||special)&&l>6&&floors>1){
           for(const x of [.19,l-.19]){
@@ -405,5 +451,5 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       if(seed%5<2)trimBatch.tube([x,y,z],[x,y+4.8,z],.066,0x535153,4)
     }
   }
-  return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,signs:sheet.canvas.transferToImageBitmap()}
+  return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.canvas.transferToImageBitmap()}
 }

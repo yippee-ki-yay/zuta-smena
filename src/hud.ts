@@ -17,14 +17,12 @@ const timeNames=['Afternoon','Golden hour','Night'] as const
 export const cameras=['Chase','Driver’s seat'] as const
 export class Hud {
   distance=0
-  damage=0
   hints=true
   private lastGear=''
   private lastMode=''
   private lastDirection=''
   private lastTime=''
   private toastTime=0
-  retry=false
   private lastBindings=''
   get clean(){return this.hidden}
   private hidden=false
@@ -38,8 +36,8 @@ export class Hud {
           ${button('atlasButton','map','VOZI phone and map (M)')}
           ${button('radio','radio','Car radio (V)')}
           ${button('camera','camera','Change camera (C)')}
-          ${button('pause','pause','Pause and settings (Esc)')}
         </div>
+        <button id="settings" type="button" aria-label="Settings" title="Settings (Esc)" aria-haspopup="dialog">${icon('settings',22,2)}<span>Settings</span></button>
       </div>
       <div id="notices" role="status" aria-live="polite"></div>
       <button id="guidance" title="Open route on the city map" hidden>
@@ -61,10 +59,9 @@ export class Hud {
       </div>
       <div id="keytips" role="group" aria-label="Driving keys"></div>
       <a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
-      <output id="speed" class="assistive" aria-live="off" aria-label="Speed in kilometres per hour">0</output>
-      <button id="damage" title="Return to the road (R)" aria-label="Return to the road" hidden>${icon('mechanic',18,2.1)}</button>`
+      <output id="speed" class="assistive" aria-live="off" aria-label="Speed in kilometres per hour">0</output>`
     this.speedEl=$('speed')
-    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',pause:'pause',damage:'recover',guidance:'map'})){
+    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',settings:'pause',guidance:'map'})){
       const btn=$(id)
       const fire=()=>{this.command(key as Action);btn.blur()}
       const paddle=id==='upshift'||id==='downshift'||id==='ignition'
@@ -110,10 +107,10 @@ export class Hud {
     $('keytips').classList.toggle('honking',honking)
     $('keytips').classList.toggle('flashing',v.highBeam)
     $('keytips').classList.toggle('boosting',s.boost>.04)
-    const bindings=s.transmission+this.retry+prompt
+    const bindings=s.transmission+prompt
     if(this.lastBindings!==bindings){
       this.lastBindings=bindings
-      $('keytips').innerHTML=(this.retry?hint('Retry','R'):prompt?hint(prompt,'Enter'):'')+
+      $('keytips').innerHTML=(prompt?hint(prompt,'Enter'):'')+
         hint('Gas','W')+hint(manual?'Brake':'Brake / reverse','S')+hint('Steer','A','D')+
         (manual?hint('Shift down / up','Q','E'):'')+(pedal?hint('Clutch','Shift'):'')+hint('Honk','H')+hint('Flash','F')+hint('Nitro','N')
     }
@@ -130,7 +127,6 @@ export class Hud {
     }
     $('gear').classList.toggle('open-clutch',manual&&s.clutch>.65)
     $('ignition').hidden=!s.stalled
-    $('damage').hidden=this.damage<.16
     const raining=v.raining
     const clock=minutes+(raining?'wet':'dry')+v.time
     if(clock!==this.lastTime){

@@ -22,6 +22,7 @@ export interface Look {
 }
 export interface Figure extends XYZ {
   delivery?:Ride
+  shopLight?:number
   appearance:Look
   heading:number; phase:number; pace:number; headTurn:number; alarm:number
   lean:number; slope:number
@@ -168,12 +169,13 @@ function pose(a:Figure,clock:number,data:Float32Array,row:number,motion:Motion,f
 const jointCode=`
   attribute vec4 rig;
   attribute float shade;
-  attribute float actor;
+  attribute vec2 actor;
+  varying float indoorLight;
   uniform highp sampler2D crowdTex;
   varying vec3 clothColor;
   varying vec4 stripe;
   vec4 palette(int i) {
-    return texelFetch(crowdTex,ivec2(i,int(actor)),0);
+    return texelFetch(crowdTex,ivec2(i,int(actor.x)),0);
   }
   mat4 boneMatrix(int id) {
     int a=id*3;
@@ -208,6 +210,7 @@ function skinMaterial(data:T.DataTexture,depth=false,rain={value:0}){
           if(graspWidth>0.)tint.rgb=glove.rgb;
         }
         clothColor=shade*tint.rgb;
+        indoorLight=actor.y;
         stripe=palette(${paletteStart+Fabric.Pattern});
         stripe.a*=float(int(rig.w)==${Fabric.Top} || int(rig.w)==${Fabric.Sleeve});
       `)
@@ -225,11 +228,18 @@ function skinMaterial(data:T.DataTexture,depth=false,rain={value:0}){
         `}
       `)
     if(depth)return
-    program.fragmentShader='varying vec3 clothColor; varying vec4 stripe;\n'+program.fragmentShader.replace('#include <color_fragment>', `
+    program.fragmentShader='varying float indoorLight; varying vec3 clothColor; varying vec4 stripe;\n'+program.fragmentShader.replace('#include <color_fragment>', `
       float edge=abs(garmentPoint.y-1.325+.006*sin(garmentPoint.x*23.0+garmentPoint.z*12.0));
       float band=1.0-smoothstep(.047,.051,edge);
       band+=1.0-smoothstep(.002,.006,abs(edge-.063));
       diffuseColor.rgb*=mix(clothColor,stripe.rgb,.85*stripe.a*band);`)
+    // Local ceiling spill for customers in the aisle. A single instance
+    // weight avoids adding dynamic point lights to every street material.
+    program.fragmentShader=program.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      float upLight=clamp((normal*mat3(viewMatrix)).y*.51+.48,.12,1.);
+      totalEmissiveRadiance+=diffuseColor.rgb*indoorLight*upLight*vec3(.81,.74,.64);
+    `)
     shadeOutfit(program,rain)
   }
   return m
@@ -288,7 +298,7 @@ export class Ensemble {
       const geometry=bodyMesh(Boolean(sex),lod)
       const rig=geometry.getAttribute('rig')
       outfitSurfaces(geometry,i=>rig.getW(i))
-      geometry.setAttribute('actor',new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage))
+      geometry.setAttribute('actor',new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage))
       const mesh=new T.InstancedMesh(geometry,this.solid,capacity)
       mesh.userData.motionIds=new Int32Array(capacity)
       mesh.userData.motionLocal=true
@@ -352,7 +362,7 @@ export class Ensemble {
       pose(a,clock,this.data,n,motion,this.frame)
       const slot=mesh.count++
       mesh.userData.motionIds[slot]=motion.id
-      mesh.geometry.getAttribute('actor').setX(slot,n)
+      mesh.geometry.getAttribute('actor').setXY(slot,n,a.shopLight??0)
       t.position.set(a.x,a.y,a.z)
       t.rotation.set(a.delivery?.pitch??0,-a.heading,a.delivery?.roll??0,'YXZ')
       t.scale.set(look.scale*look.width,look.scale,look.scale)

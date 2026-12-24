@@ -3,9 +3,9 @@
 // display case in the building's coordinate system.
 import {clamp,type XZ} from './geo'
 import {type Builder,type P,type UV} from './mesh'
-
-export interface ShopFace {x:number;z:number;u:number;v:number;len:number;angle:number}
-export const shopPoint=(s:ShopFace,d:number,y:number,out=0):P=>[s.x+s.u*d+s.v*out,y,s.z+s.v*d-s.u*out]
+import {aisleHalf,marketInterior,type Market} from './market-interior'
+import {moulding,shopPoint,type ShopFace} from './frontage-trim'
+export {shopPoint,type ShopFace}
 export interface Bay {
   left:number;right:number;bottom:number;top:number;lintel:number;depth:number
   code:number;category:number;name:string;seed:number;postal?:boolean
@@ -46,19 +46,33 @@ function inside(x:number,z:number,loops:XZ[][]){
   return hit
 }
 
-// Test both jambs and the centre in the surveyed footprint. Kiosks, tiny
+// Check the surveyed footprint before opening a wall. Kiosks, tiny
 // returns and shops opening onto a narrow courtyard keep the flush panel.
 export function recess(s:ShopFace,b:Bay,loops:XZ[][],roof:number){
   const w=b.right-b.left
   if(!doorBounds[b.code]||w<2.32||b.lintel-b.bottom<1.65||b.lintel>=roof-.04)return 0
-  let d=clamp(w*.156,.49,1.13)
-  for(let i=0;i<3&&d>.29;i++,d*=.61){
-    if([b.left+.028,(b.left+b.right)*.5,b.right-.028].every(u=>{
-      const [x,,z]=shopPoint(s,u,0,-d)
-      return inside(x,z,loops)
-    }))return d
+  return insetDepth(s,b.left,b.right,loops,clamp(w*.182,.56,1.34))
+}
+
+export function insetDepth(s:ShopFace,left:number,right:number,loops:XZ[][],depth:number){
+  // Clip each footprint edge to the width of the opening. A narrow light
+  // well between the jambs must stop the recess even if its far wall is
+  // back inside the building. Ignore the face itself at depth zero.
+  const [x,,z]=shopPoint(s,(left+right)*.5,0,-.01)
+  if(!inside(x,z,loops))return 0
+  let limit=depth
+  for(const ring of loops)for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=a.x-s.x,dz=a.z-s.z
+    const start=dx*s.u+dz*s.v,end=(b.x-s.x)*s.u+(b.z-s.z)*s.v
+    if(Math.max(start,end)<=left||Math.min(start,end)>=right)continue
+    const d0=dz*s.u-dx*s.v,d1=(b.z-s.z)*s.u-(b.x-s.x)*s.v
+    if(Math.max(d0,d1)<.001)continue
+    const along=end-start
+    const from=along?clamp((left-start)/along):0,to=along?clamp((right-start)/along):1
+    const u=d0+(d1-d0)*from,v=d0+(d1-d0)*to
+    if(Math.max(u,v)>.001)limit=Math.min(limit,Math.min(u,v)-.035)
   }
-  return 0
+  return limit>.29?limit:0
 }
 
 interface Wall {
@@ -68,7 +82,8 @@ interface Wall {
 
 // Only split faces that contain recessed shops. UVs and vertex occlusion
 // stay on the original plane so brickwork and upper floors remain continuous.
-export function cutFront(m:Builder,s:ShopFace,bays:Bay[],wall:Wall){
+export type Opening=Pick<Bay,'left'|'right'|'bottom'|'lintel'|'depth'>
+export function cutFront(m:Builder,s:ShopFace,bays:Opening[],wall:Wall){
   const {base,top,bottom1,bottom2,color,trim,tags,uv,ao}=wall
   const n:P=[s.v,0,-s.u]
   const vertex=(x:number,y:number)=>{
@@ -83,7 +98,7 @@ export function cutFront(m:Builder,s:ShopFace,bays:Bay[],wall:Wall){
     m.indices.push(i,i+1,i+2,i,i+2,i+3)
   }
   const lower=(x:number)=>bottom1+(bottom2-bottom1)*x/s.len
-  const part=(x0:number,x1:number,through?:Bay)=>{
+  const part=(x0:number,x1:number,through?:Opening)=>{
     if(x1-x0<.0001)return
     const sill=through?through.bottom+.04:top
     const high=Math.min(sill,base)
@@ -106,26 +121,29 @@ type PostalSigns={board:UV;number:(label:string)=>UV}
 const WALL=64,METAL=65,LIGHT=66
 // These extrusions are backed by the wall and meet at the corners. Draw
 // only visible faces, leaving room in the trim budget for the interior.
+export const signProjection=.306
 export function shopFrame(m:Builder,s:ShopFace,b:Bay,col:number,metal:number){
   const {left:l,right:r,top,lintel}=b
-  const p=shopPoint,base=b.bottom+.04,t=Math.min(.077,(r-l)*.034)
-  const front=(x:number,w:number,y:number,h:number,d:number,c:number)=>{
-    m.quad(p(s,x,y,d),p(s,x,y+h,d),p(s,x+w,y+h,d),p(s,x+w,y,d),c)
+  const base=b.bottom+.04,t=Math.min(.115,(r-l)*.041)
+  // The lightbox has a charcoal return, a painted rim and a metal cap.
+  const rim=signProjection+.018
+  moulding(m,s,l,r,lintel,top,.001,signProjection-.012,0x35383a)
+  moulding(m,s,l,r,top-.019,top+.06,signProjection-.018,rim+.021,0xa29e95)
+  moulding(m,s,l,r,lintel-.057,lintel+.012,0,rim,0x323638)
+  for(const x of [l,r-t]){
+    moulding(m,s,x,x+t,base-.06,lintel-.057,0,.214,metal,METAL,'post')
+    moulding(m,s,x+.014,x+t-.014,base+.135,lintel-.057,.213,.232,col,METAL,'post')
+    moulding(m,s,x,x+t,lintel+.012,top-.019,signProjection-.014,rim,col,METAL,'post')
   }
-  const rail=(y:number,h:number,d:number,c:number)=>{
-    front(l,r-l,y,h,d,c)
-    for(const at of [y,y+h])m.quad(p(s,l,at),p(s,l,at,d),p(s,r,at,d),p(s,r,at),c)
+  if(b.code===46&&b.depth&&r-l>3.3){
+    // A sliding entrance gets a projecting head track, a narrow painted
+    // fascia and downlights. Locate it from the same cuts as the doors.
+    const {xL,xR}=doorLayout(b),a=r-xR-.11,end=r-xL+.11
+    moulding(m,s,a,end,lintel-.16,lintel-.049,.003,.695,0x494d50)
+    moulding(m,s,a,end,lintel-.137,lintel-.054,.69,.704,col)
+    for(const x of [a+.24,end-.24])moulding(m,s,x-.084,x+.084,lintel-.175,lintel-.158,.448,.534,0xf5f0da,LIGHT)
   }
-  rail(base-.07,.14,.109,0x5e5c59)
-  rail(lintel-.069,.088,.159,metal)
-  rail(top-.01,.1,.177,0xa7a196)
-  for(const x of [l+.002,r-t-.002]){
-    front(x,t,base-.071,top-base+.061,.163,0x494948)
-    front(x,t,lintel+.012,top-lintel-.021,.168,col)
-    for(const at of [x,x+t])m.quad(p(s,at,base-.071),p(s,at,top),p(s,at,top,.163),p(s,at,base-.071,.163),0x494948)
-    const end=x<l+.01?l:r
-    m.quad(p(s,end,top-.01),p(s,end,top+.09),p(s,end,top+.09,.177),p(s,end,top-.01,.177),0xa7a196)
-  }
+  if(!b.depth)moulding(m,s,l,r,base-.07,base+.07,0,.146,0x666461,0)
 }
 
 // Folded canvas with a slight sag and steel side stays. A shallow shop
@@ -171,6 +189,7 @@ function profile(code:number,main:boolean):Step[]{
     case 43:return [[0,.15],[.214,.15],[.214,.42],[1,.42]]
     case 44:return [[0,.18],[.096,.18],[.096,.57],[1,.57]]
     case 45:return [[0,.16],[.168,.16],[.168,.41],[1,.41]]
+    case 46:return main?[[0,.12],[.22,.12],[.22,.18],[.32,.25],[.32,.33],[.49,.43],[.49,.69],[1,.69]]:[[0,.61],[1,.61]]
     case 47:return [[0,.17],[.123,.17],[.123,.23],[.49,.37],[.49,.74],[1,.74]]
     case 48:return [[0,.16],[.155,.16],[.155,.22],[.417,.24],[.417,.35],[.586,.38],[.586,.59],[1,.59]]
     case 49:return [[0,.17],[.192,.17],[.192,.27],[.577,.41],[.577,.59],[1,.59]]
@@ -180,17 +199,31 @@ function profile(code:number,main:boolean):Step[]{
     default:return [[0,.61],[1,.61]]
   }
 }
-// Backing surfaces live with the shell, not the short-range trim batch.
-// At the detail cutoff the building remains closed in all directions.
-export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal:number,post?:PostalSigns){
-  const {left,right,lintel,code,depth,seed}=b
-  const w=right-left,base=b.bottom+.04,h=lintel-base,unit=seed%113
+function doorLayout(b:Bay){
+  const w=b.right-b.left,code=b.code
   const [photoL,photoR]=doorBounds[code]
   const double=code===38||code===46
-  const door=clamp((photoR-photoL)*w,.86,double?1.67:1.16)
+  const door=clamp((photoR-photoL)*w,.86,double?2.14:1.18)
   const rightWidth=(w-door)*(1-photoR)/(1-photoR+photoL)
   const xR=rightWidth<.215?w:w-rightWidth,xL=xR-door
-  const entry=.19*depth
+  return {photoL,photoR,double,door,xL,xR}
+}
+export function automaticEntrance(s:ShopFace,b:Bay,loops:XZ[][]):Market|undefined{
+  if(b.code!==46||!b.depth||b.right-b.left<5.15||b.lintel-b.bottom<2.24)return
+  const {xL,xR,door}=doorLayout(b),at=b.right-(xL+xR)*.5
+  const depth=insetDepth(s,at-aisleHalf,at+aisleHalf,loops,4.36)
+  if(depth<3.46)return
+  const [x,y,z]=shopPoint(s,at,b.bottom+.04)
+  return {x,y,z,u:s.u,v:s.v,half:door*.5,head:Math.min(2.36,b.lintel-y-.18),depth,seed:b.seed}
+}
+
+// Backing surfaces live with the shell, not the short-range trim batch.
+// At the detail cutoff the building remains closed in all directions.
+export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal:number,post?:PostalSigns,market?:Market){
+  const {left,right,lintel,code,depth,seed}=b
+  const w=right-left,base=b.bottom+.04,h=lintel-base,unit=seed%113
+  const {photoL,photoR,double,door,xL,xR}=doorLayout(b)
+  const entry=market?0:Math.min(double?.54:.64,depth*.56),entryFraction=entry/depth
   const glass=code>=32?.978:.729
   const cafe=code===19||code===22||code===24||code===50||code===52||code===54||code===55
   const brass=code===38||code===43||code===45||cafe
@@ -240,18 +273,48 @@ export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal
     front(x-t,x+t,y0,y1,d,col)
     for(const q of [x-t,x+t])detail.quad(p(q,y0,d),p(q,y1,d),p(q,y1,d+.045),p(q,y0,d+.045),col,METAL)
   }
-  slice(xL,xR,photoL+.011,photoR-.008,[[0,.19],[1,.19]])
-  for(const u of [xL,xR])if(u<w)upright(u,0,h,-.051,.031,frame)
-  if(h>2.58)front(xL,xR,2.152,2.208,entry-.033,frame)
-  front(xL,xR,0,.073,entry-.02,frame)
-  const handle=Math.min(1.09,h*.56)
-  for(const x of double?[xL+door*.447,xL+door*.553]:[xL+.138]){
-    const low=handle-.233,high=handle+.241
-    upright(x,low,high,entry-.066,.014,brass?0xd8bd84:0xbcbfbf)
-    for(const y of [low,high])detail.quad(p(x-.015,y,entry-.066),p(x+.015,y,entry-.066),
-      p(x+.015,y,entry),p(x-.015,y,entry),metal,METAL)
+  const part=(a:number,b:number,lo:number,hi:number,back:number,out:number,color:number,kind=METAL,
+    axis:'post'|'rail'|'block'='block')=>moulding(detail,s,right-b,right-a,base+lo,base+hi,back,out,color,kind,axis)
+  const trim=code===46?0xc3cace:frame,head=Math.min(h-.097,double?2.39:2.24)
+  if(market){
+    marketInterior(shell,detail,s,right-(xL+xR)*.5,h,market)
+  }else{
+    slice(xL,xR,photoL+.011,photoR-.008,[[0,entryFraction],[1,entryFraction]])
+    // Folded metal jambs wrap into the opening. The rear door, pull bar
+    // and mat sit behind the glazing plane, even on a shallow footprint.
+    for(const x of [xL,xR]){
+      const a=x===xL?x+.002:x-.073
+      part(a,a+.071,0,h,-entry,.095,frame,METAL,'post')
+      if(double)part(a-.012,a+.083,.039,head,-entry,-entry+.074,trim,METAL,'post')
+      part(a+.012,a+.059,0,h,.094,.119,frame,METAL,'post')
+    }
+    part(xL,xR,head,head+.088,-entry,-entry+.109,trim,METAL,'rail')
+    part(xL+.07,xR-.07,0,.101,-entry,-entry+.06,trim,METAL,'rail')
+    part(xL+.07,xR-.07,0,.026,-entry+.065,.12,0xb3aca0,0)
+    part(xL+.126,xR-.126,.026,.037,-entry+.092,.045,0x343333,0)
+    part(xL+.07,xR-.07,h-.087,h,-entry,.092,frame,METAL,'rail')
+    const lightW=door*.24
+    part(xL+lightW,xR-lightW,h-.104,h-.086,-entry+.05,.021,lamp,LIGHT)
+    if(double)part(xL+door*.5-.024,xL+door*.5+.024,0,head,-entry,-entry+.044,trim,METAL,'post')
+    if(code===46){
+      const mid=(xL+xR)*.5
+      if(door>1.35){
+        for(const [a,b] of [[xL+.077,mid-.028],[mid+.028,xR-.077]]){
+          front(a,b,1.01,1.077,entry-.025,0xc51d24,WALL)
+          front(a,b,1.077,1.09,entry-.025,0xf9edce,WALL)
+        }
+      }
+      part(mid-.13,mid+.13,head-.02,head+.066,-entry+.107,-entry+.167,0x1c2428)
+      front(mid-.035,mid+.035,head+.015,head+.026,entry-.169,0x94f8b5,LIGHT)
+    }else{
+      const handle=Math.min(1.09,h*.56)
+      for(const x of double?[xL+door*.447,xL+door*.553]:[xL+.138]){
+        const low=handle-.233,high=handle+.241
+        upright(x,low,high,entry-.091,.018,brass?0xd8bd84:0xbcbfbf)
+        for(const y of [low,high])part(x-.018,x+.018,y-.016,y+.016,-entry,-entry+.091,metal)
+      }
+    }
   }
-  if(double)upright((xL+xR)*.5,0,Math.min(2.21,h),entry-.015,.028,frame)
 
   // Fitted postal hall behind the glazing, with a row of numbered service
   // windows, a writing ledge, queue belt and lockable P.O. boxes.
@@ -315,6 +378,11 @@ export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal
       slice(board,x1,.222,u1,profile(code,main))
       upright(board,0,h,-.007,.022,frame)
     }else slice(x0,x1,u0,u1,profile(code,main))
+    if(span<.21)return
+    const sill=code===49?.164:code===46?.117:.091
+    part(x0,x1,-.057,sill,-.023,.098,frame,METAL,'rail')
+    part(x0,x1,sill,sill+.043,-.028,.178,brass?0xbca580:0x928f85,0)
+    part(x0,x1,h-.12,h-.057,-.024,.132,trim,METAL,'rail')
     if(span<.73)return
     if(post&&main)postalHall(x0,x1,post)
     if(code===32&&!main&&x0===0){
@@ -334,10 +402,43 @@ export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal
       front(mid-.078,mid+.078,top-.067,top-.053,-.023,0x90cfff,LIGHT)
       return
     }
-    const divisions=Math.max(1,Math.round(span/(cafe?2.67:3.21)))
+    if(main&&code===46&&span>1.1){
+      // Timber lips on the fruit stands and the stacked green crate base.
+      for(const y of [.095,.21,.317,.486]){
+        const d=(y<.25?.12:y<.4?.25:.43)*depth
+        part(x0,x1,h*y-.038,h*y+.015,-d-.016,-d+.057,y<.21?0x476047:0xb38555,WALL)
+      }
+      // Shelf edge labels and recessed handholds are staggered to
+      // follow the fruit stands rather than the glass mullions.
+      const n=Math.max(2,Math.round(span/.86))
+      for(let i=0;i<n;i++){
+        const x=x0+span*(i+.5)/n
+        part(x-.104,x+.104,h*.129,h*.151,-.12*depth,-.12*depth+.028,0x17221b)
+        const level=i%2?.317:.21,d=(i%2?.25:.12)*depth-.06
+        front(x-.081,x+.081,h*level-.076,h*level+.007,d,0xffe6a1,WALL)
+        front(x-.063,x+.013,h*level-.048,h*level-.035,d-.004,0x492c22)
+      }
+      for(let i=1;i<n;i++){
+        const x=x0+span*i/n
+        part(x-.016,x+.016,sill+.043,h*.22,-.124*depth,-.12*depth+.033,0x254535,WALL,'post')
+      }
+    }
+    if(main&&code===49&&span>1.15){
+      // Sloped pastry case, with a lit shelf and angled end supports.
+      const a=x0+.045,b=x0+span*.64
+      part(a,b,h*.192-.05,h*.192,-.22*depth,-.09*depth,0x789886,WALL)
+      part(a,b,h*.577-.056,h*.577,-.445*depth,-.325*depth,0xb9b8a4)
+      front(a,b,h*.577-.08,h*.577-.055,.328*depth,lamp,LIGHT)
+      for(const x of [a,b])detail.tube(p(x,h*.19,.106*depth),p(x,h*.576,.342*depth),.019,0xbfc1af,5,.019,METAL)
+    }
+    const divisions=Math.max(1,Math.round(span/(cafe?2.38:2.06)))
     const cut=span/divisions
     for(let j=0;j<divisions;j++){
-      if(j)upright(x0+cut*j,0,h,-.008,.018,frame)
+      if(j){
+        const x=x0+span*(main&&code===49&&divisions===3?[0,.509,.586][j]:j/divisions)
+        part(x-.035,x+.035,sill+.036,h-.112,-.013,.08,trim,METAL,'post')
+        part(x-.017,x+.017,sill+.041,h-.116,.079,.096,frame,METAL,'post')
+      }
       const x=x0+cut*(j+.5)
       if(cafe&&main&&h>1.9&&depth>.53){
         // Pendants sit in front of the counter with real drop cords,
@@ -353,6 +454,6 @@ export function shopInterior(shell:Builder,detail:Builder,s:ShopFace,b:Bay,metal
     }
   }
   const leftMain=xL>=w-xR
-  showcase(0,xL,.02,photoL-.007,leftMain)
+  showcase(0,xL,.02,market?.272:photoL-.007,leftMain)
   showcase(xR,w,photoR+.006,.991,!leftMain)
 }

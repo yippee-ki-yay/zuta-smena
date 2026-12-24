@@ -45,6 +45,22 @@ test('a segmented, streamed barrier gives the same glancing slide as an uninterr
   }
 })
 
+test('a solid strike bounces the cab clear while parking taps and high-speed rebounds stay limited', async t => {
+  const p = await car(t, () => [wall(1, -12, 12)])
+  for (const [speed, min, max] of [[1, 0, 0.2], [10, 2, 3], [37, 4, 7]]) {
+    p.reset(0, 0, -5.8, 0, speed)
+    let rebound = 0, strikes = 0
+    for (let i = 0; i < 120; i++) {
+      const s = p.step(1 / 120, coast)
+      rebound = Math.max(rebound, s.vz)
+      strikes += s.impacts.length
+    }
+    assert.equal(strikes, 1)
+    assert.ok(rebound >= min && rebound < max, `${speed} m/s rebounded at ${rebound} m/s`)
+    if (speed >= 10) assert.ok(p.state.z > -5)
+  }
+})
+
 test('one head-on strike at a seam has one damage report and no artificial yaw', async t => {
   const x = 8356, z = -5250
   const parts = [wall(7, x - 12, x, z - 8), wall(8, x + 12, x, z - 8)]

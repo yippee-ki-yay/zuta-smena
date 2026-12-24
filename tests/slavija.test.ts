@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SlavijaRun,project,line,fountain,length,start} from '../src/slavija'
+import {SlavijaRun,project,line,fountain,length,start} from '../scripts/slavija/route'
 
 const pose=(p:{x:number,z:number},speed=8)=>({...p,speed,impacts:[]})
 function startRun(){const run=new SlavijaRun();run.start();return run}

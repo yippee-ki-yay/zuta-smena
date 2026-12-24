@@ -1,8 +1,21 @@
 #splash{position:fixed;z-index:16;inset:0;background:#0b131d;color:#fff8e7;overflow:hidden;isolation:isolate;font-family:'Manrope Variable',Arial,sans-serif}
 #splash[hidden]{display:none}
-#splash .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:57% 57%;animation:roll 16s ease-out both;z-index:-2}
-@keyframes roll{from{transform:scale(1.062)}to{transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){#splash .art{animation:none}}
+#splash .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--focus) 45%;z-index:-2}
+#splash .driver{--focus:72%}
+#splash .fare{--focus:77%;opacity:0}
+#splash .bridge{--focus:74%;opacity:0}
+/* Keep the portrait under both overlays, even when a secondary image
+   is still downloading. The compositor can fade during WebGL startup. */
+@media(prefers-reduced-motion:no-preference){
+  #splash .driver{animation:roll 6.6s ease-in-out infinite alternate}
+  #splash .fare{animation:pickup 6.6s ease-in-out infinite}
+  #splash .bridge{animation:crossing 6.6s ease-in-out infinite}
+  #bar::after{content:'';display:block;height:100%;width:100%;background:linear-gradient(100deg,transparent 30%,#fff4b5 50%,transparent 70%);animation:glint 1.5s linear infinite}
+}
+@keyframes roll{to{transform:scale(1.055)}}
+@keyframes pickup{0%,23%,76%,100%{opacity:0}33%,67%{opacity:1}}
+@keyframes crossing{0%,57%,100%{opacity:0}67%,90%{opacity:1}}
+@keyframes glint{from{transform:translateX(-80%)}to{transform:translateX(80%)}}
 #splash::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(15deg,#050d18ec,#060a15a8 14%,transparent 52%),linear-gradient(0deg,#070e1bec,transparent 23%)}
 #start-name{position:absolute;left:6%;bottom:18%;font:italic 800 min(11.9vw,17dvh)/.79 'Barlow Condensed',Impact,sans-serif;text-transform:uppercase;letter-spacing:-.025em;transform:rotate(-5deg);margin:0;text-shadow:.02em .04em #050e19,.032em .06em #050e19;filter:drop-shadow(0 .007em 0 #0e121a)}
 #start-name b{display:block;font-weight:800;-webkit-text-stroke:.055em #07101d;paint-order:stroke fill}
@@ -11,11 +24,12 @@
 #start-name span:before,#start-name span:after{content:'';width:2.72em;height:.64em;background:repeating-conic-gradient(#ffc128 0% 25%,transparent 25% 50%) 50% / .64em .64em;transform:skew(-15deg)}
 #load-stats{position:absolute;bottom:5.2%;left:6%;right:6%;display:flex;gap:15px;align-items:center;font-size:14px;font-weight:760;text-shadow:0 1px 2px #0006}
 #load-stats .progress{flex:1;min-width:55px;height:5px;overflow:hidden;background:#d1d5e041;transform:skew(-19deg)}
-#load-stats .progress span{display:block;width:100%;height:100%;transform:scaleX(.03);transform-origin:left;background:#ffc52e;transition:transform .26s ease-out}
+#load-stats .progress span{display:block;overflow:hidden;width:100%;height:100%;transform:scaleX(.03);transform-origin:left;background:#ffc52e;transition:transform .32s ease-out}
 #load-stats #pct{font:italic 800 22px 'Barlow Condensed',sans-serif;color:#ffcb46;letter-spacing:.02em;min-width:2em;text-align:right}
 #splash button{position:absolute;bottom:12%;right:6%;background:#ffc12f;color:#171a20;border:0;border-radius:8px;font-weight:800;padding:11px 20px;cursor:pointer}
 @media(max-aspect-ratio:1/1){
-  #splash .art{object-position:74% 50%}
+  #splash .driver{--focus:76%}
+  #splash .fare{--focus:84%}
   #start-name{font-size:min(19vw,16vh);bottom:15%}
   #load-stats{font-size:12px;gap:9px}
 }

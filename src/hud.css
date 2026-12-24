@@ -62,6 +62,9 @@ svg{display:block;flex-shrink:0}
 .switches button:hover,.square:hover,.touch-controls button.held{background:#182630;border-color:#fffc}
 #hud button:active,.square:active{transform:scale(.94)}
 .switches button:active{background:#c8532d}
+#settings{height:44px;padding:0 15px;gap:8px;background:#ffca36;color:#151d26;border:1px solid #ffe48a;border-radius:13px;font-weight:800;box-shadow:0 3px 9px #07122350}
+#settings:hover{background:#ffdf79}
+#settings:active{background:#ffb51e}
 .attribution{position:absolute;bottom:9px;left:calc(var(--minimap-left) + 2px);text-decoration:none;color:#fffce7d4;font-size:10px;text-shadow:0 1px 3px #000,0 0 9px #0009;font-weight:530}
 .attribution:hover{text-decoration:underline}
 #notices{position:absolute;top:13.5%;left:50%;transform:translate(-50%,8px);opacity:0;transition:opacity .21s,transform .26s;line-height:1.4;background:var(--panel);padding:9px 17px;border:1px solid var(--frame);box-shadow:0 4px 16px #0002;border-radius:24px;text-align:center;white-space:nowrap;font-size:13px;font-weight:720;z-index:5}
@@ -72,7 +75,6 @@ svg{display:block;flex-shrink:0}
 #keytips.quiet{opacity:0;transform:translate(-50%,12px)}
 kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-items:center;height:24px;min-width:24px;padding:0 6px;text-align:center;background:rgb(17 22 29 / 65%);border-radius:5px;border:1px solid #ffffffbd;box-shadow:0 2px 3px #06111c38,inset 0 -2px #ffffff2b;color:white}
 .assistive{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;pointer-events:none}
-#damage{position:absolute;right:max(var(--pad),env(safe-area-inset-right));bottom:var(--minimap-bottom);width:44px;height:44px;color:#ffeccc;background:#c54821;border-radius:50%;border:1px solid #ff9454}
 #guidance{position:absolute;bottom:calc(var(--minimap-bottom) + clamp(143px,11vw,164px) + 9px);left:var(--minimap-left);color:white;text-align:left;gap:10px;max-width:330px;border-radius:13px;padding:9px 14px 9px 11px;background:var(--panel);border:1px solid var(--frame);box-shadow:0 6px 15px #0d1e2930}
 #guidance>span{min-width:0}
 #nav-turn{color:var(--orange)}
@@ -98,6 +100,9 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .switches{gap:6px;top:max(12px,env(safe-area-inset-top))}
   .switches .square{height:37px;width:37px;border-radius:9px}
   .switches button svg{width:18px;height:18px}
+  #settings{width:44px;padding:0}
+  #settings svg{width:23px;height:23px}
+  #settings span{display:none}
   .switches #time{font-size:12px;padding-right:4px;gap:5px}
   #guidance{bottom:calc(var(--minimap-bottom) + clamp(97px,30vw,122px) + 6px);padding:5px 8px;max-width:51vw;gap:6px}
   #nav-turn svg{width:21px}
@@ -166,14 +171,12 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
 @media(pointer:coarse){
   .touch-gears #gear{background:#b34a23dc;color:white;font-size:14px;font-weight:800}
   .touch-gears #gear.open-clutch{background:#23384ee6;color:#cef1ff}
-  #damage{bottom:calc(var(--minimap-bottom) + 52px)}
 }
 @media(pointer:coarse) and (max-width:405px){
   .touch-gears{display:grid;grid-template-columns:repeat(2,46px)}
   .touch-gears #clutch{grid-row:1;grid-column:2;width:46px}
   .touch-gears #gear{grid-column:1 / 3;width:auto}
   .touch-gears #gear:has(~ #clutch:not([hidden])){grid-column:1}
-  #damage{bottom:calc(var(--minimap-bottom) + 102px)}
 }
 
 #keytips [data-key=Enter] kbd{color:#151d26;border-color:#ffe176;background:#ffca36}

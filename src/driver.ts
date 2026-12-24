@@ -297,10 +297,11 @@ export class Driver {
     private level: T.Object3D,
     private controls: Switchgear,
     lamp: ConsoleLamp,
-    body: T.Mesh
+    body: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
   ) {
     this.posture = new DriverPosture(body)
     this.light = new DriverLight(lamp)
+    body.material.onBeforeCompile = shader => this.light.illuminate(shader)
     const material = skin(this.light)
     material.map = assets.forearms
     root.add(this.watch.root)

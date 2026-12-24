@@ -8,7 +8,7 @@ const source = new T.Vector3(-0.347, 1.047, 0.021)
 
 // Bake soft neck and chest weights on the exterior driver's existing mesh.
 // The draw pivots around the lips. The driver's glance turns the head,
-// glasses and moustache together about the neck after releasing the filter.
+// toothpick and jaw together about the neck after releasing the filter.
 export class DriverPosture {
   readonly mouth = source.clone()
   private readonly lookOffset = new T.Vector3()
@@ -16,6 +16,7 @@ export class DriverPosture {
   constructor(driver: T.Mesh) {
     const g = driver.geometry,
       position = g.getAttribute('position'),
+      regions = g.getAttribute('uv'),
       normal = g.getAttribute('normal')
     const p = new T.Vector3(),
       n = new T.Vector3(),
@@ -36,7 +37,10 @@ export class DriverPosture {
       for (let j = 0; j < position.count; j++) {
         p.fromBufferAttribute(position, j)
         n.fromBufferAttribute(normal, j)
-        const head = smooth(p.y, 0.937, 1.026)
+        // The towel and chin overlap in height. The second UV component
+        // keeps the chin rigid and lets only the upper neck follow the turn.
+        const neckSkin = regions.getX(j) < .01
+        const head = regions.getY(j) > .5 ? 1 : neckSkin ? smooth(p.y, .984, 1.035) : 0
         d.subVectors(p, centre).applyQuaternion(rotation).add(centre).sub(p).multiplyScalar(head)
         if (id === 0) {
           const chest = smooth(p.y, 0.635, 0.866) * (1 - head)

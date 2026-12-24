@@ -22,6 +22,7 @@ export const streetStarts=new Map<string,Destination>([
   ['prolaz',pick('Prolaz kroz PMF','Studentski trg 12–16 · od Simine',-17.62,-1065.3,-2.34,'Hemijski Matematički fakultet Akademski park tunel')],
   ['uzun',pick('Uzun Mirkova','Kinoteka · Rajićeva',-305.25,-1082.43,-.8,'Stara Realka Etnografski muzej Pariska 22')],
   ['petar',pick('Kralja Petra','Dorćol · Od Uzun Mirkove',-343,-1149,.766,'Crna Ovca Parfimerija Sava Luff')],
+  ['dorcol',pick('Dubrovačka','Dorćol · Dubrovačka 6a',62,-1591,.645,'Dubrovačka Dorcol apartments')],
   ['dusan',pick('Cara Dušana','Dorćol · Kralja Petra',-29.192,-1509.945,2.236,'Žitarski dom Greenet Dunav')],
   ['merkator',pick('Novi Merkator','Novi Beograd · Blok 30',-3527.85,-1112.7,.58,'Mercator centar')],
   ['umetnosti',pick('Bulevar umetnosti','Novi Beograd · Blok 29',-3658,-907,.57,'Umetnosti 27')],
@@ -29,6 +30,7 @@ export const streetStarts=new Map<string,Destination>([
   ['pupin',pick('Bulevar Mihajla Pupina','Novi Beograd · YU Biznis Centar',-3510,-1450,2.13,'Yu poslovni centar Zijin')],
   ['savamala',pick('Karađorđeva','Savamala · Ispod Brankovog mosta',-720.2,-545.3,-.407,'Karadjordjeva Crnogorska Savski kej Brankov most podvožnjak')],
   ['gagarina',pick('Jurija Gagarina','Novi Beograd · Belvil i Delta City',-4048.11,625.76,-1.51,'Jurija Gagarina Belville Blok 67 Delta Siti A Blok Jedro')],
+  ['maxi',pick('Bulevar Vudroa Vilsona','Maxi Go · Slatko Srce',-764.78,612.16,-2.499,'market supermarket waterfront')],
   ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
 ])
 export function streetFromLink(query:string){
@@ -77,7 +79,7 @@ export class PlaceBook {
  private entries:RawPlace[]=[]
  private keys:string[]=[]
  private loading?:Promise<void>
- constructor(private roads:Roads){
+ constructor(roads:Roads){
    const groups=new Map<string,{x:number,z:number}[]>()
    const add=(value:Destination)=>{
      if(inside(value.x,value.z,26))this.primary.push({value,key:clean(value.title+' '+(value.alias||''))})

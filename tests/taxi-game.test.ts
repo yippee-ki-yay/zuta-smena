@@ -4,7 +4,6 @@ import {test} from 'node:test'
 import {roads} from './roads'
 import {angle,delta,dist} from '../src/geo'
 import type {VehicleState} from '../src/physics'
-import {SlavijaRun} from '../src/slavija'
 import {stops,type TaxiStop} from '../src/taxi/stops'
 import {TaxiShift,makeFare,shiftStart,approach} from '../src/taxi/dispatch'
 import {PassengerStory,type Signals} from '../src/taxi/stories'
@@ -30,10 +29,9 @@ function pass(t:TaxiShift,s:VehicleState,duration:number,signals:Signals={}){
 function begin(){
   const spoken:Clip[][]=[]
   const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
-  const challenge=new SlavijaRun()
-  const t=new TaxiShift(roads,challenge,undefined,()=>actor)
+  const t=new TaxiShift(roads,undefined,()=>actor)
   t.first()
-  return {spoken,challenge,t}
+  return {spoken,t}
 }
 function board(t:TaxiShift,s=car(shiftStart)){
   assert.ok(t.accept(s))
@@ -59,8 +57,7 @@ function finish(t:TaxiShift){
 }
 
 test('opening offer is Mila waiting at Madera, brake in the correct lane to open the door',()=>{
-  const {t,challenge}=begin()
-  assert.equal(challenge.status,'off')
+  const {t}=begin()
   assert.equal(t.stage,'offer')
   assert.equal(t.fare.name,'Mila')
   assert.equal(t.fare.pickup.id,'madera')
@@ -329,7 +326,7 @@ test('a pickup across the median keeps turn instructions through Terazije on scr
 test('conversation captions follow the speaker and wait until a favour is settled',()=>{
   const spoken:Clip[][]=[]
   const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
-  const t=new TaxiShift(roads,new SlavijaRun(),undefined,()=>actor,()=>.01)
+  const t=new TaxiShift(roads,undefined,()=>actor,()=>.01)
   t.first();board(t)
   const p=t.fare.pickup
   pass(t,car(p),14)

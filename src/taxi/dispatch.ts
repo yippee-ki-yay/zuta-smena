@@ -1,7 +1,6 @@
 import {clamp,dist,type Roads,type XZ} from '../geo'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
 import type {VehicleState} from '../physics'
-import {SlavijaRun} from '../slavija'
 import words from './dialogue.json'
 import type {Line,Clip,Voice} from '../audio/voices'
 import {CleanPass} from './clean-pass'
@@ -185,7 +184,7 @@ export class TaxiShift{
     const place=this.via
     if(this.keys&&place)return {id:this.fare.id,x:place.x,z:place.z,heading:place.heading,elapsed:this.handoff}
   }
-  constructor(readonly roads:Roads,readonly challenge:SlavijaRun,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined,random:()=>number=Math.random){
+  constructor(readonly roads:Roads,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined,random:()=>number=Math.random){
     this.talk=new CabTalk(random)
     this.rides=new Navigation(roads,()=>{})
   }
@@ -333,7 +332,6 @@ export class TaxiShift{
   }
   accept(s:Position){
     if(this.stage!=='offer')return false
-    this.challenge.cancel()
     if(this.fare.original)Object.assign(this.fare,this.fare.original)
     this.enter('pickup')
     const dest=this.fare.pickup
@@ -351,7 +349,6 @@ export class TaxiShift{
   }
   private fail(why:string){
     this.reason=why
-    this.challenge.cancel()
     this.off()
     this.enter('missed')
     this.sound('fail')
@@ -432,7 +429,6 @@ export class TaxiShift{
   update(dt:number,s:VehicleState,approaching=false,signals:Signals={}){
     if(this.wrecked)return
     if(this.book.impact(s.impacts)&&this.book.totaled){
-      this.challenge.cancel()
       this.rides.clear()
       this.enter('wrecked')
       this.sound('crash')

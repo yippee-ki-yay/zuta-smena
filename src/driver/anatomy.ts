@@ -95,6 +95,23 @@ export class DriverLight {
   dial = { value: new T.Vector3() }
   ember = { value: new T.Vector3() }
   level = { value: new T.Vector2() }
+  // The arms and seated body are separate meshes in vehicle coordinates.
+  // Share the window light and dashboard bounce across the shoulder joint.
+  illuminate(shader: Parameters<T.MeshStandardMaterial['onBeforeCompile']>[0]) {
+    shader.uniforms.uCabLight = this.level
+    const tag = 'varying vec3 vCabBounce;\n'
+    shader.vertexShader = tag + 'uniform vec2 uCabLight;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      float sideLight=smoothstep(-.32,1.,dot(normal,vec3(-.806,.29,-.516)));
+      float dialLight=smoothstep(-.21,1.,dot(normal,vec3(.58,-.23,-.781)));
+      float spill=uCabLight.x*smoothstep(.71,1.05,position.y);
+      vCabBounce=spill*(vec3(.245,.147,.083)*sideLight+vec3(.047,.082,.135)*dialLight);
+    `)
+    shader.fragmentShader = tag + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      outgoingLight+=vCabBounce*diffuseColor.rgb;
+      #include <opaque_fragment>
+    `)
+  }
   update(root: T.Group, tip: T.Vector3, heat: number, period: number) {
     this.consoleLamp.update(root, period)
     this.dial.value.set(-0.344, 0.815, -0.365).applyQuaternion(root.quaternion).add(root.position)
@@ -107,6 +124,7 @@ export function skin(light: DriverLight, arm = false) {
   // Approximate warm scattering at fingertips using available diffuse
   // radiance. It fades naturally in tunnels and on unlit roads.
   m.onBeforeCompile = shader => {
+    if (arm) light.illuminate(shader)
     light.consoleLamp.illuminate(shader, true)
     if (!arm) {
       shader.vertexShader = 'attribute vec2 handDetail; varying vec2 skinMask;\n' + shader.vertexShader

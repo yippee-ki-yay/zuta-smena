@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type {Lamp} from './lighting'
+import {ApartmentLayer} from './apartment-layer'
+import {MarketDoors} from './market-doors'
 import type {ShopLight} from './shop-display'
 import type {Trams} from './trams'
 import {Horizon} from './horizon'
@@ -7,7 +9,7 @@ import earcut from 'earcut'
 import {Builder,type P} from './mesh'
 import {Palette,addBatch,addBuildings,destroy} from './materials'
 import {hasTile} from './area'
-import {TILE,SEA, tileKey, tileAt, read, Roads, Buckets, type TerrainKind, type XZ} from './geo'
+import {TILE, tileKey, tileAt, read, Roads, Buckets, type TerrainKind, type XZ} from './geo'
 import type {TileResult} from './tile.worker'
 import {landmarks} from './landmarks'
 import {LandmarkLayer} from './landmarks/layer'
@@ -20,6 +22,8 @@ export class Block{
   root=new T.Group()
   lamps:Lamp[]=[]
   readonly shopLights:ShopLight[]
+  readonly apartments:ApartmentLayer
+  readonly markets:MarketDoors[]=[]
   walls=new Buckets<Collider>(28)
   samples:Uint8Array
   props:TerrainProps
@@ -33,6 +37,18 @@ export class Block{
     this.shopLights=buildings.shopLights
     const stone=palette.wall(buildings.signs),surface=palette.ground(ox,oz,ground.mask)
     this.materials.push(stone,surface)
+    this.apartments=new ApartmentLayer(buildings.apartments,this.root,stone)
+    if(buildings.markets.length){
+      const glass=new T.MeshStandardMaterial({color:0xabcbd4,metalness:.37,roughness:.14,
+        transparent:true,opacity:.23,depthWrite:false,side:T.DoubleSide})
+      glass.forceSinglePass=true
+      this.materials.push(glass)
+      for(const market of buildings.markets){
+        const doors=new MarketDoors(market,stone,glass)
+        this.root.add(doors.root)
+        this.markets.push(doors)
+      }
+    }
     this.root.name='Block '+result.key
     this.shell=addBuildings(this.root,buildings.shell,result.cells.shell,stone)
     this.ornaments=addBuildings(this.root,buildings.details,result.cells.details,stone)
@@ -47,9 +63,16 @@ export class Block{
     if(w.kind==='wall')this.walls.insert(w,w.x1,w.z1,w.x2,w.z2,1)
     else this.walls.insert(w,w.x,w.z,w.x,w.z,w.kind==='box'?Math.max(w.width,w.length):Math.max(w.radius,1))
   }
-  update(d:number){
+  update(d:number,x:number,z:number){
     this.distance=d
-    for(const mesh of this.ornaments){mesh.visible=d<310;mesh.castShadow=d<140}
+    // Near trim is split into cells. Avoid drawing the far side of a
+    // 512 m block just because the taxi is next to one of its corners.
+    for(const mesh of this.ornaments){
+      const box=mesh.geometry.boundingBox
+      const range=box?Math.hypot(Math.max(0,box.min.x-x,x-box.max.x),Math.max(0,box.min.z-z,z-box.max.z)):d
+      mesh.visible=range<310
+      mesh.castShadow=range<140
+    }
     for(const mesh of this.shell)mesh.castShadow=d<180
     this.pavement.update(d)
   }
@@ -171,7 +194,7 @@ export class City{
     for(const [k,b] of this.tiles){
       const d=distanceToTile(b.ox/TILE,b.oz/TILE,x,z)
       if(d>this.radius+195){b.dispose();this.tiles.delete(k)}
-      else b.update(d)
+      else b.update(d,x,z)
     }
     for(const [key,b] of this.horizon)b.visible=!this.tiles.has(key)&&distanceToTile(b.userData.tx,b.userData.tz,x,z)<2400
     this.lastX=x;this.lastZ=z
@@ -185,7 +208,7 @@ export class City{
     this.jobs.delete(q.key)
     if(d>this.radius+220){q.ground.mask.close();q.buildings.signs.close();return}
     const block=new Block(q,q.tx*TILE,q.tz*TILE,this.roads,this.palette)
-    this.tiles.set(q.key,block);block.update(d)
+    this.tiles.set(q.key,block);block.update(d,x,z)
     this.scene.add(block.root)
     const far=this.horizon.get(q.key)
     if(far)far.visible=false
@@ -213,6 +236,7 @@ export class City{
   }
   update(x:number,z:number){
     if(this.refresh||Math.hypot(x-this.lastX,z-this.lastZ)>30)this.plan(x,z,this.radius)
+    for(const block of this.tiles.values())if(block.distance<180)block.apartments.update(x,z)
     this.models.update()
     if(this.completed.length)this.attach(x,z)
   }

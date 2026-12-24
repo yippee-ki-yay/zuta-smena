@@ -72,12 +72,11 @@ function handle(c:Ink,color:string){
 
 export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation){
   const a=t.fare,stage=t.stage,offer=stage==='offer',message=t.messageFor>0&&!t.driverSpeaking?t.message:''
-  const mission=t.challenge.active
   const target=offer?a.pickup:t.target
-  const line=mission?t.challenge.path:t.line||nav.line
+  const line=t.line||nav.line
   c.fillStyle=ink;c.fillRect(0,0,W,H)
   c.save();c.translate(0,95)
-  const close=mission||t.approachDistance<85||offer&&a.intro
+  const close=t.approachDistance<85||offer&&a.intro
   map.draw(c,W,offer?302:stage==='off'?538:552,s,line||undefined,target||nav.route?.destination,close)
   c.restore()
   const countdown=t.active&&!t.locked
@@ -130,12 +129,12 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
   }else{
     const maneuver=t.active?t.rides.step:nav.step
     const imminent=t.active&&t.approachDistance<48
-    if(!offer&&(t.active||maneuver||mission)){
+    if(!offer&&(t.active||maneuver)){
       plate(c,10,112,400,97,19,'rgba(16,28,39,.97)')
-      arrow(c,mission?'circle':imminent?'destination':maneuver?.direction||'straight')
-      const street=mission?'4th exit':imminent?t.stopText:maneuver?.street||t.stopText
+      arrow(c,imminent?'destination':maneuver?.direction||'straight')
+      const street=imminent?t.stopText:maneuver?.street||t.stopText
       text(c,street,104,144,33,milk,275)
-      const small=mission?'Nemanjina':t.locked?'Please wait':imminent?Math.round(t.approachDistance)+' m':maneuver?lengthLabel(maneuver.distance):'At the curb'
+      const small=t.locked?'Please wait':imminent?Math.round(t.approachDistance)+' m':maneuver?lengthLabel(maneuver.distance):'At the curb'
       text(c,small,104,182,29,sun,278)
     }
     if(t.stage==='riding'&&t.story.active){
@@ -163,7 +162,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     }
   }
   // Opening the top third always expands the same phone into map view.
-  if(offer||stage==='off'&&!mission&&!nav.step){
+  if(offer||stage==='off'&&!nav.step){
     plate(c,334,118,67,62,18,ink)
     text(c,'M',367,150,33,milk,45,'center')
   }

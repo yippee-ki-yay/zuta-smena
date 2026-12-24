@@ -1,6 +1,6 @@
 import {CatmullRomCurve3,Vector3} from 'three'
-import type {XZ} from './geo'
-import type {Impact} from './physics'
+import type {XZ} from '../../src/geo'
+import type {Impact} from '../../src/physics'
 
 // Surveyed approaches 541623559 / 1290437974, fourth exit 676887121.
 // Start one lane in from the tram tracks. Positive z runs south.

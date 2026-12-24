@@ -7,7 +7,7 @@ import {Traffic} from '../../src/traffic.ts'
 import {fleetDimensions} from '../../src/fleet.ts'
 import {TramNetwork} from '../../src/trams/network.ts'
 import {TramService} from '../../src/trams/service.ts'
-import {SlavijaRun,start,project,line} from '../../src/slavija.ts'
+import {SlavijaRun,start,project,line} from './route.ts'
 import {pilot} from './pilot.mjs'
 const roads=loadRoads()
 const net=new TramNetwork(roads,JSON.parse(gunzipSync(readFileSync('public/trams/network.bg'))))

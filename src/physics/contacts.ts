@@ -318,7 +318,7 @@ export class Contacts {
       desc.setRotation(this.orientation.setFromAxisAngle(UP, -heading))
     }
     const shape = this.world.createCollider(desc.setCollisionGroups(CITY_GROUP)
-      .setFriction(c.kind === 'wall' ? 0.25 : 0.46).setRestitution(body ? 0.16 : 0.06), body)
+      .setFriction(c.kind === 'wall' ? 0.25 : 0.46).setRestitution(body ? 0.38 : 0.06), body)
     if (panel) this.panels.set(shape, panel)
     const proxy: Proxy = {
       source: c.kind === 'wall' ? c : { ...c }, shape, body, seen: this.frame, vx: 0, vz: 0, spin: 0,
@@ -419,6 +419,13 @@ export class Contacts {
           return
         }
       } else {
+        // Give a solid hit a short horizontal kick away from the obstacle.
+        // Keep scrapes, sustained pushes and damage on the solver response.
+        // Moving objects already exchange momentum via restitution.
+        if (!proxy.body && speed > 4) {
+          const kick = Math.min(2.4 * this.mass, impulse * 0.14 * clamp((speed - 4) / 6))
+          this.body.applyImpulse(this.arm.set(this.normal.x, 0, this.normal.z).multiplyScalar(-kick), true)
+        }
         const hit = { time: this.clock, end: opposite ? 0 : end }
         this.lastHit.set(id, hit)
         if (proxy.source.kind === 'wall' && proxy.source.sections) {

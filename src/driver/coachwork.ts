@@ -90,27 +90,60 @@ const diffuser=lamps+`
   float foot=1.-smoothstep(1.433,1.466,vAutoP.y);
   totalEmissiveRadiance*=(.52+1.26*tube)*(1.-.54*foot);
 `
-// Cotton singlet, skin, chain and aviators share one vertex-coloured mesh.
-// Use local coordinates to separate the tinted lenses from the dark hair.
+// scripts/yugo_driver.py marks each island in the first UV component.
+// Surface selection stays stable under occlusion baking and animation.
 const driverGrade=`
-  vAutoP.y>1.093&&vAutoP.y<1.137&&vAutoP.z<.057&&diffuseColor.r<.216
-    ?${vehicleLayer('lens')}
-    :diffuseColor.g>4.*diffuseColor.b&&diffuseColor.g>.45*diffuseColor.r
-      ?${vehicleLayer('metal')}
-      :diffuseColor.r-diffuseColor.b>.118?${vehicleLayer('skin')}:uVehicleGrade
+  driverFinishId<.5?${vehicleLayer('skin')}:
+  driverFinishId<1.5?${vehicleLayer('lens')}:
+  driverFinishId<2.5?${vehicleLayer('metal')}:uVehicleGrade
 `
 const driverFinish=`
-  if(grade.x==${vehicleLayer('lens')}.x){
-    roughnessFactor=.136+coatVariation;
-    // Replace most of the old painted-in sky with the live reflection.
-    diffuseColor.rgb*=.37;
-  }else if(grade.x==${vehicleLayer('metal')}.x){
-    roughnessFactor=.274+.35*coatVariation;
-    metalnessFactor=.89;
-  }else if(grade.x==${vehicleLayer('skin')}.x){
-    roughnessFactor=.633+coatVariation;
+  if(driverFinishId<.5){
+    roughnessFactor=.59+coatVariation;
+    vec3 face=vAutoP-vec3(-.344,1.048,.147);
+    float cheeks=smoothstep(-.076,-.043,face.y)*(1.-smoothstep(.004,.041,face.y));
+    float jaw=cheeks*(1.-smoothstep(-.05,.005,face.z));
+    float beard=jaw*smoothstep(.003,.014,abs(face.y)+.15*abs(face.x));
+    // Very short growth, kept in rest space. Fade to the baked tint when
+    // the individual follicles would no longer resolve in chase view.
+    vec2 cell=vec2(atan(face.x,max(.001,-face.z))*.106,face.y+.07*abs(face.x))*610.;
+    float detail=1.-smoothstep(.42,1.45,length(fwidth(cell)));
+    vec3 seed=fract(vec3(floor(cell).xyx)*vec3(.1031,.103,.0973));
+    seed+=dot(seed,seed.yzx+33.33);
+    vec2 centre=fract((seed.xx+seed.yz)*seed.zy);
+    float follicle=length((fract(cell)-.2-.6*centre)*vec2(1.6,1.));
+    diffuseColor.rgb*=1.-beard*detail*.38*(1.-smoothstep(.07,.36,follicle));
+  }else if(driverFinishId<1.5){
+    roughnessFactor=.107+coatVariation;
+    metalnessFactor=.18;
+    diffuseColor.rgb*=.58;
+  }else if(driverFinishId<2.5){
+    roughnessFactor=.235+.22*coatVariation;
+    metalnessFactor=.73;
+  }else if(driverFinishId<3.5){
+    roughnessFactor=.56+coatVariation;
+  }else if(driverFinishId<4.5){
+    float thread=(vAutoP.x+.006*sin(24.*vAutoP.y))*342.;
+    float rib=cos(6.283185*thread)*(1.-smoothstep(.18,.6,fwidth(thread)));
+    diffuseColor.rgb*=1.+.12*rib;
+    roughnessFactor=.87+coatVariation;
+  }else if(driverFinishId<5.5){
+    // Raised loops in the towel use the existing woven normal atlas.
+    normal=autoNormal(normal,1.6*slope,-vViewPosition);
+    diffuseColor.rgb*=.86+.31*coat.y;
+    roughnessFactor=.93;
   }
 `
+function dressDriver(mat:T.MeshStandardMaterial){
+  const prepare=mat.onBeforeCompile
+  mat.onBeforeCompile=(shader,r)=>{
+    prepare.call(mat,shader,r)
+    const tag='varying float driverFinishId;\n'
+    shader.vertexShader=tag+shader.vertexShader
+    shader.fragmentShader=tag+shader.fragmentShader
+  }
+  coat(mat,'seat',{coord:'driverFinishId=uv.x*8.;',selector:driverGrade,finish:driverFinish})
+}
 type Part = T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
 
 /** Retain the original glTF lacquer (KHR_materials_clearcoat), baked cavity
@@ -185,7 +218,7 @@ export function dressCoachwork(parts:Iterable<Part>){
     }else if(name==='TaxiLamp'){
       coat(mat,'frosted',{wet:true,finish:diffuser})
     }else if(name==='Driver'){
-      coat(mat,'seat',{selector:driverGrade,finish:driverFinish})
+      dressDriver(mat)
     }else if(name==='Key'){
       coat(mat,'metal',{
         selector:`diffuseColor.g<.15?${vehicleLayer('vinyl')}:uVehicleGrade`,

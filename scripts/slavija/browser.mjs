@@ -54,11 +54,11 @@ try{
   await page.evaluate(forecast,!dry)
   await page.evaluate(async({hz,wish,lag,night,frameRate,record,taxi,shots,film,proof})=>{
     const {pilot}=await import('/scripts/slavija/pilot.mjs')
-    const {start}=await import('/src/slavija.ts')
+    const {start,SlavijaRun}=await import('/scripts/slavija/route.ts')
     const {shiftStart}=await import('/src/taxi/dispatch.ts')
     const {angle,laneOffset}=await import('/src/geo.ts')
-    const {state:s,traffic,trams,mission,view,command,car,input,tick,hud,taxi:shift,passenger}=game
-    const run=mission.run
+    const {state:s,traffic,trams,view,command,car,input,tick,taxi:shift,passenger}=game
+    const run=new SlavijaRun()
     if(view.time!==(night?2:0))view.setTime(night?2:0)
     const a=taxi?shiftStart:start
     const ok=await game.go(a.x,a.z,a.h,true,undefined,true)
@@ -127,6 +127,7 @@ try{
         if(film)action=animate(i)
         else if(record&&i===Math.floor(hz*.67))command('power')
         tick(1/hz)
+        if(!taxi)run.update(1/hz,s)
         for(const e of s.impacts)if(e.energy>0)hits.push([e.id,e.energy,+s.x.toFixed(1),+s.z.toFixed(1)])
         highest=Math.max(highest,Math.abs(s.speed))
         stages.add(shift.stage)
@@ -143,7 +144,7 @@ try{
       return {i,stage:shift.stage,stages:[...stages],door:+door.toFixed(2),reason:shift.reason,earned:shift.book.dinars-initMoney,
         fare:shift.charge,tip:shift.tip,stars:shift.stars,remain:Math.round(shift.remaining),x:+s.x.toFixed(1),z:+s.z.toFixed(1),gate:run.gate,status:run.status,
         speed:+(s.speed*3.6).toFixed(1),gear:s.gear,max:+(highest*3.6).toFixed(1),
-        rain:game.weather.rain,wet:game.weather.wet,hits,damage:hud.damage,passing,shifts,info:run.info,done,events}
+        rain:game.weather.rain,wet:game.weather.wet,hits,damage:shift.book.severity/1000,passing,shifts,info:run.info,done,events}
     }
   },{hz,wish,lag,night,frameRate,record,taxi,shots,film,proof})
   const step=record?1:frameRate

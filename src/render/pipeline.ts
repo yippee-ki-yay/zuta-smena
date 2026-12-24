@@ -134,19 +134,20 @@ export class Pipeline{
   async warmup(scene:T.Scene,cam:T.PerspectiveCamera,q:number,progress:(n:number)=>void){
     this.surfaces.prepare(scene)
     const r=this.r,previous=r.getRenderTarget()
-    const compiling:Promise<T.Object3D>[]=[]
+    const gl=r.getContext()
+    const parallel=gl.getExtension('KHR_parallel_shader_compile')
     try{
       if(this.hdr)r.setRenderTarget(this.world)
-      compiling.push(r.compileAsync(scene,cam))
+      r.compile(scene,cam)
       if(this.hdr){
         // Compile screen passes before the first scene draw. Synchronous
         // linking after that draw would wait for the entire city to render.
         this.configure(this.world.width,this.world.height,q)
-        if(q)compiling.push(r.compileAsync(this.scatter.mesh,cam))
+        if(q)r.compile(this.scatter.mesh,cam)
         for(const m of [this.ao,this.resolve,this.down,this.present]){
           this.card.material=m
           if(m===this.present)r.setRenderTarget(null)
-          compiling.push(r.compileAsync(this.card,this.camera))
+          r.compile(this.card,this.camera)
         }
       }
     }finally{
@@ -154,26 +155,34 @@ export class Pipeline{
     }
     // Stage the largest images before the first draw. Texture conversion
     // in the middle of a render can synchronise pending GPU work.
+    progress(.1)
     const images=Object.values(this.palette.textures)
+    let start=performance.now()
     for(let i=0;i<images.length;i++){
       r.initTexture(images[i])
-      progress(.42*(i+1)/images.length)
-      if(i%4===3)await new Promise<void>(resolve=>setTimeout(resolve,0))
-    }
-    await Promise.all(compiling)
-    progress(.5)
-    // Some WebGL drivers still resolve uniforms synchronously after the
-    // parallel compile event. Prime these in short batches while the title
-    // is up so the browser can repaint and animate between batches.
-    const programs=r.info.programs?.slice()??[]
-    let start=performance.now()
-    for(let i=0;i<programs.length;i++){
-      if(programs[i].usedTimes>0)programs[i].getUniforms()
-      if(performance.now()-start>=32){
-        progress(.5+.5*(i+1)/programs.length)
+      progress(.1+.36*(i+1)/images.length)
+      if(performance.now()-start>=16){
         await new Promise<void>(resolve=>setTimeout(resolve,0))
         start=performance.now()
       }
+    }
+    // Prime uniforms as each linked program becomes available. Waiting for
+    // the slowest shader before starting this work left the bar stuck.
+    const pending=new Set(r.info.programs)
+    const total=pending.size
+    while(pending.size){
+      if(gl.isContextLost())throw new Error('Graphics context lost')
+      start=performance.now()
+      for(const program of pending){
+        if(program.usedTimes>0){
+          if(parallel&&!gl.getProgramParameter(program.program,parallel.COMPLETION_STATUS_KHR))continue
+          program.getUniforms()
+        }
+        pending.delete(program)
+        if(performance.now()-start>=16)break
+      }
+      progress(.46+.54*(1-pending.size/total))
+      if(pending.size)await new Promise<void>(resolve=>setTimeout(resolve,8))
     }
   }
   // ANGLE can defer final native pipeline creation until the first draw.

@@ -25,12 +25,12 @@ const paints=[
 ]
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
- ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Pause','Esc','P']
+ ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Settings','Esc','P']
 ]
 const extraKeys=[
- ['Skip or cancel','Backspace'],['Recover or retry','R'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
+ ['Skip or cancel','Backspace'],['Recover','R'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
- ['Look around','Mouse'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X'],['Survive Slavija','J']
+ ['Look around','Mouse'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
@@ -59,8 +59,8 @@ export class Menu {
   ){
     this.root.className='veil'
     this.root.id='menu';this.root.hidden=true
-    this.root.innerHTML=`<div class="settings-panel" role="dialog" aria-modal="true" aria-label="Paused">
-      <div class="menu-heading">${logo}${button('full','fullscreen','Full screen (Alt + Enter)')}${button('closeMenu','close','Close pause menu')}</div>
+    this.root.innerHTML=`<div class="settings-panel" role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="menu-heading">${logo}${button('full','fullscreen','Full screen (Alt + Enter)')}${button('closeMenu','close','Close settings')}</div>
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
         <button id="showMap" class="subtle">${icon('map',18)} City map</button>
         <button id="repair" class="subtle">${icon('undo',17)} Recover</button></div>
@@ -75,7 +75,7 @@ export class Menu {
         <details id="moreSettings"><summary>Taxi, traffic &amp; extras</summary>
         <div class="paints"><span>Yugo 45 Taxi</span>${paints.map(([name,color])=>`<button aria-label="${name}" title="${name}" data-paint="${color}" style="--paint:${color}"></button>`).join('')}</div>
         ${slider('trafficDensity','Traffic')}${slider('peopleDensity','Pedestrians')}
-        <div class="mission-row"><button id="replay" class="subtle">${icon('circle',17)} Survive Slavija</button><button id="free" class="subtle">${icon('car',17)} Free drive</button><button id="photo" class="subtle">${icon('download',17)} Save a photo</button></div>
+        <div class="extras-row"><button id="free" class="subtle">${icon('car',17)} Free drive</button><button id="photo" class="subtle">${icon('download',17)} Save a photo</button></div>
         </details>
       </div>
       <div class="tab-page" hidden>
@@ -88,8 +88,8 @@ export class Menu {
           <p>With Manual + clutch, hold Shift to start, shift or stop. Ease off Shift as you accelerate. Press Shift + I after a stall.</p>
           <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Pay for the amount you use on the map.</p>
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
+          <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
-          <p>In the Slavija challenge, pass three exits and take the fourth onto Nemanjina. Press R to retry.</p>
         </details>
         <details><summary>Radio</summary><p>Press K to start Narodna, original Serbian folk. Press V to switch to Turbo, Rap, the cassette deck or your own music. Click the left knob for power, the right knob to tune or the display for stations. Scroll a knob to adjust it. ${import.meta.env.MODE==='patch'?'Use the bracket keys to change tracks.':'Brackets step through stations or tracks. Live FM connects to the broadcaster over the internet when selected.'} Load music plays files from your device.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
@@ -120,7 +120,7 @@ export class Menu {
     }
     document.addEventListener('fullscreenchange',fullscreen)
     fullscreen()
-    for(const [id,k] of Object.entries({full:'fullscreen',replay:'challenge',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',repair:'recover',photo:'photo'})){
+    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',repair:'recover',photo:'photo'})){
       $(id).addEventListener('click',()=>command(k as Action))
     }
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})

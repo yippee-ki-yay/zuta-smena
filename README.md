@@ -38,7 +38,7 @@ The bottom strip shows the controls needed for the current drive. In the default
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, buy nitro or repair |
-| Esc | Pause or change settings |
+| Esc, P | Open Settings and pause the game |
 
 <details>
 <summary>More shortcuts</summary>
@@ -46,6 +46,7 @@ The bottom strip shows the controls needed for the current drive. In the default
 | Control | Action |
 | --- | --- |
 | C | Switch between the driver's seat and chase view |
+| Shift + C | See the driver while stopped. Drag to look around him. Press C or move off to return. |
 | Mouse, Z, B, Y | Look around without clicking, recenter, look back or glance down at the console |
 | 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. |
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
@@ -53,7 +54,6 @@ The bottom strip shows the controls needed for the current drive. In the default
 | Backspace | Skip an offer or cancel an active ride |
 | K, V, [ and ] | Stereo power, radio controls or previous and next tracks |
 | R | Recover the car. After a write-off, start a new shift. |
-| J | Start the optional Slavija challenge |
 | Comma, period, slash | Left indicator, right indicator or hazards |
 | T, L | Cycle the time of day or override automatic headlights |
 | Alt + Enter, O, U, X | Fullscreen, mute, hide the display or save a photo |
@@ -94,6 +94,8 @@ On a standard gamepad, click the left stick for the horn, press the upper face b
 Wait at the first offer for about seven seconds to see the driver take a drag. He rolls down the left window, exhales and flicks the ash outside. The gesture repeats at irregular intervals while parked or cruising steadily. Steering, braking hard or using the controls takes priority. He only glances toward the window when parked. Reduced motion turns off the smoke, flying ash and automatic glance.
 
 The arms use fixed-length upper arms and forearms, with a moving shoulder and a small delay in each elbow's response. The wrist flexes as the fingers change grip. The [Casio A168WA-1](https://www.casio.com/intl/watches/casio/product.A168WA-1/) model follows the same patch of skin as the forearm turns. It shares the game clock, pauses with the shift and lights up at night.
+
+The exterior driver is sculpted in `scripts/yugo_driver.py`. Rebuild the Yugo and seated character together with `blender -b --factory-startup --python-exit-code 1 -P scripts/yugo.py`. The single Driver mesh uses vertex colours for baked shading and a UV channel for the finish and head masks. The game adds the animated arms, hands and watch.
 
 Run `node scripts/driver/hands.mjs` and `node scripts/driver/forearm.mjs` to rebuild the nine hand poses and skin texture. The watch is built in Three.js. With Vite running and FFmpeg on the path, `node scripts/driver/film.mjs --gestures` records the preview at 60 fps with the game's audio. The [earlier cockpit film](artifacts/Yugo-driver.mp4) and [driver comparison](artifacts/Yugo-driver.html) show the previous rig.
 
@@ -148,6 +150,8 @@ A warning appears before you drive out of the service area. Past the line the ga
 
 ## Graphics
 
+The shift starts at night. Every 90 seconds of active play the light changes, cycling through afternoon, golden hour and night. Choose a time in **Settings** or press **T** to start a fresh 90 seconds at that time.
+
 Press **Esc** to change **Graphics**, **Motion blur** or the time of day. Motion blur follows the system’s reduced-motion preference until you set it yourself. Use **X** for a clean PNG with eight subpixel samples and the shutter effect off on HDR-capable hardware.
 
 As you drive, the map workers group dense buildings into smaller areas within each 512 m tile. Each camera, mirror and headlight can skip areas outside its view. The groups share the original vertex buffers and include the full extent of overhanging roofs and balconies.
@@ -166,12 +170,18 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
-Version 0.7.1 keeps the driving changes from 0.7.0 and separates the rendered bridge structure from the road profiles. Map workers and the standalone geometry check can load the profiles without pulling in the lighting and material modules.
+Version 0.8.4 gives nearby apartments different shutter colours and heights, window boxes, trailing ivy and laundry. [Start in Dorćol](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=dorcol) to see the balconies on Dubrovačka.
+
+Version 0.8.3 added Turbo and Rap alongside Narodna, Serbian radio hosts and new cab dialogue. Press **V** to choose a station.
+
+Version 0.8.2 adds 3D air conditioners, projecting window frames, shutters and balcony railings to nearby apartments. [Start on Dubrovačka in Dorćol](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=dorcol) for a street-level view of the new details.
+
+Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. [Start outside Maxi Go](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=maxi) with pedestrians enabled to see shoppers walk through the automatic doors and browse the aisles.
 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.7.1 npm run build:patch
+PCH_VERSION=0.8.4 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

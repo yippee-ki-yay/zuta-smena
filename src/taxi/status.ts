@@ -63,7 +63,7 @@ export class ShiftStatus{
       $('hud').classList.remove('knockout')
       $('world').focus({preventScroll:true})
     }
-    root.hidden=t.challenge.status!=='off'||t.wrecked
+    root.hidden=t.wrecked
     if(root.hidden)return
     if(b.dinars!==this.last){
       if(this.last<0||b.dinars<this.last)this.cash=b.dinars
