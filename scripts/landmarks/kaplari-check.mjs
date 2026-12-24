@@ -25,10 +25,17 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{if(!r.ok()&&r.status()!==304)errors.push([r.status(),r.url()])})
   await page.routeWebSocket(/^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\//,ws=>ws.send(JSON.stringify({type:'connected'})))
-  const entry=new URL(url)
-  entry.searchParams.set('street','kaplari')
-  await page.goto(entry.href,{waitUntil:'domcontentloaded'})
+  await page.goto(url,{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.game,null,{timeout:95000})
+  // The game has no start on a chosen street. The development build places
+  // the taxi at the guide's curb point for this check.
+  assert.ok(await page.evaluate(async()=>{
+    const {streetStarts}=await import('/src/places.ts')
+    const p=streetStarts.get('kaplari'),g=window.game
+    if(!await g.go(p.x,p.z,p.heading))return false
+    g.taxi.resume(g.state)
+    return true
+  }),'the taxi could not be placed on Šest kaplara')
   const result=await page.evaluate(async()=>{
     const {kaplariSites:sites,kaplariTrees:trees}=await import('/src/landmarks/kaplari.sites.ts')
     const {view,city,roads,state}=game

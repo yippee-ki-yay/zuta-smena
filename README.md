@@ -2,7 +2,7 @@
 
 Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions before the timer runs out. A clean trip earns more dinars. People may change the plan on the way.
 
-[Play Žuta Smena](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/) · [Start at Branko’s Bridge](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=savamala) · [Drive Jurija Gagarina](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=gagarina)
+[Play Žuta Smena](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/)
 
 ![The yellow Yugo at the Delta City crossing at night](docs/jurija-gagarina.webp)
 
@@ -156,9 +156,9 @@ The 120 Hz model calculates spring and damper forces, weight transfer, wheel rot
 
 *Game reconstruction. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
 
-Start at [Karađorđeva](http://127.0.0.1:5173/?street=savamala) to take the uphill branch under the bridge. The masonry pier separates it from the street by the river. The upper lanes meet Brankova at grade. Across the Sava, Bulevar Mihajla Pupina climbs over both lanes of Sajmište. [Bridge notes and checks](scripts/spans/README.md) describe the terrain corrections and photographic references.
+Drive to Karađorđeva to take the uphill branch under the bridge. The masonry pier separates it from the street by the river. The upper lanes meet Brankova at grade. Across the Sava, Bulevar Mihajla Pupina climbs over both lanes of Sajmište. [Bridge notes and checks](scripts/spans/README.md) describe the terrain corrections and photographic references.
 
-Start at [Jurija Gagarina](http://127.0.0.1:5173/?street=gagarina) for the shops and tram platforms at Belvil. The 34 additions between the station and Blok 45 include Delta City, A Blok, the old Blok 70 market, Pijaca Blok 44, Petica and the fuel stations. The market appears in its pre-fire form. The bus station combines several stages of construction. See the [site notes](scripts/landmarks/README.md) for reference dates and approximations.
+Drive to Jurija Gagarina for the shops and tram platforms at Belvil. The 34 additions between the station and Blok 45 include Delta City, A Blok, the old Blok 70 market, Pijaca Blok 44, Petica and the fuel stations. The market appears in its pre-fire form. The bus station combines several stages of construction. See the [site notes](scripts/landmarks/README.md) for reference dates and approximations.
 
 The local [radio film](artifacts/Zuta-Smena-Narodna.mp4) shows a pass and samples all three instrumentals. An Audi Q3 starts with a clear adjacent lane. The normal traffic logic responds to **F**. The two [bridge](artifacts/Brankov-most.html) and [boulevard](artifacts/Jurija-Gagarina.html) comparisons let you drag between versions 0.6.0 and 0.7.0.
 
@@ -166,16 +166,16 @@ The local [radio film](artifacts/Zuta-Smena-Narodna.mp4) shows a pass and sample
 
 [Watch seven short drives](artifacts/Zuta-Smena-streets.mp4) or [browse all 118 new sites](artifacts/Belgrade-buildings.md). The index links all 333 mapped outlines to OpenStreetMap and lists the reference notes for each stretch. The video uses a fixed 30 fps capture from the game with the original Dorćol 7 cassette.
 
-Open the [street tour](artifacts/Belgrade-streets.html) to compare 82 views in daylight or at night. Select **Compare** and drag the divider between the two game versions. The file works offline. **Drive this street** starts the taxi on a nearby road in the unlisted release. **Street View** requests a nearby panorama in a separate Google Maps tab. The available camera, season and date can differ. The [model notes](scripts/landmarks/README.md) document the mapped outlines, photographs and approximations for each stretch.
+Open the [street tour](artifacts/Belgrade-streets.html) to compare 82 views in daylight or at night. Select **Compare** and drag the divider between the two game versions. The file works offline. **Drive this street** opens the unlisted release at the usual shift start. The game no longer starts on a chosen street. **Street View** requests a nearby panorama in a separate Google Maps tab. The available camera, season and date can differ. The [model notes](scripts/landmarks/README.md) document the mapped outlines, photographs and approximations for each stretch.
 
-Press **M** between fares and search in Latin or Cyrillic. A direct street link also works by adding `?street=vasina` to the game address. The link selects a road for a new pickup. With no street parameter, the game uses the normal shift start or saved stop.
+Press **M** between fares and search in Latin or Cyrillic, then set a route and drive there. The game always uses the normal shift start or the saved stop. The address takes no street, and the map does not move the taxi.
 
-| District | Local launch links |
+| District | Streets to search for |
 |---|---|
-| Savamala | [Karađorđeva](http://127.0.0.1:5173/?street=savamala) |
-| City centre | [Vasina](http://127.0.0.1:5173/?street=vasina), [Studentski trg](http://127.0.0.1:5173/?street=studenti), [PMF passage](http://127.0.0.1:5173/?street=prolaz), [Uzun Mirkova](http://127.0.0.1:5173/?street=uzun), [Kolarčeva](http://127.0.0.1:5173/?street=kolarceva), [Makedonska](http://127.0.0.1:5173/?street=makedonska), [Nušićeva](http://127.0.0.1:5173/?street=nusiceva), [Francuska](http://127.0.0.1:5173/?street=francuska) |
-| Dorćol | [Kralja Petra](http://127.0.0.1:5173/?street=petar), [Cara Dušana](http://127.0.0.1:5173/?street=dusan) |
-| Novi Beograd | [Jurija Gagarina](http://127.0.0.1:5173/?street=gagarina), [Šest kaplara](http://127.0.0.1:5173/?street=kaplari), [Mihajla Pupina](http://127.0.0.1:5173/?street=pupin), [Novi Merkator](http://127.0.0.1:5173/?street=merkator), [Bulevar umetnosti](http://127.0.0.1:5173/?street=umetnosti), [Zorana Đinđića](http://127.0.0.1:5173/?street=zorana) |
+| Savamala | Karađorđeva |
+| City centre | Vasina, Studentski trg, PMF passage, Uzun Mirkova, Kolarčeva, Makedonska, Nušićeva, Francuska |
+| Dorćol | Kralja Petra, Cara Dušana |
+| Novi Beograd | Jurija Gagarina, Šest kaplara, Mihajla Pupina, Novi Merkator, Bulevar umetnosti, Zorana Đinđića |
 
 ## Weather and driving area
 
@@ -183,7 +183,7 @@ The [night tour](artifacts/Belgrade-tour.html) opens offline. Click a yellow dot
 
 Every shift starts at 22:00. The first shower builds after 45–65 seconds of active play. The wipers, rain sounds, headlights, visibility and reflections follow the weather. Rain eases before the road dries, so leave extra braking room. The wipers park inside tunnels. Opening the map or pausing freezes the simulation and the weather.
 
-**M** opens the area overview. A dashed border encloses Novi Beograd, the centre, Dorćol, Banovo brdo, western Karaburma and portions of Vračar and Voždovac. The zone follows the supplied map with a small extension south to keep Požeška and the Banovo brdo stops connected. The three Sava road crossings stay in service. The map zooms to the trip while you have a passenger. Search works with Latin or Cyrillic names. Set a route, relocate or pay for repairs between fares.
+**M** opens the area overview. A dashed border encloses Novi Beograd, the centre, Dorćol, Banovo brdo, western Karaburma and portions of Vračar and Voždovac. The zone follows the supplied map with a small extension south to keep Požeška and the Banovo brdo stops connected. The three Sava road crossings stay in service. The map zooms to the trip while you have a passenger. Search works with Latin or Cyrillic names. Set a route or pay for repairs between fares. The map does not move the taxi: every street is reached by driving there.
 
 A warning appears before you drive out of the service area. Past the line the game returns the taxi to an inward lane, respecting one-way roads. The passenger, fare, balance and vehicle damage carry over. A strip of scenery beyond the perimeter keeps exits visible from the city.
 
@@ -215,13 +215,13 @@ Version 0.9.2 rebuilds the road levels at Autokomanda. The motorway runs in a cu
 
 Version 0.9.1 models thirteen more places, among them the Partizan stadium, Sajam Hala 1, Novo groblje, Vukov spomenik, Tašmajdan and its pools, the Zeleni venac, Bajlonijeva and Đeram markets, and Autokomanda. Pedestrians have new shapes, clothes, phones and conversations. The steering is sharper, the tyres leave skid marks, and cars and people catch the light of the street lamps they pass. The covered lane on Dvadeset sedmog marta is open to traffic.
 
-Version 0.8.4 gives nearby apartments different shutter colours and heights, window boxes, trailing ivy and laundry. [Start in Dorćol](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=dorcol) to see the balconies on Dubrovačka.
+Version 0.8.4 gives nearby apartments different shutter colours and heights, window boxes, trailing ivy and laundry. Drive to Dubrovačka in Dorćol to see the balconies.
 
 Version 0.8.3 added Turbo and Rap alongside Narodna, Serbian radio hosts and new cab dialogue. Press **V** to choose a station.
 
-Version 0.8.2 adds 3D air conditioners, projecting window frames, shutters and balcony railings to nearby apartments. [Start on Dubrovačka in Dorćol](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=dorcol) for a street-level view of the new details.
+Version 0.8.2 adds 3D air conditioners, projecting window frames, shutters and balcony railings to nearby apartments. Drive to Dubrovačka in Dorćol for a street-level view of the new details.
 
-Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. [Start outside Maxi Go](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=maxi) with pedestrians enabled to see shoppers walk through the automatic doors and browse the aisles.
+Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. Drive to Maxi Go on Bulevar Vudroa Vilsona with pedestrians enabled to see shoppers walk through the automatic doors and browse the aisles.
 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 

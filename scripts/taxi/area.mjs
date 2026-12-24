@@ -45,7 +45,7 @@ async function search(term,expected,slug){
   await wait(100)
   const info=await page.innerText('#placeInfo')
   assert.match(info,/by road|You’re here/,expected+': '+info)
-  assert.ok(await page.locator('#goPlace').isEnabled())
+  assert.equal(await page.locator('#goPlace').count(),0,'the map must not offer to move the taxi')
   checks.push({term,title:expected,info})
   if(slug)await screenshot(slug+'-route')
 }
@@ -83,7 +83,15 @@ try{
     ]){
       await open()
       await search(place,place)
-      await click('#goPlace')
+      // The map has no way to move the taxi. Only the development build can
+      // put it at a place, for these captures.
+      const spot=await page.evaluate(()=>{
+        const p=window.game?.atlas.results[0]
+        return p&&{x:p.x,z:p.z,heading:p.heading}
+      })
+      await close()
+      if(!spot){console.log(slug,'not captured: this build cannot place the taxi');continue}
+      assert.ok(await page.evaluate(p=>window.game.go(p.x,p.z,p.heading),spot),place)
       await wait(100)
       await page.locator('#splash').waitFor({state:'hidden',timeout:50000})
       await wait(1200)

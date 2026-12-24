@@ -8,14 +8,14 @@ import { level } from '../src/spans/decks'
 import { Builder } from '../src/mesh'
 import type { Collider } from '../src/physics'
 import { streetLevel } from '../src/landmarks/ground-plans'
-import { streetStarts,streetFromLink,PlaceBook } from '../src/places'
+import * as places from '../src/places'
+import { streetStarts,PlaceBook } from '../src/places'
 import { makeFare,approach } from '../src/taxi/dispatch'
 import {roads} from './roads'
 
-test('Street links and map searches land on the same named roads and can offer a reachable pickup',()=>{
+test('Guide streets and map searches land on the same named roads and can offer a reachable pickup',()=>{
   const book=new PlaceBook(roads)
   for(const [slug,p] of streetStarts){
-    assert.equal(streetFromLink('?street='+slug),p)
     assert.equal(book.search(p.title,{x:790,z:206})[0],p)
     const start=roads.place(p.x,p.z,p.heading)!
     const expected=({'vasina':'Vase Čarapića','merkator':'Bulevar umetnosti','kaplari':'Milentija Popovića','prolaz':'Studentski trg'} as Record<string,string>)[slug]??p.title
@@ -25,9 +25,14 @@ test('Street links and map searches land on the same named roads and can offer a
     const fare=makeFare(roads,start,2,undefined,1)
     assert.ok(fare&&approach(roads,start,fare.pickup),slug)
   }
-  for(const query of ['','?street=','?x=vasina','?street=unlisted','?street=12%2C15','?street=toString']){
-    assert.equal(streetFromLink(query),undefined)
-  }
+})
+test('nothing in the game address or on the map can place the taxi',()=>{
+  assert.equal('streetFromLink' in places,false)
+  const main=readFileSync('src/main.ts','utf8'),map=readFileSync('src/city-map.ts','utf8')
+  assert.doesNotMatch(main,/location\.(search|hash)|URLSearchParams/)
+  assert.doesNotMatch(map,/goPlace|Start here/)
+  // The development build keeps its own hook for captures and checks.
+  assert.match(main,/import\.meta\.env\.DEV\)Object\.assign\(window,\{game:\{go,/)
 })
 
 test('Both Studentski trg lanes clear the two covered passages and the open court at PMF',()=>{

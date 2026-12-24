@@ -29,9 +29,8 @@ import {rebuildPrice} from './taxi/ledger'
 import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
-import {Navigation,routeBetween,type Destination} from './navigation'
+import {Navigation,routeBetween} from './navigation'
 import {CityMap} from './city-map'
-import {streetFromLink,streetStarts} from './places'
 import {Hud,cameras,$,set} from './hud'
 import {Input,type Action} from './input'
 import {Menu,settings,persist,modes,modeNames,type Preferences} from './menu'
@@ -118,7 +117,7 @@ async function run(){
   const cloud=new CloudSave((window as {patch?:PatchApi}).patch,taxi.book,()=>accountChanged())
   await cloud.connect()
   for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
-  const atlas=new CityMap(roads,state,nav,()=>change('drive'),jump,note,taxi,command)
+  const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
   const fresh=new Refreshments(()=>tune())
   const tune=()=>physics.tune(setupOf(taxi.book.perks,fresh.rakija>0,fresh.coffee>0))
@@ -435,9 +434,6 @@ async function run(){
       if(ok)note('Towed to '+site.name+(cost?' · −'+rsd(cost):' · no charge this time'))
     })
   }
-  function jump(p:Destination){
-    go(p.x,p.z,p.heading,p.title==='Narodna skupština').then(ok=>{if(ok)note(p.title)})
-  }
   async function beginShift(restart:boolean,retry=false){
     nav.clear()
     const stop=first&&!restart&&taxi.book.rides?taxi.resumeStop:undefined
@@ -531,14 +527,9 @@ async function run(){
   }
   syncSettings()
   physics.setTransmission(prefs.transmission)
-  const street=streetFromLink(location.search)
-  if(street&&!taxi.book.totaled&&await go(street.x,street.z,street.heading)){
-    // An explicit street link starts on that road and offers a local
-    // pickup. The usual URL still starts with Mila or resumes the shift.
-    taxi.resume(state)
-    if(street===streetStarts.get('maxi'))view.orbit=1.42
-    if(street===streetStarts.get('dorcol')){view.mode=0;view.orbit=2.48;view.tilt=-.15}
-  }else await beginShift(false)
+  // Every shift starts with Mila or resumes at its last stop. Nothing in
+  // the address or on the map places the taxi anywhere else.
+  await beginShift(false)
   busy=true
   trams.prime(state,view.time===2||weather.headlights)
   await view.pipeline.warmup(view.scene,view.camera,view.quality,n=>progress(.60+n*.24,'Lighting the streets…'))

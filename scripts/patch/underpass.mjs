@@ -1,11 +1,11 @@
-// Verify both player cameras on a release without using dev-only scene access.
-// Pass a game URL and optionally set EXPECT_RELEASE to the published Patch ID.
+// Verify both player cameras under Brankov most. The game has no start on a
+// chosen street, so the development build places the taxi on Karađorđeva and
+// this check needs a local Vite server. Leave EXPECT_RELEASE unset there.
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const base = new URL(process.argv[2] || 'http://127.0.0.1:5173/'),
   expected = process.env.EXPECT_RELEASE
-base.search = '?street=savamala'
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -34,6 +34,18 @@ try {
     })
     const shot = name => tab.screenshot({ path: dir + '/' + mode + '-' + name + '.jpg', quality: 94 })
     await tab.goto(base.href, { waitUntil: 'domcontentloaded' })
+    await tab.locator('#splash').waitFor({ state: 'hidden', timeout: 55000 })
+    await tab.locator('.vozi-phone[data-state="offer"]').waitFor({ state: 'attached' })
+    const placed = await tab.evaluate(async () => {
+      const g = window.game
+      if (!g) return false
+      const { streetStarts } = await import('/src/places.ts')
+      const p = streetStarts.get('savamala')
+      if (!(await g.go(p.x, p.z, p.heading))) return false
+      g.taxi.resume(g.state)
+      return true
+    })
+    assert.ok(placed, 'only a development build can place the taxi on Karađorđeva')
     await tab.locator('#splash').waitFor({ state: 'hidden', timeout: 55000 })
     await tab.locator('.vozi-phone[data-state="offer"]').waitFor({ state: 'attached' })
     await tab.keyboard.press('Enter')

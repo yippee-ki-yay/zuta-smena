@@ -1,5 +1,6 @@
-// Load actual street links in a fresh guest session. No game internals are
-// needed on a release. The app's accessible phone label reports our road.
+// Start on each guide street in a fresh guest session and drive off. The game
+// has no start on a chosen street, so the development build places the taxi.
+// This check needs a local Vite server and cannot run against a release.
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {streetStarts} from '../../src/places.ts'
@@ -30,12 +31,18 @@ try{
   for(const [id,point] of streetStarts){
     if(!matches.test(id))continue
     slug=id
-    const url=new URL(base)
-    url.searchParams.set('street',slug)
     const time=Date.now()
     console.log('Loading',slug)
-    const response=await page.goto(url.href,{waitUntil:'domcontentloaded'})
+    const response=await page.goto(base,{waitUntil:'domcontentloaded'})
     assert.ok(response?.ok(),'HTTP '+response?.status())
+    await page.locator('#splash').waitFor({state:'hidden'})
+    await wait('offer')
+    assert.ok(await page.evaluate(async p=>{
+      const g=window.game
+      if(!g||!await g.go(p.x,p.z,p.heading))return false
+      g.taxi.resume(g.state)
+      return true
+    },{x:point.x,z:point.z,heading:point.heading}),'only a development build can place the taxi on '+slug)
     await page.locator('#splash').waitFor({state:'hidden'})
     await wait('offer')
     await page.waitForTimeout(830)

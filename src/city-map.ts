@@ -19,14 +19,12 @@ export class CityMap {
   private input:HTMLInputElement
   private results:Destination[]=[]
   private loading=false
-  private selected?:Destination
   private resize=new ResizeObserver(()=>{if(!this.root.hidden)this.chart?.resize()})
   constructor(
     private roads:Roads,
     private player:VehicleState,
     private nav:Navigation,
     close:()=>void,
-    private jump:(p:Destination)=>void,
     private note:(s:string)=>void,
     private taxi:TaxiShift,
     private command:(action:Action)=>void
@@ -59,8 +57,7 @@ export class CityMap {
         <article id="selection" hidden>
           <div class="selected-head"><div><small id="placeType"></small><h3 id="placeTitle"></h3></div>${button('deselect','close','Clear selection')}</div>
           <div id="placeInfo"></div>
-          <div class="plan-actions"><button type="button" id="setRoute" class="primary">${icon('route',16)} Set route</button>
-          <button id="goPlace" type="button" class="subtle">${icon('car',16)} Start here</button></div>
+          <div class="plan-actions"><button type="button" id="setRoute" class="primary">${icon('route',16)} Set route</button></div>
         </article>
         <button id="clearRoute" type="button" class="subtle" hidden>${icon('close',15)} End navigation</button>
         <div class="map-foot"><span id="mapTip">Pick a street on the map or search above.</span>
@@ -108,11 +105,6 @@ export class CityMap {
       close()
       this.note('Route to '+this.chart.route.destination.title)
     }
-    $('goPlace').onclick=()=>{
-      if(!this.selected||taxi.active)return
-      const p=this.selected
-      this.nav.clear();close();this.jump(p)
-    }
     this.resize.observe(this.root)
   }
   get visible(){return !this.root.hidden}
@@ -126,7 +118,6 @@ export class CityMap {
     this.trip()
     this.baseRoute(true)
     this.input.value=''
-    this.selected=undefined
     $('clearRoute').hidden=!this.nav.route
     $('selection').hidden=true
     this.root.classList.remove('has-choice','searching')
@@ -221,7 +212,6 @@ export class CityMap {
     this.select(value??{title:q.seg.road.name||'Map pin',detail:coords.lat.toFixed(5)+'° N · '+coords.lon.toFixed(5)+'° E',x:p.x,z:p.z},false)
   }
   private deselect(){
-    this.selected=undefined
     this.baseRoute(true)
     $('selection').hidden=true
     this.root.classList.remove('has-choice')
@@ -231,7 +221,6 @@ export class CityMap {
     this.input.blur();this.root.classList.remove('searching')
     const map=this.chart!
     const s=this.player
-    this.selected=d
     const route=routeBetween(this.roads,s,d)
     map.future=undefined
     const here=route&&route.distance<16&&dist(s,d)<22
@@ -248,10 +237,9 @@ export class CityMap {
     const point=this.roads.place(d.x,d.z,d.heading)
     const label=point?.road.name
     const access=label&&label!==d.title?' · '+label:''
-    const info=!point?'No road close enough to start here':here?'You’re here':route?lengthLabel(route.distance)+' by road'+access:'Route unavailable'+access
+    const info=!point?'No road close enough':here?'You’re here':route?lengthLabel(route.distance)+' by road'+access:'Route unavailable'+access
     set('placeInfo',info)
     $<HTMLButtonElement>('setRoute').disabled=this.taxi.active||!route||!!here
-    $<HTMLButtonElement>('goPlace').disabled=this.taxi.active||!point||!inside(point.x,point.z,26)
     this.root.querySelectorAll('.place-row').forEach((row,i)=>row.classList.toggle('selected',this.results[i]===d))
   }
 }

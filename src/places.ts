@@ -10,7 +10,7 @@ function curb(id:string,title?:string,alias=''){
   const p=stops.find(a=>a.id===id)!
   return pick(title||p.title,p.district+' · '+p.street,p.x,p.z,p.heading,alias)
 }
-// Curb starts for the street guide and map. Each start resolves to a
+// Curb points for the street guide and the map search. Each resolves to a
 // driveable lane through Roads.place, even on divided boulevards.
 export const streetStarts=new Map<string,Destination>([
   ['kolarceva',pick('Kolarčeva','Trg republike · Terazije',38.2,-595.4,.36,'Beogradski sat Naumović Lindt')],
@@ -33,9 +33,6 @@ export const streetStarts=new Map<string,Destination>([
   ['maxi',pick('Bulevar Vudroa Vilsona','Maxi Go · Slatko Srce',-764.78,612.16,-2.499,'market supermarket waterfront')],
   ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
 ])
-export function streetFromLink(query:string){
-  return streetStarts.get(new URLSearchParams(query).get('street')??'')
-}
 export const drives=[
   pick('Narodna skupština','Trg Nikole Pašića',319,-186,2.33,'parliament national assembly skupstina'),
   pick('Trg republike','Stari grad',39,-589,0,'republic square national museum pozorište'),
