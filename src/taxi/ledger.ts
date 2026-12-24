@@ -26,6 +26,8 @@ export class ShiftBook{
   fuel=tankLitres
   private savedFuel=tankLitres
   lastStop=''
+  /** Number of the last rider dropped. Skipped offers use up numbers, so it can run ahead of the ride count. */
+  lastFare=0
   dents:[number,number,number][]=[]
   constructor(){
     try{
@@ -41,6 +43,7 @@ export class ShiftBook{
       if(Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity)this.nitro=this.savedNitro=p.nitro
       if(Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=tankLitres)this.fuel=this.savedFuel=p.fuel
       if(typeof p.lastStop==='string')this.lastStop=p.lastStop
+      if(Number.isSafeInteger(p.lastFare)&&p.lastFare>=0)this.lastFare=p.lastFare
       if(p.damage&&Array.isArray(p.dents))this.dents=p.dents.filter((a:unknown)=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.abs(a[0])<4&&Math.abs(a[1])<5&&a[2]>.026&&a[2]<=1).slice(-24)
     }catch{/* The shift works in private browsing too. */}
   }
@@ -118,11 +121,12 @@ export class ShiftBook{
   }
   restart(){
     const {best,career}=this
-    Object.assign(this,fresh(),{best,career,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',dents:[]})
+    Object.assign(this,fresh(),{best,career,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',lastFare:0,dents:[]})
     this.save()
   }
-  credit(amount:number,stars:number,stop=''){
+  credit(amount:number,stars:number,stop='',fare=0){
     this.lastStop=stop
+    this.lastFare=Math.max(this.lastFare,fare)
     this.rides++;this.stars+=stars
     this.dinars+=amount;this.gross+=amount;this.career+=amount
     this.best=Math.max(this.best,this.gross)

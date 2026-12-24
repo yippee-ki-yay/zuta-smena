@@ -304,7 +304,9 @@ export class TaxiShift{
   resume(s:Position){
     const last=this.resumeStop
     this.rides.clear()
-    this.serial=Math.max(1,this.book.rides)
+    // Carry on after the last rider dropped, whose number is ahead of the
+    // ride count once an offer has been skipped.
+    this.serial=Math.max(1,this.book.rides,this.book.lastFare)
     this.enter(this.book.totaled?'wrecked':'off')
     if(this.wrecked)return
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1)
@@ -387,7 +389,7 @@ export class TaxiShift{
     this.tip=this.stars>=4&&this.remaining>this.budget*.13?10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10):0
     this.charge=this.fare.price
     this.tip+=this.story.bonus+this.passes.tips
-    this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id)
+    this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id)
     this.enter('receipt')
     this.sound('success')
   }

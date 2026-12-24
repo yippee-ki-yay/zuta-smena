@@ -172,6 +172,49 @@ test('the same second fare resumes after reload, and cancelling and retrying can
   assert.equal(amount,b.fare.price)
   assert.equal(b.fare.drop.id,'republika')
 })
+test('after a skipped offer and a reload, the next offer is not the rider just dropped',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  let saved=''
+  try{
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem:(_:string,s:string)=>saved=s,getItem:()=>saved}})
+    const {t}=begin()
+    board(t);let s=finish(t)
+    assert.ok(t.offer(s))
+    const skipped=t.fare.id
+    assert.ok(t.offer(s))
+    assert.equal(t.fare.id,skipped+1)
+    const q=board(t,s)
+    pass(t,q,11)
+    if(t.via)pass(t,car(t.via),3)
+    s=finish(t)
+    assert.deepEqual([t.book.rides,t.book.lastFare],[2,3])
+    // A reload reads the shift back from storage.
+    const b=new TaxiShift(roads)
+    assert.deepEqual(b.book,t.book)
+    b.resume(s)
+    assert.equal(b.stage,'offer')
+    assert.equal(b.fare.id,4)
+    assert.notEqual(b.fare.name,t.fare.name)
+    // Without a reload the same offer comes next.
+    assert.ok(t.offer(s))
+    assert.deepEqual([t.fare.id,t.fare.name],[b.fare.id,b.fare.name])
+    // A save from before the number was kept still loads, counting from the rides.
+    const values=JSON.parse(saved)
+    delete values.lastFare
+    saved=JSON.stringify(values)
+    const c=new TaxiShift(roads)
+    assert.deepEqual([c.book.rides,c.book.dinars,c.book.lastFare],[2,t.book.dinars,0])
+    c.resume(s)
+    assert.equal(c.fare.id,3)
+    // A new shift starts the count again.
+    b.restart()
+    assert.equal(b.book.lastFare,0)
+    assert.equal(JSON.parse(saved).lastFare,0)
+  }finally{
+    if(old)Object.defineProperty(globalThis,'localStorage',old)
+    else Reflect.deleteProperty(globalThis,'localStorage')
+  }
+})
 test('missed pickup, expired driving timer and manual cancellation do not award cash',()=>{
   const {t}=begin()
   t.accept(car(shiftStart))
