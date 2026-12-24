@@ -3,7 +3,7 @@ import {angle,clamp,delta,dist,factor,mix,type XZ} from '../geo'
 import type {VehicleState,Collider} from '../physics'
 import type {City} from '../city'
 import type {TaxiShift} from './dispatch'
-import {PassengerRig,ease,V} from './passenger-rig'
+import {PassengerRig} from './passenger-rig'
 import {PassengerDetail} from './passenger-detail'
 import {PassengerPose} from './passenger-pose'
 import {Fabric} from '../people/model'
@@ -67,7 +67,7 @@ class Relative{
   private flowers?:T.Group
   constructor(scene:T.Scene,private spot:Spot,role:Role){
     const id=role==='father'?4624:role==='bride'?633:3090
-    const a=this.actor=new PassengerRig(id,role==='bride',role)
+    const a=this.actor=new PassengerRig(id,role==='bride',role,role==='father'?undefined:role)
     this.frame.name='Street encounter • '+role
     this.frame.userData.motionRoot=true
     this.clock=(id%17)*.174
@@ -117,8 +117,9 @@ class Relative{
       }
       add(bunch,new T.CylinderGeometry(.035,.012,.176,8),0x427244,0,-.034,0)
     }else{
-      puff(g,0xf2f2e9,0,1.354,-.119,.069,.119,.017)
-      for(const side of [-1,1])puff(g,0x191722,side*.03,1.429,-.139,.032,.022,.015)
+      // The shirt front stops under the collar line and leans back with the chest.
+      puff(g,0xf2f2e9,0,1.326,-.12,.066,.094,.016).rotation.x=.07
+      for(const side of [-1,1])puff(g,0x191722,side*.03,1.404,-.13,.032,.022,.015)
       puff(g,0xd3a391,-.096,1.383,-.115,.024,.019,.024)
     }
   }

@@ -90,10 +90,12 @@ function carrier(motor:boolean,near:boolean){
   for(const s of [-1,1]){
     p.put(new T.PlaneGeometry(.328,.209),s*(x+.001),y+.023,z,0xffffff,0,s*PI/2,0,motor)
     if(!near)continue
-    // Webbing follows the curve over each clavicle to the base of the box.
-    p.box(s*.132,1.453,-.003,.051,.025,.245,belt,.011,-.044,0,s*.20)
-    p.box(s*.127,1.356,-.095,.056,.22,.023,belt,.01,.19,0,-s*.19)
-    p.box(s*.112,1.348,-.112,.035,.05,.012,reflector,.004,.19,0,-s*.18)
+    // Webbing runs from the box over the sloping shoulder, down the
+    // collarbone and on to the chest strap.
+    p.box(s*.108,1.466,.045,.05,.011,.165,belt,.005,-.03,0,-s*.45)
+    p.box(s*.108,1.433,-.0645,.05,.092,.011,belt,.005,.81)
+    p.box(s*.127,1.3275,-.093,.056,.172,.023,belt,.01,.02,0,-s*.19)
+    p.box(s*.122,1.345,-.108,.035,.05,.012,reflector,.004,.02,0,-s*.18)
     p.box(s*.154,1.225,-.046,.054,.116,.022,belt,.009,-.96,0,s*.61)
     p.box(s*.179,1.170,.077,.026,.039,.209,belt,.006,.23)
     p.box(s*.18,1.169,.062,.033,.047,.021,0x606972,.005)

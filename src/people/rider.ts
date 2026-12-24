@@ -25,7 +25,11 @@ function jacket(a:Look, motor:boolean){
   const data=a.colors
   for(const layer of [Fabric.Backpack,Fabric.Buckle,Fabric.Tag,Fabric.Hat,Fabric.Bag,
     Fabric.Phone,Fabric.ChestPatch,Fabric.LongHair,Fabric.TiedHair,Fabric.Hoodie,
-    Fabric.Band,Fabric.Earrings,Fabric.Glasses,Fabric.Lens,Fabric.Pattern]) data[layer*4+3]=0
+    Fabric.Band,Fabric.Earrings,Fabric.Glasses,Fabric.Lens,Fabric.Pattern,Fabric.Drape,Fabric.Collar,
+    Fabric.Lapel,Fabric.Scarf,Fabric.Brim,Fabric.Fold,Fabric.Boot,Fabric.Shopper,Fabric.Cup,Fabric.Screen,Fabric.Tie]) data[layer*4+3]=0
+  data.set([0,.002,.004,1],Fabric.Build*4)
+  data.set([0,0,0,0],Fabric.Style*4)
+  data.set([0,0,0,0],Fabric.Act*4)
   function dye(i:Fabric,rgb:number){
     color.setHex(rgb).toArray(data,i*4)
     data[i*4+3]=1
@@ -38,6 +42,7 @@ function jacket(a:Look, motor:boolean){
   data[Fabric.Glove*4+3]=a.female?.205:.221
   dye(Fabric.Zip,0x303236)
   dye(Fabric.Trousers,[0x273344,0x262629,0x455770,0x384441][a.seed%4])
+  dye(Fabric.Cuff,[0x243040,0x232326,0x405268,0x343f3c][a.seed%4])
 }
 
 export class Riders {

@@ -7,7 +7,8 @@ import type { Collider, VehicleState } from '../../src/physics'
 import { People } from '../../src/people'
 import { Routes } from '../../src/people/routes'
 import { Ensemble, look, type Figure } from '../../src/people/ensemble'
-import { bodyMesh, Bone, Fabric } from '../../src/people/model'
+import { bodyMesh, crowdMesh, Bone, Fabric } from '../../src/people/model'
+import { act, activity, holding, Hold, type Habit } from '../../src/people/gestures'
 import { PassengerRig } from '../../src/taxi/passenger-rig'
 
 function mock(){
@@ -131,6 +132,134 @@ test('each crowd LOD and passenger face extension has complete surface attribute
       assert.ok(layers.size>=4)
     }
   }finally{rider.dispose();ensemble.dispose()}
+})
+
+test('the wardrobe stays inside its triangle budget and shadows use the simpler body',()=>{
+  for(const female of [true,false])for(const [lod,limit] of [14000,5800,700].entries()){
+    const {geometry,visible,shadow}=crowdMesh(female,lod)
+    assert.ok(visible/3<=limit,'LOD '+lod+' has '+visible/3+' triangles')
+    assert.equal(visible+shadow,geometry.index!.count)
+    assert.equal(geometry.drawRange.count,visible)
+    assert.ok(lod===2?shadow===0:shadow<visible*.45)
+    geometry.dispose()
+  }
+  const ensemble=new Ensemble(),mesh=ensemble['groups'][0],g=mesh.geometry,full=g.drawRange.count
+  try{
+    const args=[{},{},{},{},g,{},null] as unknown as Parameters<typeof mesh.onBeforeShadow>
+    mesh.onBeforeShadow(...args)
+    assert.ok(g.drawRange.start===full&&g.drawRange.count<full*.45)
+    mesh.onAfterShadow(...args)
+    assert.deepEqual({...g.drawRange},{start:0,count:full})
+    for(const [name,simple] of [['Yugo • rear view',true],['Street environment',true],['Scene radiance',false]] as const){
+      const view=[{getRenderTarget:()=>({texture:{name}})},{},{},g,{},null] as unknown as Parameters<typeof mesh.onBeforeRender>
+      mesh.onBeforeRender(...view)
+      assert.equal(g.drawRange.start>0,simple,name)
+      mesh.onAfterRender(...view)
+      assert.equal(g.drawRange.count,full)
+    }
+  }finally{ensemble.dispose()}
+})
+
+function person(habit:Habit,seed=1):Figure{
+  const appearance=look(seed)
+  appearance.habit=habit
+  const a:Figure={appearance,x:0,y:0,z:0,heading:0,phase:0,headTurn:0,pace:1.3,alarm:0,lean:0,slope:0,activity:activity(seed,habit)}
+  a.activity!.busy=true;a.activity!.timer=1e6
+  return a
+}
+const idle={standing:true,waiting:false}
+test('a phone stays at the ear or in view through the stride, and is dropped to run',()=>{
+  const e=new Ensemble(),data=e['data'],v=[0,0,0]
+  const at=(bone:Bone,x:number,y:number,z:number)=>{
+    for(let r=0;r<3;r++){const k=(bone*3+r)*4;v[r]=data[k]*x+data[k+1]*y+data[k+2]*z+data[k+3]}
+    return [...v]
+  }
+  try{
+    for(const habit of ['call','text'] as const)for(const seed of [1,2,5,8,13]){
+      const a=person(habit,seed),ax=a.appearance.female?.205:.221
+      for(let i=0;i<60;i++)act(a,.05,i*.05,idle)
+      for(let i=0;i<24;i++){
+        a.phase=i/24
+        act(a,.05,3+i*.05,idle)
+        e.draw([a],3+i*.05,{x:0,z:0})
+        const phone=at(Bone.RForearm,ax-.014,.744,-.079)
+        const face=at(Bone.Head,habit==='call'?.08:0,1.6,habit==='call'?-.01:-.1)
+        const gap=Math.hypot(phone[0]-face[0],phone[1]-face[1],phone[2]-face[2])
+        assert.ok(habit==='call'?gap<.12:gap>.16&&gap<.5,habit+' '+seed+' '+gap)
+        if(habit==='text')assert.ok(phone[2]<-.2)
+        const props=Bone.Count*24
+        assert.equal(data[props+Fabric.Phone*4+3],1)
+        assert.equal(data[props+Fabric.Screen*4+3],habit==='text'?1:0)
+      }
+      a.alarm=1
+      for(let i=0;i<20;i++)act(a,.05,5+i*.05,idle)
+      assert.equal(a.activity!.right.hold,Hold.Free)
+    }
+  }finally{e.dispose()}
+})
+
+test('a call rises in front of the body and the phone rests outside the head',()=>{
+  const e=new Ensemble(),data=e['data'],v=[0,0,0]
+  const at=(bone:Bone,x:number,y:number,z:number)=>{
+    for(let r=0;r<3;r++){const k=(bone*3+r)*4;v[r]=data[k]*x+data[k+1]*y+data[k+2]*z+data[k+3]}
+    return [...v]
+  }
+  // The same point in the head's own rest frame: rotate back by its transpose.
+  const inHead=(p:number[])=>{
+    const k=Bone.Head*12,d=[p[0]-data[k+3],p[1]-data[k+7],p[2]-data[k+11]]
+    return [0,1,2].map(c=>data[k+c]*d[0]+data[k+4+c]*d[1]+data[k+8+c]*d[2])
+  }
+  try{
+    for(const seed of [1,8])for(const pace of [0,1.3]){
+      const a=person('call',seed),ax=a.appearance.female?.205:.221
+      a.pace=pace
+      for(let i=0;i<60;i++){
+        act(a,.02,i*.02,{standing:!pace,waiting:false})
+        e.draw([a],i*.02,{x:0,z:0})
+        // The palm never passes behind the spine on the way up.
+        const palm=at(Bone.RForearm,ax,.766,-.066),chest=at(Bone.Chest,0,1.3,0)
+        assert.ok(palm[2]-chest[2]<.06,`palm behind the body at ${i}: ${palm[2]-chest[2]}`)
+        const {phone,screen}=holding(a)
+        assert.ok(phone||!screen)
+      }
+      assert.equal(a.activity!.right.weight,1)
+      // Finger-end corners of the screen, against the widest half-width of the skull.
+      for(const z of [-.1155,-.0425]){
+        const corner=inHead(at(Bone.RForearm,ax-.0215,.671,z))
+        assert.ok(Math.abs(corner[0])>.074,`phone inside the head: ${corner}`)
+      }
+    }
+  }finally{e.dispose()}
+})
+
+test('nobody shows a bare screen or drinks in the middle of a sentence',()=>{
+  const a=person('coffee',4),b=person('none',9),c=person('text',6)
+  a.activity!.busy=b.activity!.busy=false;b.x=.8
+  let sips=0
+  for(let t=0;t<400;t+=.05){
+    act(a,.05,t,{...idle,friend:b});act(b,.05,t,{...idle,friend:a})
+    if(a.activity!.sip>.8){sips++;assert.ok(a.activity!.speech<.3,'talking into the cup at '+t)}
+    // Raise and lower the phone repeatedly.
+    c.alarm=t%9>7?1:0
+    act(c,.05,t,idle)
+    const {phone,screen}=holding(c)
+    assert.ok(phone||!screen,'screen without a phone at '+t)
+  }
+  assert.ok(sips>20)
+})
+
+test('friends take turns to speak, with one voice and gesture at a time',()=>{
+  const a=person('none',11),b=person('none',24)
+  a.activity!.busy=b.activity!.busy=false;b.x=.8
+  let turnsA=0,turnsB=0
+  for(let t=0;t<90;t+=.05){
+    act(a,.05,t,{...idle,friend:b});act(b,.05,t,{...idle,friend:a})
+    const x=a.activity!.speech,y=b.activity!.speech
+    assert.ok(Math.min(x,y)<.35,'both talk at '+t)
+    if(x>.4)turnsA++
+    if(y>.4)turnsB++
+  }
+  assert.ok(turnsA>100&&turnsB>100)
 })
 
 test('pedestrians respect the walls and avoid water, buildings, benches and lamp posts',()=>{

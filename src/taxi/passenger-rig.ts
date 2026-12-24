@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {clamp,mix,random} from '../geo'
 import {look,type Look} from '../people/ensemble'
-import {bodyMesh,Bone,Fabric} from '../people/model'
+import {bodyMesh,Bone,Fabric,TopStyle} from '../people/model'
 import {outfitMaterial} from '../people/surfaces'
 import {passengerFace,replaceAtCloseRange} from './passenger-face'
 
@@ -15,7 +15,9 @@ export const ease=(a:number,b:number,x:number)=>{
   return f*f*(3-2*f)
 }
 
-function outfit(id:number,female:boolean){
+/** Scripted roles wear the same thing whatever the street wardrobe deals their id. */
+export type Attire='bride'|'groom'
+function outfit(id:number,female:boolean,attire?:Attire){
   // Reuse the pedestrians' wardrobe, with the accessories stowed before
   // the passenger gets into the small front bucket seat.
   let seed=Math.imul(id+73,0x49d05333)
@@ -33,7 +35,24 @@ function outfit(id:number,female:boolean){
     data.set([hair.r*f,hair.g*f,hair.b*f],slot*4)
   }
   if(!female&&id===2)data[Fabric.Beard*4+3]=1
-  for(const slot of [Fabric.Bag,Fabric.Tag,Fabric.Backpack,Fabric.Buckle,Fabric.Phone])data[slot*4+3]=0
+  for(const slot of [Fabric.Bag,Fabric.Tag,Fabric.Backpack,Fabric.Buckle,Fabric.Phone,Fabric.Screen,Fabric.Cup,Fabric.Shopper,Fabric.Mouth])data[slot*4+3]=0
+  // Coat tails and skirts are draped by the crowd shader. The seated rig
+  // wears the matching top and trousers instead.
+  if(data[Fabric.Style*4+3])data.copyWithin(Fabric.Trousers*4,Fabric.Drape*4,Fabric.Drape*4+3)
+  data[Fabric.Drape*4+3]=data[Fabric.Boot*4+3]=0
+  if(data[Fabric.Pattern*4+3]>1)data[Fabric.Pattern*4+3]=0
+  if(attire){
+    const dye=(slot:Fabric,hex:number,show=true)=>data.set([...new T.Color(hex).toArray(),+show],slot*4)
+    for(const slot of [Fabric.Collar,Fabric.Lapel,Fabric.Scarf,Fabric.Hat,Fabric.Fold,Fabric.Brim,Fabric.Hoodie,Fabric.Zip,Fabric.ChestPatch,Fabric.Pattern])data[slot*4+3]=0
+    data[Fabric.Style*4]=TopStyle.Plain
+    if(attire==='bride'){
+      // Sleeveless, in the cream of the dress that hangs from it.
+      dye(Fabric.Top,0xf2ede5);dye(Fabric.Shirt,0xf2ede5);dye(Fabric.Sleeve,0xf2ede5,false)
+    }else{
+      dye(Fabric.Top,0x282d37);dye(Fabric.Sleeve,0x282d37);dye(Fabric.Trousers,0x1f232b);dye(Fabric.Cuff,0x1f232b)
+      dye(Fabric.Shirt,0xf2f2e9)
+    }
+  }
   return l
 }
 
@@ -42,7 +61,7 @@ function clothing(l:Look,wet:T.IUniform<number>){
   const rig=g.getAttribute('rig'),shade=g.getAttribute('shade')
   const colors=new Float32Array(p.count*3),weights=new Float32Array(p.count*4),joint=new Uint16Array(p.count*4)
   const words=new Float32Array(p.count*3),blink=new Float32Array(p.count*3)
-  const palette=l.colors,band=Fabric.Pattern*4
+  const palette=l.colors,band=Fabric.Pattern*4,cut:TopStyle=palette[Fabric.Style*4]
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),slot:Fabric=rig.getW(i)
     const a=i*4,b=i*3
@@ -62,12 +81,23 @@ function clothing(l:Look,wet:T.IUniform<number>){
       const taper=ease(1.644,1.548,y)
       p.setXYZ(i,x*(1-.072*taper),y+.046*taper,z*(1-.108*taper))
     }
+    // The street shader tucks hair under a hat. The seated rig does the same.
+    if(slot===Fabric.Hair&&palette[Fabric.Shape*4+3]>1.5&&y>1.66)p.setXYZ(i,x*.93,y*.994,z*.9)
     let f=0
     if(slot===Fabric.Top||slot===Fabric.Sleeve){
       const d=Math.abs(y-1.325+.006*Math.sin(x*23+z*12))
       if(d<.049||Math.abs(d-.063)<.005)f=.85*palette[band+3]
     }
     for(let c=0;c<3;c++)colors[b+c]=shade.getX(i)*mix(palette[slot*4+c],palette[band+c],f)
+    // The street shader paints a jacket's opening per pixel. The seated rig
+    // has only vertex colours, so the shirt and tie show as a soft wedge.
+    if(slot===Fabric.Top&&z<-.02&&y>1&&(cut===TopStyle.Blazer||cut===TopStyle.Open)){
+      const across=Math.abs(x)
+      const gap=cut===TopStyle.Blazer?(y-1.205)*.285-across:.026+.03*ease(1.24,1.47,y)+.022*ease(1.12,.9,y)-across
+      const open=ease(-.018,.012,gap)
+      const tie=cut===TopStyle.Blazer&&palette[Fabric.Tie*4+3]>.5&&across<.016+.012*ease(1.42,1.2,y)?Fabric.Tie:Fabric.Shirt
+      for(let c=0;c<3;c++)colors[b+c]=mix(colors[b+c],shade.getX(i)*palette[tie*4+c],open)
+    }
     if(joint[a]!==Bone.Head)continue
     if(slot===Fabric.Skin&&palette[Fabric.Beard*4+3]){
       // Fade a short beard into the existing jawline and sideburns.
@@ -113,6 +143,8 @@ function clothing(l:Look,wet:T.IUniform<number>){
   g.morphAttributes.position=[new T.Float32BufferAttribute(words,3),new T.Float32BufferAttribute(blink,3)]
   const extensions=passengerFace(g,l)
   const material=outfitMaterial(g,i=>i<p.count?rig.getW(i):extensions[i-p.count],{vertexColors:true},wet)
+  // The figure turns transparent to fade out. It keeps the street-lamp light while it does.
+  material.userData.lampSpill=true
   return {g,material}
 }
 
@@ -145,8 +177,8 @@ export class PassengerRig{
   private axis=new V()
   private turn=new T.Quaternion()
 
-  constructor(id:number,female:boolean,name?:string){
-    const l=outfit(id,female)
+  constructor(id:number,female:boolean,name?:string,attire?:Attire){
+    const l=outfit(id,female,attire)
     this.height=clamp(l.scale,female?.907:.937,female?.973:1.017)
     this.width=this.height*clamp(l.width,.936,1.051)
     this.pivot=pivots(female)

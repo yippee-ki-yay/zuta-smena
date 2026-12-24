@@ -12,13 +12,15 @@ function finish(layer:Layer,rough:number,metal:number,relief:number,...parts:Fab
 finish(Layer.Skin,.59,0,.18,Fabric.Skin,Fabric.Nose)
 finish(Layer.Skin,.41,0,.13,Fabric.Lips)
 finish(Layer.Hair,.48,0,.29,Fabric.Hair,Fabric.LongHair,Fabric.TiedHair,Fabric.Beard)
-finish(Layer.Knit,.85,0,.32,Fabric.Top,Fabric.Sleeve,Fabric.Shirt,Fabric.Hoodie,Fabric.Hat,Fabric.Pattern,Fabric.ChestPatch,Fabric.Tag)
-finish(Layer.Twill,.82,0,.35,Fabric.Trousers,Fabric.Backpack)
-finish(Layer.Leather,.53,0,.31,Fabric.Bag,Fabric.Shoe,Fabric.Belt)
+finish(Layer.Knit,.85,0,.32,Fabric.Top,Fabric.Sleeve,Fabric.Shirt,Fabric.Hoodie,Fabric.Hat,Fabric.Pattern,Fabric.ChestPatch,Fabric.Tag,Fabric.Scarf,Fabric.Fold,Fabric.Collar)
+finish(Layer.Twill,.82,0,.35,Fabric.Trousers,Fabric.Backpack,Fabric.Cuff,Fabric.Drape,Fabric.Lapel,Fabric.Tie,Fabric.Brim)
+finish(Layer.Leather,.53,0,.31,Fabric.Bag,Fabric.Shoe,Fabric.Belt,Fabric.Boot)
 finish(Layer.Leather,.85,0,.20,Fabric.Sole,Fabric.Band)
 finish(Layer.Brushed,.33,.91,.16,Fabric.Zip,Fabric.Buckle,Fabric.Earrings)
 finish(Layer.Smooth,.14,0,.01,Fabric.Lens,Fabric.Eyes,Fabric.Whites)
 finish(Layer.Smooth,.34,.05,.04,Fabric.Phone,Fabric.Glasses)
+finish(Layer.Smooth,.72,0,.05,Fabric.Shopper,Fabric.Cup,Fabric.Mouth)
+finish(Layer.Smooth,.12,0,.01,Fabric.Screen)
 
 export function outfitSurfaces(g:T.BufferGeometry,slot:Fabric|((i:number)=>Fabric)){
   const count=g.getAttribute('position').count

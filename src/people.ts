@@ -5,6 +5,7 @@ import { Buckets, CURB, clamp, delta, heading, random, type XZ } from './geo'
 import { lightPhase } from './pavement'
 import type { VehicleState } from './physics'
 import { Ensemble, look, type Figure } from './people/ensemble'
+import { act, activity, type Situation } from './people/gestures'
 import { ShoppingTrip, approach, marketPath } from './people/shopping'
 import type { MarketDoors } from './market-doors'
 import { Riders } from './people/rider'
@@ -56,6 +57,8 @@ function timeToCar(c:Car,a:Walker,vx:number,vz:number,margin:number){
 
 export class People {
   private ensemble=new Ensemble()
+  // One record serves every person in turn, so a frame allocates nothing here.
+  private situation:Situation={standing:false,waiting:false,friend:undefined}
   private riders=new Riders(look)
   root=this.ensemble.root
   density=1
@@ -136,12 +139,14 @@ export class People {
       if(sq(pos,other)<near*near)return
     }
     const rng=this.rng,appearance=look(Math.floor(rng()*1000000))
-    const idling=p.kind!=='zebra'&&rng()<(appearance.phone?.28:.116)
+    const phone=appearance.phone||appearance.habit==='text'||appearance.habit==='photo'
+    const idling=p.kind!=='zebra'&&rng()<(phone?.26:.116)
     const idle=friend?friend.idle:idling?3+rng()*19:0
     const a:Walker={
       x,y,z,p,dir,lane,cruise,idle,
       heading:driveVec(p,dir)+(idle?(rng()-.5)*1.6:0),
       phase:rng(),pace:idle||p.kind==='zebra'?0:cruise,appearance,lean:0,slope:0,
+      activity:activity(appearance.seed,appearance.habit),
       headTurn:0,alarm:0,turn:0,pause:6+rng()*30,scan:rng()*.15,
       run:0,escapeX:0,escapeZ:0,recover:0,gaze:0,watch:0,hurry:0,stop:false,entry:false,crossing:false,avoid:0,blocked:0
     }
@@ -349,6 +354,8 @@ export class People {
         a.shopping=undefined;a.shopLight=0
         a.entry=true;a.scan=0;a.turn=.18;a.pause=15
       }
+      const now=this.situation;now.standing=a.pace<.1;now.waiting=false;now.friend=undefined
+      act(a,dt,clock,now)
       return
     }
     const p=a.p,zebra=p.kind==='zebra'
@@ -377,6 +384,12 @@ export class People {
     if(a.scan<=0||horn||flash)this.consider(a,s,clock,horn)
     if(a.pause<=0&&!zebra&&!a.friend){
       a.idle=.7+this.rng()*4;a.pause=22+this.rng()*43
+    }
+    // A couple walking together sometimes stops to finish the story.
+    const friend=a.friend
+    if(friend&&a.pause<=0&&!zebra&&!a.entry&&a.run<=0){
+      if(friend.p===p&&!friend.entry&&friend.run<=0&&sq(a,friend)<1.7**2)a.idle=friend.idle=6+this.rng()*13
+      a.pause=friend.pause=26+this.rng()*40
     }
     const alarm=a.run>0
     const lane=a.lane+a.avoid
@@ -451,6 +464,8 @@ export class People {
       a.friend&&Math.sin(.9*clock+seed)>.27?delta(a.heading,heading(a,a.friend)):
       .16*Math.sin(clock*1.67+seed)+.44*Math.max(0,Math.sin(clock*.61+seed))**6
     a.headTurn+=clamp(clamp(attention,-1.16,1.16)-a.headTurn,-dt*2.65,dt*2.65)
+    const now=this.situation;now.standing=pace<.1;now.waiting=waiting&&!a.crossing;now.friend=a.friend
+    act(a,dt,clock,now)
   }
 
   update(dt:number,s:VehicleState,cars:FleetCar[],clock:number,horn:boolean,pickup?:{x:number,z:number,heading:number},flash=false){
