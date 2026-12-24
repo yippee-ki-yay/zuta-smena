@@ -185,6 +185,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.10.0 adds fuel, with refuelling and repairs at 41 of Belgrade's gas stations. The in-game display is now a taximeter with three dials, a printed slip and a yellow road sign. The gearbox starts in automatic, and the radio plays as soon as it is turned on. Wrecking the Yugo or driving it into the river plays a closing scene before the shift ends, and the recover command is gone.
+
 Version 0.9.2 rebuilds the road levels at Autokomanda. The motorway runs in a cutting under the interchange, and the flyover clears the link at its southern end, each with a lorry's headroom.
 
 Version 0.9.1 models thirteen more places, among them the Partizan stadium, Sajam Hala 1, Novo groblje, Vukov spomenik, Tašmajdan and its pools, the Zeleni venac, Bajlonijeva and Đeram markets, and Autokomanda. Pedestrians have new shapes, clothes, phones and conversations. The steering is sharper, the tyres leave skid marks, and cars and people catch the light of the street lamps they pass. The covered lane on Dvadeset sedmog marta is open to traffic.
@@ -200,7 +202,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.9.2 npm run build:patch
+PCH_VERSION=0.10.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
