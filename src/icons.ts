@@ -38,7 +38,6 @@ const art={
  brake:'<circle cx="12" cy="12" r="6.5"/><path d="M4 5a10 10 0 0 0 0 14M20 5a10 10 0 0 1 0 14m-8-10v4m0 2v.4"/>',
  horn:'<path d="M3 9v6h5l7 4V5L8 9zm6 6v5h-3v-5m13-7a7 7 0 0 1 0 8"/>',
  hide:'<path d="m3 3 18 18M5 6C2 9 1 12 1 12s8 12 16 6M9 5c7-3 14 7 14 7s-.5 1-2.5 3.5M9 9a4.2 4.2 0 0 0 6 6"/>',
- download:'<path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/>',
  right:'<path d="M6 21V10q0-3 3-3h11m-5-5 5 5-5 5"/>',
  left:'<path d="M18 21V10q0-3-3-3H4m5-5L4 7l5 5"/>',
  straight:'<path d="M12 21V3M6 9l6-6 6 6"/>',

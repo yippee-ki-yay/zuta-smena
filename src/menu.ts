@@ -66,7 +66,6 @@ export class Menu {
         <div class="setting"><span>Time of day</span>${choices('timeChoices',times)}</div>
         <div class="setting"><span>Graphics</span>${choices('qualityChoices',profiles)}</div>
         <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}</div>
-        <div class="extras-row"><button id="free" class="subtle">${icon('car',20)} Free drive</button><button id="photo" class="subtle">${icon('download',20)} Save a photo</button></div>
       </div>
       <div class="tab-page" hidden>
         <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
@@ -110,7 +109,7 @@ export class Menu {
     }
     document.addEventListener('fullscreenchange',fullscreen)
     fullscreen()
-    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',showShop:'shop',photo:'photo'})){
+    for(const [id,k] of Object.entries({full:'fullscreen',resume:'pause',closeMenu:'pause',showMap:'map',showShop:'shop'})){
       $(id).addEventListener('click',()=>command(k as Action))
     }
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})
