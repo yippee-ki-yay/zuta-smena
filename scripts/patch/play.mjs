@@ -86,7 +86,6 @@ try{
   await key('Escape')
   await page.locator('#ride-yes').click()
   await stage('pickup')
-  await page.evaluate(()=>game.view.look(720/innerWidth,395/innerHeight))
   await sleep(850)
   await shot('pickup')
   await key('c')
@@ -101,7 +100,9 @@ try{
   },null,{timeout:16000})
   await page.keyboard.up('w');await page.keyboard.down('s')
   await stage('boarding')
-  await page.evaluate(()=>game.view.look(1365/innerWidth,268/innerHeight))
+  // Hold a button and drag to watch the passenger's door.
+  await page.mouse.move(720,300);await page.mouse.down()
+  await page.mouse.move(1240,290,{steps:12});await page.mouse.up()
   await sleep(2000);await shot('boarding')
   await stage('riding')
   await page.keyboard.up('s')

@@ -170,7 +170,6 @@ try{
   assert.equal(await page.locator('.switches button').count(),4)
   await page.locator('#ride-yes').click()
   await waitStage('pickup')
-  await page.evaluate(()=>game.view.look(640/innerWidth,345/innerHeight))
   await frame(720)
   await mark('02-pickup')
   await page.keyboard.down('w')
