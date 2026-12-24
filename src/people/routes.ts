@@ -51,11 +51,11 @@ export class Routes {
   private z=Infinity
   constructor(private city:City){}
   clear(x:number,z:number,cross=false,r=.29,allowGrass=false) {
-    if(apron(x,z,.28)||plazaBeds(x,z)||customGarden(x,z)||Math.hypot(x-498.74,z-835.63)<22.4)return false
     const tile=this.city.tiles.get(tileAt(x,z))
     if(!tile)return false
     const cover=tile.sample(x,z)
     if(cover===3||cover===4||(!cross&&!allowGrass&&cover!==1))return false
+    if(apron(x,z,.28)||plazaBeds(x,z)||customGarden(x,z)||Math.hypot(x-498.74,z-835.63)<22.4)return false
     const roads=this.city.roads
     if(!cross){
       for(const s of roads.grid.at(x,z)){

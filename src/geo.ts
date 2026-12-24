@@ -15,7 +15,6 @@ export const mix = (a:number,b:number,t:number) => a+(b-a)*t
 export const delta = (a:number,b:number) => Math.atan2(Math.sin(b-a),Math.cos(b-a))
 export const dist = (a:XZ,b:XZ) => Math.hypot(a.x-b.x,a.z-b.z)
 export const heading = (a:XZ,b:XZ) => Math.atan2(b.x-a.x,a.z-b.z)
-export const asXZ = (lat:number,lon:number) => ({x:(lon-20.46)*79100,z:(44.81-lat)*111130})
 export const asLL = (p:XZ) => ({lat:44.81-p.z/111130,lon:20.46+p.x/79100})
 export const tileKey = (tx:number,tz:number)=>tx+'_'+tz
 export const tileAt = (x:number,z:number)=>tileKey(Math.floor(x/TILE),Math.floor(z/TILE))
@@ -28,7 +27,6 @@ export function random(seed:number) {
 }
 export interface XZ {x:number; z:number}
 export interface XYZ extends XZ {y:number}
-export interface Extents {left:number; top:number;right:number;bottom:number}
 export function factor(x:number,z:number,a:XZ,b:XZ) {
   const dx=b.x-a.x,dz=b.z-a.z
   return clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1))

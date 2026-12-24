@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import {binaryAsset} from './transport'
-import {clamp,delta,mix, type XYZ} from './geo'
+import {clamp,delta,mix} from './geo'
 import type {Palette} from './materials'
 import type {City} from './city'
 import type {VehicleState} from './physics'
@@ -70,7 +70,6 @@ export class View {
   intro=true
   private sky:Atmosphere
   private timer=0
-  private hitTime=0
   private zoom=1
   private focal=new T.Vector3()
   private ready=false

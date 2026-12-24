@@ -1,6 +1,5 @@
 import type {Roads} from '../geo'
 import {SpanModel,stick,streetlight,tracks} from './model'
-import {wall} from './sections'
 
 export function pancevo(roads:Roads){
   const m=new SpanModel(roads,2610,-2687,2469,-1609,[23428571],'Pančevački most',undefined,[23428586])
@@ -74,19 +73,5 @@ export function pupin(roads:Roads){
     }
   }
   for(let d=12;d<m.length;d+=42)streetlight(m,d,0,[-1,1],'double')
-  return m
-}
-export function ostruznica(roads:Roads){
-  const m=new SpanModel(roads,-10316,8215,-11847,6984,[162252947],'Most kod Ostružnice',undefined,[705814578])
-  m.slab(0,m.length,15.33,1.9,0x999f9d)
-  for(const d of [768,874,1067,1260,1366]){
-    m.pier(d,24,5,-4.1,0xaca89b,true)
-  }
-  for(let d=56;d<730;d+=60)m.pier(d,19.55,3.02,-2)
-  for(let d=1426;d<1950;d+=60)m.pier(d,19.55,3.02,-2)
-  for(const k of [-1,1]){
-    for(let d=765;d<1366;d+=24)wall(m.body,m.point,k*13.47,-4.17,-1.47,d,d+24,0x60859a,0,0,.57)
-  }
-  for(let d=4;d<m.length;d+=44)streetlight(m,d,0,[-1,1],'double')
   return m
 }

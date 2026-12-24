@@ -24,7 +24,7 @@ export class CityMap {
     private roads:Roads,
     private player:VehicleState,
     private nav:Navigation,
-    private close:()=>void,
+    close:()=>void,
     private jump:(p:Destination)=>void,
     private note:(s:string)=>void,
     private taxi:TaxiShift,

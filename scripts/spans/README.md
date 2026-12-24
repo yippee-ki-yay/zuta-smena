@@ -37,4 +37,4 @@ Run these commands from the project root.
 - `node --import tsx scripts/spans/check.mjs` samples every lane and drives a Rapier Yugo along 33 deterministic routes. This isolates static barriers, grades and the wheel model from ambient vehicles.
 - `node --import tsx scripts/spans/clearance.mjs` checks the permanent three-dimensional structures for faces intruding into the Yugo's clearance envelope at lane centres.
 - With the Vite development server on port 5173, `node scripts/spans/visual.mjs probe` checks lanes against the fully loaded city colliders. It excludes dynamic traffic.
-- `node scripts/spans/visual.mjs west ter night east out adain ada adaback adawide branko brankowide gazela gazelawide railway pancevo pancevowide pupin ostruz` captures the actual WebGL scene in headless Chrome. Screenshots go to `.cache/spans/`.
+- `node scripts/spans/visual.mjs west ter night east out adain ada adaback adawide branko brankowide gazela gazelawide railway pancevo pancevowide pupin` captures the actual WebGL scene in headless Chrome. Screenshots go to `.cache/spans/`.

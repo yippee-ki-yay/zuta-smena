@@ -1,6 +1,6 @@
 import {
   type XZ, type XYZ, type RoadNode, type Segment, type Road, type Travel, type Snapped, type Roads,
-  angle, clamp, delta, dist, factor, inside, mix, permitted, to
+  angle, delta, dist, factor, inside, mix, permitted, to
 } from './geo'
 
 export interface Destination extends XZ {

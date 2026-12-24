@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { gunzipSync } from 'fflate'
+import { smoothNormals } from '../render/normals'
 import { coat } from './surface'
 import { ArmJoint } from './arm-ik'
 import type { ConsoleLamp } from './interior'
@@ -262,7 +263,6 @@ export class Arm {
   private p = new T.BufferAttribute(new Float32Array(n * sides * 3), 3)
   private delta = vector()
   private fold = vector()
-  private axis = vector()
   private up = vector()
   private side = vector()
   private elbow = vector()
@@ -371,7 +371,7 @@ export class Arm {
     this.mesh.name = sign > 0 ? 'Right forearm' : 'Left forearm'
   }
   update(wrist: T.Vector3, firstPerson: boolean, rotation: T.Quaternion, watch?: T.Group, dt = 0) {
-    const { sign, shoulder, elbow, axis, fold, delta, p, side, up, hand, axes, centres } = this
+    const { sign, shoulder, elbow, fold, delta, p, side, up, hand, axes, centres } = this
     // The rig moves in car space. When the wheel and fingers are held
     // steady, only the rigid car transform, watch display and smoke move.
     const weights = hand.morphTargetInfluences!
@@ -517,7 +517,7 @@ export class Arm {
       p.setXYZ(last + i, vertex.x, vertex.y, vertex.z)
     }
     p.needsUpdate = true
-    this.mesh.geometry.computeVertexNormals()
+    smoothNormals(this.mesh.geometry)
     const norm = this.mesh.geometry.attributes.normal as T.BufferAttribute
     for (let j = 0; j < n; j++) {
       const l = j * sides,

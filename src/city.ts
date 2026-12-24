@@ -215,6 +215,10 @@ export class City{
   }
   async prepare(p:XZ,onProgress?:(n:number)=>void){
     const {x,z}=p
+    // One dropped request used to fail every later recovery and map jump
+    // until a reload. Retry those tiles. A worker that failed to start
+    // is keyed '*' and stays fatal.
+    for(const key of this.queueErrors.keys())if(key!=='*')this.queueErrors.delete(key)
     const nearby=this.models.prepare(x,z)
     this.plan(x,z,225)
     const count=this.jobs.size+this.backlog.length

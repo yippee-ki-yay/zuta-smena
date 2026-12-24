@@ -1,5 +1,5 @@
 import {Builder,UP,type P} from './mesh'
-import {clamp,mix,onSeg,type Roads,type Segment,type Road} from './geo'
+import {mix,onSeg,type Roads,type Segment,type Road} from './geo'
 import transit from './busways.json'
 
 // Derived from directional lanes:psv / bus:lanes tags in the same

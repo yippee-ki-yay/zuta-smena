@@ -54,8 +54,8 @@ export class Menu {
   root=document.createElement('div')
   private tab=0
   constructor(
-    private prefs:Preferences,private view:View,private command:(key:Action)=>void,
-    private edit:(key:keyof Preferences|'camera'|'time',value:number|string|boolean)=>void
+    private prefs:Preferences,private view:View,command:(key:Action)=>void,
+    edit:(key:keyof Preferences|'camera'|'time',value:number|string|boolean)=>void
   ){
     this.root.className='veil'
     this.root.id='menu';this.root.hidden=true

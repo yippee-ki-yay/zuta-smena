@@ -279,9 +279,10 @@ export class Tram {
       const p=a.route.target(d)
       const angle=heading(last,p)
       last=p
+      let q:TramCar|undefined
       for(const b of this.sections){
         if(Math.abs(p.x-b.x)>12||Math.abs(p.z-b.z)>12)continue
-        const q={x:p.x,y:p.y,z:p.z,heading:angle,speed:a.speed,type:a.type,parked:false,vx:a.vx,vz:a.vz}
+        q??={x:p.x,y:p.y,z:p.z,heading:angle,speed:a.speed,type:a.type,parked:false,vx:a.vx,vz:a.vz}
         if(overlap(q,b,.19)&&overlap(b,q,.19)){
           // A car may need to slow both for the present section and
           // an articulated tail that has yet to swing into the lane.

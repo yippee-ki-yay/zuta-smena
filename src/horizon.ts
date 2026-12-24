@@ -8,13 +8,12 @@ export class Horizon {
   private lastZ=Infinity
   private readonly n=176
   private readonly geometry=new T.PlaneGeometry(5632,5632,this.n,this.n).rotateX(-Math.PI/2)
-  private material:T.MeshStandardMaterial
   private readonly root:T.Mesh
   constructor(scene:T.Scene,private heights:Heights){
     const tex=new T.TextureLoader().load('./map/terrain-far.webp')
     tex.colorSpace=T.SRGBColorSpace
     tex.anisotropy=2
-    const mat=this.material=new T.MeshStandardMaterial({name:'Distant terrain',color:0xd6d6cd,map:tex,roughness:.94})
+    const mat=new T.MeshStandardMaterial({name:'Distant terrain',color:0xd6d6cd,map:tex,roughness:.94})
     mat.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',[
         '#include <clipping_planes_fragment>',

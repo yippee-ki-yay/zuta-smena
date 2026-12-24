@@ -6,7 +6,7 @@ import {lining,lens} from './spans/skin'
 import {Builder, type P, UP} from './mesh'
 import {addBatch, type Palette} from './materials'
 import type {Collider} from './physics'
-import {Roads, type Segment, type RoadNode, type XZ, onSeg, closestT, clamp, mix} from './geo'
+import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
 export function lightPhase(t:number,axis:number) {
   const a=Math.cos(axis*2-.32)<0
