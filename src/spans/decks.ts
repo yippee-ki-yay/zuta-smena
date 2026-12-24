@@ -2,6 +2,7 @@ import {closestT,d2Seg,mix,type Segment,type Roads} from '../geo'
 import {Builder} from '../mesh'
 import {cuts} from './profiles'
 import {bank,banks} from './autokomanda'
+import {overpass} from './brankova'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {tunnel} from './tunnels'
 
@@ -118,7 +119,9 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
   const familyName=family(s),local=familyName==='local',half=s.road.width/2,l=s.length,p=frame(s)
   const depth=local?1.09:1.44
   const outer=familyName==='branko'?3.35:familyName==='ada'?3.03:familyName==='pancevo'?1.89:familyName==='pupin'?2.7:1.32
-  const inner=local?1.17:familyName==='branko'?.48:familyName==='gazela'?1.8:familyName==='pancevo'?1.32:1.65
+  // The two carriageways of Brankova lie .8 m apart, with a low kerb between.
+  const kerbed=overpass.has(s.road.id)
+  const inner=kerbed?.4:local?1.17:familyName==='branko'?.48:familyName==='gazela'?1.8:familyName==='pancevo'?1.32:1.65
   const left=s.road.one?inner:outer
   flat(m,p,-half-left,half+outer,.013,-.09,l+.09,0xffffff,4)
   flat(m,p,-half-left+.46,half+outer-.46,-depth,0,l,0x736f69)
@@ -131,6 +134,13 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
     const branko=familyName==='branko',gazela=familyName==='gazela',pancevo=familyName==='pancevo'
     const skip=local&&(s.road.length<21&&s.road.idx<4||interrupted(s,r,p,edge+k*.39))
     if(skip)continue
+    if(kerbed&&median){
+      if(s.dx>0){
+        beam(m,p,edge-w,.7,.02,.24,0,l,0xc4beb2,16)
+        barrier(add,'deck'+s.road.id+'_'+s.i+'_-1',p,edge-w,0,l,.7,.24)
+      }
+      continue
+    }
     if(!median||!branko){
       flat(m,p,edge,side,.135,0,l,0xb8b6ae,16)
       wall(m,p,edge,.01,.135,0,l,0x908e86)
@@ -139,8 +149,9 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
     const off=edge+k*(concrete?.304:.417)
     if(!median||!branko){
       if(concrete)parapet(s,p,m,off,familyName)
+      else if(kerbed)parapet(s,p,m,off,'branko')
       else guardrail(s,p,rail,off,familyName)
-      if(!median||local)fence(s,p,rail,side-k*.08,familyName)
+      if(!median||local)fence(s,p,rail,side-k*.08,kerbed?'branko':familyName)
       if(!median&&(familyName==='ada'||familyName==='pupin'||pancevo)){
         rail.tube(p(0,off,1.057),p(l,off,1.057),.053,0x888783,6)
         run(s,2.96,d=>rail.tube(p(d,off,.8),p(d,off,1.063),.035,0x888783,4))

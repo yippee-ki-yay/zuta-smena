@@ -1,5 +1,6 @@
 import {savamala} from './spans/savamala'
 import {underpass} from './spans/underpass'
+import {brankova} from './spans/brankova'
 import {apron} from './apron'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles} from './spans/profiles'
@@ -50,7 +51,7 @@ export class Heights {
     const a=clamp((x-XMIN)/GRID,0,W-1.0001),b=clamp((z-ZMIN)/GRID,0,(ZMAX-ZMIN)/GRID-.0001)
     const i=a|0,j=b|0,t=a-i,k=b-j,n=j*W+i,d=this.data
     const y=60+.01*mix(mix(d[n],d[n+1],t),mix(d[n+W],d[n+W+1],t),k)
-    if(x>-811&&x< -608&&z> -668&&z< -443)return savamala(x,z,y)
+    if(x>-811&&x< -505&&z> -668&&z< -443)return brankova(x,z,x< -608?savamala(x,z,y):y)
     return x>400&&x<710&&z>1890&&z<2205?underpass(x,z,y):y
   }
 }

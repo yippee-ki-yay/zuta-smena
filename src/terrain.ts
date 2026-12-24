@@ -10,6 +10,7 @@ import {flowerGarden,plazaBeds,sivBasin} from './gardens'
 import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
 import {onBank,steep} from './spans/underpass'
+import {brankovaSteep,onBrankovaBank} from './spans/brankova'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
@@ -249,8 +250,8 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
 function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
   // Subdivide long edges so islands follow the same smooth surface as the wheel probes.
   let d=(a[0]-b[0])**2+(a[2]-b[2])**2,e=(b[0]-c[0])**2+(b[2]-c[2])**2,f=(c[0]-a[0])**2+(c[2]-a[2])**2
-  const bank=onBank((a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3)
-  if(depth<(bank?18:10)&&Math.max(d,e,f)>(bank?3:121)){
+  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,sharp=onBrankovaBank(cx,cz),bank=sharp||onBank(cx,cz)
+  if(depth<(bank?18:10)&&Math.max(d,e,f)>(sharp?2:bank?3:121)){
     if(e>d&&e>f){const v=a;a=b;b=c;c=v}
     else if(f>d){const v=c;c=b;b=a;a=v}
     const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2,m:P=[x,heights.at(x,z)+CURB,z]
@@ -309,9 +310,9 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
     const x=ox+(i%16)*32,z=oz+(i>>4)*32
     const parts=cut.get(i)
     if(parts){
-      square(x,z,steep(x,z,32)?1:4,0,heights,m)
+      square(x,z,steep(x,z,32)||brankovaSteep(x,z,32)?1:4,0,heights,m)
       for(const s of parts)addLot(s,ox,oz,heights,m)
-    }else square(x,z,steep(x,z,32)?1:8,1,heights,m)
+    }else square(x,z,steep(x,z,32)||brankovaSteep(x,z,32)?1:8,1,heights,m)
   }
   const islands=medians[ox/TILE+'_'+oz/TILE]
   if(islands){

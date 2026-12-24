@@ -1,5 +1,6 @@
 import {prepareWest,westHeight} from './branko-west'
 import {eastHeight} from './savamala'
+import {brankovaHeight,overpass} from './brankova'
 import {joinAutokomanda,raiseAutokomanda} from './autokomanda'
 import {closestT,d2Seg,mix,type Roads,type Road,type RoadNode,type Segment,type XYZ} from '../geo'
 
@@ -96,6 +97,7 @@ export function adjustProfiles(roads:Roads){
     if(r.name==='Brankov most'&&r.bridge){
       profile(r,(_d,p)=>p.x< -960?westHeight(p.x):eastHeight(p.x))
     }
+    if(overpass.has(r.id))profile(r,(_d,p)=>brankovaHeight(p.x))
     if(r.tunnel)bore(roads,r)
   }
 }

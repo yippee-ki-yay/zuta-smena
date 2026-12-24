@@ -2,6 +2,7 @@ import * as T from 'three'
 import {slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
 import {level} from './spans/decks'
 import {retaining} from './spans/autokomanda'
+import {brankovaWall} from './spans/brankova-wall'
 import {pierColliders} from './spans/model'
 import {lining,lens} from './spans/skin'
 import {Builder, type P, UP} from './mesh'
@@ -135,6 +136,7 @@ export class Pavement{
     }
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
     if(ox===512&&(oz===1536||oz===2048))retaining(roads,ox,oz,bridge,rail,collide)
+    if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)
     pierColliders(roads,ox,oz,collide)
     addBatch(this.fine,marksMesh.finish(),mat.markings)
     addBatch(parent,bridge.finish(),mat.streets,true)
