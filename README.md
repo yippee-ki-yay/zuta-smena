@@ -173,7 +173,7 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
-Version 0.9.0 models thirteen more places, among them the Partizan stadium, Sajam Hala 1, Novo groblje, Vukov spomenik, Tašmajdan and its pools, the Zeleni venac, Bajlonijeva and Đeram markets, and Autokomanda. Pedestrians have new shapes, clothes, phones and conversations. The steering is sharper, the tyres leave skid marks, and cars and people catch the light of the street lamps they pass. The covered lane on Dvadeset sedmog marta is open to traffic.
+Version 0.9.1 models thirteen more places, among them the Partizan stadium, Sajam Hala 1, Novo groblje, Vukov spomenik, Tašmajdan and its pools, the Zeleni venac, Bajlonijeva and Đeram markets, and Autokomanda. Pedestrians have new shapes, clothes, phones and conversations. The steering is sharper, the tyres leave skid marks, and cars and people catch the light of the street lamps they pass. The covered lane on Dvadeset sedmog marta is open to traffic.
 
 Version 0.8.4 gives nearby apartments different shutter colours and heights, window boxes, trailing ivy and laundry. [Start in Dorćol](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/?street=dorcol) to see the balconies on Dubrovačka.
 
@@ -186,7 +186,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.9.0 npm run build:patch
+PCH_VERSION=0.9.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
