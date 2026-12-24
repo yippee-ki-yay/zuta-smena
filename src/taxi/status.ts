@@ -1,6 +1,7 @@
 import {nitroCapacity} from './ledger'
 import {tankLitres,towPrice} from '../fuel/tank'
 import {icon} from '../icons'
+import {dial,segments} from '../segments'
 import {set,$} from '../hud'
 import type {VehicleState} from '../physics'
 import type {Action} from '../input'
@@ -17,9 +18,12 @@ export class ShiftStatus{
   private last=-1
   private previous=''
   private cash=0
+  private still=matchMedia('(prefers-reduced-motion: reduce)')
   private health=-1
   private nitro=-1
   private fuel=-1
+  private figures=-1
+  private title=''
   /** The nearest pump, for the low fuel and repair hints. */
   pump?:{name:string;distance:number}
   /** The controller is in use, so name its button in the tow hint. */
@@ -28,14 +32,16 @@ export class ShiftStatus{
     const el=this.panel,over=this.receipt
     el.id='shift'
     el.innerHTML=`<button id="shiftBook" title="Earnings, nitro and repairs (M)" aria-label="Earnings, nitro and repairs">
-        <span id="money" aria-label="Cash" aria-live="polite"></span>
+        <span id="money" aria-label="Cash" aria-live="polite"><span class="assistive"></span><span class="lit"></span></span>
         <span class="car-gauges">
-        <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',16,2.2)}<b></b><i></i></span>
-        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${icon('nitro',16,2.2)}<b></b><i></i></span>
-        <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${icon('fuel',16,2.2)}<b></b><i></i></span>
+        <span id="health" aria-label="Condition of the Yugo">${dial()}${icon('mechanic',13,2.6)}<b></b></span>
+        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${dial()}${icon('nitro',13,2.6)}<b></b></span>
+        <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${dial()}${icon('fuel',13,2.6)}<b></b></span>
         </span>
       </button>
       <div id="fareNote" role="status" hidden><i></i><div><b></b><small></small></div></div>`
+    // The direction sign hangs below the slip, however long the message.
+    el.append($('guidance'))
     container.append(el)
     $('shiftBook').onclick=()=>command('map')
     // With no keyboard, tap the hint to call the tow or find a pump.
@@ -81,7 +87,7 @@ export class ShiftStatus{
     if(root.hidden)return
     if(b.dinars!==this.last){
       if(this.last<0||b.dinars<this.last)this.cash=b.dinars
-      else $('money').animate([{color:'#f9ffeb',transform:'scale(1.14)'},{color:'#ffcc42',transform:'scale(1)'}],{duration:750})
+      else $('money').animate([{color:'#fff3d6',transform:'scale(1.1)'},{color:'#ffae53',transform:'scale(1)'}],{duration:750})
       this.last=b.dinars
     }
     const boost=$('boostGauge')
@@ -91,7 +97,7 @@ export class ShiftStatus{
       this.nitro=quantity
       boost.classList.toggle('empty',!quantity)
       boost.querySelector('b')!.textContent=quantity?(quantity/10).toFixed(1)+' s':'Refill'
-      boost.style.setProperty('--life',100*quantity/(nitroCapacity*10)+'%')
+      boost.style.setProperty('--life',String(100*quantity/(nitroCapacity*10)))
       boost.title=quantity?'Accelerate with N · Refill from the map':'Open the map to refill nitro'
     }
     const litres=Math.ceil(b.fuel-1e-6)
@@ -101,19 +107,25 @@ export class ShiftStatus{
       gauge.classList.toggle('low',b.lowFuel&&!b.dry)
       gauge.classList.toggle('dry',b.dry)
       gauge.querySelector('b')!.textContent=litres?litres+' L':'Empty'
-      gauge.style.setProperty('--life',100*b.fuel/tankLitres+'%')
+      gauge.style.setProperty('--life',String(100*b.fuel/tankLitres))
       gauge.title='Fuel · '+litres+' of '+tankLitres+' litres'
     }
     if(this.health!==b.health){
       this.health=b.health
       const gauge=$('health')
       gauge.querySelector('b')!.textContent=b.condition+'%'
-      gauge.style.setProperty('--life',b.condition+'%')
-      gauge.style.setProperty('--status',b.condition>60?'#76e1b9':b.condition>24?'#ffbc42':'#ff6146')
+      gauge.style.setProperty('--life',String(b.condition))
+      gauge.style.setProperty('--status',b.condition>60?'#e9dfc6':b.condition>24?'#ffb02e':'#ff4a2e')
       gauge.title='Yugo condition · '+b.health+' / '+b.capacity
     }
     this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
-    set('money',amount(Math.round(this.cash)))
+    const cash=Math.round(this.cash)
+    if(this.figures!==cash){
+      this.figures=cash
+      const [words,lit]=$('money').children
+      words.textContent=amount(cash)
+      lit.innerHTML=segments(String(cash).padStart(4,' '))
+    }
     let label='',detail='',symbol:'pin'|'person'|'destination'|'mechanic'|'horn'|'radio'|'route'|'car'|'undo'|'fuel'='person'
     const pump=this.pump?this.pump.name+' · '+Math.round(this.pump.distance/10)*10+' m':'Find a gas station'
     if(b.dry&&!t.locked){
@@ -167,6 +179,10 @@ export class ShiftStatus{
       const note=$('fareNote')
       note.hidden=!label
       note.querySelector('b')!.textContent=label
+      // A new message is printed out of the meter. A changing distance is not.
+      if(label&&label!==this.title&&!this.still.matches)
+        note.animate([{transform:'translateY(-100%)'},{transform:'none'}],{duration:380,easing:'steps(9)'})
+      this.title=label
       note.querySelector('small')!.textContent=detail
       note.querySelector('i')!.innerHTML=icon(symbol,21,2.35)
       note.dataset.kind=t.stage

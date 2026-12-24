@@ -11,6 +11,10 @@
   --line:rgb(228 237 248 / 17%);
   --frame:rgb(241 244 250 / 30%);
   --display:'Barlow Condensed','Arial Narrow',sans-serif;
+  /* The cab's own materials: lit figures, checkers and worn key caps. */
+  --lit:#ffae53;
+  --cream:#f1e8d1;
+  --checks:repeating-conic-gradient(#111 0 25%,#ffc21c 0 50%);
   --pad:clamp(24px,2.4vw,40px);
   --minimap-left:max(var(--pad),env(safe-area-inset-left));
   --minimap-bottom:max(32px,env(safe-area-inset-bottom));
@@ -44,7 +48,9 @@ svg{display:block;flex-shrink:0}
 .wordmark i{color:#ffbf24;font:inherit}
 .wordmark svg{height:.72em;color:#ffbf24;margin-right:.21em}
 .switches{position:absolute;right:max(var(--pad),env(safe-area-inset-right));top:max(calc(var(--pad) - 3px),env(safe-area-inset-top));display:flex;align-items:center;gap:9px;z-index:3}
-.square,.touch-controls button{
+.figures{width:auto;overflow:visible;filter:drop-shadow(0 0 3px #ff7a1a80)}
+.figures .unlit{opacity:.1}
+.square{
   background:linear-gradient(165deg,rgb(24 33 40 / .8),rgb(15 22 30 / .89));
   border:1px solid var(--frame);
   box-shadow:0 3px 9px #07122336,inset 0 1px 1px #ffffff10;
@@ -54,43 +60,51 @@ svg{display:block;flex-shrink:0}
   width:43px;height:43px;
   transition:transform .16s,background-color .16s,border-color .16s;
 }
-.switches [role=group]{display:flex;align-items:center;padding:1px 2px;border:1px solid #fff4;border-radius:13px;background:linear-gradient(165deg,#17212cce,#0d151edb);box-shadow:0 3px 9px #07122336;backdrop-filter:blur(8px)}
-.switches .square{background:none;border:0;box-shadow:none;border-radius:10px;width:42px;height:40px}
-.switches #time{display:inline-flex;align-items:center;gap:6px;padding:2px 13px 2px 10px;margin-right:3px;border-right:1px solid var(--line);font-size:13px;font-weight:780;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-#time svg{color:#ffca66;filter:drop-shadow(0 1px 3px #0008)}
-#time.wet svg{color:#a4dfff}
-.switches button:hover,.square:hover,.touch-controls button.held{background:#182630;border-color:#fffc}
-#hud button:active,.square:active{transform:scale(.94)}
-.switches button:active{background:#c8532d}
-#settings{height:44px;padding:0 15px;gap:8px;background:#ffca36;color:#151d26;border:1px solid #ffe48a;border-radius:13px;font-weight:800;box-shadow:0 3px 9px #07122350}
-#settings:hover{background:#ffdf79}
-#settings:active{background:#ffb51e}
+/* Rocker switches in the dashboard, lit from behind, beside its clock. */
+.switches [role=group]{display:flex;align-items:center;gap:2px;padding:3px;border-radius:5px;background:#0a0b0c;box-shadow:0 0 0 1px #000,0 1px 0 1px #ffffff30,0 5px 12px #0007}
+.switches .square,#settings{height:38px;border:0;border-radius:3px;transform:none;box-shadow:inset 0 1px 0 #ffffff38,inset 0 -2px 0 #0009}
+.switches .square{width:42px;color:var(--lit);background:linear-gradient(#3a3c3e,#292b2c 47%,#161718 53%,#1e2021)}
+.switches .square:hover{background:linear-gradient(#484a4c,#343637 47%,#1d1e1f 53%,#27292a)}
+#hud .switches button:active,#radio.on,#radio[aria-expanded=true]{transform:none;background:linear-gradient(#0f1011,#17181a 47%,#2a2c2d 53%,#36383a);box-shadow:inset 0 2px 3px #000,inset 0 -1px 0 #ffffff2e}
+.switches .square svg{filter:drop-shadow(0 0 3px #ff7a1a70)}
+#radio.on{color:#ffd9a0}
+.switches #time{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 10px 0 8px;border-radius:3px;color:var(--lit);background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:inset 0 2px 5px #000}
+#time .figures{height:17px}
+#time.wet>svg:first-child{color:#a4dfff}
+#settings{height:44px;padding:0 14px;gap:8px;color:#16181a;font:800 17px/1 var(--display);background:linear-gradient(#ffd14d,#ffc21c 47%,#eda900 53%,#f7b70e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #fff9,inset 0 -2px 0 #0004,0 5px 12px #0007}
+#settings:hover{background:linear-gradient(#ffdc75,#ffce45 47%,#f8b715 53%,#ffc52b)}
 .attribution{position:absolute;bottom:9px;left:calc(var(--minimap-left) + 2px);text-decoration:none;color:#fffce7d4;font-size:10px;text-shadow:0 1px 3px #000,0 0 9px #0009;font-weight:530}
 .attribution:hover{text-decoration:underline}
-#notices{position:absolute;top:13.5%;left:50%;transform:translate(-50%,8px);opacity:0;transition:opacity .21s,transform .26s;line-height:1.4;background:var(--panel);padding:9px 17px;border:1px solid var(--frame);box-shadow:0 4px 16px #0002;border-radius:24px;text-align:center;white-space:nowrap;font-size:13px;font-weight:720;z-index:5}
+/* A strip off the door of the cab. */
+#notices{position:absolute;top:13.5%;left:50%;transform:translate(-50%,8px);opacity:0;transition:opacity .21s,transform .26s;padding:9px 36px;border-radius:3px;color:#fff;background:var(--checks) left/14px 14px repeat-y,var(--checks) right/14px 14px repeat-y,#131415;background-size:14px 14px;box-shadow:0 0 0 1px #000,0 5px 14px #0007;text-align:center;white-space:nowrap;font:700 18px/1.2 var(--display);letter-spacing:.015em;z-index:5}
 #notices.show{opacity:1;transform:translate(-50%,0)}
-#keytips{position:absolute;display:flex;align-items:center;gap:clamp(14px,1.42vw,25px);bottom:var(--minimap-bottom);left:50%;transform:translateX(-50%);transition:opacity .7s,transform .85s;white-space:nowrap;text-shadow:0 1px 5px #0009,0 2px 14px #0009;font-size:12.5px;letter-spacing:.01em;font-weight:740}
-#keytips>span{display:flex;align-items:center;gap:3px}
-#keytips>span>span{margin-left:5px}
+/* Embossed label tape stuck along the dash, with a worn key cap on each. */
+#keytips{position:absolute;display:flex;align-items:center;gap:clamp(7px,.8vw,13px);bottom:var(--minimap-bottom);left:50%;transform:translateX(-50%);transition:opacity .7s,transform .85s;white-space:nowrap;font:700 15px/1 var(--display);letter-spacing:.05em}
+#keytips>span{display:flex;align-items:center;gap:2px;height:30px;padding:0 9px 0 4px;border-radius:2px;color:#fff;background:linear-gradient(#36383b,#1b1c1f 18%,#17181a 82%,#0b0c0d);box-shadow:0 2px 5px #0007}
+#keytips>span:nth-child(3n+1){transform:rotate(-.7deg)}
+#keytips>span:nth-child(3n){transform:rotate(.6deg)}
+#keytips>span>span{margin-left:6px;text-shadow:0 1px 0 #000,0 -1px 0 #ffffff59}
 #keytips.quiet{opacity:0;transform:translate(-50%,12px)}
 kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-items:center;height:24px;min-width:24px;padding:0 6px;text-align:center;background:rgb(17 22 29 / 65%);border-radius:5px;border:1px solid #ffffffbd;box-shadow:0 2px 3px #06111c38,inset 0 -2px #ffffff2b;color:white}
+#hud kbd{font:700 15px/1 var(--display);height:22px;min-width:22px;padding:0 5px;border:0;border-radius:3px;color:#1a1c1e;background:linear-gradient(#fffaf0,var(--cream) 30%,#dccfae);box-shadow:inset 0 -2px 0 #a8987299,0 1px 1px #000a}
 .assistive{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;pointer-events:none}
-#guidance{position:absolute;bottom:calc(var(--minimap-bottom) + clamp(143px,11vw,164px) + 9px);left:var(--minimap-left);color:white;text-align:left;gap:10px;max-width:330px;border-radius:13px;padding:9px 14px 9px 11px;background:var(--panel);border:1px solid var(--frame);box-shadow:0 6px 15px #0d1e2930}
+#guidance{justify-content:flex-start;width:0;min-width:100%;margin-top:14px;color:#15171a;text-align:left;gap:10px;border-radius:7px;padding:11px 17px 11px 13px;background:linear-gradient(#ffce21,#f5bd00);box-shadow:inset 0 0 0 3px #ffce21,inset 0 0 0 5px #15171a,0 1px 0 #0009,0 5px 12px #0006}
+/* A yellow direction sign, as on Serbian main roads. */
 #guidance>span{min-width:0}
-#nav-turn{color:var(--orange)}
-#nav-street{display:block;max-width:190px;font-size:12px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-#nav-distance{font:700 22px/1 var(--display)}
-#nav-total{white-space:nowrap;color:var(--dim)}
+#nav-turn svg{stroke-width:3.4}
+#nav-street{display:block;max-width:190px;font:700 15px/1.15 var(--display);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#nav-distance{font:800 23px/1 var(--display)}
+#nav-total{margin-left:auto;white-space:nowrap;font:700 15px/1 var(--display)}
 .touch-controls{display:none}
-#keytips{padding:9px 14px;gap:clamp(11px,1.27vw,22px);background:linear-gradient(105deg,#111b26ba,#111923a3);border:1px solid #d3e4f243;box-shadow:0 3px 12px #0b122233;border-radius:12px;backdrop-filter:blur(8px)}
-#keytips.honking [data-key=H] kbd{background:var(--orange);border-color:#fff1db;box-shadow:0 0 9px #ff692973;transform:translateY(1px)}
+#keytips.honking [data-key=H] kbd{background:var(--orange);box-shadow:0 0 9px #ff6929;transform:translateY(1px)}
 @media(max-width:1080px){
-  #keytips{font-size:11.5px;gap:10px;padding:7px 10px;left:54%}
-  #keytips kbd{height:21px;min-width:21px;font-size:11px;padding:0 4px}
-  #keytips>span>span{margin-left:3px}
+  #keytips{font-size:13px;gap:6px;left:54%}
+  #keytips>span{height:26px;padding-right:6px}
+  #keytips kbd{height:19px;min-width:19px;font-size:13px;padding:0 4px}
+  #keytips>span>span{margin-left:4px}
 }
 @media(max-width:940px){
-  #keytips{left:56%;bottom:16px;gap:8px;font-size:10.5px;display:grid;grid-template-columns:repeat(4,auto)}
+  #keytips{left:56%;bottom:16px;gap:6px;display:grid;grid-template-columns:repeat(4,auto)}
 }
 @media(max-width:760px),(pointer:coarse) and (max-height:620px){
   :root{--pad:14px;--minimap-bottom:calc(22px + env(safe-area-inset-bottom))}
@@ -98,19 +112,21 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .badge{top:max(17px,env(safe-area-inset-top))}
   .wordmark{font-size:24px}
   .switches{gap:6px;top:max(12px,env(safe-area-inset-top))}
-  .switches .square{height:37px;width:37px;border-radius:9px}
+  .switches .square,.switches #time{height:33px}
+  .switches .square{width:36px}
   .switches button svg{width:18px;height:18px}
-  #settings{width:44px;padding:0}
+  #settings{width:42px;height:39px;padding:0}
   #settings svg{width:23px;height:23px}
   #settings span{display:none}
-  .switches #time{font-size:12px;padding-right:4px;gap:5px}
-  #guidance{bottom:calc(var(--minimap-bottom) + clamp(97px,30vw,122px) + 6px);padding:5px 8px;max-width:51vw;gap:6px}
+  .switches #time{padding:0 7px;gap:5px}
+  #time .figures{height:14px}
+  #guidance{margin-top:11px;padding:9px 11px;gap:6px}
   #nav-turn svg{width:21px}
-  #nav-distance{font-size:16px}
-  #nav-street{font-size:10.5px}
+  #nav-distance{font-size:17px}
+  #nav-street{font-size:13px}
   #nav-total{display:none}
   .attribution{bottom:4px;font-size:9px}
-  #notices{white-space:normal;width:max-content;max-width:90vw;font-size:12px;top:max(17%,60px)}
+  #notices{white-space:normal;width:max-content;max-width:90vw;font-size:16px;padding:7px 28px;top:max(17%,60px)}
 }
 @media(max-width:560px){
   .switches #time{display:none}
@@ -122,17 +138,20 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   #keytips{display:none}
   .touch-controls{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:var(--minimap-left);right:max(var(--pad),env(safe-area-inset-right));display:flex;align-items:flex-end;justify-content:space-between;gap:6px}
   .touch-controls>div{display:flex;gap:clamp(6px,1.6vw,18px);align-items:flex-end}
-  .touch-controls button{border:1px solid #fffa;background:#10192299;box-shadow:0 5px 12px #0003;touch-action:none;border-radius:17px;width:clamp(49px,14.2vw,80px);height:clamp(52px,16vw,70px)}
-  .touch-controls button.held{background:#e65521}
+  /* Black plastic, and ribbed rubber on the two pedals. */
+  .touch-controls button{padding:0;color:var(--cream);background:linear-gradient(#3a3c3ee6,#1b1c1de6 60%,#141516e6);box-shadow:0 0 0 1px #000c,inset 0 1px 0 #ffffff4d,0 5px 10px #0006;touch-action:none;border-radius:9px;width:clamp(49px,14.2vw,80px);height:clamp(52px,16vw,70px)}
+  .touch-controls .touch-pedals button{border-radius:7px 7px 11px 11px;background:repeating-linear-gradient(#0000 0 7px,#0009 7px 9px,#ffffff1f 9px 10px),linear-gradient(#3a3c3ee6,#1b1c1de6)}
+  .touch-controls .touch-pedals button svg{padding:3px;border-radius:50%;background:#161718}
+  .touch-controls button.held,.touch-controls .touch-pedals button.held{background:#e65521}
   .touch-controls [data-hold=KeyA] svg{transform:rotate(180deg)}
   .touch-controls .touch-middle button{width:46px;height:46px;border-radius:50%}
   .touch-middle button svg{width:20px;stroke-width:2}
-  .touch-pedals button[data-hold=KeyW]{height:clamp(76px,22vw,101px);background:#e9531ec9}
+  .touch-pedals button[data-hold=KeyW]{height:clamp(76px,22vw,101px);color:#ff9a4d}
   .attribution{bottom:calc(var(--minimap-bottom) - 17px);font-size:8.5px}
   .drive-minimap-key{display:none}
 }
-#keytips.flashing [data-key=F] kbd{background:#529dff;border-color:#e8f6ff;box-shadow:0 0 10px #358eff88}
-#keytips.boosting [data-key=N] kbd,.touch-controls [data-hold=KeyN].held{background:#5fe2f5;border-color:#c4faff;box-shadow:0 0 12px #42efffa1;color:#071d2a}
+#keytips.flashing [data-key=F] kbd{background:#7db6ff;box-shadow:0 0 10px #358eff88}
+#keytips.boosting [data-key=N] kbd,.touch-controls [data-hold=KeyN].held{background:#5fe2f5;box-shadow:0 0 12px #42efffa1;color:#071d2a}
 .touch-controls [data-hold=KeyN]{color:#70eaff}
 @media(pointer:coarse) and (max-width:625px){.touch-controls .touch-middle{display:grid;grid-template-columns:1fr 1fr;gap:5px}.touch-controls .touch-middle button{height:41px;width:41px}}
 @media(pointer:coarse) and (max-height:550px){
@@ -140,19 +159,18 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .touch-controls{bottom:calc(9px + env(safe-area-inset-bottom))}
   .touch-controls button{height:57px;width:67px}
   .touch-pedals button[data-hold=KeyW]{height:72px}
-  #guidance{top:64px;bottom:auto}
 }
-@media(max-height:395px){.drive-minimap{width:125px!important}#guidance{left:50%;top:8px;transform:translateX(-50%);max-width:192px}}
+@media(max-height:395px){.drive-minimap{width:125px!important}}
 
 
 #gear.open-clutch{background:#2a3848;box-shadow:inset 0 0 0 1px #d4ecff;color:#d3e9f7}
-#ignition{position:absolute;z-index:2;left:50%;bottom:31%;transform:translateX(-50%);white-space:nowrap;padding:10px 15px;color:white;font-size:13px;border-radius:11px;background:var(--panel);box-shadow:0 4px 10px #06142140;border:1px solid #ffb16a99}
-#ignition b{color:#ff996a}
+#ignition{position:absolute;z-index:2;left:50%;bottom:31%;transform:translateX(-50%);white-space:nowrap;padding:10px 15px;color:#ffd9cf;font:700 18px/1 var(--display);border-radius:4px;background:linear-gradient(#3d0f08,#240804);box-shadow:0 0 0 1px #000,inset 0 0 0 2px #ff4a2e,0 0 16px #ff3b1c80}
+#ignition b{color:#ff8a6b}
 #ignition b:after{content:" · Shift + I"}
 .touch-gears{display:none}
 @media(pointer:coarse){
   .touch-gears{position:absolute;bottom:var(--minimap-bottom);right:max(var(--pad),env(safe-area-inset-right));display:flex;gap:6px}
-  .touch-gears button{touch-action:none;background:#121e26cc;border:1px solid #fffb;border-radius:11px;width:44px;height:42px;font-size:12px}
+  .touch-gears button{touch-action:none;padding:0;color:var(--cream);background:linear-gradient(#3a3c3ee6,#1b1c1de6);box-shadow:0 0 0 1px #000c,inset 0 1px 0 #ffffff4d;border-radius:7px;width:44px;height:42px;font:700 15px/1 var(--display)}
   .touch-gears #clutch{width:61px}
   .touch-gears button:active,.touch-gears button.held{background:var(--orange)}
   #ignition{bottom:43%}
@@ -167,9 +185,9 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
 }
 
 #world.interact:not(.panning){cursor:pointer}
-#cab-control{pointer-events:none;position:fixed;z-index:30;border-radius:7px;padding:7px 11px;color:#f6f3ea;background:rgba(12,19,27,.94);font-size:12px;font-weight:700;box-shadow:0 2px 8px #0006;border:1px solid #ffffff39;max-width:calc(100vw - 24px)}
+#cab-control{pointer-events:none;position:fixed;z-index:30;border-radius:2px;padding:7px 10px;color:#fff;background:linear-gradient(#36383b,#1b1c1f 18%,#17181a 82%,#0b0c0d);font:700 15px/1.1 var(--display);letter-spacing:.03em;box-shadow:0 2px 6px #0008;max-width:calc(100vw - 24px)}
 @media(pointer:coarse){
-  .touch-gears #gear{background:#b34a23dc;color:white;font-size:14px;font-weight:800}
+  .touch-gears #gear{background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:0 0 0 1px #000,inset 0 2px 5px #000;color:var(--lit);font-size:20px}
   .touch-gears #gear.open-clutch{background:#23384ee6;color:#cef1ff}
 }
 @media(pointer:coarse) and (max-width:405px){
@@ -179,11 +197,7 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .touch-gears #gear:has(~ #clutch:not([hidden])){grid-column:1}
 }
 
-#keytips [data-key=Enter] kbd{color:#151d26;border-color:#ffe176;background:#ffca36}
-#atlasButton{color:#ffca36}
-#guidance{top:calc(var(--pad) + 105px);bottom:auto}
-@media(max-width:650px){#guidance{top:100px;max-width:56vw}}
-@media(max-height:550px){#guidance{top:60px;left:50%;transform:translateX(-50%)}}
+#keytips [data-key=Enter]{background:linear-gradient(#e85a45,#c02a19 18%,#b32414 82%,#7d1409)}
 
 @media(pointer:coarse) and (max-width:342px){
   .touch-controls,.touch-controls>div{gap:3px}

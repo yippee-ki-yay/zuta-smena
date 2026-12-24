@@ -1,28 +1,46 @@
-#shift{position:absolute;left:var(--minimap-left);top:calc(var(--pad) + 46px);max-width:min(295px,38vw);z-index:1}
-#shiftBook,#fareNote{background:linear-gradient(135deg,#0d1823ee,#15222cdd);border:1px solid var(--frame);box-shadow:0 4px 14px #09131f36;border-radius:11px}
-#shiftBook{display:flex;align-items:center;gap:13px;padding:8px 13px;min-height:41px;font:700 22px/.95 var(--display);font-variant-numeric:tabular-nums}
-#money{color:#ffcc42;min-width:48px;white-space:nowrap}
-.car-gauges{display:grid;gap:2px;padding-left:11px;border-left:1px solid #ffffff33}
-#health,#boostGauge,#fuelGauge{display:grid;grid-template-columns:16px 38px auto;align-items:center;gap:5px}
-#fuelGauge{--status:#f3e6c4}
-#fuelGauge.low{--status:#ffbc42}
-#fuelGauge.dry{--status:#ff6146}
-#fuelGauge b{color:var(--status)}
-.car-gauges b{font:700 15px/1 var(--display);text-align:left;white-space:nowrap}
-#boostGauge{--status:#5edff7}
-#boostGauge.empty{--status:#ffbc42}
-#boostGauge b,.car-gauges svg{color:var(--status)}
-.car-gauges i{width:72px;height:6px;background:linear-gradient(to right,var(--status) var(--life),#70849368 var(--life));border-radius:2px;mask:repeating-linear-gradient(90deg,#000 0 calc(100% / 6 - 2px),transparent calc(100% / 6 - 2px) calc(100% / 6))}
-#boostGauge.flow{--status:#bbfaff;filter:drop-shadow(0 0 4px #00dcffab)}
-#boostGauge.flow svg{fill:currentColor}
-#fareNote{display:flex;align-items:center;gap:11px;padding:10px 15px 11px 13px;margin-top:9px;width:max-content;max-width:100%;text-wrap:pretty}
-#fareNote i{color:#ffca36;display:flex}
+#shift{position:absolute;left:var(--minimap-left);top:calc(var(--pad) + 46px);width:max-content;z-index:1}
+/* The taximeter: a black box with lit figures and three of the Yugo's
+   dials, on the checkered band every Belgrade cab wears. */
+#shiftBook{
+  position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:8px 12px 14px 9px;border-radius:5px;
+  background:var(--checks) bottom/12px 6px repeat-x,linear-gradient(#2b2c2d,#17181a 12%,#121314);
+  box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff3d,0 5px 12px #0008
+}
+#money{
+  display:grid;justify-items:end;gap:5px;padding:9px 9px 6px;border-radius:3px;color:var(--lit);
+  background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:inset 0 2px 5px #000,0 1px 0 #ffffff24
+}
+#money:after{content:"RSD";font:700 12px/1 var(--display);letter-spacing:.08em}
+#money .figures{height:25px}
+.car-gauges{display:flex;gap:7px}
+#health,#boostGauge,#fuelGauge{--status:#e9dfc6;--needle:#ff5a26;position:relative;display:grid;justify-items:center;width:52px}
+#boostGauge{--needle:#58d9f5}
+#boostGauge.empty,#fuelGauge.low{--status:#ffb02e}
+#fuelGauge.dry{--status:#ff4a2e}
+.car-gauges .dial{width:52px;height:52px}
+.dial .face{fill:#0b0c0d;stroke:#73787c;stroke-width:1.6}
+.dial .ticks{stroke:#efe6d0;stroke-width:1.7}
+.dial .danger{stroke:#e23a22;stroke-width:3.4}
+.dial .needle{fill:var(--needle);transform-origin:28px 28px;transform:rotate(calc((var(--life,100) - 50) * 2.5deg));transition:transform .55s cubic-bezier(.3,1.5,.5,1)}
+.dial .hub{fill:#26282a;stroke:#4b4f52}
+.car-gauges span>svg:not(.dial){position:absolute;top:37px;color:var(--status)}
+.car-gauges b{font:700 14px/1 var(--display);margin-top:2px;white-space:nowrap;color:var(--status)}
+#boostGauge.flow{--status:#a8f1ff}
+#boostGauge.flow .needle{filter:drop-shadow(0 0 3px #35d8ff)}
+#boostGauge.flow svg:not(.dial){fill:currentColor}
+@media(prefers-reduced-motion:reduce){.dial .needle{transition:none}}
+/* The slip it prints, on the same paper as the one that ends the shift. */
+#fareNote{
+  position:relative;display:flex;align-items:center;gap:11px;width:0;min-width:calc(100% - 20px);margin:0 10px;padding:12px 13px 9px 11px;text-wrap:pretty;
+  color:#1b2326;background:linear-gradient(#0007,transparent 7px),linear-gradient(#f3ecd8,#fffbec);filter:drop-shadow(0 4px 5px #0006)
+}
+#fareNote:after{content:"";position:absolute;left:0;top:calc(100% - 1px);width:100%;height:6px;background:linear-gradient(-45deg,transparent 5px,#fffbec 5.4px) left/9px 7px repeat-x}
+#fareNote i{display:grid;place-items:center;flex-shrink:0;width:35px;height:35px;border:2px solid;border-radius:50%;color:#b5321f;transform:rotate(-9deg)}
 #fareNote.tap{pointer-events:auto;cursor:pointer}
 #fareNote b,#fareNote small{display:block}
-#fareNote b{font:700 21px/1.05 var(--display)}
-#fareNote small{font-size:12px;color:#e7eef3;margin-top:3px}
-#fareNote[data-kind=receipt] i,#fareNote[data-kind=receipt] b{color:#76e1b9}
-#fareNote[data-kind=missed] i{color:#ff714e}
+#fareNote b{font:italic 800 22px/1 var(--display)}
+#fareNote small{font-size:12.5px;line-height:1.35;color:#3b4448;margin-top:3px}
+#fareNote[data-kind=receipt] i,#fareNote[data-kind=receipt] b{color:#17704a}
 #hud.knockout{display:none}
 #totaled{position:fixed;inset:0;display:grid;place-items:center;z-index:12;pointer-events:auto;background:radial-gradient(ellipse at 52% 45%,#17222b4d,#080c13cf);backdrop-filter:grayscale(.72) blur(3px);overflow:auto;padding:24px}
 .shift-slip{position:relative;color:#1b2326;background:linear-gradient(-4deg,#efe8d3,#fffcef 65%,#f8efdc);box-shadow:0 25px 75px #0009;width:min(390px,94vw);padding:32px 28px 26px;transform:rotate(-1deg);animation:ticket .38s ease-out}
@@ -43,22 +61,26 @@
 #newShift kbd{border-color:#473b1e55;background:#fff5d6;color:#302a1e}
 @keyframes ticket{from{opacity:0;transform:translateY(10%) rotate(3deg)}}
 @media(max-width:870px),(max-height:642px){
-  #shift{top:calc(57px + env(safe-area-inset-top));max-width:46vw}
-  #shiftBook{padding:5px 9px;gap:8px;font-size:18px;min-height:32px}
-  .car-gauges{gap:1px;padding-left:8px}
-  #health,#boostGauge,#fuelGauge{gap:4px;grid-template-columns:14px 32px auto}
-  .car-gauges i{width:48px}
-  .car-gauges svg{width:14px;height:14px}
-  .car-gauges b{font-size:13px}
-  #fareNote{padding:7px 10px;margin-top:6px;gap:7px}
-  #fareNote b{font-size:17px}
-  #fareNote small{font-size:10.5px}
-  #fareNote i svg{width:16px}
+  #shift{top:calc(57px + env(safe-area-inset-top))}
+  #shiftBook{gap:8px;padding:6px 8px 11px 7px;background-size:10px 5px,auto}
+  #money{padding:6px 6px 4px;gap:3px}
+  #money:after{font-size:10px}
+  #money .figures{height:18px}
+  .car-gauges{gap:4px}
+  #health,#boostGauge,#fuelGauge,.car-gauges .dial{width:38px}
+  .car-gauges .dial{height:38px}
+  .car-gauges span>svg:not(.dial){top:27px;width:10px;height:10px}
+  .car-gauges b{font-size:12px;margin-top:1px}
+  #fareNote{padding:9px 9px 6px 8px;gap:8px}
+  #fareNote b{font-size:18px}
+  #fareNote small{font-size:11px}
+  #fareNote i{width:28px;height:28px}
+  #fareNote i svg{width:15px}
   #notices{top:25%}
 }
-@media(max-width:560px){#shift{max-width:58vw}.car-gauges i{display:none}#playing{top:175px;max-width:43vw}}
-@media(max-height:540px){#fareNote{display:none}#shift{top:8px;left:calc(var(--minimap-left) + 194px)}#shiftBook{min-height:38px}}
-@media(max-height:540px) and (max-width:760px){#shift{left:calc(var(--minimap-left) + 144px)}.car-gauges i{display:none}}
+@media(max-width:560px){#notices{top:36%}#playing{top:62px;max-width:calc(100vw - 268px)}}
+@media(max-height:540px){#notices{top:36%}#fareNote{display:none}#shift{top:8px;left:calc(var(--minimap-left) + 194px)}#shiftBook{padding:4px 7px 9px 5px}.car-gauges b{display:none}}
+@media(max-height:540px) and (max-width:760px){#shift{left:calc(var(--minimap-left) + 144px)}}
 @media(max-height:540px) and (max-width:675px){#shift{left:var(--minimap-left);top:54px}}
 @media(max-height:490px){#totaled{padding:12px}.shift-slip{padding:21px 22px 12px}.shift-slip h1{font-size:46px;margin-top:10px}.shift-slip p{font-size:14px;padding-bottom:10px;margin-bottom:9px}.slip-line{margin:4px 0;font-size:13px}.end-pay{padding-top:5px}#newShift{min-height:42px;margin-top:12px}}
 

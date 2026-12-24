@@ -1,19 +1,17 @@
-#radio.on,#radio[aria-expanded=true]{color:#ffb278;border-color:#ff946d}
 #playing,#receiver{
   z-index:4;position:absolute;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(var(--pad),env(safe-area-inset-top)) + 52px);
   pointer-events:auto
 }
 #playing{
-  max-width:min(290px,37vw);gap:8px;background:var(--panel);border:1px solid var(--frame);
-  border-radius:11px;padding:8px 12px;font-size:12px;box-shadow:0 2px 7px #06162935
+  max-width:min(290px,37vw);gap:8px;padding:7px 11px;border-radius:4px;color:var(--lit);text-shadow:0 0 6px #ff671880;
+  font:600 12px/1.4 'SF Mono',Menlo,monospace;text-transform:uppercase;background:linear-gradient(175deg,#4c2f1f,#281708 80%);box-shadow:0 0 0 1px #000,inset 0 2px 4px #000a,0 4px 10px #0006
 }
-#rx-symbol{color:#ff9f64}
 #rx-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #receiver{
   z-index:6;color:#eff1f3;--dial:#ffae53;--steel:#abb5bc;--groove:inset 0 2px 4px #040b0fba,0 1px 0 #dfe4eb38;
   background:linear-gradient(#30363a,#22282d 55%,#191f24);
   box-shadow:0 9px 31px #0006,inset 0 1px 0 #fff2,inset 0 -2px 0 #03070c69;
-  width:min(327px,calc(100vw - var(--pad) * 2));border:1px solid #c8d2d571;border-radius:15px;
+  width:min(327px,calc(100vw - var(--pad) * 2));border:1px solid #000;border-radius:7px;
   padding:9px 16px 17px;overflow:auto;max-height:calc(100dvh - 110px);overscroll-behavior:contain
 }
 .rx-strip,.rx-tune,.rx-level,.rx-display>div{display:flex;align-items:center;justify-content:space-between}
