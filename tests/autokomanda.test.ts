@@ -36,3 +36,29 @@ test('the Autokomanda flyover clears its signed 4.2 m link and comes down gently
     }
   }
 })
+
+test('the motorway passes every Autokomanda deck with a lorry\'s headroom',()=>{
+  const decks=[41411818,675464951,721867181,804690434,23786341,23786369,569949143]
+  const lanes=[764529838,764529839,23786430,23785825,704490117]
+  let crossings=0
+  for(const id of lanes)for(const s of roads.byId.get(id)!.segments){
+    if(Math.hypot(s.a.x-560,s.a.z-2060)>190&&Math.hypot(s.b.x-560,s.b.z-2060)>190)continue
+    for(let d=0;d<=s.length;d+=1)for(const side of [-.47,0,.47]){
+      const p=onSeg(s,d/s.length,side*s.road.width),y=roads.land.at(p.x,p.z)
+      assert.ok(Math.abs(roads.ground(p.x,p.z,y).y-y)<.02)
+      for(const deck of decks)for(const q of roads.byId.get(deck)!.segments){
+        const t=closestT(q,p.x,p.z)
+        if(d2Seg(q,p.x,p.z,t)>(q.road.width*.5+1.3)**2)continue
+        crossings++
+        assert.ok(roads.height(q,t)-1.09-y>4.2,`${deck} over ${id} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`)
+      }
+    }
+    assert.ok(Math.abs(roads.height(s,1)-roads.height(s,0))/s.length<.045,id+' too steep')
+  }
+  assert.ok(crossings>300)
+  // The junction, the bus platform and the tram stay at street level.
+  for(const [x,z,y] of [[567.5,2040.3,95.12],[539.3,2011.7,95.69],[557.8,2032.1,95.29],[545.2,2080.1,93.54]])
+    assert.ok(Math.abs(roads.land.at(x,z)-y)<.05,`${x}, ${z}`)
+  for(const id of [804690433,804690434,41456177])for(const s of roads.byId.get(id)!.segments)for(const n of [s.a,s.b])
+    for(const q of n.links)assert.ok(Math.abs(roads.height(q,q.a===n?0:1)-roads.height(s,s.a===n?0:1))<.03,id+' step')
+})

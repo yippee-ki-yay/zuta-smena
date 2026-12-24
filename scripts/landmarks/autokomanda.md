@@ -8,6 +8,10 @@ The model adds the sign gantry over the northbound flyover and three kiosk cabin
 * The cabins replace outlines 1316056089, 1316056090 and 1357826651.
 * The game already draws the shelter of the stop "Franše d'Eperea", so the model leaves it alone.
 
+## Road levels
+
+The 16 m height map averages the motorway with the decks and the junction above it. `src/spans/underpass.ts` lowers the motorway to 90.05 m under the decks, with a retaining wall on the junction side and grass slopes elsewhere. `src/spans/autokomanda.ts` holds the flyover level past the southern link, which is signed for 4.2 m, and adds the rails along the exposed deck edges. Street View from August 2026 shows both underpasses. The motorway's level is estimated from the headroom, not surveyed.
+
 ## Is it current?
 
 Checked on 24 December 2026. A [drive over the interchange](https://www.youtube.com/watch?v=Adt8i1t9lKA) from 13 November 2026 shows the gantry with the white "Центар" board and the green board for Šid and Novi Sad. Drives from [17 November 2026](https://www.youtube.com/watch?v=ZztuhWW7SiI) and [10 March 2026](https://www.youtube.com/watch?v=gbAWK1T2ogo) and Panoramax sequences from 12 November 2025 and 6 March 2026 show the stop and the cabins.

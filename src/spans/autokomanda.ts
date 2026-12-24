@@ -1,6 +1,7 @@
 import {clamp,closestT,d2Seg,mix,type Roads,type Road,type Segment} from '../geo'
 import type {Builder,P} from '../mesh'
 import type {AddCollider,Section} from './sections'
+import {place} from './underpass'
 
 /** Approaches carried on an earth bank instead of piers. */
 export const banks=new WeakSet<Segment>()
@@ -44,6 +45,79 @@ export function raiseAutokomanda(roads:Roads){
   lift(41411818,town,2166);lift(41411814,town,2166);lift(195144120,town,2166)
   // The exit ramp runs onto the boulevard beside it, so it follows the same fall.
   lift(41411815,ramp,2213);lift(41695707,ramp,2213)
+}
+
+/** The two short decks over the motorway's junction side ran down to ground
+ * that is now a retaining wall. Carry them on to the junction. */
+export function joinAutokomanda(roads:Roads){
+  const join=(ids:number[],from:(s:Segment)=>boolean,y:(d:number)=>number)=>{
+    let d=0
+    for(const id of ids){
+      const road=roads.byId.get(id)
+      if(!road)return
+      road.bridge=true
+      for(const s of road.segments){
+        if(!from(s))continue
+        s.elevated=true;s.ya=y(d);d+=s.length;s.yb=y(d)
+      }
+    }
+  }
+  const at=(x:number,z:number)=>roads.land.at(x,z)
+  // Southbound from the junction, then northbound onto it.
+  const a=roads.byId.get(41456177)?.points[1],b=roads.byId.get(804690433)?.points.at(-1)
+  if(!a||!b)return
+  const ya=at(a.x,a.z),yb=at(b.x,b.z)
+  join([41456177,804690434],s=>s.road.id!==41456177||s.i===1,d=>mix(ya,96.38,clamp(d/24.8)))
+  join([23786341,804690433],s=>s.a.z<2095,d=>mix(96.46,yb,clamp(d/53.8)))
+}
+
+// Slabs that share an edge leave their rails out for a whole mapped piece.
+// These are the parts of those edges with the motorway below.
+const guards=[
+  [537.4,2017.5,537.9,2022,539,2031.4],
+  [561.5,2061.6,558.4,2061.6,556.95,2064.5,556.9,2072.2],
+  [553.6,2037.4,558.9,2041.4,555.2,2044.8]
+]
+function guard(roads:Roads,inside:(x:number,z:number)=>boolean,b:Builder,add:AddCollider){
+  guards.forEach((g,k)=>{
+    for(let i=2;i<g.length;i+=2){
+      const [x1,z1,x2,z2]=g.slice(i-2,i+2)
+      if(!inside((x1+x2)/2,(z1+z2)/2))continue
+      const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/2.5)
+      const at=(t:number):P=>{const x=mix(x1,x2,t),z=mix(z1,z2,t);return [x,roads.ground(x,z,95.8).y,z]}
+      // Slab edges and paving differ by a kerb here, so run one straight grade.
+      const a=at(0),c=at(1),p=(t:number,h:number):P=>[mix(a[0],c[0],t),mix(a[1],c[1],t)+h,mix(a[2],c[2],t)]
+      for(const h of [.5,.64,.78])b.tube(p(0,h),p(1,h),.075,0x999fa0,6)
+      for(let j=0;j<=n;j++)b.tube(p(j/n,-.15),p(j/n,.82),.055,0x818484,5)
+      const y=Math.min(a[1],c[1])-.16
+      add({kind:'wall',id:'guard'+k+'_'+i,x1,z1,x2,z2,y,height:Math.max(a[1],c[1])+1.12-y,thickness:.2})
+    }
+  })
+}
+
+/** Retaining wall between the motorway and the junction, with a parapet. */
+export function retaining(roads:Roads,ox:number,oz:number,b:Builder,rail:Builder,add:AddCollider){
+  const top=(u:number,v:number):P=>{const p=place(u,v);return [p.x,roads.land.at(p.x,p.z)+.22,p.z]}
+  const inside=(x:number,z:number)=>x>=ox&&z>=oz&&x<ox+512&&z<oz+512,step=1.5
+  guard(roads,inside,rail,add)
+  for(let u=-92;u<20;u+=step){
+    const mid=place(u+step/2,6.6)
+    if(!inside(mid.x,mid.z))continue
+    const face=(d:number,v=6.6):P=>{const p=place(d,v);return [p.x,top(d,8.9)[1],p.z]}
+    const a=face(u),c=face(u+step),foot=(q:P):P=>[q[0],roads.land.at(q[0],q[2])-.3,q[2]]
+    const h=Math.min(a[1]-foot(a)[1],c[1]-foot(c)[1])-.3
+    if(h<.5)continue
+    b.quad(foot(c),c,a,foot(a),0xb7b1a5,3,[u,0,u+step,h],.62)
+    b.quad(c,top(u+step,9),top(u,9),a,0xc9c5bb,3,[u,0,u+step,2.4])
+    b.quad(face(u,6.45),a,c,face(u+step,6.45),0xd8d4ca)
+    add({kind:'wall',id:'underpass'+u,x1:a[0],z1:a[2],x2:c[0],z2:c[2],y:Math.min(foot(a)[1],foot(c)[1]),height:h-.3,thickness:.2})
+    // The parapet stands back on firm ground and stops where decks pass over.
+    const l=top(u,8.8),r=top(u+step,8.8),mx=(l[0]+r[0])/2,mz=(l[2]+r[2])/2
+    if(roads.grid.at(mx,mz).some(q=>q.elevated&&d2Seg(q,mx,mz)<(q.road.width*.5+.7)**2))continue
+    for(const y of [.55,1.02])rail.tube([l[0],l[1]+y,l[2]],[r[0],r[1]+y,r[2]],.036,0x67747a,5)
+    rail.tube(l,[l[0],l[1]+1.05,l[2]],.045,0x647776,5)
+    add({kind:'wall',id:'parapet'+u,x1:l[0],z1:l[2],x2:r[0],z2:r[2],y:Math.min(l[1],r[1])-.4,height:1.5,thickness:.12})
+  }
 }
 
 /** Grass slopes from the edge of the slab to the ground, and the abutment. */

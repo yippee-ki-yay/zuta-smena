@@ -128,7 +128,7 @@ test('The service lane of Dvadeset sedmog marta runs between two wings and under
   })
 })
 
-test('Viaduct rails at Autokomanda keep their feet over cars on the roads below',()=>{
+test('Viaduct rails keep their feet over cars on the roads below',()=>{
   const rails=(id:number,from:number,to:number)=>{
     const walls:Collider[]=[]
     for(const s of roads.byId.get(id)!.segments.slice(from,to))level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),c=>walls.push(c))
@@ -138,6 +138,6 @@ test('Viaduct rails at Autokomanda keep their feet over cars on the roads below'
   const high=rails(41411820,1,4)
   assert.ok(high.length>=6&&high.every(w=>!/b$/.test(String(w.id))))
   for(const w of high)if(w.kind==='wall')assert.ok(w.y-roads.land.at(w.x1,w.z1)>4.5,String(w.id))
-  // A slip road that comes down across another still needs its rail in two.
-  assert.deepEqual(rails(23786369,5,6).filter(w=>/_-1b?$/.test(String(w.id))).map(w=>w.id),['deck23786369_5_-1','deck23786369_5_-1b'])
+  // A ramp that comes down across another road still needs its rail in two.
+  assert.deepEqual(rails(593948561,3,4).filter(w=>/_-1b?$/.test(String(w.id))).map(w=>w.id),['deck593948561_3_-1','deck593948561_3_-1b'])
 })
