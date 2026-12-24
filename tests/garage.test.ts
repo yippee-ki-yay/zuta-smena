@@ -5,6 +5,7 @@ import {driverFor} from '../src/traffic/drivers'
 import type {Fleet} from '../src/fleet'
 import {random} from '../src/geo'
 import {bestChance,categories,coffeeSeconds,items,itemOf,perkLabels,perksOf,pocket,rakijaSeconds,refit,setupOf,treatChance} from '../src/garage/catalogue'
+import {stageFor} from '../src/garage/showroom'
 import {Refreshments} from '../src/garage/refreshments'
 import type {VehicleState} from '../src/physics'
 import {stock} from '../src/physics/types'
@@ -203,4 +204,12 @@ test('a big tip is asked for once per ride paid, and only a nicer cab ever gets 
   assert.deepEqual([plain.bakshish,unlucky.bakshish,rough.bakshish],[0,0,0])
   assert.equal(lucky.bakshish,Math.max(bakshishFloor,10*Math.round(lucky.fare.price*bakshishShare/10)))
   assert.equal(lucky.tip-plain.tip,lucky.bakshish)
+})
+
+test('the shop shows the cabin without the driver, whose arms have no body in it, except to fit the gloves',()=>{
+  for(const i of items){
+    const s=stageFor(i.angle,0,.4,false)
+    assert.equal(s.vacant,s.inside&&i.id!=='gloves',i.id)
+  }
+  assert.ok(items.some(i=>i.id==='leopard'&&stageFor(i.angle,0,.4,false).vacant))
 })

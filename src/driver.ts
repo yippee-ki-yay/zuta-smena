@@ -238,6 +238,8 @@ export class Limb {
 /** Poses are specified in vehicle coordinates, so the same driver is
  *  also visible through the windows with the external camera. */
 export class Driver {
+  /** The arms and what they hold: all there is of the driver from the seat. */
+  readonly figure = new T.Group()
   private light: DriverLight
   private watch = new Wristwatch()
   private cigarette: Cigarette
@@ -304,11 +306,14 @@ export class Driver {
     body.material.onBeforeCompile = shader => this.light.illuminate(shader)
     const material = skin(this.light)
     material.map = assets.forearms
-    root.add(this.watch.root)
-    this.left = new Limb(-1, root, assets, material, this.light)
-    this.right = new Limb(1, root, assets, material, this.light)
-    this.cigarette = new Cigarette(root)
-    this.smoke = new Exhale(root)
+    const { figure } = this
+    figure.name = 'Arms'
+    root.add(figure)
+    figure.add(this.watch.root)
+    this.left = new Limb(-1, figure, assets, material, this.light)
+    this.right = new Limb(1, figure, assets, material, this.light)
+    this.cigarette = new Cigarette(figure)
+    this.smoke = new Exhale(figure)
     this.lever.rotation.set(fore(1), 0, bank(1))
   }
   /** Brown paper for the better brand. */

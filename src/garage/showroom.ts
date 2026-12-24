@@ -4,7 +4,9 @@ import type {Angle} from './catalogue'
 /** A camera position in the car's own metres. Inside ones sit in the cabin. */
 export interface Stage{eye:T.Vector3;aim:T.Vector3;fov:number;inside:boolean;
   /** Share of the screen the shop covers, on the right or below. */
-  covered:number;below:boolean}
+  covered:number;below:boolean;
+  /** Nobody at the wheel. Only the gloves need the driver's hands in them. */
+  vacant:boolean}
 const v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 // Yaw is measured from behind the car, clockwise as seen from above.
 const around=(aim:T.Vector3,yaw:number,rise:number,range:number)=>({aim,yaw,rise,range,fov:38})
@@ -21,8 +23,8 @@ const inside={
 export function stageFor(angle:Angle,drift:number,covered:number,below:boolean):Stage{
   if(angle in inside){
     const s=inside[angle as keyof typeof inside]
-    return {eye:s.eye.clone().add(v(.035*Math.sin(drift),0,0)),aim:s.aim.clone(),fov:s.fov,inside:true,covered,below}
+    return {eye:s.eye.clone().add(v(.035*Math.sin(drift),0,0)),aim:s.aim.clone(),fov:s.fov,inside:true,vacant:angle!=='hands',covered,below}
   }
   const {aim,yaw,rise,range,fov}=outside[angle as keyof typeof outside],a=yaw+.32*Math.sin(drift)
-  return {aim:aim.clone(),eye:v(Math.sin(a)*Math.cos(rise),Math.sin(rise),Math.cos(a)*Math.cos(rise)).multiplyScalar(range).add(aim),fov,inside:false,covered,below}
+  return {aim:aim.clone(),eye:v(Math.sin(a)*Math.cos(rise),Math.sin(rise),Math.cos(a)*Math.cos(rise)).multiplyScalar(range).add(aim),fov,inside:false,vacant:false,covered,below}
 }

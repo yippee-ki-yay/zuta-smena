@@ -37,6 +37,9 @@ export interface YugoState {
   speed: number
   rpm: number
   cockpit: boolean
+  /** Seen from inside with nobody at the wheel. From the driver's own eyes
+   * there are only arms and knees, which look severed from anywhere else. */
+  vacant?: boolean
   dt?: number
   rain?: number
   wet?: number
@@ -166,6 +169,7 @@ export class Yugo {
   private readonly speed: Part
   private readonly tach: Part
   private readonly driver: Part
+  private readonly knees: Part
   private readonly stop: THREE.MeshStandardMaterial
   private readonly trim:THREE.Texture
   private readonly head: THREE.MeshStandardMaterial
@@ -222,6 +226,7 @@ export class Yugo {
     this.door(0)
     this.forHire(true)
     this.driver = this.part('Driver')
+    this.knees = this.part('Knees')
     this.removeDemister=fitDemister(this.part('Rubber'),this.part('Glass'))
     this.cracks=new Windscreen(model,this.part('Glass'))
     this.rain = new RainGlass(this.part('Glass'),this.part('DoorGlass'),[0,1,2].map(i=>this.part('Wiper'+i)),this.sash)
@@ -366,6 +371,7 @@ export class Yugo {
     this.exhaust.update(s,this.contact)
     this.kit.update(s)
     this.driver.visible = !s.cockpit
+    this.arms.figure.visible = this.knees.visible = !(s.cockpit && s.vacant)
     for (const panel of this.rearView.panels) panel.visible = s.cockpit
     this.steering.quaternion.setFromAxisAngle(column, this.arms.columnAngle)
     this.hornPad.quaternion.copy(this.steering.quaternion)

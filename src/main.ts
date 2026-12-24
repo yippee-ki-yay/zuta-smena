@@ -702,7 +702,7 @@ async function run(){
     // Nobody gets in or out while the driver is at the counter.
     const passing=menuState==='shop'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
-    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
     curbside.update(passing,taxi,s)
     exchange.update(passing,s,taxi.exchange)
     passenger.update(passing,s,taxi.passenger,exchange.reach)
