@@ -28,7 +28,7 @@ const driving=[
  ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Settings','Esc','P']
 ]
 const extraKeys=[
- ['Skip or cancel','Backspace'],['Recover','R'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
+ ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
  ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
@@ -36,20 +36,22 @@ const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const slider=(id:string,label:string)=>`<label class="slider"><span>${label}</span><input type="range" id="${id}" min="0" max="1.5" step=".25"/><output for="${id}" id="${id}-output"></output></label>`
 const check=(id:string,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/><span>${name}</span></label>`
-export const defaults:Preferences={transmission:'manual',traffic:1,pedestrians:1,quality:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,paint:paints[0][1],hints:true,voices:true,muted:false}
+export const defaults:Preferences={transmission:'auto',traffic:1,pedestrians:1,quality:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,paint:paints[0][1],hints:true,voices:true,muted:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
     const clean={...defaults}
     for(const k of ['muted','hints','voices','motionBlur'] as const)if(typeof v[k]==='boolean')clean[k]=v[k]
     for(const k of ['traffic','pedestrians'] as const)if(v[k]>=0&&v[k]<=1.5)clean[k]=+v[k]
-    if(modes.includes(v.transmission))clean.transmission=v.transmission
+    // Saves from before automatic became the default hold 'manual' whether or
+    // not anyone picked it. Those start in automatic once.
+    if(modes.includes(v.transmission)&&(v.gearbox||v.transmission!=='manual'))clean.transmission=v.transmission
     if([0,1,2].includes(v.quality))clean.quality=v.quality
     if(v.taxi&&paints.some(p=>p[1]===v.paint))clean.paint=v.paint
     return clean
   }catch{return {...defaults}}
 }
-export function persist(v:Preferences){try{localStorage.setItem('bg45.settings',JSON.stringify({...v,taxi:true}))}catch{}}
+export function persist(v:Preferences){try{localStorage.setItem('bg45.settings',JSON.stringify({...v,taxi:true,gearbox:true}))}catch{}}
 export class Menu {
   root=document.createElement('div')
   private tab=0
@@ -62,8 +64,7 @@ export class Menu {
     this.root.innerHTML=`<div class="settings-panel" role="dialog" aria-modal="true" aria-label="Settings">
       <div class="menu-heading">${logo}${button('full','fullscreen','Full screen (Alt + Enter)')}${button('closeMenu','close','Close settings')}</div>
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
-        <button id="showMap" class="subtle">${icon('map',18)} City map</button>
-        <button id="repair" class="subtle">${icon('undo',17)} Recover</button></div>
+        <button id="showMap" class="subtle">${icon('map',18)} City map</button></div>
       <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
       <div class="tab-page">
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
@@ -91,10 +92,10 @@ export class Menu {
           <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
         </details>
-        <details><summary>Radio</summary><p>Press K to start Narodna, original Serbian folk. Press V to switch to Turbo, Rap, the cassette deck or your own music. Click the left knob for power, the right knob to tune or the display for stations. Scroll a knob to adjust it. ${import.meta.env.MODE==='patch'?'Use the bracket keys to change tracks.':'Brackets step through stations or tracks. Live FM connects to the broadcaster over the internet when selected.'} Load music plays files from your device.</p></details>
+        <details><summary>Radio</summary><p>Press V and the music starts. Pick Narodna, Turbo, Rap or Tape and use the arrows or the bracket keys to change songs. K switches the radio on or off without opening it. In the cab, click the left knob for power, the right knob to tune or the display for stations, and scroll a knob to adjust it. Your own files${import.meta.env.MODE==='patch'?' are':' and live FM, which connects to the broadcaster over the internet, are'} at the bottom of the radio.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
           <p>Hold the arrows to drive. Use − and + to shift or tap the gear display to change transmission mode. Drag a finger across the view to look around. A tap works the cab controls. Tap the phone for directions.</p>
-          <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake, B for the camera and X for recovery. Hold the left bumper and press Y to take a fare. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
+          <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake and B for the camera. Hold the left bumper and press Y to take a fare. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
         </details>
       </div>
       <div class="tab-page text-content" hidden>
@@ -120,7 +121,7 @@ export class Menu {
     }
     document.addEventListener('fullscreenchange',fullscreen)
     fullscreen()
-    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',repair:'recover',photo:'photo'})){
+    for(const [id,k] of Object.entries({full:'fullscreen',free:'free',resume:'pause',closeMenu:'pause',showMap:'map',photo:'photo'})){
       $(id).addEventListener('click',()=>command(k as Action))
     }
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})

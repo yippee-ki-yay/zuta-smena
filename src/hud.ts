@@ -47,7 +47,7 @@ export class Hud {
       </button>
       <button id="ignition" hidden><span>Engine stalled</span><b>Restart</b></button>
       <div class="touch-gears">
-        <button id="gear" title="Switch transmission (G)" aria-label="Switch transmission">M1</button>
+        <button id="gear" title="Switch transmission (G)" aria-label="Switch transmission">A1</button>
         <button type="button" id="downshift" aria-label="Shift down">${icon('minus',19)}</button>
         <button type="button" data-hold="ShiftLeft" aria-label="Clutch" id="clutch">Clutch</button>
         <button type="button" id="upshift" aria-label="Shift up">${icon('plus',19)}</button>

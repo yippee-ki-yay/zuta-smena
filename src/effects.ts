@@ -353,6 +353,12 @@ export class Effects {
         const vx=p.vx*.42+.14+(r()-.5)*.38,vz=p.vz*.42+(r()-.5)*.32
         this.dust.emit(p.x+side*c+u*along,p.y+.75,p.z+side*u-c*along,
           vx,.68+r()*.57,vz,.6+severity*(.67+r()*.46),.26+r()*.51,night?0x878682:r()<.6?0xcbd3cd:0xe4ede9)
+        // A written-off engine also pours black smoke from the middle.
+        if(damage>=1000)for(let i=0;i<3;i++){
+          const ahead=1.15+r()*.5,over=(r()-.5)*.8
+          this.dust.emit(p.x+over*c+u*ahead,p.y+.8,p.z+over*u-c*ahead,
+            vx*.6,.95+r()*.8,vz*.6,1.9+r()*1.1,1.1+r()*1,night?(r()<.5?0x1b1b1a:0x2a2928):r()<.5?0x17181a:0x2f3032,false,p.y,2.3)
+        }
       }
     }else this.vent=0
     if(wet>.15&&dt>0)this.passingSpray(dt,p,cars,wet,night)

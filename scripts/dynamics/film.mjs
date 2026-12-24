@@ -97,7 +97,7 @@ await page.addInitScript(
     window.requestAnimationFrame = f => (window.game && f.name === 'frame' ? 0 : frame(f))
     localStorage.setItem(
       'bg45.settings',
-      JSON.stringify({ quality: proof ? 1 : 2, traffic: 0.45, pedestrians: 0.72, transmission: 'manual' })
+      JSON.stringify({ quality: proof ? 1 : 2, traffic: 0.45, pedestrians: 0.72, transmission: 'manual', gearbox: true })
     )
   },
   { proof }

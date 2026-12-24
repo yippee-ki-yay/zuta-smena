@@ -342,6 +342,10 @@ export class Yugo {
     }
   }
 
+  /** The last hit finishes the body on every side. A new shift repairs it. */
+  writeOff(): void {
+    for (const [x, z] of [[-.7, -1.7], [.7, -1.7], [0, -1.74], [-.75, -.2], [.75, .5], [.5, 1.7]]) this.dent(x, z, 1)
+  }
   repair(): void {
     this.cracks.repair()
     if (!this.surfaces) return

@@ -24,17 +24,17 @@ Open [the local game](http://127.0.0.1:5173/). For the optimized local build, ru
 ## First trip
 
 1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the left by the side mirror. Press **Enter** or tap **Accept** for Mila.
-2. Stay in first. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
+2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
 3. After she boards, you have two and a half minutes to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
-The bottom strip shows the controls needed for the current drive. In the default manual mode the Yugo starts in first and handles the clutch for you.
+The bottom strip shows the controls needed for the current drive. The Yugo starts in automatic.
 
 | Control | Action |
 | --- | --- |
 | Enter | Accept a fare |
-| W / S | Accelerate / brake |
+| W / S | Accelerate / brake and reverse |
 | A / D | Steer |
-| Q / E | Shift down / up |
+| Q / E | Shift down / up. This switches to manual with an assisted clutch. |
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, buy nitro or repair |
@@ -52,19 +52,18 @@ The bottom strip shows the controls needed for the current drive. In the default
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
 | Space | Handbrake |
 | Backspace | Skip an offer or cancel an active ride |
-| K, V, [ and ] | Stereo power, radio controls or previous and next tracks |
-| R | Recover the car. After a write-off, start a new shift. |
+| V, K, [ and ] | Open the radio and start the music, switch it on or off, or change songs |
 | Comma, period, slash | Left indicator, right indicator or hazards |
 | T, L | Cycle the time of day or override automatic headlights |
 | Alt + Enter, O, U, X | Fullscreen, mute, hide the display or save a photo |
 
 </details>
 
-Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. Recovery keeps damage. A new shift resets the taxi and shift earnings while preserving career totals.
+Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that ends up in the river or outside the map is put back on the road with its damage. When the Yugo is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
 
 ## Narodna radio
 
-Turn the radio on with **K**. The first station is **Narodna**. **Turbo** and **Rap** have their own buttons in the stereo. Use **[** and **]** to change songs or **V** to open the stereo, adjust the level and select a preset. The original cassette is still available under **Tape**. Each band remembers the last song during the session. Conversations in the cab briefly lower the music. The engine mix makes space for the radio while it is audible.
+Press **V** and the music starts. The first station is **Narodna**. **Turbo**, **Rap** and the original cassette under **Tape** have their own buttons, with the arrows or **[** and **]** to change songs. **K** switches the radio on or off without opening it. Your own files, and live FM outside the Patch build, are under the fold at the bottom. Each band remembers the last song during the session. Conversations in the cab briefly lower the music. The engine mix makes space for the radio while it is audible.
 
 | Song | Style | Time |
 |---|---|---|
@@ -110,7 +109,7 @@ Hard braking now leaves rubber on the road and makes itself heard: a full stop f
 
 **W** and **S** build pedal pressure gradually. Keyboard and touch braking include a threshold assist. With a standard gamepad, use the left stick, right and left triggers, D-pad up and down to shift, and the bottom face button for the handbrake. Full trigger pressure can lock the wheels. Supported controllers can vibrate on a shift, skid, bump or impact. Switching to the keyboard or enabling reduced motion turns that feedback off.
 
-The default manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
+The gearbox starts in automatic. Hold **S** to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
 
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 

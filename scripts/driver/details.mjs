@@ -18,7 +18,7 @@ try {
   await page.addInitScript(() => {
     const frame = requestAnimationFrame.bind(window)
     window.requestAnimationFrame = f => (window.game && f.name === 'frame' ? 0 : frame(f))
-    localStorage.setItem('bg45.settings', JSON.stringify({ quality: 1, muted: true, transmission: 'manual' }))
+    localStorage.setItem('bg45.settings', JSON.stringify({ quality: 1, muted: true, transmission: 'manual', gearbox: true }))
   })
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForFunction(() => window.game, undefined, { timeout: 45000 })

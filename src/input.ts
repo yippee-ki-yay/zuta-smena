@@ -2,14 +2,14 @@ import { clamp } from './geo'
 import type { DriveInput, Gear, VehicleState } from './physics'
 import { ControllerFeedback } from './driver/rumble'
 
-export type Action='refill'|'fix'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'recover'|'fullscreen'|'hud'|'photo'|'cancel'
+export type Action='refill'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'
 const commands:Record<string,Action>={
  KeyZ:'center',Enter:'accept',NumpadEnter:'accept',Backspace:'skip',Comma:'turnLeft',Period:'turnRight',Slash:'hazard',KeyY:'console',KeyG:'gearbox',KeyE:'upshift',KeyQ:'downshift',KeyI:'starter',KeyV:'radio',KeyK:'power',BracketRight:'tuneNext',BracketLeft:'tunePrev',
  Escape:'cancel',KeyP:'pause',KeyM:'map',KeyO:'sound',KeyC:'camera',KeyT:'time',KeyL:'lights',
- KeyR:'recover',KeyU:'hud',KeyX:'photo',
+ KeyU:'hud',KeyX:'photo',KeyR:'repair',
 }
 const used=new Set(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyB','KeyH','KeyN','KeyF','Space','ShiftLeft','ShiftRight'])
-const buttonMap=new Map<number,Action>([[1,'camera'],[2,'recover'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
+const buttonMap=new Map<number,Action>([[1,'camera'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
 const analogue=(n:number)=>Math.sign(n)*clamp((Math.abs(n)-.124)/.876)
 // A press is a click until the pointer has left this many pixels behind.
 // Only then does it turn into a look, so a click never nudges the view

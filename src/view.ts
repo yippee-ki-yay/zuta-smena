@@ -10,6 +10,7 @@ import {Pipeline} from './render/pipeline'
 import {Atmosphere} from './atmosphere'
 import type {Yugo} from './yugo'
 import {cabinGain,DriverInertia} from './driver/inertia'
+import {shotRange,shotRise} from './taxi/wreck'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
@@ -22,6 +23,9 @@ const skylight=colors(0xe8f4ff,0xdeefff,0x8ca4ca)
 const groundLight=colors(0xd4bba1,0xc09774,0x7a6454)
 const clearFog=colors(0xbed1df,0xf7caa2,0x283344)
 const stormFog=colors(0x8b9cab,0x8b9cab,0x273449)
+/** An outside camera pulling back from the car, whichever view was in use.
+ * Yaw is a compass angle, so the picture holds while the car spins. */
+export interface Shot {yaw:number;turn:number;progress:number}
 export class View {
   renderer:T.WebGLRenderer
   readonly pipeline:Pipeline
@@ -43,7 +47,8 @@ export class View {
   headlights:T.SpotLight[]=[]
   mode:0|1=1
   portrait=false
-  get inCabin(){return this.mode===1&&!this.portrait}
+  shot?:Shot
+  get inCabin(){return this.mode===1&&!this.portrait&&!this.shot}
   time=2
   private stageAge=0
   private daylightBlend=0
@@ -282,6 +287,7 @@ export class View {
   }
   reset(active=false,portrait=false){
     this.portrait=portrait
+    this.shot=undefined
     this.pipeline.reset()
     this.gaze=undefined;this.ready=false;this.orbit=0;this.tilt=0;this.hold=0;this.intro=active
     this.pendingImpact=0;this.zoom=1
@@ -373,9 +379,10 @@ export class View {
         cam.rotateX(motion.z*head*.32)
       }
     }else{
-      const spin=this.yaw+this.orbit+motion.slip
+      const shot=this.shot
+      const spin=shot?shot.yaw+shot.turn*shot.progress:this.yaw+this.orbit+motion.slip
       const sin=Math.sin(spin),cos=Math.cos(spin)
-      const range=(5.95+this.boost*.31+motion.fov*.255+motion.z*4.4)*(1+clamp(.9-cam.aspect)*.39)
+      const range=(shot?shotRange(shot.progress):5.95+this.boost*.31+motion.fov*.255+motion.z*4.4)*(1+clamp(.9-cam.aspect)*.39)
       const lookY=1.05+motion.y*1.2
       const lag=motion.x*3.5
       this.focal.set(s.x+lag*cos,s.y+lookY,s.z+lag*sin)
@@ -383,7 +390,7 @@ export class View {
       const pitch=new T.Vector3(0,0,-1).applyQuaternion(s.quaternion).y
       this.chasePitch=this.ready?T.MathUtils.damp(this.chasePitch,pitch,10,dt):pitch
       const inTunnel=isInTunnel(city.roads,s)
-      const elevation=clamp(.231+this.tilt-this.chasePitch*Math.cos(this.orbit)*.8,.06,inTunnel?.315:1.16-.68*brankoRoof(s,11))
+      const elevation=clamp(shot?shotRise(shot.progress):.231+this.tilt-this.chasePitch*Math.cos(this.orbit)*.8,.06,inTunnel?.315:1.16-.68*brankoRoof(s,11))
       const dir=horizontal.clone().multiplyScalar(Math.cos(elevation))
       dir.y=Math.sin(elevation)
       const wall=this.blockDistance(city,this.focal,dir,range)
@@ -394,7 +401,7 @@ export class View {
       }else cam.position.copy(this.focal).addScaledVector(dir,range*this.zoom)
       const ground=city.roads.ground(cam.position.x,cam.position.z,s.y)
       if(ground.y-s.y<3)cam.position.y=Math.max(cam.position.y,ground.y+.64)
-      const shift=this.intro?(cam.aspect<.98?-.13:.08):motion.look*5.8*this.zoom*Math.min(1,cam.aspect)
+      const shift=shot?0:this.intro?(cam.aspect<.98?-.13:.08):motion.look*5.8*this.zoom*Math.min(1,cam.aspect)
       cam.lookAt(this.focal.x+shift*cos,this.focal.y,this.focal.z+shift*sin)
       cam.rotateX(.065+motion.fov*.0077-clamp(.95-cam.aspect)*.145)
     }

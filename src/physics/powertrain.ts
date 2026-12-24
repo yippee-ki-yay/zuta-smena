@@ -130,6 +130,19 @@ export class Powertrain {
     this.accelerator = 0
     return ''
   }
+  /** The engine dies for good. Only a reset or a restart brings it back. */
+  kill() {
+    this.cutNitro()
+    this.stalled = true
+  }
+  /** The tank ran dry, or the ignition was cut. The engine stops where it is. */
+  cut() {
+    if (this.stalled) return
+    this.stalled = true
+    this.stalledFor = 0
+    this.cutNitro()
+    this.rpm = this.accelerator = 0
+  }
   restart(pedal: number) {
     if (!this.stalled) return ''
     if (this.gear !== 0 && pedal < 0.65 && this.clutch < 0.65) return 'Depress clutch or select neutral'

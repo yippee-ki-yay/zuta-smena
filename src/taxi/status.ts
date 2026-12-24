@@ -44,18 +44,19 @@ export class ShiftStatus{
       <div class="slip-line"><span>Expenses</span><b id="endCosts"></b></div>
       <div class="slip-line"><span>Best gross</span><b id="endBest"></b></div>
       <div class="slip-line end-pay"><span>Take-home pay</span><b id="endMoney"></b></div>
-      <button id="newShift">${icon('undo',19,2.5)} Start a new shift <kbd>R</kbd></button>
+      <button id="newShift">${icon('undo',19,2.5)} Start a new shift <kbd>Enter</kbd></button>
       </div>`
     document.body.append(over)
     $('newShift').onclick=()=>command('restartShift')
   }
-  update(dt:number,s:VehicleState){
+  /** The slip waits while the last crash is still playing out. */
+  update(dt:number,s:VehicleState,crashing=false){
     const t=this.taxi,b=t.book,a=t.fare,root=this.panel
-    if(t.wrecked&&this.receipt.hidden){
+    if(t.wrecked)$('hud').classList.add('knockout')
+    if(t.wrecked&&!crashing&&this.receipt.hidden){
       set('endCount',String(b.rides))
       set('endCosts',amount(b.gross-b.dinars))
       set('endBest',amount(b.best));set('endMoney',amount(b.dinars))
-      $('hud').classList.add('knockout')
       this.receipt.hidden=false
       $('newShift').focus({preventScroll:true})
     }else if(!t.wrecked&&!this.receipt.hidden){

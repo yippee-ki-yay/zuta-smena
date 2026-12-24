@@ -31,16 +31,15 @@ const rap=[
   {name:'Dva brata',url:'./audio/radio/rap/dva-brata.mp3'}
 ]
 type Track=typeof tape[number]
-/** Bands served with the game, and how each reads on the display, dial and preset list. */
+/** Bands served with the game, and how each reads in the panel and on the dashboard. */
 const local={
-  narodna:{tracks:narodna,label:'NARODNA',dial:'NAR',list:'Narodna'},
-  turbo:{tracks:turbo,label:'TURBO',dial:'TUR',list:'Turbo folk'},
-  rap:{tracks:rap,label:'RAP',dial:'RAP',list:'Rap'},
-  tape:{tracks:tape,label:'TAPE',dial:'TAPE',list:'Cassettes'}
+  narodna:{tracks:narodna,name:'Narodna',dial:'NAR'},
+  turbo:{tracks:turbo,name:'Turbo',dial:'TUR'},
+  rap:{tracks:rap,name:'Rap',dial:'RAP'},
+  tape:{tracks:tape,name:'Tape',dial:'TAPE'}
 }
 type Local=keyof typeof local
 const isLocal=(band:string):band is Local=>band in local
-const slots=Math.max(...Object.values(local).map(b=>b.tracks.length))
 const rts=(id:number)=>'https://rtsradio-live.morescreens.com/RTS_2_00'+id+'/playlist.m3u8'
 const hosted=import.meta.env.MODE==='patch'
 const stations=hosted?[]:[
@@ -49,8 +48,7 @@ const stations=hosted?[]:[
   {freq:'97.6',name:'Beograd 2/3',url:rts(2)},
   {freq:'104.0',name:'Beograd 202',url:rts(4)}
 ]
-const pad=(n:number)=>String(Math.floor(n)).padStart(2,'0')
-const clock=(n:number)=>pad(n/60)+':'+pad(n%60)
+const pad=(n:number)=>String(n).padStart(2,'0')
 const bind=(id:string,fn:()=>void)=>$(id).addEventListener('click',()=>{fn();$(id).blur()})
 const volumeKey='beograd.stereo.level'
 
@@ -73,16 +71,15 @@ export class Radio {
   /** Banter playing in place of a song. The song it leads into is already selected. */
   private banter?:string
   private follows=false
+  /** The song the radio was switched on with. It starts at full level, with no host over it. */
+  private first?:HTMLAudioElement
   private connecting=false
   private message=''
   private level=66
   private watchdog=0
   private position=0
   private previousDial=''
-  private presets:HTMLButtonElement[]
   private get channels(){return this.band==='fm'?stations:this.band==='file'?this.playlist:local[this.band].tracks}
-  /** The band whose songs fill the preset list. Imported files leave Narodna there. */
-  private get listed():Local{return isLocal(this.band)?this.band:'narodna'}
   private get current(){return this.channels[this.index[this.band]]}
   private get live(){return this.band==='fm'}
   get powered(){return this.active}
@@ -99,33 +96,29 @@ export class Radio {
     player.innerHTML=`
       <div class="rx-strip">
         <div><b>YUGO</b> STEREO</div>
-        <button id="rx-close" title="Close radio (V)" aria-label="Close radio">${icon('close',17)}</button>
+        <button id="rx-close" title="Close (V)" aria-label="Close radio">${icon('close',17)}</button>
       </div>
-      <div class="rx-deck">
-        <button id="rx-power" aria-label="Radio power" title="Power (K)">${icon('power',22,2.3)}</button>
-        <div class="rx-display">
-          <div><b id="rx-band"></b><span id="rx-status" role="status"></span><span id="rx-elapsed"></span></div>
-          <strong id="rx-title"></strong>
-          <div id="rx-dial"></div>
-        </div>
+      <div class="rx-display">
+        <div><b id="rx-band"></b><span id="rx-status" role="status"></span></div>
+        <strong id="rx-title"></strong>
+        <div id="rx-dial"></div>
       </div>
       <div class="rx-tune">
-        <button id="rx-prev" title="Previous ([)" aria-label="Previous station or song">${icon('arrow',17,2.4)}</button>
-        <button id="rx-next" title="Next (])" aria-label="Next station or song">${icon('arrow',17,2.4)}</button>
-        <label for="rx-volume">VOL</label>
-        <input id="rx-volume" type="range" min="0" max="100" step="1" aria-label="Radio volume"/>
-        <output id="rx-level" for="rx-volume"></output>
+        <button id="rx-prev" title="Previous ([)" aria-label="Previous station or song">${icon('arrow',21,2.4)}</button>
+        <button id="rx-power" aria-label="Radio power" title="On or off (K)">${icon('power',24,2.3)}</button>
+        <button id="rx-next" title="Next (])" aria-label="Next station or song">${icon('arrow',21,2.4)}</button>
       </div>
-      <div class="rx-keys rx-bands">
-        <button id="rx-narodna" title="Serbian folk music">Narodna</button>
-        <button id="rx-turbo" title="Turbo folk">Turbo</button>
-        <button id="rx-rap" title="Serbian rap">Rap</button>
-        <button id="rx-tape" title="Play original cassette">${icon('tape',17)} Tape</button>
-        <button id="rx-file" title="Play audio files from this device">Load music</button>
-        <input type="file" id="rx-load" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
+      <div class="rx-keys" role="group" aria-label="Stations">
+        ${Object.entries(local).map(([band,b])=>`<button id="rx-${band}">${b.name}</button>`).join('')}
       </div>
-      <div class="rx-bandlabel">${hosted?'<b id="rx-list">Narodna</b> <span>Belgrade sessions</span>':'FM <span>Live from Belgrade</span>'}</div>
-      <div class="rx-keys rx-presets${hosted?' rx-songs':''}">${hosted?Array.from({length:slots},(_,i)=>`<button id="rx-local-${i}"></button>`).join(''):stations.map((s,i)=>`<button id="rx-fm-${i}" title="${s.name} · ${s.freq} FM" aria-label="${s.name}, ${s.freq} FM">${s.freq}</button>`).join('')}</div>
+      <label class="rx-level">${icon('sound',18)}<input id="rx-volume" type="range" min="0" max="100" step="1" aria-label="Radio volume"/></label>
+      <details class="rx-more"><summary>${hosted?'Your music':'Your music &amp; live FM'}</summary>
+        <div class="rx-keys">
+          <button id="rx-file" title="Play audio files from this device">Load music</button>
+          <input type="file" id="rx-load" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
+          ${stations.map((s,i)=>`<button id="rx-fm-${i}" title="${s.name}, live over the internet" aria-label="${s.name}, ${s.freq} FM">${s.freq}</button>`).join('')}
+        </div>
+      </details>
     `
     root.append(player)
     const playing=document.createElement('button')
@@ -140,10 +133,8 @@ export class Radio {
     bind('rx-power',()=>this.power())
     bind('rx-prev',()=>this.tune(-1))
     bind('rx-next',()=>this.tune(1))
-    bind('rx-narodna',()=>this.choose('narodna',this.index.narodna))
-    bind('rx-turbo',()=>this.choose('turbo',this.index.turbo))
-    bind('rx-rap',()=>this.choose('rap',this.index.rap))
-    bind('rx-tape',()=>this.choose('tape',this.index.tape))
+    for(const band of Object.keys(local) as Local[])bind('rx-'+band,()=>this.choose(band,this.index[band]))
+    stations.forEach((_,i)=>bind('rx-fm-'+i,()=>this.choose('fm',i)))
     const file=$<HTMLInputElement>('rx-load')
     bind('rx-file',()=>{
       if(this.playlist.length&&this.band!=='file')this.choose('file',this.index.file)
@@ -157,15 +148,8 @@ export class Radio {
       file.value=''
       this.choose('file',0)
     })
-    this.presets=hosted?Array.from({length:slots},(_,i)=>{
-      const id='rx-local-'+i
-      bind(id,()=>this.choose(this.listed,i))
-      return $<HTMLButtonElement>(id)
-    }):stations.map((_s,i)=>{
-      const id='rx-fm-'+i
-      bind(id,()=>this.choose('fm',i))
-      return $<HTMLButtonElement>(id)
-    })
+    const more=player.querySelector('summary')!
+    more.addEventListener('click',()=>more.blur())
     const volume=$<HTMLInputElement>('rx-volume')
     try{
       const saved=localStorage.getItem(volumeKey)
@@ -193,9 +177,11 @@ export class Radio {
     $('radio').setAttribute('aria-expanded','false')
     this.paint()
   }
+  /** Reaching for the radio switches it on, so opening the panel is enough to hear music. */
   togglePanel(){
     if(this.open)this.close()
     else{
+      if(!this.active)this.power()
       $('receiver').hidden=false
       $('radio').setAttribute('aria-expanded','true')
       this.paint()
@@ -225,7 +211,6 @@ export class Radio {
   }
   private gain(){
     this.mix()
-    set('rx-level',String(this.level))
     $('rx-volume').style.setProperty('--vol',this.level+'%')
   }
   adjust(step:number){
@@ -239,7 +224,7 @@ export class Radio {
   }
   power(){
     this.operate('power',this.active?0:Math.max(.01,this.level/100))
-    if(!this.active){this.choose(this.band,this.index[this.band],false);return}
+    if(!this.active){this.choose(this.band,this.index[this.band],false);this.first=this.audio;return}
     this.active=false;this.message=''
     this.disconnect()
     this.paint()
@@ -286,7 +271,7 @@ export class Radio {
     this.paint()
   }
   private introduce(song:HTMLAudioElement){
-    if(this.banter||this.host||!hasHosts(this.band)||song.currentTime>1.5)return
+    if(song===this.first||this.banter||this.host||!hasHosts(this.band)||song.currentTime>1.5)return
     const url=this.presenter.opening(this.band,this.current.url,this.follows)
     this.follows=false
     if(!url)return
@@ -328,7 +313,7 @@ export class Radio {
     // A missing clip should never take the station off the air.
     if(this.banter&&!blocked){this.advance();return}
     this.active=false
-    this.message=blocked?'Tap power':this.live?'No signal':this.band==='file'?'File error':this.band==='tape'?'Tape error':'Track error'
+    this.message=blocked?'Press power':this.live?'No signal':this.band==='file'?'File error':this.band==='tape'?'Tape error':'Track error'
     this.disconnect()
     this.paint()
   }
@@ -373,18 +358,15 @@ export class Radio {
   }
   private time(){
     const m=this.audio
-    const v=(m?.currentTime||this.position)
-    const freq=this.live?stations[this.index.fm].freq:'0'
-    set('rx-elapsed',this.live?freq+' MHz':clock(v))
-    const fraction=this.live?(Number(freq)-87.5)/20.5:v/(m?.duration||1)
+    const fraction=this.live?(+stations[this.index.fm].freq-87.5)/20.5:(m?.currentTime||this.position)/(m?.duration||1)
     $('rx-dial').style.setProperty('--tune',Math.min(100,fraction*100)+'%')
   }
   private paint(){
     const n=this.index[this.band]
     const label=this.banter&&hasHosts(this.band)?hosts[this.band]:this.current.name
-    const band=this.live?'FM':(isLocal(this.band)?local[this.band].label:'AUX')+' '+pad(n+1)
+    const band=this.live?'FM '+stations[n].freq:isLocal(this.band)?local[this.band].name:'My music'
     const note=this.message||(!this.active?'Off':this.muted?'Muted':this.paused?'Paused':this.connecting?'Tuning…':this.live?'Live':this.banter?'On air':'Playing')
-    const dial=this.active?(this.live?'FM '+stations[n].freq:isLocal(this.band)&&this.band!=='tape'?local[this.band].dial+' '+pad(n+1)+' '+label:band+' '+label.slice(0,11)):''
+    const dial=this.active?(this.live?'FM '+stations[n].freq:isLocal(this.band)&&this.band!=='tape'?local[this.band].dial+' '+pad(n+1)+' '+label:(this.band==='tape'?'TAPE ':'AUX ')+pad(n+1)+' '+label.slice(0,11)):''
     if(dial!==this.previousDial){
       this.dial(dial,this.live?(+stations[n].freq-87.5)/20.5:(n+1)/(this.channels.length+1))
       this.previousDial=dial
@@ -398,15 +380,7 @@ export class Radio {
     for(const band of Object.keys(local))$('rx-'+band).setAttribute('aria-pressed',String(this.band===band))
     $('rx-file').setAttribute('aria-pressed',String(this.band==='file'))
     set('rx-file',this.band==='file'?'Change music':this.playlist.length?'My music':'Load music')
-    if(hosted)set('rx-list',local[this.listed].list)
-    this.presets.forEach((el,i)=>{
-      if(hosted){
-        const name=local[this.listed].tracks[i]?.name??''
-        el.hidden=!name
-        if(el.title!==name)el.textContent=el.title=name
-      }
-      el.setAttribute('aria-pressed',String((hosted?this.band!=='file':this.live)&&n===i))
-    })
+    stations.forEach((_,i)=>$('rx-fm-'+i).setAttribute('aria-pressed',String(this.live&&n===i)))
     set('rx-band',band);set('rx-title',label);set('rx-status',note)
     this.time()
   }

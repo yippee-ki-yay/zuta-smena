@@ -118,6 +118,15 @@ export class Physics {
     this.car.read(this.state, this.contacts)
     return error
   }
+  killEngine() {
+    this.car.power.kill()
+    this.car.read(this.state, this.contacts)
+  }
+  /** Stop the engine, as an empty tank does. */
+  cut() {
+    this.car.power.cut()
+    this.car.read(this.state, this.contacts)
+  }
   start(clutch = 0) {
     const error = this.car.power.restart(clutch)
     this.car.read(this.state, this.contacts)

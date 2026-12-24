@@ -1,5 +1,5 @@
-// Run a real Rapier impact, recover and hit another obstacle until the
-// gauge reaches zero. No writes to the vehicle position, cash or damage.
+// Run a real Rapier impact, start again from the same street and hit another
+// obstacle until the gauge reaches zero. No writes to the cash or damage.
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -63,7 +63,7 @@ try{
   for(let i=0;i<22;i++){
     const p=await next(i)
     console.log(i,JSON.stringify(p))
-    assert.ok(p.old<=last,'recovery cannot restore condition')
+    assert.ok(p.old<=last,'a new start cannot restore condition')
     last=p.health
     if(!p.health)break
     await page.evaluate(()=>{for(let n=0;n<7;n++)game.tick(.016)})
@@ -78,9 +78,25 @@ try{
       await page.keyboard.press('Enter')
       continue
     }
-    await page.keyboard.press('r')
-    await page.waitForTimeout(345)
+    await page.evaluate(()=>{const {x,z,heading,y}=game.state;return game.go(x,z,heading,false,y,false,true)})
   }
+  // The scene plays first: gray, pulling back, with the slip still to come.
+  const scene=()=>page.evaluate(()=>{
+    const {view,car,wreck}=game
+    return {playing:wreck.playing,inside:view.inCabin,gray:getComputedStyle(document.querySelector('#world')).filter,
+      away:view.camera.position.distanceTo(car.root.position),slip:!document.querySelector('#totaled').hidden}
+  })
+  const run=async seconds=>{
+    await page.evaluate(n=>{for(let i=0;i<n;i++)game.tick(1/60)},Math.round(seconds*60))
+    await page.waitForTimeout(seconds*1000)
+  }
+  await run(.4);const early=await scene();await shot('rekt-early')
+  await run(1.6);const middle=await scene();await shot('rekt-middle')
+  await run(2);const late=await scene();await shot('rekt-late')
+  console.log('scene',early,middle,late)
+  for(const s of [early,middle,late])assert.ok(s.playing&&!s.inside&&!s.slip&&s.gray.includes('grayscale'))
+  assert.ok(late.away>early.away+3)
+  await run(1.2)
   await page.locator('#totaled').waitFor({state:'visible',timeout:3200})
   await page.waitForTimeout(560)
   await shot('totaled')
@@ -95,8 +111,9 @@ try{
   await page.locator('#totaled').waitFor({state:'visible',timeout:4100})
   await page.keyboard.press('w')
   await page.keyboard.press('c')
-  assert.equal(await page.evaluate(()=>game.taxi.wrecked),true)
   await page.keyboard.press('r')
+  assert.equal(await page.evaluate(()=>game.taxi.wrecked),true)
+  await page.keyboard.press('Enter')
   await page.waitForFunction(()=>game.taxi.stage==='offer')
   await page.evaluate(()=>game.tick(1/30))
   assert.deepEqual(await page.evaluate(()=>[game.taxi.book.condition,game.taxi.book.dinars,game.view.inCabin,game.taxi.fare.name]),[100,0,true,'Mila'])

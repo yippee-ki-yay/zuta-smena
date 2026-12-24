@@ -6,7 +6,7 @@ import {View,times} from './view'
 import {Palette} from './materials'
 import {City} from './city'
 import {loadYugo} from './yugo'
-import {createPhysics,type Gear,type Transmission} from './physics'
+import {createPhysics,type Collider,type Gear,type Transmission} from './physics'
 import {loadFleet} from './fleet'
 import {loadPeople} from './people'
 import {StreetLife} from './street'
@@ -23,6 +23,7 @@ import {ShiftStatus} from './taxi/status'
 import {CabMarkers} from './taxi/marker'
 import {DashboardPhone} from './taxi/phone'
 import {Curbside} from './taxi/curbside'
+import {WreckScene} from './taxi/wreck'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
 import {Navigation,type Destination} from './navigation'
@@ -69,11 +70,12 @@ async function run(){
   const props=new StreetLife(city)
   const effects=new Effects(view.scene,roads)
   const traffic=new Traffic(roads,fleet,city)
-  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics(roads.ground,(x,z,r)=>{
+  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics(roads.ground,nearby)])
+  function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
     traffic.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out)
     return out
-  })])
+  }
   city.trams=trams
   roads.railAt=trams.trackAt
   const state=physics.state
@@ -93,6 +95,7 @@ async function run(){
   const taxi=new TaxiShift(roads,cue=>audio.cue(cue),()=>audio.voices)
   for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),jump,note,taxi,command)
+  const wreck=new WreckScene(view,canvas,()=>wreck.skip())
   const shiftStatus=new ShiftStatus(hud.root,taxi,command)
   const passenger=new TaxiPassenger(view.scene,car,roads)
   const curbside=new Curbside(view.scene,city)
@@ -163,7 +166,7 @@ async function run(){
     },'image/png')
   }
   function selectGear(gear:Gear){
-    if(!canDrive())return
+    if(!canDrive()||taxi.wrecked)return
     if(state.transmission==='auto')edit('transmission','manual')
     const error=physics.shift(gear,input.clutch)
     if(error)note(error)
@@ -171,7 +174,8 @@ async function run(){
   function command(action:Action){
     if(busy)return
     if(taxi.wrecked){
-      if(action==='accept'||action==='recover'||action==='restartShift')void beginShift(true)
+      if(wreck.playing){if(action==='accept')wreck.skip()}
+      else if(action==='accept'||action==='restartShift')void beginShift(true)
       return
     }
     if(action==='restartShift'){change('drive');void beginShift(true);return}
@@ -219,10 +223,6 @@ async function run(){
     }
     if(action==='free'){
       taxi.off();change('drive');note('Free drive · Enter for fares');return
-    }
-    if(action==='recover'){
-      if(!taxi.locked){change('drive');recover('Back on the road')}
-      return
     }
     if(menuState!=='drive')return
     switch(action){
@@ -283,6 +283,7 @@ async function run(){
     if(!ok)return
     if(restart){
       taxi.restart()
+      wreck.clear()
       view.automaticLights=true
       view.setTime(2)
       car.repair()
@@ -315,7 +316,7 @@ async function run(){
       parked=settled=true
       grove.update(city,p.x,p.z);props.update(0,state)
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
-      if(keepRide)taxi.recovered(state)
+      if(keepRide)taxi.relocated(state)
       effects.reset();wetTime=streetTimer=0
       lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false
       lastStreet=p.road.name
@@ -332,20 +333,19 @@ async function run(){
       if(!first)splash.hidden=true
     }
   }
-  function recover(message:string,safe=false){
-    const p=safe?lastSafe:{x:state.x,z:state.z,h:state.heading,y:state.y}
-    go(p.x,p.z,p.h,false,p.y,false,true).then(ok=>{
-      if(ok)note(message)
-      else if(!safe)recover(message,true)
-    })
+  // Only for a taxi in the river or off the edge of the map, which has no
+  // way to drive out. There is no control for it.
+  function returnToRoad(message:string){
+    const p=lastSafe
+    go(p.x,p.z,p.h,false,p.y,false,true).then(ok=>{if(ok)note(message)})
   }
   function returnToZone(){
     const lane=returnLane(roads,state)
     const label='Back in the taxi zone'
-    if(!lane){recover(label,true);return}
+    if(!lane){returnToRoad(label);return}
     go(lane.x,lane.z,lane.heading,false,lane.y,true,true).then(ok=>{
       if(ok)note(label)
-      else recover(label,true)
+      else returnToRoad(label)
     })
   }
   syncSettings()
@@ -375,7 +375,13 @@ async function run(){
       if(rerender&&menuState==='pause')render(0,false)
       return
     }
-    if(taxi.wrecked){if(rerender)render(0,true);return}
+    if(taxi.wrecked&&!wreck.playing){if(rerender)render(0,true);return}
+    if(wreck.playing){
+      dt=wreck.advance(dt)
+      if(!wreck.playing){audio.pause(true);render(0,true);return}
+      Object.assign(controls,{throttle:0,brake:.4,steer:0,clutch:1,brakeOnly:true,handbrake:false,
+        horn:false,flash:false,nitro:false,lookBack:false})
+    }
     view.advanceTime(dt)
     weather.advance(dt)
     roads.wet=palette.rain.value=weather.wet
@@ -436,9 +442,9 @@ async function run(){
     if(nav.route&&taxi.stage!=='off')taxi.off()
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort'})
-    if(taxi.wrecked){
-      input.clear();radio.close();radio.pause(true);car.switches.select(2)
-      setTimeout(()=>{if(taxi.wrecked)audio.pause(true)},980)
+    if(taxi.wrecked&&!wreck.playing){
+      input.clear();nav.clear();radio.pause(true);car.switches.select(2)
+      physics.killEngine();car.writeOff();wreck.start(s,nearby)
     }
     markers.update(dt,taxi,s,hud.clean)
     nav.update(dt,s)
@@ -460,7 +466,7 @@ async function run(){
       return
     }
     if(wetTime>.78||s.y<58){
-      recover(wetTime?'Recovered from the water':'Back on the road',true)
+      returnToRoad('Back on the road')
       return
     }
     render(dt,controls.handbrake)
@@ -487,7 +493,7 @@ async function run(){
     view.update(dt,s,car,city)
     if(menuState==='drive'){
       phone.update(dt,s,lastStreet)
-      shiftStatus.update(dt,s)
+      shiftStatus.update(dt,s,wreck.playing)
       hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,taxi.active?'':taxi.prompt)
     }
     view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
@@ -496,7 +502,7 @@ async function run(){
   let prev=performance.now()
   document.addEventListener('visibilitychange',()=>{
     focusLost=document.hidden
-    audio.pause(!canDrive());radio.pause(!canDrive())
+    audio.pause(!canDrive()||taxi.wrecked&&!wreck.playing);radio.pause(!canDrive()||taxi.wrecked)
     prev=performance.now()
     view.pipeline.reset()
     view.pipeline.budget.idle()
@@ -517,7 +523,7 @@ async function run(){
   progress(1,'Ready')
   prev=performance.now()
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

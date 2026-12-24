@@ -30,7 +30,7 @@ try {
   })
   await p.routeWebSocket('ws://127.0.0.1:*/**', s => s.send(JSON.stringify({ type: 'connected' })))
   await p.addInitScript(() => {
-    localStorage.setItem('bg45.settings', JSON.stringify({ quality: 1, transmission: 'manual' }))
+    localStorage.setItem('bg45.settings', JSON.stringify({ quality: 1, transmission: 'manual', gearbox: true }))
     const frame = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = cb => (window.game && cb.name === 'frame' ? 0 : frame(cb))
   })

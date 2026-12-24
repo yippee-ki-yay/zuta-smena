@@ -186,7 +186,7 @@ test('missed pickup, expired driving timer and manual cancellation do not award 
   assert.equal(t.book.missed,3)
   assert.equal(t.book.gross,0)
 })
-test('damage persists between fares and through recovery. Paid repairs, wreck and restart preserve lifetime records',()=>{
+test('damage persists between fares and through a return to the road. Paid repairs, wreck and restart preserve lifetime records',()=>{
   const {t}=begin()
   const p=board(t)
   t.update(.05,hit(p,.16))
@@ -194,7 +194,7 @@ test('damage persists between fares and through recovery. Paid repairs, wreck an
   assert.ok(damage>0)
   assert.equal(t.stars,4)
   assert.equal(t.book.repair(),false)
-  t.recovered(p)
+  t.relocated(p)
   assert.equal(t.book.damage,damage)
   const s=finish(t)
   const gross=t.book.gross,price=t.book.repairPrice

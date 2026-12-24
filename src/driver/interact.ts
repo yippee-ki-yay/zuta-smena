@@ -9,7 +9,7 @@ const labels={
   horn:'Horn · Hold H or press the pad',
   volume:'Radio power · K   /   Scroll for volume',
   tuning:'Tune · click or scroll',
-  dial:'Open radio · V',
+  dial:'Radio · V',
   shifter:'Left click to shift up · right click to shift down',
   lights:'Headlights · L',
   hazard:'Hazard lights · /',

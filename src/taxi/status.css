@@ -64,3 +64,13 @@
 @media(max-height:540px) and (min-width:761px) and (pointer:coarse){
   #shift{left:calc(var(--minimap-left) + 146px)}
 }
+#world.rekt{filter:grayscale(1) contrast(1.08) brightness(.78);transition:filter 1.3s ease-out}
+#rekt{position:fixed;inset:0;z-index:11;padding-top:9vh;overflow:hidden}
+#rekt[hidden]{display:none}
+#rekt b{
+  display:block;padding:.06em 0 .1em;text-align:center;text-transform:uppercase;color:#d8301f;
+  font:italic 800 clamp(84px,17vw,210px)/1 var(--display);letter-spacing:.02em;text-shadow:0 .025em 0 #16090a,0 .04em .18em #000b;
+  background:linear-gradient(90deg,transparent,#080a0dbd 24%,#080a0dbd 76%,transparent);animation:rekt .34s 1.15s cubic-bezier(.2,.9,.3,1) both
+}
+@keyframes rekt{from{opacity:0;transform:scale(1.7)}}
+@media(prefers-reduced-motion:reduce){#rekt b{animation-name:none}}

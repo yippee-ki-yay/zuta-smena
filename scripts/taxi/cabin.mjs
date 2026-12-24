@@ -74,7 +74,7 @@ try{
   await drag(720,300,-160,'right');await shot('chase')
   if(!prod)assert.ok(await page.evaluate(()=>game.view.orbit<-.72&&!game.view.inCabin))
   await key('z');await shot('chase-front')
-  await key('c');await key('r')
+  await key('c')
   await state('pickup')
   await key('Backspace');await state('missed')
   await key('Backspace');await state('off')

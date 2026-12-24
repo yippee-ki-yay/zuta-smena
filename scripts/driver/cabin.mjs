@@ -47,6 +47,7 @@ try{
   await page.locator('#receiver').waitFor({state:'visible'})
   await save('receiver')
   await page.keyboard.press('KeyV')
+  await page.keyboard.press('KeyG')
   await click(537,318,'Left')
   await page.waitForFunction(()=>document.querySelector('#gear').textContent==='M2')
   await wait(329)

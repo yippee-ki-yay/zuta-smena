@@ -314,7 +314,8 @@ export class TaxiShift{
     this.book.restart()
     this.first()
   }
-  recovered(s:Position){
+  /** The game put the taxi back on a road with the ride still running. */
+  relocated(s:Position){
     this.passes.abort()
     if(!this.active||this.locked||!this.target)return
     this.guide(s,this.target)

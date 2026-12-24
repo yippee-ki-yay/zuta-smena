@@ -34,7 +34,8 @@ try{
   await page.locator('#speed').waitFor()
   await page.waitForTimeout(330)
   if(!flags.includes('--live-only')){
-    await gear('M1')
+    await gear('A1')
+    await press('KeyG');await gear('M1')
     await press('KeyQ');await gear('MN')
     await press('KeyQ');await gear('MR')
     await press('Digit1')
@@ -46,8 +47,9 @@ try{
     await gear('M2')
     assert.ok(+(await read('speed'))>7)
     await shot('manual-shift')
-    await press('KeyR')
-    await page.waitForTimeout(640)
+    await page.keyboard.down('s')
+    await page.waitForFunction(()=>document.getElementById('speed').textContent==='0')
+    await page.keyboard.up('s')
     await press('KeyG')
     await page.waitForTimeout(150)
     await gear('MN')
@@ -68,12 +70,11 @@ try{
     await press('KeyG')
     console.log('manual shifts, clutch lockout, stall, restart, automatic OK')
   }
+  // Opening the radio is enough to hear it.
   await press('KeyV')
   await page.locator('#receiver').waitFor()
-  await shot('radio-off')
   assert.equal(remote.size,0)
   if(!flags.includes('--live-only')){
-    await press('KeyK')
     await playing('kolo')
     assert.equal(await read('rx-title'),'Gagarinovo kolo')
     await press('BracketLeft')
@@ -137,6 +138,7 @@ try{
     await playing('tape')
   }
   if(flags.includes('--live')||flags.includes('--live-only')){
+    await page.locator('.rx-more summary').click()
     for(let i=0;i<4;i++){
       await click('rx-fm-'+i)
       await playing('live'+i)
