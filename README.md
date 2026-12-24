@@ -64,7 +64,7 @@ Money, damage, dents, nitro, completed stops and personal records are saved in t
 
 ## Narodna radio
 
-Turn the radio on with **K**. The first station is **Narodna**. Use **[** and **]** to change songs or **V** to open the stereo, adjust the level and select a preset. The original cassette is still available under **Tape**. Each band remembers the last song during the session. Passenger dialogue briefly lowers the music. The engine mix makes space for the radio while it is audible.
+Turn the radio on with **K**. The first station is **Narodna**. **Turbo** and **Rap** have their own buttons in the stereo. Use **[** and **]** to change songs or **V** to open the stereo, adjust the level and select a preset. The original cassette is still available under **Tape**. Each band remembers the last song during the session. Conversations in the cab briefly lower the music. The engine mix makes space for the radio while it is audible.
 
 | Song | Style | Time |
 |---|---|---|
@@ -72,7 +72,7 @@ Turn the radio on with **K**. The first station is **Narodna**. Use **[** and **
 | [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
 | [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
 
-The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. All six tracks are served with the game. The first song loads when you turn the stereo on.
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries five sung folk songs, and Turbo and Rap have five songs each. Those fifteen have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you turn the stereo on.
 
 ## Night traffic
 
@@ -168,7 +168,7 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 Version 0.7.1 keeps the driving changes from 0.7.0 and separates the rendered bridge structure from the road profiles. Map workers and the standalone geometry check can load the profiles without pulling in the lighting and material modules.
 
-The Patch edition includes three Narodna instrumentals, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
+The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
 PCH_VERSION=0.7.1 npm run build:patch

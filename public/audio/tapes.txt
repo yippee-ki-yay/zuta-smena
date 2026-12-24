@@ -15,6 +15,25 @@ Three original instrumental recordings generated for Žuta Smena with
 OpenAI Sound. Edited for consistent levels and radio fades.
 Stereo MP3 at 48 kHz and 128 kbps. Plays locally.
 
+NARODNA, TURBO AND RAP SONGS
+
+Narodna   Drumovi bez tabli, Kum na saslušanju, Svadba pod istragom,
+          Crna limuzina, Povratak u varoš
+Turbo     Dok grad spava, Nedostupan, Kraljica splava, Lažno ime,
+          Razglednica s mora
+Rap       Između blokova, Poternica, Čist posao, Treća smena, Dva brata
+
+Fifteen songs with original Serbian lyrics, generated for Žuta Smena with
+Google Lyria 4. Stereo MP3 at 48 kHz and 192 kbps, in radio/. Play locally.
+
+RADIO HOSTS
+
+Raka and Goca on Narodna, Žaki and Sanja on Turbo, Beton and Iskra on Rap.
+All six are fictional. The script was written for this game and spoken by
+synthetic voices from Google Gemini 3.8 Flash TTS. Quiet beds under the
+banter come from Do zore na Savi and the cassettes. Script and mix are in
+scripts/radio/dj.py.
+
 ORIGINAL CASSETTES
 
 01   Most na Savi     2m 32s   Synthpop

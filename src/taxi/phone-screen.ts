@@ -71,7 +71,7 @@ function handle(c:Ink,color:string){
 }
 
 export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation){
-  const a=t.fare,stage=t.stage,offer=stage==='offer',message=t.messageFor>0?t.message:''
+  const a=t.fare,stage=t.stage,offer=stage==='offer',message=t.messageFor>0&&!t.driverSpeaking?t.message:''
   const mission=t.challenge.active
   const target=offer?a.pickup:t.target
   const line=mission?t.challenge.path:t.line||nav.line

@@ -18,6 +18,7 @@ import {DriveAudio} from './audio'
 import {CabinInput} from './driver/interact'
 import {Radio} from './radio'
 import {TaxiShift,shiftStart} from './taxi/dispatch'
+import {heldUp} from './taxi/banter'
 import {ShiftStatus} from './taxi/status'
 import {CabMarkers} from './taxi/marker'
 import {DashboardPhone} from './taxi/phone'
@@ -432,7 +433,8 @@ async function run(){
     effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
     if(nav.route){mission.stop();if(taxi.stage!=='off')taxi.off()}
     mission.update(dt,s,hud.clean)
-    taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy})
+    taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
+      stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort'})
     hud.damage=taxi.book.severity/1000
     if(taxi.wrecked){
       input.clear();radio.close();radio.pause(true);car.switches.select(2)

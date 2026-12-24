@@ -243,10 +243,10 @@ test('ledger survives denied storage access, old saves and malformed data',()=>{
     else Reflect.deleteProperty(globalThis,'localStorage')
   }
 })
-test('every destination, passenger request and reaction has two playable voice files',()=>{
+test('every destination, passenger request and reaction is recorded by all four passengers, and the driver has his own lines',()=>{
   assert.deepEqual(Object.keys(places).sort(),stops.map(s=>s.id).sort())
   for(const line of [...Object.keys(lines),...stops.map(s=>'to-'+s.id)]){
-    for(const voice of ['m-','f-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>3200)
+    for(const voice of line.startsWith('d-')?['']:['m-','m2-','f-','f2-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>2000,voice+line)
   }
 })
 test('thirty successive jobs have routable stops with distinct destinations and working payment',()=>{
@@ -324,4 +324,26 @@ test('a pickup across the median keeps turn instructions through Terazije on scr
   pass(t,stop,.16)
   assert.ok(t.approachDistance<6)
   assert.equal(t.line?.length,1)
+})
+
+test('conversation captions follow the speaker and wait until a favour is settled',()=>{
+  const spoken:Clip[][]=[]
+  const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
+  const t=new TaxiShift(roads,new SlavijaRun(),undefined,()=>actor,()=>.01)
+  t.first();board(t)
+  const p=t.fare.pickup
+  pass(t,car(p),14)
+  assert.equal(spoken.at(-1)![0],'hello')
+  pass(t,car(p),2,{horn:true})
+  assert.equal(spoken.at(-1)![0],'smile')
+  const before=spoken.length
+  for(let i=0;i<900&&spoken.length===before;i++)t.update(.05,car(p))
+  assert.deepEqual(spoken.at(-1),['work','d-work'])
+  assert.equal(t.message,lines.work[0]);assert.equal(t.driverSpeaking,false);assert.equal(t.passenger!.talking,true)
+  pass(t,car(p),3.6)
+  assert.equal(t.message,lines['d-work'][0]);assert.equal(t.driverSpeaking,true);assert.equal(t.passenger!.talking,false)
+  const stars=t.stars
+  t.update(.05,{...car(p),impacts:[{speed:4,energy:.01}]} as unknown as VehicleState)
+  assert.equal(t.stars,stars-1)
+  assert.equal(spoken.at(-1)![0],'watch')
 })

@@ -51,6 +51,11 @@
   background:linear-gradient(#41494e,#282e33);box-shadow:0 2px 1px #0009,inset 0 1px 1px #fff2;text-shadow:0 1px 1px #0a0e12;flex:1
 }
 .rx-keys button{min-width:0;padding:1px 4px;font-size:15px}
+.rx-bands{display:grid;grid-template-columns:repeat(6,1fr)}
+.rx-bands button{grid-column:span 2}
+#rx-tape,#rx-file{grid-column:span 3}
+.rx-songs{display:grid;grid-template-columns:repeat(4,1fr)}
+.rx-songs button[hidden]{display:none}
 .rx-presets button[id^=rx-local]{font-size:13px;line-height:1.02;text-wrap:balance;height:39px}
 .rx-tune button{max-width:39px;color:#f7f9fb;height:31px;padding:0}
 #rx-prev svg{transform:rotate(180deg)}

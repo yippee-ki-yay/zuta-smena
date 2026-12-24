@@ -1,0 +1,18 @@
+Radio songs generated for this game with Google Lyria 4 through OpenRouter, December 2026.
+Lyrics are original.
+
+folk/drumovi.mp3              Drumovi bez tabli
+folk/kum.mp3                  Kum na saslušanju
+folk/svadba.mp3               Svadba pod istragom
+folk/limuzina.mp3             Crna limuzina
+folk/povratak.mp3             Povratak u varoš
+turbo/dzip.mp3                Dok grad spava
+turbo/nedostupan.mp3          Nedostupan
+turbo/kraljica.mp3            Kraljica splava
+turbo/lazno-ime.mp3           Lažno ime
+turbo/razglednica.mp3         Razglednica s mora
+rap/blokovi.mp3               Između blokova
+rap/poternica.mp3             Poternica
+rap/cist-posao.mp3            Čist posao
+rap/nocna-voznja.mp3          Treća smena (Noćna vožnja)
+rap/dva-brata.mp3             Dva brata

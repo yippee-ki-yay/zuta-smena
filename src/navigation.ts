@@ -175,6 +175,8 @@ export class Navigation {
   private index=0
   private since=0
   private lost=0
+  /** How often the driver has left the suggested route. */
+  detours=0
   private retry=0
   constructor(public roads:Roads,private notify:(s:string)=>void){}
   clear(){this.route=undefined;this.line=undefined;this.step=undefined}
@@ -204,7 +206,7 @@ export class Navigation {
     if(this.lost>.86&&this.retry<=0){
       const reroute=routeBetween(this.roads,p,route.destination)
       if(reroute){
-        this.use(reroute);this.notify('Route updated')
+        this.use(reroute);this.detours++;this.notify('Route updated')
         return
       }
       this.retry=5

@@ -77,14 +77,34 @@ try{
     await playing('kolo')
     assert.equal(await read('rx-title'),'Gagarinovo kolo')
     await press('BracketLeft')
-    await playing('folk-pop')
-    assert.equal(await read('rx-title'),'Žuti taksi')
+    await playing('folk')
+    assert.equal(await read('rx-title'),'Povratak u varoš')
     await press('BracketRight')
     await playing('kolo')
     await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.14})
+    // The hosts talk between songs, then the next one starts by itself.
+    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Raka i Goca')
+    await playing('hosts')
+    assert.equal(await read('rx-status'),'On air')
+    await shot('radio-hosts')
+    await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.3})
     await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
     await playing('ballad')
     await shot('radio-narodna')
+    // Every song on the two newer stations has to load and wrap back to the first.
+    for(const [band,songs] of [['turbo',['Dok grad spava','Nedostupan','Kraljica splava','Lažno ime','Razglednica s mora']],
+      ['rap',['Između blokova','Poternica','Čist posao','Treća smena','Dva brata']]]){
+      await click('rx-'+band)
+      for(const song of [...songs,songs[0]]){
+        assert.equal(await read('rx-title'),song)
+        assert.ok(await playing(band))
+        if(song===songs[2])await shot('radio-'+band)
+        await press('BracketRight')
+      }
+    }
+    await click('rx-narodna')
+    await playing('band memory')
+    assert.equal(await read('rx-title'),'Do zore na Savi')
     await click('rx-tape')
     await playing('tape1')
     await shot('radio-tape')

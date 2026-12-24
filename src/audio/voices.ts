@@ -10,11 +10,16 @@ export interface Voice {
   stop():void
   readonly mouth:number|undefined
   readonly talking:boolean|undefined
+  /** Whether it is the passenger who is talking, not the driver. */
+  readonly riderTalking?:boolean|undefined
 }
 type ClipData={buffer:AudioBuffer,level:Float32Array}
-type Play={data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
+type Play={driver:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
-const file=(person:Rider,line:Clip)=>(person.female?'f-':'m-')+line
+const ofDriver=(line:Clip)=>line.startsWith('d-')
+// Two women and two men take turns as passengers. The driver is always the same man.
+const file=(person:Rider,line:Clip)=>ofDriver(line)?line:
+  (person.female?'f':'m')+(Math.floor(person.id/4)%2?'2-':'-')+line
 
 // Keep a short loudness contour from the decoded sound, so jaw motion
 // follows syllables and pauses even at unusually high or low frame rates.
@@ -34,6 +39,7 @@ export class PassengerVoices implements Voice{
   private readonly clips=new Map<string,Promise<ClipData|undefined>>()
   private readonly out:GainNode
   private readonly pan:StereoPannerNode
+  private readonly seat:GainNode
   private readonly ctx:BaseAudioContext
   private queue:Play[]=[]
   private active?:Play
@@ -48,6 +54,11 @@ export class PassengerVoices implements Voice{
     pan.connect(filter(bus,'highpass',85))
     pan.pan.value=.37
     this.out=gain(pan,.98)
+    // The driver is on the left, close to the listener in the cabin view.
+    const left=this.ctx.createStereoPanner()
+    left.connect(filter(bus,'highpass',85))
+    left.pan.value=-.16
+    this.seat=gain(left,.98)
   }
   private read(key:string){
     const old=this.clips.get(key)
@@ -73,15 +84,19 @@ export class PassengerVoices implements Voice{
   position(inside:boolean,yaw:number){
     const t=this.ctx.currentTime
     smooth(this.out.gain,inside?.98:.56,t,.11)
+    smooth(this.seat.gain,inside?.98:.56,t,.11)
     smooth(this.pan.pan,inside?.48*Math.sin(1.25-yaw):.11,t,.06)
   }
   get talking(){
     return this.enabled&&this.available?!!this.active||this.pending>0:undefined
   }
+  get riderTalking(){
+    return this.talking&&!(this.active??this.queue[0])?.driver
+  }
   get mouth(){
     if(!this.enabled||!this.available)return
     const a=this.active
-    if(!a)return 0
+    if(!a||a.driver)return 0
     const f=Math.round((a.from+(this.ctx.currentTime-a.started)*a.rate+.027)*fps)
     const k=a.data.level
     return ((k[f-1]||0)+2*(k[f]||0)+(k[f+1]||0))*.25
@@ -92,13 +107,16 @@ export class PassengerVoices implements Voice{
     // response. Immediate safety and route changes supersede any chatter.
     if(interrupt)this.stop()
     const ticket=this.generation
-    const rate=[1.015,1,.97,1.054,.963,1.04,.967,1.017][person.id%8]
+    const rate=[1.01,1,.98,1.025,.985,1.02,.98,1.01][person.id%8]
     this.pending++
     void Promise.all(lines.map(key=>this.read(file(person,key)))).then(buffers=>{
       if(this.generation!==ticket)return
       this.pending--
       this.available=buffers.some(Boolean)
-      for(const data of buffers)if(data)this.queue.push({data,rate,from:0,started:0})
+      buffers.forEach((data,i)=>{
+        const driver=ofDriver(lines[i])
+        if(data)this.queue.push({driver,data,rate:driver?1:rate,from:0,started:0})
+      })
       this.advance()
     })
   }
@@ -110,7 +128,7 @@ export class PassengerVoices implements Voice{
     const ctx=this.ctx
     next.started=ctx.currentTime+.028
     const src=next.node=ctx.createBufferSource()
-    const send=next.send=gain(this.out)
+    const send=next.send=gain(next.driver?this.seat:this.out)
     send.gain.linearRampToValueAtTime(1,next.started+.015)
     src.buffer=next.data.buffer
     src.playbackRate.value=next.rate

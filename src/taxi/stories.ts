@@ -4,7 +4,7 @@ import {clamp} from '../geo'
 
 type Twist='hello'|'music'|'cake'|'snooze'|'deadline'|'wave'|'quiet'|'off'
 export interface Signals {
-  radio?:boolean; horn?:boolean; collecting?:boolean
+  radio?:boolean; horn?:boolean; collecting?:boolean; stuck?:boolean; retort?:boolean
 }
 export const hasDetour=(trip:number)=>trip===2||trip>4&&(trip%4===1||trip%7===0)
 export const rushOrder=(trip:number)=>trip===3||trip>5&&trip%5===3
@@ -36,6 +36,8 @@ export class PassengerStory{
   bonus=0
   get active(){return this.kind!=='off'&&!this.finished&&this.seconds>0}
   get timeLeft(){return this.seconds}
+  /** No favour is coming up or under way, apart from a ride against the clock. */
+  get settled(){return this.kind==='off'||this.finished||this.kind==='deadline'&&this.startAt>0}
   get reward(){return this.value}
   get name(){return this.kind}
   get hint(){

@@ -49,7 +49,7 @@ try{
   }
   // No radio downloads until the driver powers it. Check all three songs
   // from the guest origin, plus the original cassette and band memory.
-  assert.ok(![...assets].some(url=>url.includes('/narodna/')))
+  assert.ok(![...assets].some(url=>/\/(narodna|radio)\//.test(url)))
   const radioTrack=async (title,suffix)=>{
     await page.waitForFunction(([title,suffix])=>{
       const a=document.querySelector('#rx-stream')
@@ -70,6 +70,13 @@ try{
   await radioTrack('Most na Savi','tape-1.mp3')
   await page.locator('#rx-local-1').click()
   await radioTrack('Dorćol 7','tape-2.mp3')
+  await page.locator('#rx-turbo').click()
+  await radioTrack('Dok grad spava','turbo/dzip.mp3')
+  await page.locator('#rx-local-4').click()
+  await radioTrack('Razglednica s mora','turbo/razglednica.mp3')
+  await page.locator('#rx-rap').click()
+  await radioTrack('Između blokova','rap/blokovi.mp3')
+  await shot('radio-rap')
   await page.locator('#rx-narodna').click()
   await radioTrack('Žuti taksi','zuti-taksi.mp3')
   await key('v')

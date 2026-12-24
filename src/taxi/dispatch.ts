@@ -5,6 +5,7 @@ import {SlavijaRun} from '../slavija'
 import words from './dialogue.json'
 import type {Line,Clip,Voice} from '../audio/voices'
 import {CleanPass} from './clean-pass'
+import {CabTalk} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
@@ -155,6 +156,11 @@ export class TaxiShift{
   elapsed=0
   message=''
   messageFor=0
+  /** The current caption belongs to the driver. */
+  driverSpeaking=false
+  private captions:{text:string,time:number,driver:boolean}[]=[]
+  private readonly talk:CabTalk
+  private detours=0
   charge=0
   tip=0
   readonly passes=new CleanPass()
@@ -179,7 +185,8 @@ export class TaxiShift{
     const place=this.via
     if(this.keys&&place)return {id:this.fare.id,x:place.x,z:place.z,heading:place.heading,elapsed:this.handoff}
   }
-  constructor(readonly roads:Roads,readonly challenge:SlavijaRun,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined){
+  constructor(readonly roads:Roads,readonly challenge:SlavijaRun,private sound:(cue:RideCue)=>void=()=>{},private voice:()=>Voice|undefined=()=>undefined,random:()=>number=Math.random){
+    this.talk=new CabTalk(random)
     this.rides=new Navigation(roads,()=>{})
   }
   get wrecked(){return this.stage==='wrecked'}
@@ -198,7 +205,7 @@ export class TaxiShift{
     const p=stage==='leaving'?a.drop:a.pickup
     const actor=this.voice()
     return {id:a.id,female:a.female,name:a.name,x:p.x,z:p.z,heading:p.heading,stage,
-      talking:actor?.talking??this.messageFor>0,mouth:actor?.mouth}
+      talking:(actor&&'riderTalking' in actor?actor.riderTalking:actor?.talking)??(this.messageFor>0&&!this.driverSpeaking),mouth:actor?.mouth}
   }
   get distance(){return this.nearDist}
   // A passenger across the median can be a few metres away as the crow
@@ -237,8 +244,33 @@ export class TaxiShift{
       this.message+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
     }
     this.messageFor=time
+    this.driverSpeaking=false
+    this.captions=[]
     this.voice()?.say(this.fare,clips,urgent)
     this.sound('talk')
+  }
+  /** Remarks and conversations about the drive, with a caption for each turn. */
+  private converse(lines:Line[],urgent:boolean){
+    this.captions=lines.map(line=>({text:words[line][0],time:1.5+words[line][1].length/13,driver:line.startsWith('d-')}))
+    this.nextCaption()
+    this.voice()?.say(this.fare,lines,urgent)
+  }
+  private nextCaption(){
+    const next=this.captions.shift()
+    if(!next)return
+    this.message=next.text;this.messageFor=next.time;this.driverSpeaking=next.driver
+  }
+  private react(dt:number,s:VehicleState,signals:Signals,hit:boolean){
+    const riding=this.stage==='riding'&&!this.collecting
+    const wrongTurn=this.rides.detours!==this.detours
+    this.detours=this.rides.detours
+    const said=this.talk.update(dt,s.speed,{
+      riding,hit,wrongTurn,urgent:this.fare.urgent,
+      busy:this.messageFor>0||!!this.voice()?.talking||this.locked||this.collecting,
+      calm:this.story.settled&&!this.via&&!(this.fare.via&&!this.asked)&&this.approachDistance>130,
+      retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.remaining<20
+    })
+    if(said)this.converse(said.lines,said.urgent)
   }
   private enter(stage:Duty){
     if(stage!=='riding')this.voice()?.stop()
@@ -248,6 +280,8 @@ export class TaxiShift{
     this.approachHint=''
     this.elapsed=this.stopFor=this.messageFor=this.meter=0
     this.message=''
+    this.captions=[]
+    this.driverSpeaking=false
     this.nearDist=Infinity
     this.clockWarn=false
   }
@@ -335,6 +369,7 @@ export class TaxiShift{
     this.sound('close')
     this.nearDist=dist(s,drop)
     this.guide(s,drop)
+    this.talk.start()
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
     this.say(intro?'intro':urgent?'late':'greeting',4.5,intro?undefined:drop)
     if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
@@ -406,7 +441,14 @@ export class TaxiShift{
     if(approaching&&this.stage==='boarding')this.elapsed=0
     else this.elapsed+=dt
     this.messageFor=Math.max(0,this.messageFor-dt)
+    // Turn the caption over with the recording. The timer covers muted voices.
+    const speaker=this.captions.length?this.voice()?.riderTalking:undefined
+    if(speaker===false&&this.voice()?.talking&&!this.driverSpeaking)this.nextCaption()
+    else if(speaker===true&&!this.driverSpeaking)this.messageFor=Math.max(this.messageFor,.1)
+    else if(!this.messageFor)this.nextCaption()
     const {stage,fare:a}=this
+    const hit=s.impacts.some(i=>i.speed>1.4&&i.energy>.002)
+    this.react(dt,s,signals,hit)
     if(stage==='offer')return
     if(stage==='receipt'){
       if(this.elapsed>=9)this.offer(s)
@@ -429,10 +471,9 @@ export class TaxiShift{
     this.meter+=Math.abs(s.speed)*dt
     if(this.remaining<=0){this.fail(this.pickup?'Pickup timed out':'Time ran out');return}
     if(!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
-    if(s.impacts.some(i=>i.speed>1.4&&i.energy>.002)&&this.elapsed-this.lastHit>1){
+    if(hit&&this.elapsed-this.lastHit>1){
       this.lastHit=this.elapsed
       this.stars-=1
-      if(!this.pickup)this.say('watch',3.7)
     }
     if(stage==='riding'){
       const value=this.story.bonus

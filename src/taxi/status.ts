@@ -120,7 +120,7 @@ export class ShiftStatus{
         label='Drop off '+a.name
         detail='Green zone · '+Math.round(t.approachDistance)+' m';symbol='destination'
       }else if(t.messageFor>0){
-        label=a.name;detail=t.message
+        label=t.driverSpeaking?'You':a.name;detail=t.message;if(t.driverSpeaking)symbol='car'
       }
     }else if(t.stage==='receipt'){
       label='+'+amount(t.charge+t.tip);detail='Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars);symbol='destination'
@@ -129,6 +129,8 @@ export class ShiftStatus{
     }else if(b.condition<=25&&!t.active){
       label='Repairs needed';detail='Open the phone with M';symbol='mechanic'
     }
+    // The driver also has opinions with nobody in the back.
+    if(!label&&t.messageFor>0&&t.driverSpeaking){label='You';detail=t.message;symbol='car'}
     const code=label+detail+symbol
     if(this.previous!==code){
       this.previous=code
