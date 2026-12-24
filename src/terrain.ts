@@ -1,6 +1,9 @@
 import boulevards from './median-beds.json'
 import {roadHardware} from './road-hardware'
 import {fortBarrier,fortGround} from './landmarks/fort.sites'
+import {grobljeBarrier} from './landmarks/groblje.sites'
+import {zeleniBarrier} from './landmarks/zeleni.sites'
+import {tasmajdanBarrier} from './landmarks/tasmajdan.sites'
 import {kaplariGround} from './landmarks/kaplari.sites'
 import {hramGround} from './landmarks/hram.sites'
 import {flowerGarden,plazaBeds,sivBasin} from './gardens'
@@ -339,6 +342,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
         const mx=(x+u)*.5,mz=(z+v)*.5
         if(type===10&&(sivBasin(mx,mz)||plazaBeds(mx,mz)||plazaBeds(mx-.4,mz+.4)||plazaBeds(mx+.4,mz-.4)))continue
         if(type===10&&((mx-262.57)**2+(mz-35.7)**2<23**2||(mx-220.63)**2+(mz+31.51)**2<7**2))continue
+        if(type===10&&(grobljeBarrier(mx,mz)||zeleniBarrier(mx,mz)||tasmajdanBarrier(mx,mz)))continue
         if(type===8&&flowerGarden(mx,mz))continue
         if(type===8&&((x+u)*.5-285)**2+((z+v)*.5+133)**2<38**2)continue
         // The Sava Promenada has a surveyed cap and open metal rails.

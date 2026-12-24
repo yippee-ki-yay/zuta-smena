@@ -14,6 +14,17 @@ export function streetLevel(id:number, rings:XZ[][]) {
   // Studentski trg 12–16. The gallery sits above an arcade and the two
   // streets through it meet daylight in the small central courtyard.
   if(id===-16766243)return pmf.flatMap(shape=>shape.map(r=>r.map(([x,z])=>({x,z}))))
+  // Partizan's entrance stands on columns over the service road, and only
+  // the columns reach the ground. Their boxes are in partizan.sites.ts.
+  if(id===-138187)return rings.map((ring,i)=>i?ring:ring.filter(p=>
+    ![[-139.4,2419.6],[-146.7,2410.7],[-149.6,2406.1]].some(([x,z])=>Math.hypot(p.x-x,p.z-z)<.1)))
+  // Metropol's canopy covers the hotel drive. Only the lobby and the two
+  // columns stand on the ground.
+  if(id===743821435){
+    const at=(u:number,v:number)=>({x:1067.7+u*.854-v*.521,z:359.1+u*.521+v*.854})
+    return [[2.4,-.5,16.8,4.1],[3.75,9.05,4.25,9.55],[14.95,9.05,15.45,9.55]].map(([a,b,c,d])=>
+      [at(a,b),at(c,b),at(c,d),at(a,d)])
+  }
   if(id===38575554){
     // The roof line spans the garage mouth at the end of way 610050176.
     // The final six metres of the exit are recessed under the shopping centre.

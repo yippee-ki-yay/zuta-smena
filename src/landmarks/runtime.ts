@@ -16,7 +16,40 @@ export interface Landmark {
 // Continuous weathering, and dressed stone for the walls of Glavna pošta.
 // The small shared tileable textures also cover the upper floors at
 // oblique angles where individual carved features have left the silhouette.
-const textures = new Map<number, THREE.DataTexture>()
+const textures = new Map<number, THREE.Texture>()
+
+// Finishes 10 and up use a small tiling image. Each one loads with the first
+// site that needs it and is then shared. Distant models never use them.
+const finishes: [name: string, metres: number][] = [
+  ['sheet', 4.8], ['canvas', 3.84], ['boards', 4.8], ['asphalt', 9.6],
+  ['slabs', 4.8], ['foliage', 1.25], ['shelves', 4.8], ['tiles', 6.4],
+  ['flowers', 1.5], ['fruit', .75]
+]
+const flat = new Set([13, 14, 15, 16, 18, 19])
+const arriving = new Map<number, Promise<void>>()
+function finishMap(kind: number) {
+  let map = textures.get(kind)
+  if (map) return map
+  const [name] = finishes[kind - 10]
+  map = new THREE.Texture()
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.anisotropy = 4
+  if (name === 'foliage' || name === 'shelves') map.colorSpace = THREE.SRGBColorSpace
+  textures.set(kind, map)
+  // The model checks run in Node, where images are not decoded.
+  if (typeof document === 'undefined') return map
+  const target = map
+  arriving.set(kind, new THREE.ImageLoader().loadAsync('./textures/finish/' + name + '.webp').then(image => {
+    target.image = image
+    target.needsUpdate = true
+  }).catch(e => {
+    // Let the next site try again.
+    arriving.delete(kind)
+    textures.delete(kind)
+    throw e
+  }))
+  return map
+}
 function masonry(kind: number) {
   const cached = textures.get(kind)
   if (cached) return cached
@@ -130,7 +163,8 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
   const count = view.getUint32(offset, true)
   const indices = view.getUint32(offset + 4, true)
   const finish = offset + 12 + count * 12 + indices * 4
-  const kind = view.getUint32(offset + 8, true)
+  const code = view.getUint32(offset + 8, true)
+  const kind = code & 255, grain = (code >>> 8) / 4096 * 2 * Math.PI
   const positions = new Float32Array(count * 3)
   const normals = new Int8Array(count * 3)
   const src = new Uint8Array(view.buffer, view.byteOffset + offset + 12)
@@ -158,10 +192,25 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
   if(kind===1)geometry.setAttribute('windowData',new THREE.BufferAttribute(windowLayout(positions,normals,faces),4,true))
   if (kind !== 1 && kind !== 8) {
     const uv = new Float32Array(count * 2)
+    const metres = kind < 10 ? 9.6 : finishes[kind - 10][1]
+    const c = Math.cos(grain), s = Math.sin(grain)
     for (let i = 0; i < count; i++) {
       const j = 3 * i
       const x = positions[j], y = positions[j + 1], z = positions[j + 2]
       const nx = normals[j] / 127, nz = normals[j + 2] / 127
+      if (kind >= 18) {
+        // Flowers and fruit lie on low mounds.
+        uv[2 * i] = (x + .6 * y) / metres
+        uv[2 * i + 1] = (z + .8 * y) / metres
+        continue
+      }
+      if (kind >= 10) {
+        // Ribs, tiles and folds run down the slope. Level surfaces follow the site.
+        const slope = Math.hypot(nx, nz)
+        uv[2 * i] = (slope > .2 ? (x * nz - z * nx) / slope : x * c + z * s) / metres
+        uv[2 * i + 1] = (slope > .2 ? y / slope : z * c - x * s) / metres
+        continue
+      }
       const vertical = Math.abs(normals[j + 1]) < 89
       uv[2 * i] = (vertical ? x * nz - z * nx : x) / 9.6
       uv[2 * i + 1] = (vertical ? y : z) / 9.6
@@ -172,7 +221,7 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
   // Keep the baked surface class separate from the Three material class.
   // All three kinds now share the same lighting model and reflection probes.
   const material = new THREE.MeshStandardMaterial({
-    vertexColors:true, map:kind===1||kind===8?null:masonry(kind),
+    vertexColors:true, map:kind===1||kind===8?null:kind>=10?finishMap(kind):masonry(kind),
     roughness:kind===1?.196:kind===8?.36:.78,
     metalness:kind===1?.074:0
   })
@@ -180,7 +229,8 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
   const mesh = new THREE.Mesh(geometry, material)
   // The curtain walls are opaque glass. They also have to cast shadows or
   // the upper balcony rings of the Waterfront tower appear on the ground.
-  mesh.castShadow = detailed
+  // Paving, planting, stock and fruit would only add passes, not visible shade.
+  mesh.castShadow = detailed && !flat.has(kind)
   mesh.receiveShadow = true
   return { mesh, finish }
 }
@@ -210,6 +260,7 @@ async function load(id: string, radius: number) {
     obj.addLevel(part, distance, .09)
     part.visible = distance === 0
   }
+  await Promise.all(arriving.values())
   return obj
 }
 

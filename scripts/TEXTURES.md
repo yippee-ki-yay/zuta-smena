@@ -115,3 +115,7 @@ The next six layers use [Poly Haven’s CC0 assets](https://polyhaven.com/licens
 The final two layers are procedural brushed metal and water ripples. `asphalt_surface.webp` is a separate lossless 1024 px map. Red contains cracks and tar repairs. Green and blue encode their tangent-space normal X and Y. The renderer repeats the pattern over 26 metres. Lane polishing follows road centre lines, lane counts and widths from the game map. Wear and repairs are visual details and do not affect wheel contact.
 
 Run `node scripts/render/city.mjs http://127.0.0.1:5173/ 1` against the local development server to inspect the street, tunnel, bridge, river and Slavija test views. The last argument selects quality 0, 1 or 2. Append `ldr` to exercise the fallback renderer with floating-point colour attachments disabled.
+
+## Landmark finishes
+
+`public/textures/finish` holds ten 512 px tiling images for roofs, awnings, paving, planting and shop windows of the newer landmarks. `node scripts/landmarks/finishes.mjs` computes all of them without source photographs. See [landmarks/finishes.md](landmarks/finishes.md).

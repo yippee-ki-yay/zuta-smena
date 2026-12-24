@@ -15,6 +15,15 @@ import { kaplariSites } from './landmarks/kaplari.sites'
 import { vracarSites } from './landmarks/vracar.sites'
 import { kalenicSites } from './landmarks/kalenic.sites'
 import { marakanaSites } from './landmarks/marakana.sites'
+import { partizanSites } from './landmarks/partizan.sites'
+import { sajamSites } from './landmarks/sajam.sites'
+import { grobljeSites } from './landmarks/groblje.sites'
+import { zeleniSites } from './landmarks/zeleni.sites'
+import { tehnickiSites } from './landmarks/tehnicki.sites'
+import { konakSites } from './landmarks/konak.sites'
+import { pijaceSites } from './landmarks/pijace.sites'
+import { tasmajdanSites } from './landmarks/tasmajdan.sites'
+import { autokomandaSites } from './landmarks/autokomanda.sites'
 import { dorcolSites } from './landmarks/dorcol.sites'
 import { vozdovacSites } from './landmarks/vozdovac.sites'
 import { royalSites } from './landmarks/royal.sites'
@@ -66,6 +75,15 @@ export const landmarks: Landmark[] = [
   ...vracarSites,
   ...kalenicSites,
   ...marakanaSites,
+  ...partizanSites,
+  ...sajamSites,
+  ...grobljeSites,
+  ...zeleniSites,
+  ...tehnickiSites,
+  ...konakSites,
+  ...pijaceSites,
+  ...tasmajdanSites,
+  ...autokomandaSites,
   ...dorcolSites,
   ...skadarlijaSites,
   ...waterfrontSites,

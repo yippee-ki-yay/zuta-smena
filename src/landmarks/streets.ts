@@ -13,6 +13,13 @@ import {blok30Boxes,blok30Trees} from './blok30.sites'
 import {kaplariTrees,kaplariClear} from './kaplari.sites'
 import {kalenicBoxes,kalenicTrees,kalenicClear} from './kalenic.sites'
 import {marakanaBoxes,marakanaTrees,marakanaClear} from './marakana.sites'
+import {partizanBoxes,partizanClear} from './partizan.sites'
+import {grobljeBoxes,grobljeClear,grobljeTrees} from './groblje.sites'
+import {zeleniClear} from './zeleni.sites'
+import {tehnickiBoxes,tehnickiClear} from './tehnicki.sites'
+import {konakBoxes,konakClear} from './konak.sites'
+import {pijaceBoxes,pijaceClear} from './pijace.sites'
+import {tasmajdanBoxes,tasmajdanClear} from './tasmajdan.sites'
 import {dorcolBoxes,dorcolTrees,dorcolClear} from './dorcol.sites'
 import {vozdovacBoxes,vozdovacTrees,vozdovacClear} from './vozdovac.sites'
 import {slavijaSwClear,slavijaSwTrees,slavijaSwBoxes} from './slavija-sw.sites'
@@ -30,7 +37,7 @@ import {slavijaNwClear,slavijaNwTrees,slavijaNwBoxes} from './slavija-nw.sites'
 
 /** Surveyed landscaping shared by the grove, street furniture and walks. */
 const gardens=[jgsClear,jgwClear,francuskaClear,kaplariClear,drapsinClear,pressClear,petarClear,kolarClear,vracarClear,kalenicClear,
-  marakanaClear,dorcolClear,vozdovacClear,banovoClear,istokClear,skadarlijaClear,waterfrontClear,
+  marakanaClear,partizanClear,grobljeClear,zeleniClear,tehnickiClear,konakClear,pijaceClear,tasmajdanClear,dorcolClear,vozdovacClear,banovoClear,istokClear,skadarlijaClear,waterfrontClear,
   maderaClear,nemanjinaClear,fortClear,hramClear,slavijaSwClear,slavijaNeClear,slavijaNwClear
 ]
 export function customGarden(x:number,z:number){
@@ -38,7 +45,7 @@ export function customGarden(x:number,z:number){
   return false
 }
 export const customTrees=[...jgsTrees,...francuskaTrees,...kaplariTrees,...drapsinTrees,...pressTrees,...petarTrees,...blok30Trees,...dorstreetTrees,...dusanTrees,...vracarTrees,...kalenicTrees,
-  ...marakanaTrees,...dorcolTrees,...vozdovacTrees,...istokTrees,...skadarlijaTrees,...waterfrontTrees,
+  ...marakanaTrees,...grobljeTrees,...dorcolTrees,...vozdovacTrees,...istokTrees,...skadarlijaTrees,...waterfrontTrees,
   ...maderaTrees,...nemanjinaTrees,...fortTrees,...hramTrees,...slavijaSwTrees,
   ...slavijaEastTrees,...slavijaNeTrees,...slavijaNwTrees
 ]
@@ -52,7 +59,7 @@ const platoBoxes=[
   [-153.73,-914.64,2.414,23.96,3.99,.54]
 ]
 export const customBoxes=[...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
-  ...marakanaBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
+  ...marakanaBoxes,...partizanBoxes,...grobljeBoxes,...tehnickiBoxes,...konakBoxes,...pijaceBoxes,...tasmajdanBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
   ...waterfrontBoxes,...maderaBoxes,...nemanjinaBoxes,...fortBoxes,...hramBoxes,...slavijaSwBoxes,
   ...slavijaNeBoxes,...slavijaNwBoxes,...jgwBoxes,...jgsBoxes
 ]

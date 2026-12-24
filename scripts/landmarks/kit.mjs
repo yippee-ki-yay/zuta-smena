@@ -14,14 +14,18 @@ export const ring = (n,fx) => Array.from({length:n},(_,i)=>fx(tau*i/n,i))
 export function range(n,a,b,fx) {
   for (let i=0;i<n;i++) fx(lerp(a,b,n>1?i/(n-1):.5),i)
 }
+// Surfaces with an image in public/textures/finish, in the order of runtime.ts.
+export const finishes=['sheet','canvas','boards','asphalt','slabs','foliage','shelves','tiles','flowers','fruit']
 export class MeshBook {
   constructor(near) {
     this.near=near
     this.pos=[0,0,0]
     this.yaw=0
     this.c=1; this.s=0
-    this.buckets=Array.from({length:10},()=>[])
+    this.buckets=Array.from({length:10+finishes.length},()=>[])
     this.kind=0
+    // Direction of paving and boards on level surfaces, in radians.
+    this.grain=0
     this.seed=374
   }
   random(){
@@ -46,6 +50,11 @@ export class MeshBook {
     fn()
     this.kind=saved
   }
+  finish(name,fn){
+    const kind=finishes.indexOf(name)
+    if(kind<0)throw Error('Unknown finish '+name)
+    this.dressed(fn,10+kind)
+  }
   here([x,y,z]) {
     return [this.pos[0]+this.c*x-this.s*z,this.pos[1]+y,this.pos[2]+this.s*x+this.c*z]
   }
@@ -68,7 +77,8 @@ export class MeshBook {
   // Geometry is wound toward the visible side. Optional smooth normals allow
   // seamless cylindrical stonework while retaining sharp architectural corners.
   tri(col,a,b,c,na,nb,nc) {
-    if(!na){
+    // Leaves are mapped facet by facet, so clipped shrubs show no streaks.
+    if(!na||this.kind===10+finishes.indexOf('foliage')){
       const u=v(b).sub(v(a)), n=u.cross(v(c).sub(v(a)))
       if(n.lengthSq()<1e-15)return
       na=nb=nc=n.normalize().toArray()

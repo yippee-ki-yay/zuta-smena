@@ -8,7 +8,9 @@ const facades=new Set(['vracar-tesla','skadarlija-bend','skadarlija-keys','skada
 const towers=new Set(['jgs-bbc','slavija-ne-hilton','slavija-nw-bank','slavija-east-tower','slavija-east-garni','beogradjanka','usce1','usce2','genex','kula'])
 const monuments=new Set(['waterfront-regis','madera-park','fort-park','fort-victor','fort-sahat','hram-monuments','hram-terraces','slavija-ne-park','slavija-nw-plaza','savski-nemanja','savski-plaza','mihailo','terazije','slavija','sahat','royal-garden','royal-park','terazije-east-square'])
 const churches=new Set(['fort-cathedral','hram-chapel','sava','marko'])
-const pools=new Set(['slavija','royal-garden','royal-park','terazije-east-square','novi-siv-pool','novi-sava','waterfront-regis','dorcol-bazeni'])
+const pools=new Set(['slavija','royal-garden','royal-park','terazije-east-square','novi-siv-pool','novi-sava','waterfront-regis','dorcol-bazeni','tasmajdan'])
+// Swimming pools with lamps below the water, open in the evening.
+const lamplit=new Set(['tasmajdan'])
 const floodlit=/^(?:vasina-(?:courtyard|rektorat|pmf|lutrija|kolarac|etno|kino|realka|filoloski|pariska|rajiceva)|kolar-(?:centar|riunione|izvozna|evropa|zaduzbina|batinjol)|dusan-zitarski|pupin-mercator)$/
 function blockType(id:string){
   if(id==='pupin-office')return 8
@@ -151,6 +153,7 @@ const header=`
     }else{
       lamp=.047+.375*(1.-smoothstep(2.,7.,y));
     }
+    if(finishKind==16.)return base*(spill+night*vec3(1.,.84,.6)*1.05);
     return base*(spill+night*tone*lamp);
   }
 `
@@ -170,9 +173,26 @@ const masonry=`
     relief-=sign(edge)*.235*(1.-smoothstep(vec2(.34),vec2(1.97),abs(edge)))*(1.-smoothstep(vec2(.85),vec2(3.),aa));
   }
   float exposureToRain=rain*(.17+.83*max(0.,modelNorm.y));
+  if(finishKind>9.5){
+    // Ribs, tiles, boards and joints take their relief from the image itself.
+    vec2 texel=vec2(.7/512.,0.);
+    float here=texture2D(map,st).g;
+    float close=1.-smoothstep(1.,3.4,max(fwidth(st.x),fwidth(st.y))*512.);
+    // Only nearby surfaces pay for the two extra samples.
+    if(close>.02)relief=relief*.5+close*1.15*vec2(here-texture2D(map,st+texel.xy).g,here-texture2D(map,st+texel.yx).g);
+    if(finishKind==16.)relief=vec2(0.);
+    if(finishKind==18.){
+      // The baked colour belongs to the petals. Leaves keep their own green.
+      vec3 plant=texture2D(map,st).rgb;
+      diffuseColor.rgb=mix(vec3(.13,.27,.07)*plant.g,vColor.rgb*plant.r,smoothstep(.3,.7,plant.b));
+    }
+  }
   normal=surfaceNormal(normal,-vViewPosition,st,relief*(1.-.4*exposureToRain),faceDirection);
   float glaze=(finishKind==5.||finishKind==7.)?.34:0.;
   roughnessFactor=clamp((grit.z-glaze)*(1.-.45*exposureToRain),.16,.99);
+  // Stock behind a shop window keeps the sheen of the pane.
+  if(finishKind==16.)roughnessFactor=.14;
+  else if(finishKind==10.)roughnessFactor*=.74;
   diffuseColor.rgb*=1.-.225*exposureToRain;
   // Rain drags soot down porous walls. The pavement splash zone dries slowly.
   if(finishKind==0.||finishKind==2.||finishKind==3.){
@@ -192,6 +212,12 @@ const glazing=`
     normal=surfaceNormal(normal,-vViewPosition,st,a.xy+b.yx*.54,faceDirection);
     roughnessFactor=mix(a.z,b.z,.43);
     metalnessFactor=0.;
+    if(basin>1.5){
+      // Bright wandering threads of light on a shallow floor.
+      vec2 w=st*1.7+vec2(a.x,b.y)*2.6;
+      float net=abs(sin(w.x+sin(w.y*1.3+seconds*.7)))*abs(sin(w.y*1.1+sin(w.x*.9-seconds*.6)));
+      diffuseColor.rgb*=.93+.62*pow(1.-net,7.)*(1.-smoothstep(25.,90.,length(vViewPosition)));
+    }
   }else{
     vec3 film=finishAt(14.,st*.22);
     normal=surfaceNormal(normal,-vViewPosition,st,film.xy*.059,faceDirection);
@@ -227,7 +253,7 @@ export function lightDetail(obj:T.Object3D,id:string,palette:Palette){
     m.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{...palette.common(),facadeColor:{value:palette.textures.facadeColor},
         scheme:{value:scheme},pane:{value:pane},
-        finishKind:{value:kind},basin:{value:pools.has(id)?1:0}})
+        finishKind:{value:kind},basin:{value:lamplit.has(id)?2:pools.has(id)?1:0}})
       shader.vertexShader=(pane?'attribute vec4 windowData; ':'')+
         'varying vec3 modelLocal; varying vec3 modelNorm; varying vec3 modelWorld; varying vec4 bay;\n'+
         shader.vertexShader.replace('#include <begin_vertex>',`
@@ -249,6 +275,7 @@ export function lightDetail(obj:T.Object3D,id:string,palette:Palette){
         `)
         .replace('#include <opaque_fragment>',`
           if(night>.01&&finishKind!=8.&&!pool)outgoingLight+=architectural(diffuseColor.rgb)*(pane>.5?night:1.);
+          if(pool&&basin>1.5)outgoingLight+=night*diffuseColor.rgb*vec3(.5,.62,.72);
           #include <opaque_fragment>
         `)
     }

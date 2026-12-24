@@ -1,9 +1,26 @@
 // Build local meshes with baked skylight from an orthographic hemisphere.
 // Usage: node scripts/landmarks/bake.mjs [parliament ...]
 import { gzipSync } from 'node:zlib'
-import { writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { Vector3, Color } from 'three'
-import { MeshBook, cos, sin, sqrt } from './kit.mjs'
+import { MeshBook, finishes, cos, sin, sqrt } from './kit.mjs'
+
+const means=JSON.parse(readFileSync(new URL('finishes.json',import.meta.url),'utf8'))
+// Distant models take the mean colour of a textured finish on the plain
+// material (mean .905), so they need no further draw calls or images.
+function flatten(buckets){
+  finishes.forEach((name,i)=>{
+    // Petals cover only part of a flower bed, see lighting.ts.
+    const k=name==='flowers'?[.5,.5,.42]:means[name].map(v=>v/.905),cache=new Map()
+    for(const tri of buckets[10+i]){
+      if(!cache.has(tri[0])){
+        const c=new Color(tri[0]);c.setRGB(...c.toArray().map((v,j)=>Math.min(1,v*k[j])));cache.set(tri[0],c.getHex())
+      }
+      buckets[0].push([cache.get(tri[0]),...tri.slice(1)])
+    }
+    buckets[10+i]=[]
+  })
+}
 
 function indexTriangles(tris) {
   const points=[],normals=[],colors=[],faces=[]
@@ -138,13 +155,15 @@ for(const id of names){
   for(const near of [true,false]){
     const book=new MeshBook(near)
     build(book)
+    if(!near)flatten(book.buckets)
+    const grain=Math.round(book.grain/(2*Math.PI)*4096)&4095
     const meshes=book.buckets.map((tris,kind)=>({...indexTriangles(tris),kind})).filter(m=>m.count>0)
     ambientOcclusion(meshes,near)
     chunks.push(u32(meshes.length))
     meshes.forEach(({points,normals,colors,faces,count,kind})=>{
       const rgb=new Uint8Array(colors.length)
       for(let i=0;i<colors.length;i++)rgb[i]=Math.min(255,Math.round(colors[i]*255))
-      chunks.push(u32(count,faces.length,kind),delta(points,3),delta(normals,3),Buffer.from(rgb.buffer),delta(faces,1))
+      chunks.push(u32(count,faces.length,kind<10?kind:kind|grain<<8),delta(points,3),delta(normals,3),Buffer.from(rgb.buffer),delta(faces,1))
     })
     console.log(id,near?'near':'far',meshes.map(m=>m.count+' vertices, '+m.faces.length/3+' triangles').join(' + '))
   }
