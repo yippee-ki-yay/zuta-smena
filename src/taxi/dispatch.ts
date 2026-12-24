@@ -31,10 +31,10 @@ export const shiftStart={x:792.042,z:204.236,h:-.8755057}
 export const bakshishShare=.6
 export const bakshishFloor=150
 const at=(id:string)=>stops.find(p=>p.id===id)!
-// A learner crossing the boulevard at 25 km/h can catch three red
-// phases. Give Mila's introductory trip time for those and a curb stop.
+// Mila's trip has room for a red light or two and a first try at a curb
+// stop. Later riders leave no time for either.
 const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
-  price:450,distance:432,duration:150,urgent:false}
+  price:450,distance:432,duration:100,urgent:false}
 const women=['Jelena','Milica','Vesna','Anja','Mina','Nataša','Zorica','Teodora','Ivana','Sonja','Nina','Nevena']
 const men=['Milan','Dragan','Aleksa','Đorđe','Saša','Filip','Nemanja','Stefan','Vlada','Marko','Dušan','Luka']
 export const clock=(seconds:number)=>{
@@ -60,8 +60,7 @@ function position(roads:Roads,p:TaxiStop){
 export function approach(roads:Roads,s:Position,stop:TaxiStop){
   return routeBetween(roads,s,goal(stop))||routeBetween(roads,s,goal(stop,false))
 }
-// Price and time are gameplay values. The budget includes lights, sharp
-// corners, pickup and a margin for braking, each estimated along the road.
+// An unhurried drive that stops at the lights. The wait at the pickup is based on it.
 function timeFor(route:Route){
   let seconds=0,last=0
   for(const leg of route.legs){
@@ -73,6 +72,25 @@ function timeFor(route:Route){
   }
   return seconds
 }
+
+// Seconds a fast driver needs on an empty road without waiting at the lights.
+// Fitted to 25 fares driven in the physics at up to 1.6 times the limit, and
+// within about 15% of nearly all of them.
+function briskTime(route:Route){
+  let seconds=20,last:number|undefined
+  for(const {seg,rev,distance} of route.legs){
+    const h=seg.angle+(rev?Math.PI:0)
+    if(seg.road.bits&8)seconds+=distance/2.7
+    else{
+      if(last!==undefined&&Math.cos(h-last)<.88)seconds+=4.5
+      seconds+=distance/Math.min(20,(seg.road.limit||36)/2.4)
+    }
+    last=h
+  }
+  return seconds
+}
+/** The rider's patience: a fast drive, and a little over for the traffic. */
+const patience=(brisk:number,urgent:boolean)=>Math.round(brisk*(urgent?1.12:1.25)/5)*5
 
 /** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */
 export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id,standing:Tier=tiers[0]):Fare|undefined{
@@ -114,12 +132,12 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     if(direct.distance>target*2.1){
       if(!fallback||direct.distance<fallback.distance){
         const price=fee(direct.distance)
-        const duration=Math.round((timeFor(direct)*(urgent?1.14:1.36)+36)/5)*5
+        const duration=patience(briskTime(direct),urgent)
         fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
       }
       continue
     }
-    let via:TaxiStop|undefined,distance=direct.distance,travel=timeFor(direct)
+    let via:TaxiStop|undefined,distance=direct.distance,travel=briskTime(direct)
     // Choose a physically reachable request with a meaningful detour.
     if(hasDetour(trip)){
       const middle=direct.points[Math.max(0,Math.floor(direct.points.length*.56))]
@@ -142,15 +160,15 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
         if(!two)continue
         const total=one.distance+two.distance
         if(total<direct.distance+85||total>direct.distance*1.69+320)continue
-        via=p;distance=total;travel=timeFor(one)+timeFor(two);break
+        via=p;distance=total;travel=briskTime(one)+briskTime(two);break
       }
     }
     const price=fee(distance,!!via)
-    const duration=Math.round((travel*(urgent?1.16:1.39)+36+(via?18:0))/5)*5
+    const duration=patience(travel,urgent)
     const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
     if(via){
       const original={distance:direct.distance,price:fee(direct.distance),
-        duration:Math.round((timeFor(direct)*(urgent?1.16:1.39)+36)/5)*5}
+        duration:patience(briskTime(direct),urgent)}
       candidate.detour={distance,price,duration:Math.max(duration,original.duration+25)}
       candidate.original=original
       Object.assign(candidate,original)
@@ -199,8 +217,12 @@ export class TaxiShift{
   private viaAt=0
   private meter=0
   private handoff=-1
+  /** Where a rider who has had enough gets out. */
+  private exit?:KeyVisit
   private approachHint=''
   atCurb=false
+  /** Time ran out with the rider aboard. They want to be let out here, and they are not paying. */
+  walkout=false
   get resumeStop(){return stops.find(q=>q.id===this.book.lastStop)}
   get collecting(){return this.stage==='riding'&&this.handoff>=0}
   get keys(){return !!this.via&&this.book.rides%2===1}
@@ -218,8 +240,11 @@ export class TaxiShift{
   get available(){return this.stage==='offer'||this.stage==='receipt'}
   /** No rider aboard or waiting, and the car still runs. The roof sign is lit. */
   get free(){return !this.active&&this.stage!=='wrecked'}
-  get via(){return this.stage==='riding'&&this.asked&&!this.viaDone?this.fare.via:undefined}
+  get via(){return this.stage==='riding'&&!this.walkout&&this.asked&&!this.viaDone?this.fare.via:undefined}
+  /** The rider of a missed ride has left, so there is nobody to try again with. */
+  get deserted(){return this.stage==='missed'&&!this.fare.intro&&this.remaining<=0}
   get target(){
+    if(this.walkout)return
     if(this.stage==='pickup'||this.stage==='boarding')return this.fare.pickup
     if(this.stage==='riding'||this.stage==='leaving')return this.via||this.fare.drop
   }
@@ -227,7 +252,7 @@ export class TaxiShift{
     const a=this.fare
     const stage=this.stage
     if(stage==='off'||stage==='receipt'||stage==='missed'||stage==='wrecked')return
-    const p=stage==='leaving'?a.drop:a.pickup
+    const p=stage==='leaving'?this.exit??a.drop:a.pickup
     const actor=this.voice()
     return {id:a.id,female:a.female,name:a.name,x:p.x,z:p.z,heading:p.heading,stage,
       talking:(actor&&'riderTalking' in actor?actor.riderTalking:actor?.talking)??(this.messageFor>0&&!this.driverSpeaking),mouth:actor?.mouth}
@@ -249,6 +274,7 @@ export class TaxiShift{
     return this.rides.line
   }
   get stopText(){
+    if(this.walkout)return this.locked?'Getting out…':'Stop the car'
     if(this.collecting)return 'Collecting keys…'
     if(this.locked)return this.stage==='boarding'?'Boarding…':'Getting out…'
     if(this.via&&!this.keys)return 'Pass '+titleOf(this.via)
@@ -257,11 +283,11 @@ export class TaxiShift{
     return this.pickup?'Pick up '+this.fare.name:'Drop off '+this.fare.name
   }
   get prompt(){
-    return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?'Try again':this.stage==='off'?'Find fare':'Map'
+    return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?this.deserted?'Next fare':'Try again':this.stage==='off'?'Find fare':'Map'
   }
   get currentDuration(){return this.fare.duration-this.remaining}
   private say(line:Line,time=5,place?:TaxiStop){
-    const urgent=['keys','change','now','watch','thanks','rough'].includes(line)
+    const urgent=['keys','change','now','watch','thanks','rough','pension'].includes(line)
     const clips:Clip[]=[line]
     this.message=words[line][0]
     if(place){
@@ -301,6 +327,7 @@ export class TaxiShift{
     if(stage!=='riding')this.voice()?.stop()
     this.stage=stage
     this.handoff=-1
+    if(stage!=='leaving'){this.walkout=false;this.exit=undefined}
     this.atCurb=false
     this.approachHint=''
     this.elapsed=this.stopFor=this.messageFor=this.meter=0
@@ -385,16 +412,39 @@ export class TaxiShift{
     return true
   }
   private fail(why:string){
-    this.reason=why
     this.off()
     this.enter('missed')
+    this.lose(why)
+  }
+  private lose(why:string){
+    this.reason=why
     this.sound('fail')
     const before=this.book.reputation
     this.book.miss()
     this.standing=this.book.reputation-before
     this.promoted=''
   }
+  /** The rider's time is up. They ask to be let out, and leave once the car has stopped. */
+  private giveUp(){
+    this.lose('Time ran out')
+    this.remaining=0
+    this.walkout=true
+    this.elapsed=0
+    this.atCurb=false
+    this.approachHint=''
+    this.nearDist=Infinity
+    this.rides.clear()
+    this.say('pension',3.4)
+  }
+  private letOut(s:VehicleState){
+    // Give them time to say it, even if the taxi was standing still.
+    if(this.elapsed<2.6||Math.hypot(s.speed,s.sideSpeed||0)>.5)return
+    this.enter('leaving')
+    this.exit={id:this.fare.id,x:s.x,z:s.z,heading:s.heading,elapsed:0}
+    this.sound('open')
+  }
   cancel(){
+    if(this.walkout)return
     if(this.active)this.fail('Ride cancelled')
     else this.off()
   }
@@ -494,6 +544,7 @@ export class TaxiShift{
     if(speaker===false&&this.voice()?.talking&&!this.driverSpeaking)this.nextCaption()
     else if(speaker===true&&!this.driverSpeaking)this.messageFor=Math.max(this.messageFor,.1)
     else if(!this.messageFor)this.nextCaption()
+    if(this.walkout&&this.stage==='riding'){this.letOut(s);return}
     const {stage,fare:a}=this
     const hit=s.impacts.some(i=>i.speed>1.4&&i.energy>.002)
     this.react(dt,s,signals,hit)
@@ -511,13 +562,21 @@ export class TaxiShift{
     if(this.locked){
       if(this.elapsed>=(stage==='boarding'?3.54:3.6)){
         if(stage==='boarding')this.startRide(s,!!signals.radio)
-        else {this.sound('close');this.pay()}
+        else{
+          this.sound('close')
+          if(this.walkout){this.rides.clear();this.enter('missed')}
+          else this.pay()
+        }
       }
       return
     }
     this.remaining-=dt
     this.meter+=Math.abs(s.speed)*dt
-    if(this.remaining<=0){this.fail(this.pickup?'Pickup timed out':'Time ran out');return}
+    if(this.remaining<=0){
+      if(this.pickup)this.fail('Pickup timed out')
+      else this.giveUp()
+      return
+    }
     if(!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
     if(hit&&this.elapsed-this.lastHit>1){
       this.lastHit=this.elapsed

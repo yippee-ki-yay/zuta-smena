@@ -124,7 +124,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       text(c,t.promoted?'You are now '+t.promoted:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,627,31,ink,364,'center')
     }else{
       text(c,t.reason,210,419,36,'#b53425',360,'center')
-      text(c,'No fare charged',210,502,32,dim,357,'center')
+      text(c,t.deserted?a.name+' has left':'No fare charged',210,502,32,dim,357,'center')
     }
     footer(c,t.prompt,true);handle(c,'#929594')
   }else{
@@ -135,7 +135,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       arrow(c,imminent?'destination':maneuver?.direction||'straight')
       const street=imminent?t.stopText:maneuver?.street||t.stopText
       text(c,street,104,144,33,milk,275)
-      const small=t.locked?'Please wait':imminent?Math.round(t.approachDistance)+' m':maneuver?lengthLabel(maneuver.distance):'At the curb'
+      const small=t.walkout?'Time ran out':t.locked?'Please wait':imminent?Math.round(t.approachDistance)+' m':maneuver?lengthLabel(maneuver.distance):'At the curb'
       text(c,small,104,182,29,sun,278)
     }
     if(t.stage==='riding'&&t.story.active){
@@ -153,11 +153,11 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       footer(c,'Find a fare',false);handle(c,'#929594')
     }else{
       plate(c,0,602,W,247,27,ink)
-      text(c,t.keys?'KEYS':t.locked?stage==='boarding'?'DOOR OPEN':'ARRIVED':t.pickup?'PICKUP':t.via?'VIA':'DROP-OFF',21,640,32,sun,172,'left',true)
+      text(c,t.walkout?'NO FARE':t.keys?'KEYS':t.locked?stage==='boarding'?'DOOR OPEN':'ARRIVED':t.pickup?'PICKUP':t.via?'VIA':'DROP-OFF',21,640,32,sun,172,'left',true)
       text(c,a.name,397,640,31,'#dbe2ef',183,'right')
-      text(c,t.locked?t.stopText:target?.title||street,21,700,41,milk,377)
+      text(c,t.locked||t.walkout?t.stopText:target?.title||street,21,700,41,milk,377)
       const metres=maneuver?.remaining??t.approachDistance
-      const sub=t.locked?'Please wait':imminent?t.stopText:Number.isFinite(metres)?lengthLabel(metres)+' away':'Finding route…'
+      const sub=t.walkout?a.name+' has had enough':t.locked?'Please wait':imminent?t.stopText:Number.isFinite(metres)?lengthLabel(metres)+' away':'Finding route…'
       text(c,sub,21,766,33,t.atCurb?'#7df2be':'#c0ced8',340)
       handle(c,'#818b96')
     }

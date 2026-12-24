@@ -51,6 +51,8 @@ export class TaxiPassenger{
   private preferred=new V()
   private avoided=false
   private saved=new V()
+  private along=0
+  private turn=0
   private exitOrigin=new V()
   private exitRotation=new T.Quaternion()
   private pickupYaw=0
@@ -137,6 +139,7 @@ export class TaxiPassenger{
     this.face=-r.heading+1.947
     this.clock=Math.abs((r.id*.13187)%27)
     this.hail=this.talk=this.speak=this.post=this.nod=this.lean=0
+    this.along=r.heading
     this.lastHeading=s.heading
   }
   private enter(s:VehicleState,r:PassengerRequest){
@@ -257,6 +260,10 @@ export class TaxiPassenger{
     this.pose.begin(this.rig,this.clock)
     this.pose.walk(0,0,angle,this.distance,1.385,0,0,this.streetFloor)
     this.pose.finish(this.rig,0)
+    this.fade()
+  }
+  private fade(){
+    if(!this.rig)return
     const fade=1-ease(4.74,5.861,this.post)
     this.rig.mesh.material.opacity=fade
     if(fade<1&&!this.rig.mesh.material.transparent){
@@ -266,12 +273,39 @@ export class TaxiPassenger{
     }
     this.shadow(0,0,0,fade)
   }
+  /** Nobody came, or the driver cancelled. The rider sets off along the pavement, away from the cab. */
+  private giveUp(dt:number,s:VehicleState){
+    if(!this.rig||!this.frame.visible||this.post>=5.894){
+      this.frame.visible=false;this.stage=undefined
+      return
+    }
+    if(!this.post){
+      const ahead=(s.x-this.wait.x)*sin(this.along)-(s.z-this.wait.z)*cos(this.along)
+      this.turn=ahead>0?Math.PI-this.along:-this.along
+      this.distance=0
+    }
+    this.post+=dt
+    this.clock+=dt
+    this.face=rotate(this.face,this.turn,blend(4.2,dt))
+    this.hail=mix(this.hail,0,blend(5.94,dt))
+    const speed=1.385*ease(.25,1.1,this.post)
+    this.distance+=speed*dt
+    this.wait.x-=sin(this.face)*speed*dt
+    this.wait.z-=cos(this.face)*speed*dt
+    this.wait.y=this.roads.ground(this.wait.x,this.wait.z,this.wait.y).y
+    this.outdoor(this.wait)
+    this.pose.begin(this.rig,this.clock)
+    this.pose.walk(0,0,this.face,this.distance,speed,0,this.hail,this.streetFloor)
+    this.pose.finish(this.rig,0)
+    this.fade()
+  }
   update(dt:number,s:VehicleState,request?:PassengerRequest,reach=0){
     this.door=0
     this.detail.belt.visible=false
     this.detail.shadow.visible=false
     if(!request){
-      this.continueWalk(dt)
+      if(this.stage==='pickup')this.giveUp(dt,s)
+      else this.continueWalk(dt)
       return
     }
     if(!this.rig||this.stage===undefined||this.id!==request.id||this.female!==request.female||this.post>0)this.start(s,request)

@@ -6,7 +6,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 const out='.cache/first-fare'
 mkdirSync(out,{recursive:true})
 const delays=process.env.DELAYS?.split(',').map(Number)??[1,9,17,25]
-const speeds=process.env.SPEEDS?.split(',').map(Number)??[7,10]
+const speeds=process.env.SPEEDS?.split(',').map(Number)??[10,13]
 const hz=30
 const chrome=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--ignore-gpu-blocklist','--enable-webgl','--no-first-run']})
 const page=await chrome.newPage({viewport:{width:960,height:600}})

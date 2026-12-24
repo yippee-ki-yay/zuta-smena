@@ -6,6 +6,8 @@ type Twist='hello'|'music'|'cake'|'snooze'|'deadline'|'wave'|'quiet'|'off'
 export interface Signals {
   radio?:boolean; horn?:boolean; collecting?:boolean; stuck?:boolean; retort?:boolean
 }
+/** Arriving early means with this share of the ride's time used, or less. */
+export const early=.9
 export const hasDetour=(trip:number)=>trip===2||trip>4&&(trip%4===1||trip%7===0)
 export const rushOrder=(trip:number)=>trip===3||trip>5&&trip%5===3
 const choose=(trip:number,radio:boolean):Twist=>{
@@ -61,13 +63,13 @@ export class PassengerStory{
     this.clock=this.startAt=this.bonus=this.seconds=this.fast=this.taps=0
     this.finished=this.priorHorn=false
     this.value=trip===1?60:trip>=6?150:100
-    this.limit=this.kind==='deadline'?duration*.8:0
+    this.limit=this.kind==='deadline'?duration*early:0
   }
   /** A detour adds time to the ride. Arriving early means early for the longer trip. */
   extend(seconds:number){
     if(this.kind!=='deadline'||this.finished||!(seconds>0))return
-    this.limit+=seconds*.8
-    if(this.startAt)this.seconds+=seconds*.8
+    this.limit+=seconds*early
+    if(this.startAt)this.seconds+=seconds*early
   }
   private finish(success:boolean,reply:Line){
     if(this.finished)return

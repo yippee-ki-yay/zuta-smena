@@ -155,7 +155,7 @@ export class CityMap {
     set('mapRequest',t.via?'Via '+t.via.title:t.messageFor?t.message:t.stage==='riding'&&t.story.active?t.story.label:t.stage==='offer'?lengthLabel(a.distance)+' · '+(a.urgent?'Rush fare':'Standard fare'):t.active?'Timer paused while the map is open':'')
     set('mapAccept',t.active?'Back to the Yugo':t.prompt)
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
-    $('mapReject').hidden=t.locked||t.stage==='off'
+    $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'
     $('mapReject').classList.remove('confirm')
     set('mapTip',t.active?'Finish your fare before changing routes.':'The dashed line marks your taxi zone.')
   }

@@ -22,7 +22,7 @@ export const tiers:readonly Tier[]=[
   {name:'Legend',from:120,rate:1.3,long:true,premium:3,perk:'More premium riders, and fares pay 30% more'}
 ]
 /** A long haul pays a little over the meter, or its minutes would earn less than a short hop's. */
-export const longRate=1.15
+export const longRate=1.25
 /** A premium rider pays half as much again. */
 export const premiumRate=1.5
 export const missPenalty=2

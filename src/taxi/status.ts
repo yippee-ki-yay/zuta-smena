@@ -185,6 +185,8 @@ export class ShiftStatus{
       detail=(t.approachDistance<19?t.stopText:'Yellow zone')+' · '+Math.round(t.approachDistance)+' m'
     }else if(t.collecting){
       label='Collecting the keys';detail='Look to your right';symbol='person'
+    }else if(t.walkout){
+      label=a.name+' has had enough';detail=t.locked?'Out of time · No fare':'Out of time · '+t.stopText;symbol='person'
     }else if(t.locked){
       label=t.stage==='boarding'?a.name+' is getting in':a.name+' is getting out';detail='Wait for the door'
     }else if(t.stage==='riding'){
@@ -212,7 +214,7 @@ export class ShiftStatus{
       detail=t.promoted?b.tier.perk:'Fare '+t.charge+'  ·  '+(t.bakshish?'Big tip ':'Tip ')+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
       symbol='destination'
     }else if(t.stage==='missed'){
-      label=t.reason;detail='Try again or find a new fare'+(t.standing?'  ·  Rep '+signed(t.standing):'');symbol='undo'
+      label=t.reason;detail=(t.deserted?a.name+(t.reason==='Time ran out'?' left without paying':' did not wait'):'Try again or find a new fare')+(t.standing?'  ·  Rep '+signed(t.standing):'');symbol='undo'
     }else if(b.lowFuel&&!t.active){
       label='Fuel low · '+Math.ceil(b.fuel)+' L';detail=pump;symbol='fuel'
     }else if(b.condition<=25&&!t.active){

@@ -291,6 +291,7 @@ async function run(){
         hud.showHints()
       }else if(taxi.stage==='missed'){
         if(taxi.fare.intro)void beginShift(false,true)
+        else if(taxi.deserted){nav.clear();taxi.offer(state)}
         else{taxi.stage='offer';taxi.accept(state)}
       }else if(!taxi.active){nav.clear();taxi.offer(state)}
       return
@@ -555,6 +556,10 @@ async function run(){
     if(taxi.locked||service){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
       controls.brakeOnly=true;controls.handbrake=false
+    }else if(taxi.walkout){
+      // The rider wants out. The Yugo comes to a stop, and the wheel stays with the player.
+      controls.throttle=0;controls.brake=Math.max(controls.brake,.55);controls.clutch=1
+      controls.brakeOnly=true;controls.nitro=false
     }
     if(service&&(station!==service.site||service.sale.run(dt)))finishService()
     controls.horn=controls.horn||cockpit.horn
@@ -603,7 +608,7 @@ async function run(){
     const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted,waiting:settled,beacon:fresh.beacon})
     if(reply?.kind==='retort')audio.reply(reply,s)
     for(const honk of traffic.honks)audio.reply(honk,s,honk.kind)
-    if(taxi.stage==='riding'&&!taxi.locked){
+    if(taxi.stage==='riding'&&!taxi.locked&&!taxi.walkout){
       const earned=taxi.passes.update(dt,s,traffic.cars,reply)
       if(earned){
         hud.notify('Clean pass · +'+earned+' RSD tip',1550)
@@ -612,7 +617,7 @@ async function run(){
     }
     trams.update(dt,s,traffic.cars,traffic.clock,trafficLights)
     people.update(dt,s,traffic.cars,traffic.clock,car.arms.honking,
-      taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.fare.drop:taxi.keys?taxi.via:undefined,extras.flashStarted)
+      taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.passenger:taxi.keys?taxi.via:undefined,extras.flashStarted)
     audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)
     grove.update(city,s.x,s.z);props.update(dt,s)

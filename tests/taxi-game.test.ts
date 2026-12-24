@@ -6,7 +6,7 @@ import {angle,delta,dist} from '../src/geo'
 import type {VehicleState} from '../src/physics'
 import {stops,type TaxiStop} from '../src/taxi/stops'
 import {TaxiShift,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
-import {PassengerStory,type Signals} from '../src/taxi/stories'
+import {PassengerStory,early,type Signals} from '../src/taxi/stories'
 import type {Clip,Voice} from '../src/audio/voices'
 import {ShiftBook} from '../src/taxi/ledger'
 import lines from '../src/taxi/dialogue.json'
@@ -79,7 +79,7 @@ test('opening offer is Mila waiting at Madera, brake in the correct lane to open
 test('a clean opening fare pays 590 including a discrete honk after the request',()=>{
   const {t,spoken}=begin()
   const start=board(t)
-  assert.equal(t.remaining,150)
+  assert.equal(t.remaining,100)
   assert.deepEqual(spoken,[['intro']])
   pass(t,{...start,speed:6},7.5,{horn:true})
   assert.equal(t.story.active,true)
@@ -132,7 +132,7 @@ test('the second passenger cannot skip the keys, the clock only extends once and
   pass(t,s,10.1)
   assert.equal(t.target?.id,'skadarlija')
   assert.ok(t.fare.price>before+150)
-  assert.ok(t.budget>seconds+130)
+  assert.ok(t.budget>=seconds+25)
   assert.deepEqual(spoken.at(-1),['keys','to-skadarlija'])
   pass(t,car(t.fare.drop),1.2)
   assert.equal(t.book.rides,1)
@@ -222,7 +222,13 @@ test('missed pickup, expired driving timer and manual cancellation do not award 
   assert.equal(t.reason,'Pickup timed out')
   t.first()
   const s=board(t)
-  pass(t,s,t.budget+2)
+  pass(t,s,t.budget+1)
+  // The rider speaks up first, then gets out of the standing car.
+  assert.equal(t.stage,'riding')
+  assert.equal(t.walkout,true)
+  pass(t,s,2)
+  assert.equal(t.stage,'leaving')
+  pass(t,s,3.7)
   assert.equal(t.stage,'missed')
   assert.equal(t.reason,'Time ran out')
   t.first();board(t);t.cancel()
@@ -386,12 +392,12 @@ test('a rush rider who adds a stop can still arrive early on the longer trip',()
   pass(t,car(via),3)
   assert.equal(t.via,undefined)
   // Later than "early" for the direct trip, with time in hand on the real one.
-  const now=original.duration*.8+8
-  assert.ok(now<detour.duration*.8)
+  const now=original.duration*early+8
+  assert.ok(now<detour.duration*early)
   pass(t,car(via),now-14)
   assert.equal(t.story.name,'deadline')
   assert.equal(t.story.active,true)
-  assert.ok(Math.abs(t.story.timeLeft-(detour.duration*.8-now))<2)
+  assert.ok(Math.abs(t.story.timeLeft-(detour.duration*early-now))<2)
   finish(t)
   assert.equal(t.story.bonus,150)
   assert.ok(t.tip>=150)
@@ -417,9 +423,9 @@ test('a stop added after the rider asked to be early extends the same countdown'
   const s=car(shiftStart),story=new PassengerStory()
   story.start(13,100,false,true,()=>{})
   story.update(27,s,{},false,50)
-  assert.equal(story.timeLeft,53)
+  assert.ok(Math.abs(story.timeLeft-(100*early-27))<1e-9)
   story.extend(50)
-  assert.equal(story.timeLeft,93)
+  assert.ok(Math.abs(story.timeLeft-(150*early-27))<1e-9)
   story.update(60,s,{},false,80)
   assert.equal(story.active,true)
   story.arrive()
@@ -486,4 +492,53 @@ test('conversation captions follow the speaker and wait until a favour is settle
   t.update(.05,{...car(p),impacts:[{speed:4,energy:.01}]} as unknown as VehicleState)
   assert.equal(t.stars,stars-1)
   assert.equal(spoken.at(-1)![0],'watch')
+})
+
+test('a rider whose time runs out gets out where the taxi stops, without paying, and only once',()=>{
+  const {t,spoken}=begin()
+  board(t);const after=finish(t),cash=t.book.dinars
+  assert.ok(t.offer(after))
+  const s=board(t,after),name=t.fare.name
+  const moving={...s,x:s.x+40,speed:14} as VehicleState,standing=t.book.reputation
+  pass(t,moving,11)
+  assert.ok(t.via)
+  pass(t,moving,t.remaining+.2)
+  assert.equal(t.walkout,true)
+  assert.deepEqual(spoken.at(-1),['pension'])
+  assert.equal(t.book.missed,1)
+  assert.ok(t.book.reputation<standing||!standing)
+  assert.deepEqual([t.target,t.via,t.keys,t.line,t.locked],[undefined,undefined,false,undefined,false])
+  // They stay in their seat until the car has stopped, and the ride cannot be cancelled on top.
+  pass(t,moving,5)
+  t.cancel()
+  assert.equal(t.stage,'riding')
+  assert.equal(t.passenger?.stage,'riding')
+  const here={...moving,x:moving.x+30,speed:0} as VehicleState
+  pass(t,here,.1)
+  assert.equal(t.stage,'leaving')
+  assert.deepEqual([t.passenger?.x,t.passenger?.z],[here.x,here.z])
+  pass(t,here,3.7)
+  assert.equal(t.stage,'missed')
+  assert.equal(t.passenger,undefined)
+  assert.deepEqual([t.book.missed,t.book.dinars,t.book.rides],[1,cash,1])
+  // That rider is gone. The next call is somebody else.
+  assert.equal(t.deserted,true)
+  assert.equal(t.prompt,'Next fare')
+  assert.ok(t.offer(here))
+  assert.notEqual(t.fare.name,name)
+  assert.deepEqual([t.walkout,t.deserted],[false,false])
+  t.accept(here);t.cancel()
+  assert.equal(t.prompt,'Try again')
+})
+test('a ride leaves time for a fast driver and not for a slow one',()=>{
+  let s=car(shiftStart),last:TaxiStop|undefined
+  for(let id=2;id<32;id++){
+    const job=makeFare(roads,s,id,last,id)!
+    for(const leg of [job,job.detour]){
+      if(!leg)continue
+      const pace=leg.distance/leg.duration*3.6
+      assert.ok(pace>21&&pace<54,job.drop.id+' at '+pace.toFixed(1)+' km/h')
+    }
+    last=job.drop;s=car(last)
+  }
 })
