@@ -23,7 +23,7 @@ export function family(s:Segment):Span{
 const paint={ada:0xadb3b3,branko:0x53738b,gazela:0xb95231,pancevo:0x587871,pupin:0xc2b7a4,ostruz:0x807d76,local:0xa59f97}
 // Reject parapets beside merging lanes, cross streets and surface roads at
 // the ends of shallow ramps. A bridge over another road retains its rail.
-function interrupted(s:Segment,roads:Roads,p:Section,off:number){
+function interrupted(s:Segment,roads:Roads,p:Section,off:number,near=(h:number,y:number)=>Math.abs(h-y)<2.2){
   for(const d of [0,s.length*.5,s.length]){
     const [x,y,z]=p(d,off,0)
     for(const q of roads.grid.at(x,z)){
@@ -31,7 +31,7 @@ function interrupted(s:Segment,roads:Roads,p:Section,off:number){
       const t=closestT(q,x,z)
       if(d2Seg(q,x,z,t)>(q.road.width*.5+.34)**2)continue
       const h=q.elevated?mix(q.ya,q.yb,t):roads.land.at(x,z)
-      if(Math.abs(h-y)<2.2)return true
+      if(near(h,y))return true
     }
   }
   return false
@@ -158,6 +158,11 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
       })
       beam(rail,p,edge-1.63,.12,.32,.47,0,l,0x434941)
     }
-    barrier(add,'deck'+s.road.id+'_'+s.i+'_'+k,p,off,0,l,.289,1.12)
+    // One flat-bottomed collider hangs below the high end of a rising piece.
+    // Where a road passes under that foot at roof height, two halves follow
+    // the slope and clear a car on the lower road.
+    const foot=Math.min(s.ya,s.yb)-.16
+    const parts=local&&interrupted(s,r,p,edge+k*.39,h=>h<foot&&foot-h<1.75)?2:1
+    for(let i=0;i<parts;i++)barrier(add,'deck'+s.road.id+'_'+s.i+'_'+k+(i?'b':''),p,off,l*i/parts,l*(i+1)/parts,.289,1.12)
   }
 }

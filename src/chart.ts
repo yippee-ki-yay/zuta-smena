@@ -2,6 +2,7 @@ import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,
 import {extent,hasTile,zonePath,mapFocus} from './area'
 import {drives} from './places'
 import type {Route,Position,Destination} from './navigation'
+import {passages,span} from './passages'
 
 type Marker={x:number;z:number;value:Destination}
 type District=[string,number,number,string]
@@ -181,7 +182,8 @@ export class Chart {
       this.painted.set(key,null)
       read<RawBuilding[]>('./map/b/'+key+'.bg').then(data=>{
         const p=new Path2D()
-        for(const v of data)for(const r of rings(v[5]))addRing(p,r,x*512,z*512,.1)
+        // An open deck over a lane is no building on the map.
+        for(const v of passages(key,data))if(v[0]!==span)for(const r of rings(v[5]))addRing(p,r,x*512,z*512,.1)
         this.painted.set(key,p)
         if(this.painted.size>76)this.painted.delete(this.painted.keys().next().value!)
         this.invalidate()

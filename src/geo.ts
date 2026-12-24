@@ -189,7 +189,9 @@ export class Roads {
       const road:Road={id,idx,bits,lanes,width:width*.1,forward,limit,name:names[n],turns,one:!!(bits&1),bridge:!!(bits&2),tunnel:!!(bits&4),points:[],segments:[],length:0}
       this.roads.push(road);this.byId.set(id,road)
       let prev:RoadNode|undefined
-      for(let j=0;j<coords.length;j+=2){
+      // West of its fourth node the yard lane behind Cetinjska 15 is a path to
+      // a foot tunnel, narrower than a car. Segment numbers stay as mapped.
+      for(let j=id===415643948&&coords[0]===4240&&coords[1]===-8963?6:0;j<coords.length;j+=2){
         const x=coords[j]*.1,z=coords[j+1]*.1,k=keyed(x,z)
         let node=this.nodes.get(k)
         if(!node){node={x,z,key:k,links:[],signal:0,direction:0,routable:inside(x,z,20)};this.nodes.set(k,node)}

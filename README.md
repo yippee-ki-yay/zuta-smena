@@ -235,6 +235,7 @@ node scripts/taxi/crash.mjs
 node scripts/taxi/area.mjs
 node --import tsx scripts/landmarks/streets-drive.mjs
 node --import tsx scripts/landmarks/streets-clearance.mjs
+node --import tsx scripts/landmarks/streets-clearance.mjs --near bajloni,tasmajdan,autokomanda
 node --import tsx scripts/taxi/boundary.mjs
 node --import tsx scripts/taxi/stops-drive.mjs --all --depart
 node scripts/render/weather.mjs --complete

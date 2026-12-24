@@ -10,11 +10,15 @@ import {Heights, random, decode, rings, clamp, CURB, type RawBuilding, type XZ} 
 import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
 import type {Collider} from './physics'
+import {span} from './passages'
 
 // Where the Terazije cut-and-cover tunnel crosses a building outline, keep
 // both street-level wings and leave an opening the full width of the bore.
-const bridgeBases=new Map([[393068153,6.2],[393169132,5.8],[1271095461,5.8],[38539628,4.1],[1219373106,3.8]])
-function opening(a:XZ,b:XZ){
+// The deck over the service lane of Dvadeset sedmog marta rests on the
+// wings either side, so nothing of it reaches the ground.
+const bridgeBases=new Map([[393068153,6.2],[393169132,5.8],[1271095461,5.8],[38539628,4.1],[1219373106,3.8],[span,4.05]])
+function opening(a:XZ,b:XZ,id:number){
+  if(id===span)return []
   const lateral=(p:XZ)=>p.x>0?(p.z+488.1+(p.x-160)*.192)*.982:(p.z+462.8+(p.x+34)*.079)*.997
   const start=lateral(a),end=lateral(b),d=end-start
   if(Math.abs(d)<.0001)return Math.abs(start)>8.3?[[0,1]]:[]
@@ -309,7 +313,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         top.push([a.x,y,a.z])
         if(l<.04)continue
         if(cut){
-          for(const [u,w] of opening(a,v)){
+          for(const [u,w] of opening(a,v,id)){
             const left=a.x+dx*u,near=a.z+dz*u,right=a.x+dx*w,far=a.z+dz*w
             if(!low)walls.push({kind:'wall',id:'wb'+id+'_'+r+'_'+i+'_'+u,x1:left,z1:near,x2:right,z2:far,y:min-.75,height:cut+2+max-min,thickness:.16})
             if(!ignore)shell.quad([left,land.at(left,near)-.4,near],[left,floor+cut,near],[right,floor+cut,far],[right,land.at(right,far)-.4,far],colorScale(trimCol,.92),15,[0,0,l*(w-u)/7,cut/6],.68)

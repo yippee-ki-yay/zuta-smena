@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { d2Line, decode, rings, type RawBuilding } from '../src/geo'
+import { d2Line, decode, mix, rings, type RawBuilding } from '../src/geo'
+import { passages, span } from '../src/passages'
+import { level } from '../src/spans/decks'
+import { Builder } from '../src/mesh'
+import type { Collider } from '../src/physics'
 import { streetLevel } from '../src/landmarks/ground-plans'
 import { streetStarts,streetFromLink,PlaceBook } from '../src/places'
 import { makeFare,approach } from '../src/taxi/dispatch'
@@ -92,3 +96,51 @@ test('Cara Dušana 62 and 64 retain solid walls along both sides of their servic
   }
 })
 
+
+test('The yard lane behind Cetinjska 15 stops short of the footpath to the foot tunnel',()=>{
+  const lane=roads.roads.find(r=>r.id===415643948)!
+  assert.ok(Math.hypot(lane.points[0].x-437.8,lane.points[0].z+920.2)<.01)
+  assert.deepEqual(lane.segments.map(s=>s.i),[3,4,5,6,7])
+  assert.equal(lane.points[0].links.length,1)
+  assert.ok(lane.points.every(p=>p.x>437))
+})
+
+test('The service lane of Dvadeset sedmog marta runs between two wings and under a deck',()=>{
+  const blocks:RawBuilding[]=JSON.parse(gunzipSync(readFileSync('public/map/b/2_-1.bg')).toString())
+  const split=passages('2_-1',blocks)
+  assert.equal(split.length,blocks.length+2)
+  assert.equal(passages('2_-2',blocks),blocks)
+  const ring=(from:RawBuilding[],id:number)=>decode(rings(from.find(b=>b[0]===id)![5])[0],1024,-512)
+  const area=(r:{x:number,z:number}[])=>Math.abs(r.reduce((n,p,i)=>n+p.x*r[(i+1)%r.length].z-p.z*r[(i+1)%r.length].x,0))*.5
+  const wings=[839469592,-839469592].map(id=>ring(split,id))
+  // The three pieces cover the outline they replace, and the shops stay on their edge.
+  assert.ok(Math.abs(area(ring(blocks,839469592))-area(ring(split,span))-wings.reduce((n,r)=>n+area(r),0))<.2)
+  assert.deepEqual((split.find(b=>b[0]===839469592)![7]||[]).map(s=>[s[0],s[3]]),[[1,'Izlog'],[1,'Lilly'],[1,'Fly Fly Travel']])
+  // The lane is the line between the ends of its two mapped halves. The shop
+  // wall stands 2.4 m from it and the far wall 3.8 m, beyond the parked row.
+  const a=roads.roads.find(r=>r.id===839469591)!.points.at(-1)!,b=roads.roads.find(r=>r.id===207370093)!.points[0]
+  wings.forEach((wall,side)=>{
+    for(let i=0;i<=24;i++){
+      const x=mix(a.x,b.x,i/24),z=mix(a.z,b.z,i/24)
+      const gap=Math.sqrt(Math.min(...wall.map((p,j)=>d2Line(x,z,p,wall[(j+1)%wall.length]))))
+      assert.ok(Math.abs(gap-(side?3.8:2.4))<.07,'Passage wall at '+gap)
+    }
+  })
+})
+
+test('The viaduct rail above the Autokomanda link keeps its foot over a car on the link',()=>{
+  const walls:Collider[]=[]
+  const deck=roads.roads.find(r=>r.id===41411820)!
+  for(const s of deck.segments.slice(1,4))level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),c=>walls.push(c))
+  const side=walls.filter(w=>w.kind==='wall'&&/_-1b?$/.test(String(w.id)))
+  assert.deepEqual(side.map(w=>w.id),['deck41411820_1_-1','deck41411820_2_-1','deck41411820_2_-1b','deck41411820_3_-1'])
+  const [,low,high]=side
+  if(low.kind!=='wall'||high.kind!=='wall')throw Error()
+  // The link crosses under the upper half. A Yugo is 1.39 m tall and the
+  // lane sweep counts anything below 1.56 m.
+  assert.ok(high.y-roads.land.at(523.4,2269.2)>1.65)
+  const link=roads.roads.find(r=>r.id===721914241)!
+  for(const s of link.segments)for(const [x,z] of [[low.x1,low.z1],[low.x2,low.z2]]){
+    assert.ok(d2Line(x,z,s.a,s.b)>4**2)
+  }
+})
