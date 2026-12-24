@@ -9,7 +9,8 @@ const commands:Record<string,Action>={
  KeyU:'hud',KeyX:'photo',KeyR:'repair',
 }
 const used=new Set(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyB','KeyH','KeyN','KeyF','Space','ShiftLeft','ShiftRight'])
-const buttonMap=new Map<number,Action>([[1,'camera'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
+// X fills the tank at a pump, and repairs the car with the left bumper held.
+const buttonMap=new Map<number,Action>([[1,'camera'],[2,'refuel'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
 const analogue=(n:number)=>Math.sign(n)*clamp((Math.abs(n)-.124)/.876)
 // A press is a click until the pointer has left this many pixels behind.
 // Only then does it turn into a look, so a click never nudges the view
@@ -37,6 +38,7 @@ export class Input {
   private padBoost=false
   private digitalSteer=true
   private usingPad=false
+  private padLast=false
   private motor?:GamepadHapticActuator
   private feedback=new ControllerFeedback()
   private reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -62,6 +64,7 @@ export class Input {
         return
       }
       if(ev.ctrlKey||ev.metaKey||ev.altKey)return
+      this.padLast=false
       if((ev.code==='Enter'||ev.code==='NumpadEnter'||ev.code==='Backspace')&&(!this.active()||ev.target instanceof HTMLButtonElement&&ev.target.matches(':focus-visible')))return
       if((ev.target instanceof HTMLInputElement||ev.target instanceof HTMLSelectElement)&&ev.code!=='Escape')return
       if(ev.code==='Space'&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.matches(':focus-visible')&&!this.active())return
@@ -146,6 +149,8 @@ export class Input {
       b.addEventListener('lostpointercapture',ev=>update(ev,false))
     }
   }
+  /** The controller was used more recently than the keyboard. */
+  get onPad(){return this.padLast&&!!controller()}
   get clutch(){
     return Number(this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.fingers.has('ShiftLeft'))||
       controller()?.buttons[4]?.value||0
@@ -187,9 +192,10 @@ export class Input {
         const pressed=value(i)>.55
         if(pressed&&!this.gamepad[i]){
           this.unlock()
+          this.padLast=true
           if(i===3&&value(4)<=.55)this.padFlash=this.active()
           else if(i===11&&value(7)>.1&&value(4)<=.55)this.padBoost=this.active()
-          else this.command(i===3?'accept':action)
+          else this.command(i===3?'accept':i===2&&value(4)>.55?'repair':action)
         }
         if(!pressed&&i===3)this.padFlash=false
         if(!pressed&&i===11)this.padBoost=false
@@ -215,7 +221,7 @@ export class Input {
     // brief key and touch presses until the running gear can consume them.
     if(consumeDrive)this.pending.clear()
     if(!pad||keys||gas||brake||stop||lever)this.usingPad=false
-    else if(stick||value(7)>.05||value(6)>.05||value(0)>.5)this.usingPad=true
+    else if(stick||value(7)>.05||value(6)>.05||value(0)>.5)this.usingPad=this.padLast=true
     this.motor=this.usingPad?pad?.vibrationActuator:undefined
     return {
       throttle:Math.max(gas,value(7)),

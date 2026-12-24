@@ -96,7 +96,7 @@ Forty-one of Belgrade's filling stations sell fuel and repairs, each where OpenS
 
 `node --import tsx scripts/fuel/stations.mjs` rebuilds the pump bays in `src/fuel/sites.ts` from the map's fuel stations. It keeps pumps out of buildings and streets and skips a station with no room for a bay.
 
-On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride.
+On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride. At a pump, press the left face button (X) to fill the tank, or hold the left bumper and press X to repair. With an empty tank X calls the tow.
 
 ## Behind the wheel
 

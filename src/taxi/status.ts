@@ -22,6 +22,8 @@ export class ShiftStatus{
   private fuel=-1
   /** The nearest pump, for the low fuel and repair hints. */
   pump?:{name:string;distance:number}
+  /** The controller is in use, so name its button in the tow hint. */
+  pad=false
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
     el.id='shift'
@@ -116,7 +118,7 @@ export class ShiftStatus{
     const pump=this.pump?this.pump.name+' · '+Math.round(this.pump.distance/10)*10+' m':'Find a gas station'
     if(b.dry&&!t.locked){
       label='Out of fuel';symbol='fuel'
-      detail=this.pump&&this.pump.distance<9?'Fill up at the pump':'Enter · Tow to '+(this.pump?.name??'a pump')+' · '+amount(Math.min(b.dinars,towPrice))
+      detail=this.pump&&this.pump.distance<9?'Fill up at the pump':(this.pad?'X':'Enter')+' · Tow to '+(this.pump?.name??'a pump')+' · '+amount(Math.min(b.dinars,towPrice))
     }else if(t.stage==='offer'&&a.intro){
       label='Pick up '+a.name
       detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'

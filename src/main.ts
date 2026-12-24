@@ -208,7 +208,8 @@ async function run(){
       return
     }
     if(action==='refuel'||action==='repair'||action==='fix'){
-      if(menuState==='drive')serve(action==='refuel')
+      // The controller's X also calls the tow when the tank is empty.
+      if(menuState==='drive'&&!taxi.locked&&(action!=='refuel'||!atPump()))serve(action==='refuel')
       return
     }
     if(action==='cancel'&&radio.open){radio.close();return}
@@ -267,7 +268,7 @@ async function run(){
       }
       case 'upshift':case 'downshift':selectGear(clamp(state.gear+(action==='upshift'?1:-1),-1,4) as Gear);break
       case 'restartTap':{
-        if(taxi.book.dry){note('Out of fuel · Enter to call a tow');break}
+        if(taxi.book.dry){note(dryNote());break}
         if(state.stalled){
           physics.shift(0,1)
           physics.start(1)
@@ -277,7 +278,7 @@ async function run(){
         break
       }
       case 'starter':{
-        if(taxi.book.dry){note('Out of fuel · Enter to call a tow');break}
+        if(taxi.book.dry){note(dryNote());break}
         const stopped=state.stalled,err=physics.start(input.clutch)
         if(stopped&&!err)car.switches.ignition()
         note(err||(stopped?'Engine started':'Engine running'));break
@@ -293,6 +294,7 @@ async function run(){
     }
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
+  const dryNote=()=>'Out of fuel · '+(input.onPad?'X':'Enter')+' to call a tow'
   // Enter at the pump. True when the key was used here.
   function atPump(){
     const b=taxi.book
@@ -485,9 +487,10 @@ async function run(){
     tank.burn(burnRate(s)*dt)
     if(tank.dry&&!s.stalled)physics.cut()
     const nearPump=forecourt.nearest(s)
-    if(had>0&&tank.dry)hud.notify('Out of fuel · Enter to call a tow',3200)
+    if(had>0&&tank.dry)hud.notify(dryNote(),3200)
     else if(had>reserveLitres&&tank.lowFuel&&nearPump)hud.notify('Fuel low · '+nearPump.site.name+' is '+Math.round(nearPump.distance/10)*10+' m away',3200)
     shiftStatus.pump=nearPump&&{name:nearPump.site.name,distance:nearPump.distance}
+    shiftStatus.pad=input.onPad
     forecourt.update(dt,s,palette.night.value,tank.fuel<tankLitres*.3||tank.condition<=60)
     const bayNow=forecourt.bay(s)
     if(bayNow!==station){station=bayNow;hud.showHints()}
@@ -557,10 +560,11 @@ async function run(){
     const b=taxi.book
     // The figure climbs while the pump runs.
     const tank=Math.ceil(b.fuel-(service?service.litres*service.left/service.total:0)-1e-6)+' / '+tankLitres+' L'
-    if(service)return {station:service.site.name,tank,busy:{label:service.label,done:1-service.left/service.total}}
+    const pad=input.onPad
+    if(service)return {station:service.site.name,tank,pad,busy:{label:service.label,done:1-service.left/service.total}}
     if(!station||Math.abs(speed)>1.6||taxi.locked||taxi.wrecked)return
     const room=tankLitres-b.fuel,litres=Math.round(b.fuelOffer)
-    return {station:station.name,tank,
+    return {station:station.name,tank,pad,
       fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':''),price:rsd(b.fuelPrice),enabled:true}
         :b.fuelOnTheSlate?{label:'Refuel',detail:'A few litres on the slate',price:rsd(0),enabled:true}
         :room>=2?{label:'Refuel',detail:'Not enough cash',price:rsd(Math.ceil(room*litrePrice)),enabled:false}

@@ -6,6 +6,8 @@ export interface PumpOffer {
   station:string
   /** The tank's level, shown beside the name. */
   tank:string
+  /** Show the controller's buttons in place of the keys. */
+  pad?:boolean
   /** What Enter does here, with its price line. Empty when nothing is for sale. */
   fuel?:{label:string;detail:string;price:string;enabled:boolean}
   repair?:{label:string;detail:string;price:string;enabled:boolean}
@@ -39,6 +41,6 @@ export class PumpPanel {
       `<button type="button" data-act="${act}"${o.enabled?'':' disabled'}><kbd>${keys}</kbd><span>${o.label}<small>${o.detail}</small></span><strong>${o.price}</strong></button>`
     this.el.innerHTML=`<header>${icon('fuel',19,2.3)}${offer.station}<small>${offer.tank}</small></header>`+
       (offer.busy?`<div class="busy">${offer.busy.label}<i></i></div>`:
-        (offer.fuel?line('refuel','↵',offer.fuel):'')+(offer.repair?line('repair','R',offer.repair):''))
+        (offer.fuel?line('refuel',offer.pad?'X':'↵',offer.fuel):'')+(offer.repair?line('repair',offer.pad?'LB + X':'R',offer.repair):''))
   }
 }
