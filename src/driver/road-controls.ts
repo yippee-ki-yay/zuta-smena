@@ -37,7 +37,7 @@ export class RoadControls {
     this.burstTime = cut || !remaining ? 0 : pressed ? 0.55 : Math.max(0, this.burstTime - dt)
     input.nitro = !cut && remaining > 0 && (this.heldNitro || this.burstTime > 0)
     if (pressed && !locked) {
-      if (!remaining) return 'Nitro empty · Open the map to refill'
+      if (!remaining) return 'Nitro empty · J for a refill at Žika’s'
       if (cut) return 'Accelerate to use nitro'
     }
   }

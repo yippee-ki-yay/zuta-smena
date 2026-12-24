@@ -38,11 +38,11 @@ export class ShiftStatus{
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
     el.id='shift'
-    el.innerHTML=`<button id="shiftBook" title="Earnings, nitro and repairs (M)" aria-label="Earnings, nitro and repairs">
+    el.innerHTML=`<button id="shiftBook" title="Earnings and repairs (M)" aria-label="Earnings and repairs">
         <span id="money" aria-label="Cash" aria-live="polite"><span class="assistive"></span><span class="lit"></span></span>
         <span class="car-gauges">
         <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',18,2.6)}<i></i><b></b></span>
-        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${icon('nitro',18,2.6)}<i></i><b></b></span>
+        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill at Žika’s shop">${icon('nitro',18,2.6)}<i></i><b></b></span>
         <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${dial()}${icon('fuel',13,2.6)}<b></b></span>
         </span>
       </button>
@@ -50,7 +50,8 @@ export class ShiftStatus{
     // The direction sign hangs below the slip, however long the message.
     el.append($('guidance'))
     container.append(el)
-    $('shiftBook').onclick=()=>command('map')
+    // The nitro gauge leads to where nitro is sold.
+    $('shiftBook').onclick=ev=>command((ev.target as Element).closest('#boostGauge')?'shop':'map')
     // With no keyboard, tap the hint to call the tow or find a pump.
     $('fareNote').onclick=()=>{
       const b=taxi.book
@@ -140,7 +141,7 @@ export class ShiftStatus{
       boost.classList.toggle('empty',!quantity)
       boost.querySelector('b')!.textContent=quantity?(quantity/10).toFixed(1)+' s':'Refill'
       boost.style.setProperty('--life',String(100*quantity/(b.nitroSize*10)))
-      boost.title=quantity?'Accelerate with N · Refill from the map':'Open the map to refill nitro'
+      boost.title=quantity?'Accelerate with N · Refill at Žika’s shop':'Refill nitro at Žika’s shop'
     }
     const litres=Math.ceil(b.fuel-1e-6)
     if(this.fuel!==litres){

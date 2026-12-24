@@ -132,6 +132,21 @@ test('the big bottle comes full and is refilled to its own size',()=>{
   assert.equal(b.nitro,10)
 })
 
+test('Žika refills the nitro for what was used, and it is never kept as a part',()=>{
+  const b=rich(500)
+  assert.ok(!b.canBuy('nitro-fill')&&!b.buy('nitro-fill'),'a full bottle')
+  b.spendNitro(2.5)
+  assert.equal(b.priceOf('nitro-fill'),100)
+  assert.ok(b.buy('nitro-fill'))
+  assert.deepEqual([b.nitro,b.dinars,b.parts,b.fitted,b.pantry],[6,400,[],[],{}])
+  b.spendNitro(6)
+  assert.equal(b.priceOf('nitro-fill'),itemOf('nitro-fill')!.price,'the listed price is for an empty stock bottle')
+  b.dinars=239
+  assert.ok(!b.buy('nitro-fill'))
+  assert.deepEqual([b.nitro,b.dinars],[0,239])
+  assert.equal(b.priceOf('dice'),itemOf('dice')!.price)
+})
+
 test('steel plates and the bull bar take the edge off the same crash',()=>{
   const hit=(...parts:string[])=>{
     const b=rich()

@@ -47,7 +47,6 @@ export class CityMap {
           <div id="mapRequest"></div>
           <div id="offerActions"><button type="button" id="mapAccept"></button><button type="button" id="mapReject">Skip</button></div>
         </section>
-        <button type="button" id="mapNitro"><span></span><strong></strong></button>
         <button type="button" id="mapRepair"><span></span><strong></strong></button>
         <label class="finder">${icon('search',19)}<input id="find" type="search" autocomplete="off" placeholder="Street, address or place" aria-label="Search streets, addresses or places"></label>
         <div class="map-list">
@@ -89,7 +88,6 @@ export class CityMap {
       }
       close();command('skip')
     }
-    $('mapNitro').onclick=()=>this.command('refill')
     $('mapRepair').onclick=()=>this.command('station')
     $('zoomIn').onclick=()=>this.chart?.zoom(1.58)
     $('zoomOut').onclick=()=>this.chart?.zoom(1/1.58)
@@ -142,13 +140,6 @@ export class CityMap {
     const t=this.taxi,a=t.fare,b=t.book
     this.root.classList.toggle('on-duty',t.active)
     set('mapPay',amount(b.dinars))
-    const boost=$<HTMLButtonElement>('mapNitro')
-    boost.hidden=!b.refillPrice
-    boost.disabled=!b.canRefill
-    const seconds=Math.max(.1,b.nitroSize-b.nitro).toFixed(1)
-    boost.querySelector('span')!.textContent=(b.canRefill?'Refill nitro':'Nitro refill')+' · +'+seconds+' s'
-    boost.querySelector('strong')!.textContent=amount(b.refillPrice)
-    boost.title=b.canRefill?'Fill the bottle with fare money':'Earn '+amount(Math.max(0,b.refillPrice-b.dinars))+' more to refill'
     const cost=$<HTMLButtonElement>('mapRepair')
     // Fuel and repairs are sold at the pumps. The phone finds the nearest.
     const pump=nearestSite(fuelSites,this.player)

@@ -59,7 +59,7 @@ export class ShiftBook{
     if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return false
     for(const k of props)this[k]=p[k]
     // The parts come first: they decide how much fuel and nitro fits.
-    const known=(a:unknown)=>Array.isArray(a)?[...new Set(a)].filter((id):id is string=>typeof id==='string'&&!!itemOf(id)&&!itemOf(id)!.supply):[]
+    const known=(a:unknown)=>Array.isArray(a)?[...new Set(a)].filter((id):id is string=>typeof id==='string'&&!!itemOf(id)&&!itemOf(id)!.supply&&!itemOf(id)!.refill):[]
     this.parts=known(p.parts)
     this.wear(known(p.fitted).filter(id=>this.parts.includes(id)).concat(this.parts.filter(id=>itemOf(id)!.permanent)))
     this.pantry={}
@@ -108,14 +108,21 @@ export class ShiftBook{
   get nitroSize(){return nitroCapacity+this.#perks.nitro}
   owns(id:string){return this.parts.includes(id)}
   stock(id:string){return this.pantry[id]??0}
+  /** What an item costs now. A refill is charged by what is missing from the bottle. */
+  priceOf(id:string){
+    const item=itemOf(id)
+    return item?.refill?this.refillPrice:item?.price??0
+  }
   canBuy(id:string){
     const item=itemOf(id)
+    if(item?.refill)return this.canRefill
     return !!item&&!this.totaled&&this.dinars>=item.price&&(item.supply?this.stock(id)<pocket:!this.owns(id))
   }
   /** Pay for something and fit it, or put it in the glovebox. */
   buy(id:string){
     const item=itemOf(id)
     if(!item||!this.canBuy(id))return false
+    if(item.refill)return this.refill()
     this.dinars-=item.price
     if(item.supply)this.pantry[id]=this.stock(id)+1
     else{

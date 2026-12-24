@@ -192,12 +192,16 @@ function tailpipes(){
   f.rod([-.45,.19,1.56],[-.2,.19,1.56],.066,steel,.066,20)
   return f.mesh('Sport exhaust')
 }
-function bottle(){
+/** The big bottle on the rear shelf, or the shorter one a refill is shown with. */
+function bottle(size=1){
   const f=new Forge(),blue:Look=[0x1453d8,.24,.25],y=.888
   f.rod([-.2,y,1.27],[.17,y,1.27],.064,blue,.064,26).ball(.03,.064,.064,-.2,y,1.27,blue,22).ball(.05,.064,.064,.17,y,1.27,blue,22)
   f.rod([-.06,y,1.27],[.06,y,1.27],.0652,white,.0652,26).rod([.2,y,1.27],[.27,y,1.27],.017,chrome)
   f.rod([.25,y,1.27],[.25,y+.05,1.27],.007,chrome).box(.02,.02,.18,-.13,.827,1.27,black).box(.02,.02,.18,.12,.827,1.27,black)
-  return f.mesh('Nitro bottle',false)
+  const mesh=f.mesh('Nitro bottle',false)
+  // Smaller about its own middle, standing on the same shelf.
+  mesh.scale.setScalar(size);mesh.position.set(0,.817*(1-size),1.27*(1-size))
+  return mesh
 }
 
 function print(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void){
@@ -386,6 +390,7 @@ export class Kit{
       case 'shifter':{const k=knob();this.car.lever.add(k);return {parts:[k]}}
       case 'exhaust':return {bolted:[tailpipes()]}
       case 'nitro':return {parts:[bottle()]}
+      case 'nitro-fill':return {parts:[bottle(.72)]}
       case 'plin':return {bolted:[plinBadge()]}
       case 'fake-taxi':return {bolted:[fakeTaxi()]}
       case 'wing-lip':return {set:on=>{for(const p of this.car.lip)p.visible=on}}

@@ -55,6 +55,8 @@ export interface Item{
   permanent?:boolean
   /** A thing to use up, and not a part. */
   supply?:Supply
+  /** Fills the nitro bottle that is in the car. Sold by the second, so the price here is for an empty stock bottle. */
+  refill?:boolean
 }
 export type Supply='rakija'|'coffee'|'treat'
 
@@ -99,6 +101,8 @@ export const items:readonly Item[]=[
     about:'Gear changes in a little over half the time, in any gearbox mode.'},
   {id:'exhaust',category:'engine',angle:'rear',name:'Sport exhaust',local:'Sportski auspuh',price:2400,perks:{torque:.1},
     about:'Twin chrome pipes and a filter that breathes. 10% more pull at all revs.'},
+  {id:'nitro-fill',category:'engine',refill:true,angle:'shelf',name:'Nitro refill',local:'Dopuna azota',price:240,
+    about:'Tops up the bottle you have. You pay 40 RSD for each second you have used.'},
   {id:'nitro',category:'engine',angle:'shelf',name:'Big nitro bottle',local:'Velika boca',price:2200,permanent:true,perks:{nitro:4},
     about:'Ten seconds of nitro in place of six. Comes full.'},
   {id:'plin',category:'engine',angle:'rear',name:'Gas conversion',local:'Ugradnja plina',price:5500,permanent:true,perks:{tank:28,cheaper:8},
@@ -184,6 +188,7 @@ const pct=(n:number)=>Math.round(n*100)+'%'
 /** What a part does, in the few words that fit on its label. */
 export function perkLabels(item:Item):string[]{
   if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride'}[item.supply]]
+  if(item.refill)return ['Fills the bottle','40 RSD a second']
   const p=item.perks??{},out:string[]=[]
   if(p.tips)out.push('+'+pct(p.tips)+' tip chance')
   if(p.grip)out.push('+'+pct(p.grip)+' grip')

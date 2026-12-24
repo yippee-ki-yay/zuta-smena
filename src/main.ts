@@ -245,14 +245,6 @@ async function run(){
       return
     }
     if(action==='restartShift'){change('drive');void beginShift(true);return}
-    if(action==='refill'){
-      if(menuState!=='map')return
-      const price=taxi.book.refillPrice
-      if(taxi.book.refill()){
-        change('drive');audio.cue('bonus');note('Nitro full · −'+price+' RSD')
-      }
-      return
-    }
     if(action==='station'){
       // Fuel and repairs are sold at the pumps: guide the driver to one.
       const near=forecourt.nearest(state)
@@ -583,7 +575,7 @@ async function run(){
     const s=physics.step(dt,controls,taxi.book.nitro)
     if(physics.nitroUsed>0){
       taxi.book.spendNitro(physics.nitroUsed)
-      if(!taxi.book.nitro)note('Nitro empty · Open the map to refill')
+      if(!taxi.book.nitro)note('Nitro empty · J for a refill at Žika’s')
     }else taxi.book.flush()
     // The engine drinks from the tank, and stops when it is dry.
     const tank=taxi.book,had=tank.fuel

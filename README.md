@@ -38,8 +38,8 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | Q / E | Shift down / up. This switches to manual with an assisted clutch. |
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
-| M | Open the VOZI phone and map, buy nitro or find a gas station |
-| J | Open Žika's shop. The street waits meanwhile. |
+| M | Open the VOZI phone and map, or find a gas station |
+| J | Open Žika's shop for parts, drinks and nitro refills. The street waits meanwhile. |
 | 5 / 6 / 7 | Drink a šljivovica, drink a coffee or offer the rider ratluk |
 | 8 | Switch the "police" light on or off |
 | Esc, P | Open Settings and pause the game |
@@ -76,7 +76,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Shelf | What is on it |
 | --- | --- |
 | Wheels | Four sets of flashy rims (+10% to +16% tips), rain, sport and semi-slick tyres, big suspension, lowered springs, racing gloves (+5% steering) |
-| Engine | Short shifter, sport exhaust, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
+| Engine | Short shifter, sport exhaust, nitro refills, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
 | Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%) |
 | Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog and leopard seat covers, all for tips |
 | Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
@@ -101,7 +101,7 @@ The three instrumentals were generated for this game with OpenAI Sound and edite
 [See a drive with the new traffic](artifacts/Zuta-Smena-Traffic.mp4) or [open the fleet sheet](artifacts/Zuta-Smena-Fleet.jpg). [Compare six scenes](artifacts/Zuta-Smena-Before-After.html) at the same viewpoints in versions 0.5.3 and 0.6.0. Drag the divider or use the arrow keys. The film tracks the vehicles with extra cameras. The overtake on Bulevar Nikole Tesle starts with a clear lane next to a Q3. The taxi honks, flashes its lights and accelerates. The Q3 decides whether to move using the same traffic rules as the game. The in-game cameras remain the driver's seat and chase view.
 
 - Tap **F** for two headlight flashes. Hold to repeat. The lights go dark between pulses and resume their previous setting afterward. Drivers ahead can signal and move right, or hug the curb where there is room. A flash reaches roughly 55 m. Parked vehicles, blocked lanes and crossing traffic can prevent a move. **H** honks and can get a reply. Watch the indicators before passing. Impatient drivers sometimes overtake, exceed the limit or creep through a red when the junction looks clear.
-- Hold the accelerator and tap **N** for a short burst. Hold **N** for a longer run. The shot adds 30% more torque than the first kit, worth about 21 km/h in three seconds of third gear. In first and second the front tyres set the limit. The bottle holds six seconds. Use **M** and select **Refill nitro** to spend 40 RSD per second used, up to 240 RSD for an empty bottle. Braking cuts the boost.
+- Hold the accelerator and tap **N** for a short burst. Hold **N** for a longer run. The shot adds 30% more torque than the first kit, worth about 21 km/h in three seconds of third gear. In first and second the front tyres set the limit. The bottle holds six seconds. Press **J** and pick **Nitro refill** on the Engine shelf to spend 40 RSD per second used, up to 240 RSD for an empty stock bottle. Braking cuts the boost.
 - With a passenger aboard, pass a responding car or use nitro to overtake a moving vehicle within six seconds. A clean pass earns 40 RSD, up to three per trip. Collect the tip at the destination. Parked vehicles, Glovo cyclists and Wolt scooters do not earn tips.
 - The Yugo now starts with 4,000 points of health, twice the earlier 2,000, so the same knock costs half the percentage. Old saves retain their condition percentage and dents. Have it repaired at a gas station before it reaches zero or start a fresh shift after a write-off.
 - Signposts, bollards, benches, parking meters, cabinets, parked scooters and bikes, and repair barriers break off when hit above about 11 km/h. The Yugo loses a little speed and some health and drives on. Slower than that they hold firm. Lamp posts, traffic lights, trees, kiosks and bus shelters always do. Broken pieces are back in place once the taxi is 230 metres away.

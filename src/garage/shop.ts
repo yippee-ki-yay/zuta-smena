@@ -100,12 +100,15 @@ export class Shop{
   }
   private show(){
     const i=this.picked
-    this.front.preview(i.supply?this.book.fitted:refit(this.book.fitted,i.id,true),i.angle,i.id==='beacon')
+    // The big bottle stands in for the stock one once it is on board.
+    const asIs=i.supply||i.refill&&this.book.owns('nitro')
+    this.front.preview(asIs?this.book.fitted:refit(this.book.fitted,i.id,true),i.angle,i.id==='beacon')
   }
   /** What the button does now: buy it, fit it, take it off, or nothing. */
   private get offer(){
     const b=this.book,i=this.picked,on=b.fitted.includes(i.id)
     if(i.supply)return b.stock(i.id)>=pocket?{label:'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
+    if(i.refill)return b.refillPrice?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
     if(on)return i.permanent?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
     if(b.owns(i.id))return {label:'Fit it again',can:true}
     return {label:'Buy and fit',can:b.canBuy(i.id)}
@@ -125,13 +128,14 @@ export class Shop{
     this.root.querySelector('#shopCash')!.textContent=rsd(b.dinars)
     for(const row of this.list.querySelectorAll<HTMLElement>('.shop-item')){
       const item=itemOf(row.dataset.id!)!,tag=row.querySelector('em')!,n=b.stock(item.id)
-      const state=item.supply?'sale':b.fitted.includes(item.id)?'on':b.owns(item.id)?'owned':'sale'
+      const price=b.priceOf(item.id)
+      const state=item.supply||item.refill?'sale':b.fitted.includes(item.id)?'on':b.owns(item.id)?'owned':'sale'
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
-      row.classList.toggle('dear',state==='sale'&&b.dinars<item.price)
-      tag.textContent=state==='on'?'On the car':state==='owned'?'In the garage':(n?n+' in the glovebox · ':'')+rsd(item.price)
+      row.classList.toggle('dear',state==='sale'&&b.dinars<price)
+      tag.textContent=state==='on'?'On the car':state==='owned'?'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
     }
-    const {label,can}=this.offer,short=i.price-b.dinars,sale=i.supply||!b.owns(i.id)
+    const {label,can}=this.offer,price=b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.
     const rival=i.slot&&!b.fitted.includes(i.id)?b.fitted.map(itemOf).find(o=>o?.slot===i.slot):undefined
     this.detail.innerHTML=`<h2></h2><p></p><small></small><button type="button" class="shop-buy"><span></span><b></b></button>`
@@ -141,7 +145,7 @@ export class Shop{
     const buy=this.detail.querySelector<HTMLButtonElement>('.shop-buy')!
     buy.disabled=!can
     buy.querySelector('span')!.textContent=!can&&sale&&short>0?'Earn '+rsd(short)+' more':label
-    buy.querySelector('b')!.textContent=sale?rsd(i.price):''
+    buy.querySelector('b')!.textContent=sale&&price?rsd(price):''
     buy.onclick=()=>this.act()
     const p=perksOf(b.fitted)
     this.root.querySelector('footer')!.textContent=p.tips?'Your cab gets a big tip on about '+Math.round(p.tips*100)+' of 100 good rides.':'A big tip is 60% of the fare on top. A nicer cab gets more of them.'

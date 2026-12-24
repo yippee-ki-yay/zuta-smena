@@ -83,14 +83,14 @@ export class Menu {
         </details>
       </div>
       <div class="tab-page" hidden>
-        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to refill nitro or repair between fares.</p>
+        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
         ${keys(driving)}
         <details><summary>More shortcuts</summary>${keys(extraKeys)}</details>
         <details><summary>Driving the Yugo</summary>
           <p>Hold a mouse button and drag to look around. The pointer stays free to click the cab controls and the phone. Press Z to face forward or Y to inspect the console when parked. Click the shifter to shift up, right-click to shift down. Press the Yugo badge to honk.</p>
           <p>In Manual, the clutch is assisted. Press Q twice from first for reverse and W to accelerate. In Automatic, hold S for reverse.</p>
           <p>With Manual + clutch, hold Shift to start, shift or stop. Ease off Shift as you accelerate. Press Shift + I after a stall.</p>
-          <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Pay for the amount you use on the map.</p>
+          <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Refill it on the Engine shelf at Žika’s and pay for the amount you used.</p>
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
           <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
