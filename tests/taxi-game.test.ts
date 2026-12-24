@@ -5,7 +5,7 @@ import {roads} from './roads'
 import {angle,delta,dist} from '../src/geo'
 import type {VehicleState} from '../src/physics'
 import {stops,type TaxiStop} from '../src/taxi/stops'
-import {TaxiShift,makeFare,shiftStart,approach} from '../src/taxi/dispatch'
+import {TaxiShift,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
 import {PassengerStory,type Signals} from '../src/taxi/stories'
 import type {Clip,Voice} from '../src/audio/voices'
 import {ShiftBook} from '../src/taxi/ledger'
@@ -285,6 +285,93 @@ test('rush, wedding cake and radio requests reward actual player choices',()=>{
   story.update(33,s,{radio:true},false,80)
   story.update(1,s,{radio:false},false,81)
   assert.ok(story.bonus>0)
+})
+test('a bump on the way to the pickup does not excuse a crash with the rider aboard',()=>{
+  const {t}=begin()
+  const s=car(shiftStart)
+  assert.ok(t.accept(s))
+  pass(t,s,20)
+  t.update(.05,hit(s,.05))
+  assert.equal(t.stars,4)
+  const stop=car(t.fare.pickup)
+  pass(t,stop,.51)
+  pass(t,stop,3.56)
+  assert.equal(t.stage,'riding')
+  pass(t,stop,2)
+  t.update(.05,hit(stop,.05))
+  assert.equal(t.stars,3)
+  // One crash costs one star, however many frames the contact lasts.
+  t.update(.05,hit(stop,.05))
+  assert.equal(t.stars,3)
+})
+test('riders in a row have different names, and all twenty-four take a turn',()=>{
+  const riders=Array.from({length:72},(_,i)=>selectName(i+2))
+  assert.equal(riders[0].name,'Dušan')
+  riders.forEach((rider,i)=>{
+    assert.equal(rider.female,(i+2)%4<2)
+    if(i)assert.notEqual(rider.name,riders[i-1].name)
+  })
+  for(let i=0;i+24<=riders.length;i++){
+    assert.equal(new Set(riders.slice(i,i+24).map(r=>r.name)).size,24)
+  }
+})
+test('a rush rider who adds a stop can still arrive early on the longer trip',()=>{
+  const {t}=begin()
+  let s=car(shiftStart)
+  for(let i=1;i<=12;i++){
+    if(i>1)assert.ok(t.offer(s))
+    const q=board(t,s)
+    pass(t,q,11)
+    if(t.via)pass(t,car(t.via),3)
+    s=finish(t)
+  }
+  assert.ok(t.offer(s))
+  const {original,detour,via}=t.fare
+  assert.ok(t.fare.urgent&&via&&original&&detour,'fare 13 should be a rush fare with a detour on this map')
+  const q=board(t,s)
+  pass(t,q,11)
+  assert.equal(t.budget,detour.duration)
+  pass(t,car(via),3)
+  assert.equal(t.via,undefined)
+  // Later than "early" for the direct trip, with time in hand on the real one.
+  const now=original.duration*.8+8
+  assert.ok(now<detour.duration*.8)
+  pass(t,car(via),now-14)
+  assert.equal(t.story.name,'deadline')
+  assert.equal(t.story.active,true)
+  assert.ok(Math.abs(t.story.timeLeft-(detour.duration*.8-now))<2)
+  finish(t)
+  assert.equal(t.story.bonus,150)
+  assert.ok(t.tip>=150)
+})
+test('the taxi is free between fares, idle and after a missed pickup, and hired once a fare is accepted',()=>{
+  const t=new TaxiShift(roads)
+  assert.equal(t.free,true)
+  t.offer(car(shiftStart))
+  assert.equal(t.free,true)
+  t.accept(car(shiftStart))
+  assert.equal(t.stage,'pickup')
+  assert.equal(t.free,false)
+  for(const stage of ['boarding','riding','leaving','wrecked'] as const){
+    t.stage=stage
+    assert.equal(t.free,false,stage)
+  }
+  for(const stage of ['receipt','missed','off','offer'] as const){
+    t.stage=stage
+    assert.equal(t.free,true,stage)
+  }
+})
+test('a stop added after the rider asked to be early extends the same countdown',()=>{
+  const s=car(shiftStart),story=new PassengerStory()
+  story.start(13,100,false,true,()=>{})
+  story.update(27,s,{},false,50)
+  assert.equal(story.timeLeft,53)
+  story.extend(50)
+  assert.equal(story.timeLeft,93)
+  story.update(60,s,{},false,80)
+  assert.equal(story.active,true)
+  story.arrive()
+  assert.equal(story.bonus,150)
 })
 test('offers are available at every taxi stop in the service area',()=>{
   for(const p of stops){

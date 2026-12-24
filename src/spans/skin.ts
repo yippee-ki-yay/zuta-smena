@@ -9,6 +9,8 @@ export function lining(p:Palette){
   let m=tunnelCache.get(p)
   if(m)return m
   m=new T.MeshStandardMaterial({name:'Tunnel lining',vertexColors:true,side:T.DoubleSide})
+  // Lamps on the street above must not shine through the roof.
+  m.userData.noLampSpill=true
   m.customProgramCacheKey=()=>'span-lining-standard'
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,p.common())

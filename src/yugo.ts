@@ -8,6 +8,7 @@ import {fitDemister} from './driver/demister'
 import {loadVehicleSurfaces,vehicleRain} from './driver/surface'
 import {loadHands,type DriverAssets} from './driver/anatomy'
 import {PlateMask} from './yugo-mask'
+import {signGlow} from './taxi/sign'
 import {Switchgear} from './driver/switchgear'
 import {Instruments} from './driver/instruments'
 import {Driver} from './driver'
@@ -231,8 +232,9 @@ export class Yugo {
       panel.quaternion.premultiply(hinge.quaternion)
     }
   }
-  forHire(available:boolean){
-    if(this.taxiLamp)this.taxiLamp.material.emissiveIntensity=available?.78:.055
+  /** The sign is lit while the taxi is free. */
+  forHire(free:boolean,night=0){
+    if(this.taxiLamp)this.taxiLamp.material.emissiveIntensity=signGlow(free,night)
   }
 
   radio(label:string, tuning:number) {

@@ -498,6 +498,8 @@ export class Palette {
   }
   river(){
     const mat=new T.MeshStandardMaterial({name:'Sava and Danube',color:0x274a4d,side:T.DoubleSide})
+    // Water mirrors a lamp. It does not take a matte pool of light.
+    mat.userData.noLampSpill=true
     mat.customProgramCacheKey=()=>'river-water'
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this.common())

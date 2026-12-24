@@ -143,7 +143,7 @@ test('the light budget preserves both taxi lights and excludes parked or distant
 })
 
 test('surface injection still finds physical lighting, contact and motion hooks in Three',()=>{
-  const palette={rain:{value:0},night:{value:0},sunDir:{value:new T.Vector3()}} as Palette
+  const palette={rain:{value:0},night:{value:0},sunDir:{value:new T.Vector3()},lamps:{uniforms:{lampLight:{value:null},lampOrigin:{value:new T.Vector2()}}}} as unknown as Palette
   const graph=new WorldSurfaces(palette,true)
   const scene=new T.Scene()
   const m=new T.MeshStandardMaterial(),geo=new T.BoxGeometry()
@@ -158,10 +158,22 @@ test('surface injection still finds physical lighting, contact and motion hooks 
   }
   const shader=compile()
   assert.match(shader.vertexShader,/lastClip\*vec4/)
-  for(const expr of [/frameMotion=vec4\(delta/,/packFacing\(normal\)/,/beamProfile=/,/directLight.color\.r\*incidence\*incidence/,/RE_Direct\(vehicleLamp/,/textureLod\(streetProbe/,/hazeSun/]){
+  for(const expr of [/frameMotion=vec4\(delta/,/packFacing\(normal\)/,/beamProfile=/,/directLight.color\.r\*incidence\*incidence/,/RE_Direct\(vehicleLamp/,/textureLod\(streetProbe/,/hazeSun/,/lampSpill\(spillPoint\)/,/pointLights\[i\]\.position\+vViewPosition/]){
     assert.match(shader.fragmentShader,expr)
   }
   m.transparent=true
-  assert.match(compile().fragmentShader,/frameMotion=vec4\(0\.\)/)
+  const clear=compile().fragmentShader
+  assert.match(clear,/frameMotion=vec4\(0\.\)/)
+  assert.doesNotMatch(clear,/lampSpill/)
+  // A figure that fades out keeps the lamp light, on a program of its own.
+  const plain=m.customProgramCacheKey()
+  m.userData.lampSpill=true
+  assert.match(compile().fragmentShader,/lampSpill\(spillPoint\)/)
+  assert.notEqual(m.customProgramCacheKey(),plain)
+  // Water and tunnel linings opt out, solid or not.
+  m.userData.noLampSpill=true
+  assert.doesNotMatch(compile().fragmentShader,/lampSpill/)
+  m.transparent=false
+  assert.doesNotMatch(compile().fragmentShader,/lampSpill/)
   m.dispose();geo.dispose()
 })

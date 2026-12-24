@@ -38,10 +38,15 @@ export const clock=(seconds:number)=>{
 const goal=(p:TaxiStop,curb=true):Destination=>({...p,detail:p.street,curb})
 const destinationLine=(stop:TaxiStop):Clip=>`to-${stop.id}`
 const titleOf=(stop:TaxiStop)=>stop.title.split(' · ')[0]
-function selectName(k:number){
+// Women and men arrive two at a time, which also selects the voice. Count
+// the riders of each group separately, so fares numbered in a row never
+// share a name and all twelve come up before one returns. Fare two is
+// still Dušan.
+export function selectName(k:number){
   const female=k%4===1||k%4===0
   const table=female?women:men
-  return {name:table[(Math.floor(k/2)*7+3)%table.length],female}
+  const turn=Math.floor(k/4)*2+k%2
+  return {name:table[(turn*7+10)%table.length],female}
 }
 function position(roads:Roads,p:TaxiStop){
   return {...p,y:roads.land.at(p.x,p.z)}
@@ -192,6 +197,8 @@ export class TaxiShift{
   get active(){return this.stage==='pickup'||this.stage==='boarding'||this.stage==='riding'||this.stage==='leaving'}
   get locked(){return this.stage==='boarding'||this.stage==='leaving'||this.collecting}
   get available(){return this.stage==='offer'||this.stage==='receipt'}
+  /** No rider aboard or waiting, and the car still runs. The roof sign is lit. */
+  get free(){return !this.active&&this.stage!=='wrecked'}
   get via(){return this.stage==='riding'&&this.asked&&!this.viaDone?this.fare.via:undefined}
   get target(){
     if(this.stage==='pickup'||this.stage==='boarding')return this.fare.pickup
@@ -278,6 +285,9 @@ export class TaxiShift{
     this.atCurb=false
     this.approachHint=''
     this.elapsed=this.stopFor=this.messageFor=this.meter=0
+    // Measured on the clock above. A bump on the way to the pickup must
+    // not excuse the first crashes with the rider aboard.
+    this.lastHit=-100
     this.message=''
     this.captions=[]
     this.driverSpeaking=false
@@ -339,7 +349,6 @@ export class TaxiShift{
     this.budget=this.remaining=this.fare.intro&&dist(s,dest)<75?65:Math.ceil((path?timeFor(path):dist(s,dest)/6)*1.65+62)
     this.nearDist=dist(s,dest)
     this.stars=5
-    this.lastHit=-100
     this.charge=this.tip=0
     this.asked=this.viaDone=false
     const {intro,urgent,drop}=this.fare
@@ -480,6 +489,7 @@ export class TaxiShift{
       this.asked=true
       if(a.detour){
         this.remaining+=a.detour.duration-this.budget
+        this.story.extend(a.detour.duration-this.budget)
         this.budget=a.detour.duration
         Object.assign(a,a.detour)
         this.sound('request')

@@ -4,6 +4,7 @@ import {HistoryTransform} from './motion'
 import {beamProfile} from './headlamps'
 import {StreetProbe} from './probe'
 import {RoadLights} from './road-lights'
+import {LampSpill} from './lamp-spill'
 
 type Renderable=T.Mesh|T.Sprite|T.Line|T.Points
 type Program=T.WebGLProgramParametersWithUniforms
@@ -76,6 +77,7 @@ export class WorldSurfaces{
   readonly beamUp={value:new T.Vector3(0,1,0)}
   readonly probe=new StreetProbe()
   readonly roadLights=new RoadLights()
+  readonly lampSpill:LampSpill
   private known=new WeakSet<T.Material>()
   private transforms=new WeakMap<T.Mesh,HistoryTransform>()
   private geometryOwner=new WeakSet<T.BufferGeometry>()
@@ -86,9 +88,12 @@ export class WorldSurfaces{
   private size={value:new T.Vector2()}
   private serial=0
   private seen=new WeakMap<HistoryTransform,number>()
-  constructor(private palette:Palette,private hdr:boolean){}
+  constructor(private palette:Palette,private hdr:boolean){
+    this.lampSpill=new LampSpill(palette)
+  }
+  // Callers check “known” first. Entering this function allocates the
+  // closures' scope, and every material in the city is visited each frame.
   private install(m:T.Material,history?:HistoryTransform){
-    if(this.known.has(m))return
     this.known.add(m)
     const compile=m.onBeforeCompile,key=m.customProgramCacheKey()
     const overlay=()=>m.transparent||m.blending===T.AdditiveBlending
@@ -96,11 +101,15 @@ export class WorldSurfaces{
     const standard=m instanceof T.MeshStandardMaterial
     const local=this.hdr&&standard&&!m.userData.noLocalProbe
     const track=history
-    m.customProgramCacheKey=()=>[key,'surface',track?.key||'static',overlay(),screen,local,this.hdr].join('|')
+    // Lamp light goes to solid surfaces. A figure that fades out asks to keep it,
+    // and water and tunnel linings ask to be left out.
+    const lamplit=()=>standard&&!m.userData.noLampSpill&&(!overlay()||!!m.userData.lampSpill)
+    m.customProgramCacheKey=()=>[key,'surface',track?.key||'static',overlay(),screen,local,this.hdr,lamplit()].join('|')
     m.onBeforeCompile=(p,r)=>{
       compile.call(m,p,r)
       aerial(p,this.palette)
       if(standard)this.roadLights.inject(p)
+      if(lamplit())this.lampSpill.inject(p)
       beamProfile(p,this.beamUp,this.beamHigh)
       if(local)this.probe.inject(p)
       if(!this.hdr)return
@@ -161,8 +170,8 @@ export class WorldSurfaces{
         }
         this.tracked.push(transform)
       }
-      if(Array.isArray(mesh.material))for(const m of mesh.material)this.install(m,transform)
-      else this.install(mesh.material,transform)
+      if(Array.isArray(mesh.material))for(const m of mesh.material){if(!this.known.has(m))this.install(m,transform)}
+      else if(!this.known.has(mesh.material))this.install(mesh.material,transform)
     }
     // Include hidden levels of detail. Three switches them during culling.
     const children=node.children

@@ -173,7 +173,7 @@ export class CityLighting {
     }
     for(let i=0;i<2;i++){
       const l=i?b:a,point=this.lights[i]
-      point.intensity=l?k*89*Math.min(1,(500-(i?v:u))/245):0
+      point.intensity=l?k*lampCandela*Math.min(1,(500-(i?v:u))/245):0
       if(l){
         point.position.set(l.x,l.y,l.z)
         point.color.copy(l.warm?warm:white)
@@ -181,17 +181,21 @@ export class CityLighting {
     }
   }
 }
-export const lampHeader=`
+/** Full strength of the two real lamps. The lamp spill measures their fade against it. */
+export const lampCandela=89
+/** The atlas lookup under a chosen name. `night` names the caller's own uniform for darkness. */
+export const lampPool=(name:string,night:string)=>`
   uniform sampler2D lampLight;
   uniform vec2 lampOrigin;
-  vec3 streetPool(vec3 point){
-    if(night<.015)return vec3(0.);
+  vec3 ${name}(vec3 point){
+    if(${night}<.015)return vec3(0.);
     vec2 p=(point.xz-lampOrigin)/640.;
     float d=max(abs(p.x-.5),abs(p.y-.5));
     if(d>.499)return vec3(0.);
     vec3 v=texture2D(lampLight,p).rgb;
     float factor=smoothstep(-3.,4.,v.b*255.+31.-point.y)*(1.-smoothstep(14.,23.,v.b*255.+31.-point.y));
     vec3 light=v.r*vec3(1.,.501,.221)+v.g*vec3(1.,.782,.575);
-    return light*factor*night*(1.-smoothstep(.35,.497,d));
+    return light*factor*${night}*(1.-smoothstep(.35,.497,d));
   }
 `
+export const lampHeader=lampPool('streetPool','night')

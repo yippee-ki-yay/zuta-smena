@@ -63,6 +63,12 @@ export class PassengerStory{
     this.value=trip===1?60:trip>=6?150:100
     this.limit=this.kind==='deadline'?duration*.8:0
   }
+  /** A detour adds time to the ride. Arriving early means early for the longer trip. */
+  extend(seconds:number){
+    if(this.kind!=='deadline'||this.finished||!(seconds>0))return
+    this.limit+=seconds*.8
+    if(this.startAt)this.seconds+=seconds*.8
+  }
   private finish(success:boolean,reply:Line){
     if(this.finished)return
     this.finished=true

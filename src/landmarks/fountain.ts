@@ -139,6 +139,7 @@ export function waterJets() {
   const surface=new THREE.Mesh(new THREE.CircleGeometry(15.975,128),new THREE.MeshStandardMaterial({
     name:'Fountain pool',color:0x4f7c86,roughness:.19
   }))
+  surface.material.userData.noLampSpill=true
   surface.receiveShadow=true
   surface.rotation.x=-Math.PI/2;surface.position.y=.754
   group.add(surface)

@@ -430,6 +430,7 @@ async function run(){
     grove.update(city,s.x,s.z);props.update(dt,s)
     palette.trafficTime.value=traffic.clock
     const tunnel=isInTunnel(roads,s)
+    view.pipeline.surfaces.lampSpill.shelter(tunnel,dt)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
     effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
     if(nav.route&&taxi.stage!=='off')taxi.off()
@@ -479,7 +480,7 @@ async function run(){
     audio.door(passenger.doorOpen,view.inCabin,car.windowFraction,car.arms.smoking.window)
     audio.voices?.position(view.inCabin,view.orbit)
     radio.speech(!!audio.voices?.talking,dt)
-    car.forHire(taxi.available)
+    car.forHire(taxi.free,palette.night.value)
     audio.horn(car.arms.honking)
     audio.instruments(car,s,rain,view.inCabin)
     view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights,view.time===2||weather.headlights,view.quality)
