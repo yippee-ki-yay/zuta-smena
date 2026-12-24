@@ -1,6 +1,6 @@
 #shift{position:absolute;left:var(--minimap-left);top:calc(var(--pad) + 46px);width:max-content;z-index:1}
-/* The taximeter: a black box with lit figures and three of the Yugo's
-   dials, on the checkered band every Belgrade cab wears. */
+/* The taximeter: a black box with lit figures, two lamp bars and the
+   Yugo's fuel dial, on the checkered band every Belgrade cab wears. */
 #shiftBook{
   position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:8px 12px 14px 9px;border-radius:5px;
   background:var(--checks) bottom/12px 6px repeat-x,linear-gradient(#2b2c2d,#17181a 12%,#121314);
@@ -12,9 +12,18 @@
 }
 #money:after{content:"RSD";font:700 12px/1 var(--display);letter-spacing:.08em}
 #money .figures{height:25px}
-.car-gauges{display:flex;gap:7px}
-#health,#boostGauge,#fuelGauge{--status:#e9dfc6;--needle:#ff5a26;position:relative;display:grid;justify-items:center;width:52px}
-#boostGauge{--needle:#58d9f5}
+.car-gauges{display:grid;grid-template-columns:auto auto;align-items:center;gap:8px 12px}
+#fuelGauge{--status:#e9dfc6;--needle:#ff5a26;position:relative;grid-area:1/2/3;display:grid;justify-items:center;width:52px}
+/* Condition and nitro are read in a glance at speed, so they are bars of lamps. */
+#health,#boostGauge{display:grid;grid-template-columns:18px 100px 43px;align-items:center;gap:7px;color:var(--status)}
+#boostGauge{--status:#4fdcff}
+.car-gauges i{
+  --lamps:repeating-linear-gradient(90deg,#0000 0 calc(10% - 2px),#0b0c0d calc(10% - 2px) 10%);
+  height:18px;border:2px solid #0b0c0d;border-right:0;border-radius:2px;box-shadow:0 0 0 1px #73787c;
+  background:var(--lamps),linear-gradient(#fff5,#0000 45%,#0003),linear-gradient(90deg,var(--status) calc(var(--life,100)*1%),#33383b 0)
+}
+#health.low i{animation:warn .8s steps(2,jump-none) infinite}
+@keyframes warn{to{opacity:.45}}
 #boostGauge.empty,#fuelGauge.low{--status:#ffb02e}
 #fuelGauge.dry{--status:#ff4a2e}
 .car-gauges .dial{width:52px;height:52px}
@@ -23,12 +32,13 @@
 .dial .danger{stroke:#e23a22;stroke-width:3.4}
 .dial .needle{fill:var(--needle);transform-origin:28px 28px;transform:rotate(calc((var(--life,100) - 50) * 2.5deg));transition:transform .55s cubic-bezier(.3,1.5,.5,1)}
 .dial .hub{fill:#26282a;stroke:#4b4f52}
-.car-gauges span>svg:not(.dial){position:absolute;top:37px;color:var(--status)}
+#fuelGauge>svg:not(.dial){position:absolute;top:37px;color:var(--status)}
 .car-gauges b{font:700 14px/1 var(--display);margin-top:2px;white-space:nowrap;color:var(--status)}
-#boostGauge.flow{--status:#a8f1ff}
-#boostGauge.flow .needle{filter:drop-shadow(0 0 3px #35d8ff)}
-#boostGauge.flow svg:not(.dial){fill:currentColor}
-@media(prefers-reduced-motion:reduce){.dial .needle{transition:none}}
+#health b,#boostGauge b{margin:0;font-size:21px;text-align:left}
+#boostGauge.empty b{font-size:18px}
+#boostGauge.flow{--status:#b9f5ff}
+#boostGauge.flow svg{fill:currentColor}
+@media(prefers-reduced-motion:reduce){.dial .needle{transition:none}#health.low i{animation:none}}
 /* The slip it prints, on the same paper as the one that ends the shift. */
 #fareNote{
   position:relative;display:flex;align-items:center;gap:11px;width:0;min-width:calc(100% - 20px);margin:0 10px;padding:12px 13px 9px 11px;text-wrap:pretty;
@@ -66,11 +76,16 @@
   #money{padding:6px 6px 4px;gap:3px}
   #money:after{font-size:10px}
   #money .figures{height:18px}
-  .car-gauges{gap:4px}
-  #health,#boostGauge,#fuelGauge,.car-gauges .dial{width:38px}
+  .car-gauges{gap:5px 7px}
+  #fuelGauge,.car-gauges .dial{width:38px}
+  #health,#boostGauge{grid-template-columns:14px 56px 31px;gap:4px}
+  #health svg,#boostGauge svg{width:14px;height:14px}
+  .car-gauges i{height:14px}
   .car-gauges .dial{height:38px}
-  .car-gauges span>svg:not(.dial){top:27px;width:10px;height:10px}
+  #fuelGauge>svg:not(.dial){top:27px;width:10px;height:10px}
   .car-gauges b{font-size:12px;margin-top:1px}
+  #health b,#boostGauge b{font-size:16px}
+  #boostGauge.empty b{font-size:14px}
   #fareNote{padding:9px 9px 6px 8px;gap:8px}
   #fareNote b{font-size:18px}
   #fareNote small{font-size:11px}
@@ -78,8 +93,8 @@
   #fareNote i svg{width:15px}
   #notices{top:25%}
 }
-@media(max-width:560px){#notices{top:36%}#playing{top:62px;max-width:calc(100vw - 268px)}}
-@media(max-height:540px){#notices{top:36%}#fareNote{display:none}#shift{top:8px;left:calc(var(--minimap-left) + 194px)}#shiftBook{padding:4px 7px 9px 5px}.car-gauges b{display:none}}
+@media(max-width:560px){#notices{top:36%}#playing{top:62px;max-width:calc(100vw - 292px)}}
+@media(max-height:540px){#notices{top:36%}#fareNote{display:none}#shift{top:8px;left:calc(var(--minimap-left) + 194px)}#shiftBook{padding:4px 7px 9px 5px}#fuelGauge b{display:none}}
 @media(max-height:540px) and (max-width:760px){#shift{left:calc(var(--minimap-left) + 144px)}}
 @media(max-height:540px) and (max-width:675px){#shift{left:var(--minimap-left);top:54px}}
 @media(max-height:490px){#totaled{padding:12px}.shift-slip{padding:21px 22px 12px}.shift-slip h1{font-size:46px;margin-top:10px}.shift-slip p{font-size:14px;padding-bottom:10px;margin-bottom:9px}.slip-line{margin:4px 0;font-size:13px}.end-pay{padding-top:5px}#newShift{min-height:42px;margin-top:12px}}

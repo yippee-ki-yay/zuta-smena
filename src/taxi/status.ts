@@ -34,8 +34,8 @@ export class ShiftStatus{
     el.innerHTML=`<button id="shiftBook" title="Earnings, nitro and repairs (M)" aria-label="Earnings, nitro and repairs">
         <span id="money" aria-label="Cash" aria-live="polite"><span class="assistive"></span><span class="lit"></span></span>
         <span class="car-gauges">
-        <span id="health" aria-label="Condition of the Yugo">${dial()}${icon('mechanic',13,2.6)}<b></b></span>
-        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${dial()}${icon('nitro',13,2.6)}<b></b></span>
+        <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',18,2.6)}<i></i><b></b></span>
+        <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${icon('nitro',18,2.6)}<i></i><b></b></span>
         <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${dial()}${icon('fuel',13,2.6)}<b></b></span>
         </span>
       </button>
@@ -115,7 +115,8 @@ export class ShiftStatus{
       const gauge=$('health')
       gauge.querySelector('b')!.textContent=b.condition+'%'
       gauge.style.setProperty('--life',String(b.condition))
-      gauge.style.setProperty('--status',b.condition>60?'#e9dfc6':b.condition>24?'#ffb02e':'#ff4a2e')
+      gauge.classList.toggle('low',b.condition<=24)
+      gauge.style.setProperty('--status',b.condition>60?'#6fdc5c':b.condition>24?'#ffb02e':'#ff4a2e')
       gauge.title='Yugo condition · '+b.health+' / '+b.capacity
     }
     this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
