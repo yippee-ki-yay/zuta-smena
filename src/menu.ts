@@ -30,7 +30,7 @@ const driving=[
 const extraKeys=[
  ['Skip or cancel','Backspace'],['Recover','R'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
- ['Look around','Mouse'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
+ ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
@@ -83,7 +83,7 @@ export class Menu {
         ${keys(driving)}
         <details><summary>More shortcuts</summary>${keys(extraKeys)}</details>
         <details><summary>Driving the Yugo</summary>
-          <p>Move the mouse to look around. Press Z to face forward or Y to inspect the console when parked. Click the shifter to shift up, right-click to shift down. Press the Yugo badge to honk.</p>
+          <p>Hold a mouse button and drag to look around. The pointer stays free to click the cab controls and the phone. Press Z to face forward or Y to inspect the console when parked. Click the shifter to shift up, right-click to shift down. Press the Yugo badge to honk.</p>
           <p>In Manual, the clutch is assisted. Press Q twice from first for reverse and W to accelerate. In Automatic, hold S for reverse.</p>
           <p>With Manual + clutch, hold Shift to start, shift or stop. Ease off Shift as you accelerate. Press Shift + I after a stall.</p>
           <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Pay for the amount you use on the map.</p>
@@ -93,7 +93,7 @@ export class Menu {
         </details>
         <details><summary>Radio</summary><p>Press K to start Narodna, original Serbian folk. Press V to switch to Turbo, Rap, the cassette deck or your own music. Click the left knob for power, the right knob to tune or the display for stations. Scroll a knob to adjust it. ${import.meta.env.MODE==='patch'?'Use the bracket keys to change tracks.':'Brackets step through stations or tracks. Live FM connects to the broadcaster over the internet when selected.'} Load music plays files from your device.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
-          <p>Hold the arrows to drive. Use − and + to shift or tap the gear display to change transmission mode. Drag to look around. Tap the phone for directions.</p>
+          <p>Hold the arrows to drive. Use − and + to shift or tap the gear display to change transmission mode. Drag a finger across the view to look around. A tap works the cab controls. Tap the phone for directions.</p>
           <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake, B for the camera and X for recovery. Hold the left bumper and press Y to take a fare. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
         </details>
       </div>

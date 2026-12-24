@@ -145,9 +145,10 @@ try{
   }
   await press('Escape')
   // The game starts in the driver's seat.
-  await page.mouse.move(997,168)
+  // The view follows a held mouse, so drag right to look right.
+  await page.mouse.move(875,168)
   await page.mouse.down()
-  await page.mouse.move(875,373,{steps:4})
+  await page.mouse.move(1002,373,{steps:8})
   await page.mouse.up()
   await page.waitForTimeout(570)
   await shot('manual-cockpit')

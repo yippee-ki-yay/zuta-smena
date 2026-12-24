@@ -9,6 +9,7 @@ const flat: Ground = () => ({ y: 0, surface: 'road' })
 const wet: Ground = () => ({ y: 0, surface: 'road', grip: 0.72 })
 const keys = { digitalSteer: true, digitalPedals: true }
 const coast = { steer: 0, throttle: 0, brake: 0, handbrake: false, brakeOnly: true }
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const close = (actual: number, expected: number, delta: number) =>
   assert.ok(Math.abs(actual - expected) <= delta, actual + ' differs from ' + expected + ' by more than ' + delta)
 
@@ -115,27 +116,57 @@ test('short steering taps trim a lane and a held input can still take a tight tu
   const { reset, drive, s } = await car(t)
   for (const v of [30, 50, 90]) {
     for (const steer of [-1, 1]) {
-      reset(v)
-      drive(0.15, { ...keys, steer, throttle: 0.32 })
-      drive(1.35, { ...keys, throttle: 0.32 })
-      assert.ok(s.x * steer > 0.15 && s.x * steer < 0.45)
-      close(s.steer, 0, 1e-5)
-      close(s.yawRate, 0, 0.003)
+      // A tenth of a second is a nudge within the lane. Half as long again
+      // moves the car over by about a third of its width.
+      for (const [tap, least, most] of [[0.1, 0.15, 0.36], [0.15, 0.42, 0.78]]) {
+        reset(v)
+        drive(tap, { ...keys, steer, throttle: 0.32 })
+        drive(1.5 - tap, { ...keys, throttle: 0.32 })
+        assert.ok(s.x * steer > least && s.x * steer < most, tap + ' s at ' + v + ' km/h moved ' + s.x)
+        close(s.steer, 0, 1e-5)
+        close(s.yawRate, 0, 0.003)
+      }
     }
   }
   reset(30)
   drive(1, { ...keys, steer: 1 })
-  assert.ok(s.heading > 0.5 && s.lateralG > 0.48)
+  assert.ok(s.heading > 0.62 && s.lateralG > 0.6)
+})
+
+test('a held key turns the nose in within a quarter of a second at any road speed', async t => {
+  const { reset, drive, s } = await car(t)
+  // Yaw rate in rad/s a quarter of a second after the key goes down, and
+  // the share of the eventual peak it has reached by then.
+  for (const [v, early] of [[30, 0.42], [50, 0.26], [90, 0.155]]) {
+    for (const steer of [-1, 1]) {
+      reset(v)
+      drive(0.25, { ...keys, steer, throttle: 0.32 })
+      const quick = s.yawRate * steer
+      assert.ok(quick > early, v + ' km/h reached ' + quick)
+      let peak = quick
+      for (let i = 0; i < 150; i++) peak = Math.max(peak, drive(DT, { ...keys, steer, throttle: 0.32 }).yawRate * steer)
+      assert.ok(quick > 0.4 * peak && s.slip < 0.5)
+      // Letting go straightens the wheels almost at once.
+      drive(0.2, { ...keys, throttle: 0.32 })
+      close(s.steer, 0, 0.01)
+    }
+  }
+  // Town corners use the grip that is there. At 20 km/h the taxi turns
+  // inside a 5.2 m radius without scrubbing the front tyres.
+  reset(20)
+  for (let i = 0; i < 240; i++) drive(DT, { ...keys, steer: 1, throttle: clamp01(0.2 + (20 / 3.6 - s.speed) * 0.9) })
+  assert.ok(s.speed / s.yawRate < 5.2 && s.speed / s.yawRate > 4.5)
+  assert.ok(s.skids[0] < 0.05 && s.skids[1] < 0.05)
 })
 
 test('a fast two-key lane change settles without a second slide', async t => {
   const { drive, reset, s } = await car(t)
   for (const v of [50, 90]) {
     reset(v)
-    drive(53 * DT, { ...keys, steer: 1, throttle: 0.23 })
-    drive(59 * DT, { ...keys, steer: -1, throttle: 0.23 })
+    drive(60 * DT, { ...keys, steer: 1, throttle: 0.23 })
+    drive(64 * DT, { ...keys, steer: -1, throttle: 0.23 })
     drive(2.5, { ...keys, throttle: 0.23 })
-    assert.ok(s.x > 2.5 && s.x < 4.5)
+    assert.ok(s.x > 2.3 && s.x < 3.5)
     assert.ok(Math.abs(s.heading * deg) < 4)
     assert.ok(Math.abs(s.sideSpeed) < 0.08 && Math.abs(s.yawRate) < 0.01)
   }
@@ -273,7 +304,7 @@ test('the stock four-speed manual accelerates through the gears and lifts for sh
     if (!elapsed && s.speed * 3.6 > 100) elapsed = (i + 1) * DT
     peak = Math.max(peak, s.longitudinalG)
   }
-  close(elapsed, 21.7, 0.65)
+  close(elapsed, 17.55, 0.65)
   assert.ok(lift && s.gear === 4 && changes.length === 3)
   assert.ok(peak < 0.36 && peak > 0.18)
 })

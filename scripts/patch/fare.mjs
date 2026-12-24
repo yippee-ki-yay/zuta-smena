@@ -170,7 +170,7 @@ try{
   assert.equal(await page.locator('.switches button').count(),4)
   await page.locator('#ride-yes').click()
   await waitStage('pickup')
-  await page.mouse.move(640,345)
+  await page.evaluate(()=>game.view.look(640/innerWidth,345/innerHeight))
   await frame(720)
   await mark('02-pickup')
   await page.keyboard.down('w')
@@ -231,7 +231,7 @@ try{
   if(process.argv.includes('--boost')){
     // Spend the earned fare through the same screen a player uses. No save
     // setup, direct game calls, or access to the running simulation.
-    assert.match(second.health,/2000 \/ 2000/)
+    assert.match(second.health,/4000 \/ 4000/)
     assert.equal(second.boost,'6.0 s')
     await page.keyboard.down('f')
     await page.locator('#keytips.flashing').waitFor({state:'attached',timeout:4000})

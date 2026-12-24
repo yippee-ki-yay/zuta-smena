@@ -201,9 +201,13 @@ test('damage persists between fares and through recovery. Paid repairs, wreck an
   assert.equal(t.book.repair(),true)
   assert.equal(t.book.dinars,gross-price)
   assert.equal(t.book.condition,100)
-  t.update(.05,hit(s,.95))
-  assert.equal(t.wrecked,false)
-  assert.equal(t.book.health,2000-Math.round((.95-.014)*1150))
+  // A 4,000 point body survives three of the hardest hits. The fourth ends the shift.
+  const blow=Math.round((.95-.014)*1150)
+  for(let n=1;n<=3;n++){
+    t.update(.05,hit(s,.95))
+    assert.equal(t.wrecked,false)
+    assert.equal(t.book.health,4000-n*blow)
+  }
   t.update(.05,hit(s,.95))
   assert.equal(t.wrecked,true)
   pass(t,s,11)
@@ -230,7 +234,7 @@ test('ledger survives denied storage access, old saves and malformed data',()=>{
     delete values.lastStop
     saved=JSON.stringify(values)
     assert.equal(new ShiftBook().dinars,400)
-    saved=JSON.stringify({...values,damage:2001})
+    saved=JSON.stringify({...values,damage:4001})
     assert.equal(new ShiftBook().damage,0)
     Object.defineProperty(globalThis,'localStorage',{get:()=>{throw Error('denied')}})
     const b=new ShiftBook();b.credit(490,5)

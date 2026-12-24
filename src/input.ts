@@ -11,6 +11,10 @@ const commands:Record<string,Action>={
 const used=new Set(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyB','KeyH','KeyN','KeyF','Space','ShiftLeft','ShiftRight'])
 const buttonMap=new Map<number,Action>([[1,'camera'],[2,'recover'],[3,'lights'],[8,'map'],[9,'pause'],[12,'upshift'],[13,'downshift'],[14,'tunePrev'],[15,'tuneNext'],[11,'starter']])
 const analogue=(n:number)=>Math.sign(n)*clamp((Math.abs(n)-.124)/.876)
+// A press is a click until the pointer has left this many pixels behind.
+// Only then does it turn into a look, so a click never nudges the view
+// and a look never presses a cab control. A fingertip wanders further.
+export const lookSlop=(pointer:string)=>pointer==='mouse'?5:9
 
 // A cross-origin game frame may be able to read the keyboard while the
 // host's permissions policy blocks the Gamepad API entirely.
@@ -24,6 +28,10 @@ export class Input {
   private touch=new Map<number,string>()
   private fingers=new Set<string>()
   private grabbing?:number
+  private dragging=false
+  private slop=0
+  private mouse=false
+  private ended=-Infinity
   private gamepad:boolean[]=[]
   private padFlash=false
   private padBoost=false
@@ -37,11 +45,11 @@ export class Input {
   private lastX=0
   private lastY=0
   constructor(
-    canvas:HTMLCanvasElement,
+    private canvas:HTMLCanvasElement,
     private active:()=>boolean,
     private command:(type:Action)=>void,
-    private orbit:(x:number,y:number)=>void,
-    private look:(x:number,y:number)=>void,
+    private orbit:(x:number,y:number,mouse?:boolean)=>void,
+    private hold:(on:boolean)=>void,
     private unlock:()=>void,
     private release:()=>void,
     private chooseGear:(gear:Gear)=>void,
@@ -79,30 +87,44 @@ export class Input {
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clear()})
     window.addEventListener('pointerdown',()=>this.unlock(),{passive:true,capture:true})
     canvas.addEventListener('contextmenu',e=>e.preventDefault())
+    // Some systems open the menu on release, and a right-button look can
+    // end over the phone or the meter instead of the canvas.
+    window.addEventListener('contextmenu',e=>{if(this.grabbing!==undefined||e.timeStamp-this.ended<300)e.preventDefault()},true)
+    // A middle press would otherwise start the browser's own scrolling.
+    canvas.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()})
+    // The pointer is a free cursor: it only turns the view while a button
+    // or finger is down and has travelled past the click slop.
     canvas.addEventListener('pointerdown',ev=>{
-      if(!this.active()||this.grabbing!==undefined)return
+      if(!this.active())return
+      // A press that comes again, or no longer holds the canvas, had a
+      // release that went unreported. It must not lock out the next one.
+      if(this.grabbing===ev.pointerId||this.grabbing!==undefined&&!canvas.hasPointerCapture(this.grabbing))this.letGo()
+      if(this.grabbing!==undefined)return
       this.grabbing=ev.pointerId
-      canvas.setPointerCapture(ev.pointerId)
       this.lastX=ev.clientX;this.lastY=ev.clientY
-      canvas.classList.add('panning')
+      this.slop=lookSlop(ev.pointerType)
+      this.mouse=ev.pointerType==='mouse'
+      canvas.setPointerCapture(ev.pointerId)
     })
     canvas.addEventListener('pointermove',ev=>{
-      if(!this.active())return
-      if(ev.pointerType==='mouse'&&ev.buttons===0&&this.grabbing===undefined){
-        this.look(ev.clientX/Math.max(1,canvas.clientWidth),ev.clientY/Math.max(1,canvas.clientHeight))
-        return
-      }
       if(this.grabbing!==ev.pointerId)return
-      this.orbit(ev.clientX-this.lastX,ev.clientY-this.lastY)
+      // A release outside the window can go unreported.
+      if(!this.active()||ev.pointerType==='mouse'&&ev.buttons===0){this.letGo();return}
+      if(this.dragging)this.orbit(ev.clientX-this.lastX,ev.clientY-this.lastY,this.mouse)
+      else {
+        if(Math.hypot(ev.clientX-this.lastX,ev.clientY-this.lastY)<=this.slop)return
+        // Start from here, or the view would jump by the slop.
+        this.dragging=true
+        canvas.classList.add('panning')
+        this.hold(true)
+      }
       this.lastX=ev.clientX;this.lastY=ev.clientY
     })
-    window.addEventListener('pointerout',ev=>{
-      if(!ev.relatedTarget&&ev.pointerType==='mouse'&&this.active()&&this.grabbing===undefined)this.look(.5,.5)
-    })
-    canvas.addEventListener('lostpointercapture',()=>{
-      this.grabbing=undefined
-      canvas.classList.remove('panning')
-    })
+    // A second finger lifting must not end the first one's look.
+    const end=(ev:PointerEvent)=>{if(this.grabbing===ev.pointerId)this.letGo()}
+    canvas.addEventListener('pointerup',end)
+    canvas.addEventListener('pointercancel',end)
+    canvas.addEventListener('lostpointercapture',end)
     const update=(ev:PointerEvent,on:boolean)=>{
       if(!on)this.touch.delete(ev.pointerId)
       else {
@@ -128,7 +150,19 @@ export class Input {
     return Number(this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.fingers.has('ShiftLeft'))||
       controller()?.buttons[4]?.value||0
   }
+  private letGo(){
+    const id=this.grabbing
+    if(id===undefined)return
+    this.grabbing=undefined
+    this.ended=performance.now()
+    if(this.canvas.hasPointerCapture(id))this.canvas.releasePointerCapture(id)
+    if(!this.dragging)return
+    this.dragging=false
+    this.canvas.classList.remove('panning')
+    this.hold(false)
+  }
   clear(){
+    this.letGo()
     this.tapHorn=false
     this.feedback.reset()
     this.motor=undefined
@@ -136,7 +170,7 @@ export class Input {
     this.usingPad=false
     this.padFlash=this.padBoost=false
     this.pending.clear()
-    this.keys.clear();this.touch.clear();this.fingers.clear();this.grabbing=undefined
+    this.keys.clear();this.touch.clear();this.fingers.clear()
     this.release()
     document.querySelectorAll('[data-hold].held').forEach(b=>b.classList.remove('held'))
   }

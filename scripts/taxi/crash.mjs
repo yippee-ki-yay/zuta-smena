@@ -59,7 +59,7 @@ try{
     await page.evaluate(()=>game.tick(1/30))
   }
   let last=100
-  // A full shift now has 2,000 durability points.
+  // A full shift now has 4,000 durability points.
   for(let i=0;i<22;i++){
     const p=await next(i)
     console.log(i,JSON.stringify(p))

@@ -1,7 +1,10 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 
-export const durability = 2000
+// Twice the body the 2,000 point car had. A hit costs the same number of
+// points as before, so it takes twice as much punishment to write it off.
+export const durability = 4000
+const scales=[1000,2000,durability]
 export const nitroCapacity = 6
 const refillRate = 40 // RSD per second
 const record='zuta-smena.counter.v2'
@@ -24,10 +27,11 @@ export class ShiftBook{
     try{
       const p=JSON.parse(localStorage.getItem(record)||'null')
       const props=Object.keys(fresh()) as (keyof ReturnType<typeof fresh>)[]
-      // Old saves only recorded damage on a 1,000 point scale. Preserve
-      // the condition, including a totaled car, when the capacity changes.
+      // The first saves recorded damage on a 1,000 point scale without
+      // naming it, later ones on 2,000. Preserve the condition, including
+      // a totaled car, when the capacity changes.
       const max=p?.capacity??1000
-      if(!p||(max!==1000&&max!==durability)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return
+      if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return
       for(const k of props)this[k]=p[k]
       this.damage=Math.round(p.damage*durability/max)
       if(Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity)this.nitro=this.savedNitro=p.nitro

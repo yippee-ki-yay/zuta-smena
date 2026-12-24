@@ -24,7 +24,7 @@ function close(x: number, target: number, tolerance = 0.01) {
   assert.ok(Math.abs(x - target) < tolerance, x + ' should be within ' + tolerance + ' of ' + target)
 }
 
-test('stock 45 PS car approaches 100 km/h in 21.7 s and tops out near 135 km/h', async t => {
+test('the tuned 903 cc taxi reaches 100 km/h in about 17.5 s and tops out near 148 km/h', async t => {
   const p = await car(t)
   p.reset(9800, 0, -5350, 0)
   const gears = new Set<number>()
@@ -35,10 +35,10 @@ test('stock 45 PS car approaches 100 km/h in 21.7 s and tops out near 135 km/h',
     if (s.speed * 3.6 >= 100 && !sprint) sprint = (i + 1) / 60
     assert.ok(s.rpm > 800 && s.rpm < 6350)
   }
-  close(sprint, 21.7, 1)
+  close(sprint, 17.5, 1)
   assert.deepEqual([...gears], [1, 2, 3, 4])
   const s = run(p, 130, accelerate, 30)
-  close(s.speed * 3.6, 135, 2)
+  close(s.speed * 3.6, 148, 2)
   close(s.x, 9800)
   assert.ok(s.z < -10000)
   close(s.y, 0)
@@ -112,7 +112,7 @@ test('hills follow road grade, resist acceleration and hold a stationary car', a
   close(p.state.x, 0)
   close(p.state.z, 0)
   const s = run(p, 5, accelerate)
-  assert.ok(s.y > 81 && s.vy > 0.3 && s.speed > 4 && s.speed < 9)
+  assert.ok(s.y > 81 && s.vy > 0.3 && s.speed > 6 && s.speed < 11)
   close(s.y, hill(s.x, s.z, s.y).y, 0.02)
   run(p, 4, stop)
   const z = p.state.z
@@ -188,9 +188,18 @@ test('a glancing impact keeps tangential speed and does less damage than a head-
 
 test('pushing a wall does not repeatedly trigger damage, and reversing frees the car', async t => {
   const p = await car(t, level, [wall])
-  let hits = 0
-  for (let i = 0; i < 360; i++) hits += p.step(1 / 60, accelerate).impacts.length
-  assert.equal(hits, 1)
+  // The stronger engine can shove the car back against the wall once after
+  // the rebound. That tap is below the damage floor and nothing follows it.
+  let hard = 0, soft = 0, last = 0
+  for (let i = 0; i < 360; i++) {
+    for (const hit of p.step(1 / 60, accelerate).impacts) {
+      if (hit.energy > 0.014) hard++
+      else soft++
+      last = i
+    }
+  }
+  assert.equal(hard, 1)
+  assert.ok(soft <= 1 && last < 180)
   close(p.state.z, -6.18, 0.06)
   assert.ok(run(p, 2, { brake: 1 }).z > -4)
 })

@@ -5,9 +5,12 @@ import dimensions from '../scripts/fleet/dimensions.json'
 import {courier,BICYCLE} from './traffic/kinds'
 import type {Agent} from './traffic'
 import {HALF_TRACK,HALF_BASE} from './physics/powertrain'
+import {tyreMark} from './tyre-marks'
 
 const particles=376
-const strips=740
+// One hard stop from 80 km/h takes over a hundred strips. The ring has
+// to outlast the minutes its marks stay on the road.
+const strips=6000
 class Particles{
   private cursor=0
   private pos=new Float32Array(3*particles)
@@ -116,6 +119,7 @@ class Tracks {
   private times=new Float32Array(strips*6)
   private clock={value:0}
   private geometry=new T.BufferGeometry()
+  private attributes:T.BufferAttribute[]
   private cursor=0
   private held=[false,false,false,false]
   private side=Array.from({length:8},()=>new T.Vector3())
@@ -131,17 +135,24 @@ class Tracks {
     g.setAttribute('position',new T.BufferAttribute(this.pos,3).setUsage(T.DynamicDrawUsage))
     g.setAttribute('uv',new T.BufferAttribute(this.uv,2).setUsage(T.DynamicDrawUsage))
     g.setAttribute('when',new T.BufferAttribute(this.times,1).setUsage(T.DynamicDrawUsage))
+    this.attributes=Object.values(g.attributes) as T.BufferAttribute[]
     g.setDrawRange(0,0)
     const m=new T.ShaderMaterial({
       transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:T.DoubleSide,
       uniforms:{now:this.clock},
       vertexShader:`attribute float when;varying vec2 vUV;uniform float now;varying float lived;
-        void main(){lived=now-when;vUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        void main(){
+          lived=now-when;vUV=uv;
+          // Faded strips wait in the ring to be reused. Keep them off screen.
+          gl_Position=lived>210.?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
       fragmentShader:`varying vec2 vUV;varying float lived;
         void main(){
           float lane=1.-smoothstep(.39,.5,abs(vUV.x-.5));
-          lane*=.8+.2*step(.18,fract(vUV.x*4.));
-          gl_FragColor=vec4(.042,.034,.03,lane*vUV.y*(1.-smoothstep(31.,46.,lived)));
+          // A tyre held at the limit prints its ribs. A locked one smears
+          // them into a solid band of rubber.
+          lane*=mix(.72+.28*step(.18,fract(vUV.x*4.)),1.,smoothstep(.5,.72,vUV.y));
+          gl_FragColor=vec4(.042,.034,.03,lane*vUV.y*(1.-smoothstep(150.,210.,lived)));
         }`
     })
     const mesh=new T.Mesh(g,m)
@@ -158,14 +169,15 @@ class Tracks {
     if(!dt)return
     this.clock.value+=dt
     const speed=Math.hypot(s.vx,s.vz),r=this.random
-    let dirty=false
+    let laid=0
     for(let w=0;w<4;w++){
       const load=s.wheelLoad[w],ground=s.wheelSurfaces[w]==='grass'
       const tread=Math.abs(s.wheelSpeeds[w])
       const motion=Math.max(speed,tread)
       const water=s.wheelSurfaces[w]==='water'?1:Math.min(wet,clamp((1-s.wheelGrip[w])/.22))
       const scrub=s.skids[w]*clamp((motion-1.3)/3.8)
-      if(load<=0||motion<1.9||scrub<.16&&!ground&&water<.06){
+      const mark=tyreMark(s,w,water)
+      if(load<=0||motion<1.9||scrub<.16&&mark<.08&&!ground&&water<.06){
         this.held[w]=false
         this.emission[w]=0
         continue
@@ -181,7 +193,8 @@ class Tracks {
       const pressure=clamp(Math.sqrt(load/(w<2?2280:1520)),0,1.18)
       const spray=water*clamp((motion-3.7)/12)
       const dirt=ground?clamp((motion-2)/6)*(1-.82*water):0
-      const smoke=scrub*scrub*(1-water)
+      // A tyre held at the limit only gives off a wisp. A locked one pours.
+      const smoke=Math.max(scrub*scrub,.22*mark*mark)*(1-water)
       const density=pressure*Math.max(dirt,smoke,spray)
       const rate=(12+Math.min(motion,30)*.95)*density
       this.emission[w]+=dt*rate
@@ -199,14 +212,15 @@ class Tracks {
           (mist?.38:ground?.71:1.06)*(.72+.48*r()),(mist?.81:1.07)*(.74+.51*r()),
           tint,false,mid.y,(mist?.49:.63)*Math.min(1,density+.16))
       }
-      if(scrub<.16||speed<.72||water>.84){this.held[w]=false;continue}
+      if(mark<.08||speed<.72){this.held[w]=false;continue}
 
       // Use the path of the contact patch. A sliding car can be moving
       // across the tyre face, or even backwards through a handbrake turn.
       const a=this.side[w*2],b=this.side[w*2+1]
       const dx=mid.x-(a.x+b.x)*.5,dz=mid.z-(a.z+b.z)*.5
       const d2=dx*dx+dz*dz
-      if(this.held[w]&&d2<.042)continue
+      // Longer strips at speed, where the path is straighter, spare the ring.
+      if(this.held[w]&&d2<Math.max(.042,speed*speed*.0009))continue
       const dir=this.right.set(c,0,u)
       const linked=this.held[w]&&d2<6.25
       if(linked){
@@ -215,7 +229,7 @@ class Tracks {
       }
       dir.multiplyScalar(.0725)
       const left=this.leftEdge.copy(mid).sub(dir),right=this.rightEdge.copy(mid).add(dir)
-      const alpha=clamp((scrub-.12)*.73,0,.63)*pressure*(ground?.44:1)*(1-water)**2
+      const alpha=Math.min(.85,mark*.82)
       if(linked){
         const k=this.cursor++%strips
         for(let i=0;i<6;i++){
@@ -226,15 +240,22 @@ class Tracks {
           this.uv[at*2+1]=point===a||point===b?this.strength[w]:alpha
           this.times[at]=this.clock.value
         }
-        dirty=true
+        laid++
       }
       this.held[w]=true
       this.strength[w]=linked?alpha:0
       a.copy(left);b.copy(right)
     }
-    if(dirty){
+    if(laid){
       this.geometry.setDrawRange(0,Math.min(this.cursor,strips)*6)
-      for(const att of Object.values(this.geometry.attributes))att.needsUpdate=true
+      // Upload the new strips alone, in two runs where they wrap the ring.
+      const first=(this.cursor-laid)%strips,tail=Math.min(laid,strips-first)
+      for(const att of this.attributes){
+        const n=att.itemSize*6
+        att.addUpdateRange(first*n,tail*n)
+        if(laid>tail)att.addUpdateRange(0,(laid-tail)*n)
+        att.needsUpdate=true
+      }
     }
   }
 }

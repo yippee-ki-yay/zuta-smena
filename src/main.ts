@@ -79,6 +79,9 @@ async function run(){
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
   let busy=false,first=true,menuState:'drive'|'pause'|'map'='drive',focusLost=false
+  // Standing where the game put the taxi: at the start of a shift, or at
+  // the kerb for a fare, until it first drives off. Nobody honks at that.
+  let settled=true
   let parked=true,horn=false,wetTime=0,restartCrowd=false,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
@@ -103,7 +106,7 @@ async function run(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush()
   }
   window.addEventListener('pagehide',()=>taxi.book.flush())
-  const input=new Input(canvas,canDrive,command,(dx,dy)=>view.drag(dx,dy),(x,y)=>{if(!radio.open)view.look(x,y)},()=>{void audio.unlock().catch(()=>{})},release,selectGear,()=>prefs.transmission==='auto')
+  const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
     people.density=prefs.pedestrians;traffic.density=prefs.traffic
@@ -309,7 +312,7 @@ async function run(){
       physics.reset(p.x,p.y,p.z,p.heading)
       view.pipeline.reset(true)
       car.arms.reset(state.gear)
-      parked=true
+      parked=settled=true
       grove.update(city,p.x,p.z);props.update(0,state)
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
       if(keepRide)taxi.recovered(state)
@@ -407,8 +410,11 @@ async function run(){
     }
     traffic.impacts(s.impacts);props.impacts(s.impacts)
     const trafficLights=view.time===2||weather.headlights
-    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted})
+    if(taxi.locked)settled=true
+    else if(Math.abs(s.speed)>2)settled=false
+    const reply=traffic.update(dt,s,trafficLights,people.crossingUsers,{horn,flash:extras.flashStarted,waiting:settled})
     if(reply?.kind==='retort')audio.reply(reply,s)
+    for(const honk of traffic.honks)audio.reply(honk,s,honk.kind)
     if(taxi.stage==='riding'&&!taxi.locked){
       const earned=taxi.passes.update(dt,s,traffic.cars,reply)
       if(earned){

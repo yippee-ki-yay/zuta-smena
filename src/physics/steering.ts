@@ -5,16 +5,19 @@ import type { DriveInput } from './types'
 // wheels get their separate Ackermann angles at the suspension uprights.
 export const PARK_LOCK = 0.526
 // Leave the whole rack available while parking, in either direction. Blend
-// in the speed-sensitive limit continuously as we leave walking pace.
+// in the speed-sensitive limit continuously from a brisk jog up to about
+// 35 km/h. A junction taken at 20 km/h still has grip in hand, so the
+// driver keeps most of the lock there instead of running wide.
 export function steeringLock(speed: number) {
-  const u = clamp((Math.abs(speed) - 1.8) / 6)
+  const u = clamp((Math.abs(speed) - 3.2) / 6.4)
   const blend = u * u * (3 - 2 * u)
   return 0.029 + (PARK_LOCK - 0.029) / (1 + 0.0177 * speed * speed * blend)
 }
 
 /**
  * The steering column is driven at 120 Hz. The first part of a key press is
- * for positioning within a lane. A continuous press still reaches the stop.
+ * for positioning within a lane. A continuous press reaches the stop in
+ * about a fifth of a second, so the nose turns in as the key goes down.
  * The driver can use more of the rack to catch the tail in a slide.
  */
 export class Steering {
@@ -44,11 +47,11 @@ export class Steering {
     // Reverse across centre faster than winding on in the same direction.
     if (input.digitalSteer) {
       const reversal = this.axis * command < 0
-      const slew = !command ? 7.2 : reversal ? 6.9 : 3.42 - 0.92 * fast + 4.8 * catchAngle
+      const slew = !command ? 9.5 : reversal ? 11 : 5.4 - 1.5 * fast + 4.8 * catchAngle
       this.axis += clamp(command - this.axis, -slew * DT, slew * DT)
     } else this.axis = command
     const u = this.axis
-    const shaped = input.digitalSteer ? u * (1 - (0.24 + 0.42 * fast) * (1 - Math.abs(u))) : u
+    const shaped = input.digitalSteer ? u * (1 - (0.18 + 0.34 * fast) * (1 - Math.abs(u))) : u
     // Trail steers the fronts towards their direction of travel when the
     // driver loosens their grip. Opposite lock follows a sliding rear axle.
     const sign = Math.sign(sliding)
@@ -57,8 +60,14 @@ export class Steering {
     const following = slipping * (command * sliding > 0 ? 1 : 0.83 * (1 - Math.abs(shaped)))
     const target = clamp(shaped * lock + trail * following, -PARK_LOCK, PARK_LOCK)
     const unwind = target * this.angle <= 0 || Math.abs(target) < Math.abs(this.angle)
-    const rate = Math.max(unwind ? Math.max(0.96, lock * 5.7) : Math.max(0.51, lock * 3.65), slipping * 2.4)
-    const response = input.digitalSteer ? 23 : unwind ? 19 : 16.5
+    // Keys have no travel of their own, so the driver's hands move faster
+    // for them than they follow a stick that is already being eased over.
+    const keys = input.digitalSteer
+    const rate = Math.max(
+      unwind ? Math.max(0.96, lock * (keys ? 7.5 : 5.7)) : Math.max(keys ? 0.9 : 0.51, Math.min(lock * (keys ? 5.6 : 3.65), 1.92)),
+      slipping * 2.4
+    )
+    const response = keys ? 30 : unwind ? 19 : 16.5
     this.angle += clamp((target - this.angle) * (1 - Math.exp(-DT * response)), -rate * DT, rate * DT)
     if (!target && Math.abs(this.angle) < 1e-6) this.angle = 0
   }

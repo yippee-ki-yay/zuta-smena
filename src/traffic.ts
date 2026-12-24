@@ -7,13 +7,13 @@ import {jgwParking} from './landmarks/jgw.sites'
 import {dorcolParking} from './landmarks/dorcol.sites'
 import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
 import {shove,slide} from './traffic/impact'
-import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply} from './traffic/drivers'
+import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply,type TrafficHonk} from './traffic/drivers'
 import {transitLanes} from './markings'
 import {lightPhase,stopLine} from './pavement'
 import {taxiParkingReserved} from './taxi/stops'
 import type {Collider,Impact,VehicleState} from './physics'
 import type {City} from './city'
-export type {TrafficSignals,TrafficReply} from './traffic/drivers'
+export type {TrafficSignals,TrafficReply,TrafficHonk} from './traffic/drivers'
 
 const colors=['#d3d7d9','#343947','#dec2a0','#27272e','#b9bdc4','#f6f5ee','#3c4345','#121722','#153c64','#949ca4','#707978','#ebedeb','#9f2826','#e4ded0','#a0a89b','#8b1b28','#0a456f','#f6f4ed','#4a5868','#2c3443','#dfb959','#dbdeda','#647782','#f1f1f1']
 const kind=[11,1,12,0,8,3,5,11,13,9,2,1,14,0,3,11,12,6,0,10,5,6,14,0,2,12,1,5,7,13,14,11,1,2]
@@ -449,16 +449,24 @@ export class Course {
     const n=this.line[this.current+1],type=n.path.seg.road
     const hurry=(car.driver?.rushUntil??0)>clock
     const bold=car.driver?.bold&&type.idx>=4&&!(type.bits&8)
-    const boost=this.bus?0:(bold?.31:0)+(hurry?.29:0)
-    const pace=Math.min(1.44,car.pace+boost)
-    let wanted=Math.min(type.limit/3.6*pace,this.bus?12.8:(type.idx>=10?24:14.8)*(1+boost*.72))
-    if(type.bits&8)wanted=Math.min(wanted,9.55*car.pace)
+    // Three lanes or more tempt an impatient driver further past the
+    // limit. On the fast roads a hurrying driver was already as quick as
+    // a signal 55 m ahead allows, so only calm cruising gains there.
+    const fast=type.idx>=10
+    const boost=this.bus?0:(bold?(fast?.31:type.lanes>2?.4:.34):0)+(hurry?.29:0)
+    const pace=Math.min(1.52,car.pace+boost)
+    const top=this.bus?12.8:!fast?16.6*(1+boost*.72):boost?24*(1+boost*.72):26
+    let wanted=Math.min(type.limit/3.6*pace,top)
+    // The quickest drivers still circulate at the pace the give-way and
+    // merge forecasts were measured for.
+    const ring=9.55*Math.min(1,car.pace)
+    if(type.bits&8)wanted=Math.min(wanted,ring)
     if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
     const half=length(car.type)*.5
     for(let j=this.current;j<this.line.length;j++){
       const q=this.line[j],d=q.d-this.s
       if(d>55)break
-      if(q.path.seg.road.bits&8)wanted=Math.min(wanted,Math.sqrt((9.55*car.pace)**2+5.45*Math.max(0,d-6)))
+      if(q.path.seg.road.bits&8)wanted=Math.min(wanted,Math.sqrt(ring*ring+5.45*Math.max(0,d-6)))
       if(q.sharpness>.16&&d> -4.5){
         // v² = a*r. The moving average softens a bend over roughly one
         // wheelbase on either side of its vertex.
@@ -468,7 +476,11 @@ export class Course {
       if(q.stop&1){
         const phase=lightPhase(clock,q.bearing)
         const stopAt=d-half-q.clearance-.34
-        if((q===this.blocked||q!==this.early&&(phase==='red'||phase==='amber'&&stopAt>car.speed*1.45))&&stopAt> -1.1){
+        // An impatient driver also runs a late amber, as long as it will
+        // still be showing when the nose reaches the line.
+        const late=phase==='amber'&&stopAt>car.speed*1.45&&!(car.driver?.bold&&car.speed>6&&
+          stopAt<car.speed*2.05&&lightPhase(clock+stopAt/car.speed+.2,q.bearing)==='amber')
+        if((q===this.blocked||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
           wanted=Math.min(wanted,Math.sqrt(Math.max(0,stopAt-.55)*6.8))
         }
       }else if(q.stop&4)wanted=Math.min(wanted,Math.sqrt(Math.max(0,d-half-1.8)*6+1.15))
@@ -519,7 +531,10 @@ function clearTerazije(cars:Agent[]){
 function initialize(id:number,type:number,rng:()=>number):Agent{
   const finishes=type===BICYCLE?bicycleFrames:type===8?nivaPaint:type===9||type===13?vintage:colors
   const color=type===SCOOTER?'#00b4d8':type===4?(rng()<.62?'#b62225':'#206090'):type===6&&rng()<.8?'#efefed':finishes[Math.floor(rng()*finishes.length)]
-  return {id,type,color,x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,speed:0,braking:false,vx:0,vz:0,omega:0,stuck:0,route:null,crashed:false,pace:.72+rng()*.28,target:0,parked:false}
+  // Buses keep to a timetable and couriers to their legs. Everyone else
+  // drives at or a little over the limit.
+  const pace=type===4||courier(type)?.72+rng()*.28:.82+rng()*.3
+  return {id,type,color,x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,speed:0,braking:false,vx:0,vz:0,omega:0,stuck:0,route:null,crashed:false,pace,target:0,parked:false}
 }
 function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   if(Math.abs(p.y-b.y)>2.65)return false
@@ -548,13 +563,16 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
     return speed
   }
   const theirSpeed=Math.max(0,s*b.vx-c*b.vz)
-  const safe=1.25+Math.max(0,a.speed*(a.driver?.bold?.49:.69))
+  // Buses, bicycles and scooters have no Driver and keep their old gap.
+  const safe=1.25+Math.max(0,a.speed*(a.driver?(a.driver.bold?.4:.61):.69))
   if(gap<=.9)return 0
   if(gap<safe)return Math.max(0,Math.min(speed,theirSpeed+1.45*(gap-safe)))
   return Math.min(speed,Math.sqrt(theirSpeed*theirSpeed+Math.max(0,gap-safe)*6.8))
 }
 export class Traffic {
   cars:Agent[]=[]
+  /** Horns sounded during the last update. They ask nothing of the taxi. */
+  honks:TrafficHonk[]=[]
   clock=0
   density=1
   private spawnTime=-1
@@ -811,6 +829,7 @@ export class Traffic {
       if(typeof e.id!=='number')continue
       const car=this.cars.find(a=>a.id===e.id)
       if(!car||(!car.crashed&&e.impulse<28&&e.speed<.3))continue
+      if(e.energy>.012)this.drivers.struck(car,this.clock)
       const mild=e.speed<3.6&&e.energy<.1&&Math.abs(e.spin)<.64&&Math.hypot(e.vx-car.vx,e.vz-car.vz)<2.6
       shove(car,e.vx,e.vz,e.spin,mild)
     }
@@ -825,10 +844,13 @@ export class Traffic {
   }
   update(dt:number,s:VehicleState,night=false,people:readonly Pedestrian[]=[],signals?:TrafficSignals):TrafficReply|undefined{
     this.clock+=dt
+    this.honks.length=0
     const reply=this.drivers.respond(s,this.cars,this.city,people,this.clock,signals)
     if(reply)this.controlTime=0
     this.controlTime-=dt;this.spawnTime-=dt
-    if(this.controlTime<=0){this.compute(s,people);this.controlTime=.09}
+    const think=this.controlTime<=0
+    if(think){this.compute(s,people);this.controlTime=.09}
+    this.drivers.vent(s,this.cars,this.city,people,this.clock,think,this.honks,signals?.waiting)
     const bodies=[s,...this.cars,...this.city.trams?.sections??[]]
     let others:Parameters<typeof slide>[4]|undefined
     const old={x:0,y:0,z:0,heading:0,type:0}
@@ -836,7 +858,7 @@ export class Traffic {
       if(a.route){
         const diff=a.target-a.speed
         a.braking=diff<-.8||a.target<.3
-        const accel=a.type===BICYCLE?1.18:a.type===SCOOTER?2.68:a.type===4?1.33:(a.driver?.rushUntil??0)>this.clock?4.42:a.driver?.bold?3.45:2.07
+        const accel=a.type===BICYCLE?1.18:a.type===SCOOTER?2.68:a.type===4?1.33:(a.driver?.rushUntil??0)>this.clock?4.8:a.driver?.bold?3.9:2.45
         a.speed+=clamp(diff,-dt*(diff< -5?7.75:4.85),dt*accel)
         old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
         const d=a.route.s,spin=a.spin

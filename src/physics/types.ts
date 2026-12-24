@@ -131,6 +131,8 @@ export interface VehicleState extends Motion {
   /** Front road-wheel angle in radians. */
   steer: number
   braking: boolean
+  /** Filtered foot-brake line pressure [0, 1]. The handbrake only sets braking. */
+  brake: number
   /** Loudest skid and individual skid intensities [0, 1]. */
   slip: number
   skids: number[]

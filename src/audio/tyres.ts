@@ -2,7 +2,7 @@ import type { VehicleState } from '../physics'
 import { FRONT_WEIGHT, GRAVITY, MASS } from '../physics/powertrain'
 import { clip } from './sources'
 
-type Tyres = Pick<VehicleState, 'speed' | 'grounded' | 'wheelSpeeds' | 'wheelLoad'
+type Tyres = Pick<VehicleState, 'speed' | 'brake' | 'grounded' | 'wheelSpeeds' | 'wheelLoad'
   | 'wheelSurfaces' | 'wheelGrip' | 'slipAngles' | 'slipRatios' | 'skids'>
 
 const WEIGHT = MASS * GRAVITY
@@ -39,7 +39,19 @@ export function tyreSound(state: Tyres, speed: number) {
     const ratio = state.slipRatios[i] * Math.sign(direction)
     const demand = Math.hypot(state.slipAngles[i] / 0.14, ratio / 0.13) / (1 - 0.2 * wet)
     const rub = fade((demand - 0.36) / 0.7)
-    const slide = Math.max(state.skids[i], fade((demand - 1) / 1.45))
+    const isFront = i < 2
+    const pressure = normal / (WEIGHT * (isFront ? FRONT_WEIGHT : 1 - FRONT_WEIGHT))
+    // Rubber sings at the limit before it lets go: the braked tyres in a
+    // threshold stop, which is as far as a keyboard driver's wheels get,
+    // and the loaded outside tyre in a bend. Rain hushes both to a hiss.
+    // In the low gears the engine carries the wheels round against the
+    // brakes and that threshold comes at less slip, so a pedal stamped to
+    // the floor is heard from the first of it under the weighted tyres.
+    const stamped = fade((state.brake - 0.62) / 0.3) * clip((2 * pressure - 0.7) / 0.3)
+    const haul = fade((-ratio - 0.062 + 0.045 * stamped) / 0.05)
+    const lean = clip(2 * pressure - 1) * fade((demand - 0.6) / 0.5)
+    const howl = 0.5 * Math.max(haul, lean) * (1 - 0.6 * wet)
+    const slide = Math.max(state.skids[i], fade((demand - 1) / 1.45), howl)
     // Ignore the inaudible tail of the solver's skid decay.
     if (rub + slide < 0.001) continue
 
@@ -48,8 +60,6 @@ export function tyreSound(state: Tyres, speed: number) {
     // to get the same behaviour in reverse.
     const lock = fade((-ratio - 0.18) / 0.7) * fade((0.85 - tread / Math.max(1, speed)) / 0.7)
     const spin = fade((ratio - 0.1) / 0.35) * fade((tread - Math.abs(state.speed)) / 5)
-    const isFront = i < 2
-    const pressure = normal / (WEIGHT * (isFront ? FRONT_WEIGHT : 1 - FRONT_WEIGHT))
     const intensity = moving * (rub * 0.115 + slide * 0.885)
     // Share the dry level first, so locking all four wheels or crossing
     // onto a wet street still softens the recording in a four-wheel skid.

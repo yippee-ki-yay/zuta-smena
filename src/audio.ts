@@ -3,6 +3,7 @@ import type { Yugo } from './yugo'
 import type { AudibleTram } from './trams/sound'
 import type { VehicleState } from './physics'
 import { DriveMix, type AudibleCar } from './audio/mix'
+import type { HornKind } from './audio/rush'
 
 /** Unlock from a pointer or keyboard interaction. Mute and pause are independent. */
 export class DriveAudio {
@@ -42,8 +43,8 @@ export class DriveAudio {
     this.mix?.update(dt, state, throttle, cockpit, nearbyCars, trams, radioLevel)
   }
 
-  reply(car:{x:number;z:number;id:number},s:VehicleState){
-    if(!this.paused&&!this.muted)this.mix?.answer(car,s)
+  reply(car:{x:number;z:number;id:number},s:VehicleState,kind?:HornKind){
+    if(!this.paused&&!this.muted)this.mix?.answer(car,s,kind)
   }
   cue(cue:RideCue){
     if(!this.paused&&!this.muted)this.mix?.taxi.cue(cue)

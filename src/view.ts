@@ -63,6 +63,8 @@ export class View {
   private chasePitch=0
   yaw=0; orbit=0; tilt=0
   hold=0
+  // Set while a look-drag still has its button down.
+  held=false
   private gaze?:{x:number,y:number}
   private pendingImpact=0
   intro=true
@@ -231,8 +233,9 @@ export class View {
     this.orbit=0
     this.tilt=0
   }
-  // The mouse is a gaze target in the windscreen. A broad centre and a
-  // resting zone over the phone and wheel keep clickable controls steady.
+  // Recorded drives aim the view at a gaze target in the windscreen; the
+  // player drags instead. A broad centre and a resting zone over the phone
+  // and wheel keep the controls steady.
   look(x:number,y:number){
     if(this.portrait||this.consoleView||this.lookingBack)return
     const side=x*2-1,up=y*2-1
@@ -256,7 +259,10 @@ export class View {
     this.intro=false
     this.hold=.28
   }
-  drag(dx:number,dy:number){
+  // A held mouse turns the view the way it travels, sideways as well as up
+  // and down. A finger and the stick keep the sideways sense they had, and
+  // the portrait camera circles the driver as before.
+  drag(dx:number,dy:number,follow=false){
     this.gaze=undefined
     if(this.consoleView){
       this.orbit+=.502*this.inspect
@@ -270,7 +276,7 @@ export class View {
       this.tilt=clamp(this.tilt+dy*.001,-.045,.08)
       return
     }
-    this.orbit-=dx*.006
+    this.orbit-=(follow?-dx:dx)*.006
     this.tilt=clamp(this.tilt+dy*.004,this.inCabin?-.53:-.16,this.inCabin?1.09:.81)
     this.hold=2.1
     if(this.inCabin){this.orbit=clamp(this.orbit,-1.84,1.84)}
@@ -303,7 +309,8 @@ export class View {
     if(speed>.9)this.intro=false
     this.timer+=dt
     this.palette.time.value=this.timer
-    this.hold=Math.max(0,this.hold-dt)
+    // A hand resting mid-drag has not finished looking.
+    this.hold=this.held?2.1:Math.max(0,this.hold-dt)
     if(this.gaze&&(this.hold||speed<=1.4)){
       this.orbit=T.MathUtils.damp(this.orbit,this.gaze.x,14,dt)
       this.tilt=T.MathUtils.damp(this.tilt,this.gaze.y,14,dt)

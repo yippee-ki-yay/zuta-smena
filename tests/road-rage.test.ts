@@ -15,16 +15,26 @@ function storage(){
     else Reflect.deleteProperty(globalThis,'localStorage')
   }}
 }
-test('legacy saves preserve condition and repair prices, new hits take half the percentage',()=>{
+test('saves from the 1,000 and 2,000 point cars keep their condition and repair price, new hits take a quarter of the percentage',()=>{
   const {store,done}=storage()
   try{
     const data={rides:2,dinars:510,gross:810,stars:9,missed:1,damage:350,best:810,career:2400}
     store.setItem('',JSON.stringify(data))
     const b=new ShiftBook()
-    assert.deepEqual([b.health,b.damage,b.condition,b.repairPrice,b.nitro],[1300,700,65,440,6])
+    assert.deepEqual([b.capacity,b.health,b.damage,b.condition,b.repairPrice,b.nitro],[4000,2600,1400,65,440,6])
     b.impact([{energy:.214}])
-    assert.deepEqual([b.damage,b.health,b.condition],[930,1070,54])
-    assert.equal(new ShiftBook().damage,930)
+    assert.deepEqual([b.damage,b.health,b.condition],[1630,2370,60])
+    assert.equal(new ShiftBook().damage,1630)
+    // The same blow used to cost 11.5% of a 2,000 point car, and 23% of the first one.
+    const fresh=new ShiftBook()
+    fresh.repair()
+    store.setItem('',JSON.stringify({...data,damage:700,capacity:2000}))
+    const doubled=new ShiftBook()
+    assert.deepEqual([doubled.health,doubled.damage,doubled.condition,doubled.repairPrice],[2600,1400,65,440])
+    store.setItem('',JSON.stringify({...data,damage:2000,capacity:2000}))
+    assert.equal(new ShiftBook().totaled,true)
+    store.setItem('',JSON.stringify({...data,damage:700,capacity:3000}))
+    assert.deepEqual([new ShiftBook().damage,new ShiftBook().gross],[0,0])
     store.setItem('',JSON.stringify({...data,damage:1000}))
     const wreck=new ShiftBook()
     assert.equal(wreck.health,0)

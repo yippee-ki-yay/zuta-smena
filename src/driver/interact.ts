@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {View} from '../view'
 import type {Yugo} from '../yugo'
 import type {Radio} from '../radio'
-import type {Action} from '../input'
+import {lookSlop,type Action} from '../input'
 
 const labels={
   gearbox:'Change gearbox mode · G',
@@ -21,7 +21,7 @@ type Hit=keyof typeof labels
 export class CabinInput {
   private point=new T.Vector3()
   private lever=new T.Vector3()
-  private held?:{x:number,y:number,pointer:number,object?:Hit}
+  private held?:{x:number,y:number,pointer:number,slop:number,object?:Hit}
   private hint=document.createElement('span')
   private timer=0
   private beepUntil=0
@@ -35,15 +35,18 @@ export class CabinInput {
     canvas.addEventListener('pointerdown',e=>{
       if(!this.available())return
       this.hide()
-      this.held={x:e.clientX,y:e.clientY,pointer:e.pointerId,object:this.pick(e)}
+      this.held={x:e.clientX,y:e.clientY,pointer:e.pointerId,slop:lookSlop(e.pointerType),object:this.pick(e)}
       if(this.held.object==='horn')this.beepUntil=performance.now()+95
     })
     canvas.addEventListener('pointermove',e=>{
-      if(!this.available()){this.hide();return}
       if(this.held?.pointer===e.pointerId){
-        if(Math.hypot(this.held.x-e.clientX,this.held.y-e.clientY)>6)this.held=undefined
+        // Past the slop the press has become a look and lets the control go.
+        // So does a button that came up where nothing reported it.
+        if(e.pointerType==='mouse'&&e.buttons===0||
+          Math.hypot(e.clientX-this.held.x,e.clientY-this.held.y)>this.held.slop)this.held=undefined
         return
       }
+      if(!this.available()){this.hide();return}
       if(e.pointerType!=='mouse'||e.buttons!==0)return
       const hit=this.pick(e)
       if(!hit){this.hide();return}
@@ -59,10 +62,13 @@ export class CabinInput {
       const prev=this.held
       this.held=undefined
       if(!prev?.object||prev.pointer!==e.pointerId||!this.available()||
-        Math.hypot(prev.x-e.clientX,prev.y-e.clientY)>6)return
+        Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>prev.slop)return
       this.apply(prev.object,e.button===2?-1:1,false)
     })
     canvas.addEventListener('pointercancel',()=>{this.held=undefined;this.hide()})
+    // A press taken off the canvas ends over a menu or the map, where its
+    // release is never seen here. The horn must not wait for it.
+    canvas.addEventListener('lostpointercapture',e=>{if(this.held?.pointer===e.pointerId)this.held=undefined})
     canvas.addEventListener('pointerleave',()=>this.hide())
     canvas.addEventListener('wheel',e=>{
       if(!this.available()||!e.deltaY||e.ctrlKey||e.metaKey)return
@@ -73,6 +79,12 @@ export class CabinInput {
       this.nextNotch=performance.now()+(hit==='volume'?67:279)
       this.apply(hit,e.deltaY<0?1:-1,true)
     },{passive:false})
+  }
+  // Pausing, the map, a wreck or a lost window drops whatever was pressed.
+  letGo(){
+    this.held=undefined
+    this.beepUntil=0
+    this.hide()
   }
   private hide(){
     this.hint.hidden=true

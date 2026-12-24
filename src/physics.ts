@@ -48,6 +48,7 @@ export class Physics {
     roll: 0,
     steer: 0,
     braking: false,
+    brake: 0,
     sideSpeed: 0,
     yawRate: 0,
     longitudinalG: 0,
@@ -84,6 +85,7 @@ export class Physics {
     this.remaining = 0
     this.nitroUsed = 0
     this.state.braking = false
+    this.state.brake = 0
     this.car.reset(this.state, this.contacts, this.ground, x, y, z, heading, speed)
   }
 

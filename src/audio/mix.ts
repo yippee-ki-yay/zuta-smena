@@ -6,6 +6,7 @@ import {TramSound,type AudibleTram} from '../trams/sound'
 import type { Impact, VehicleState } from '../physics'
 import { clip, filter, gain, loop, noise, note, play, resonance, smooth } from './sources'
 import { tyreSound } from './tyres'
+import { brakeSound } from './brakes'
 import { PassingRider } from './two-wheels'
 import { BICYCLE, SCOOTER } from '../traffic/kinds'
 
@@ -116,6 +117,9 @@ export class DriveMix {
   private readonly rattle: Layer
   private readonly scrub: Layer
   private readonly scrubHz: AudioParam
+  private readonly pads: Layer
+  private readonly padsHz: AudioParam
+  private readonly shoes: Note[]
   private readonly hiss: AudioBuffer
   readonly cabin:CabinSound
   readonly taxi:TaxiSounds
@@ -170,6 +174,15 @@ export class DriveMix {
     const rubber = filter(this.mix, 'bandpass', 900, 1.12)
     this.scrubHz = rubber.frequency
     this.scrub = loop(rubber, this.hiss, ctx.currentTime, 2.16)
+    // Pads and shoes rub out at the wheels, so the cabin muffles them
+    // along with the tyres. Two shoes a few hertz apart beat like a squeak.
+    const discs = filter(this.exterior, 'bandpass', 520, 0.8)
+    this.padsHz = discs.frequency
+    this.pads = loop(discs, this.hiss, ctx.currentTime, 1.13)
+    this.shoes = [
+      note(this.exterior, 1400, [1, 0.42, 0.2, 0.08]),
+      note(this.exterior, 1413, [1, 0.3, 0.26]),
+    ]
     this.wind = loop(filter(this.exterior, 'bandpass', 1250, 0.68), this.hiss, ctx.currentTime, 0.72)
     this.rattle = loop(filter(this.mix, 'bandpass', 88, 0.83), this.hiss, ctx.currentTime, 1.51)
     this.knock = resonance(ctx, false)
@@ -223,14 +236,16 @@ export class DriveMix {
       this.frontSkid?.(t, 0, 0.71, 0)
       this.rearSkid?.(t, 0, 0.6, 0)
       smooth(this.scrub.level, 0, t, 0.022)
+      smooth(this.pads.level, 0, t, 0.022)
+      for (const shoe of this.shoes) smooth(shoe.level, 0, t, 0.022)
       this.debris?.stop(this.ctx.currentTime + 0.07)
       this.debris = undefined
       this.gear = undefined
     }
   }
 
-  answer(car: {x: number; z: number; id: number}, state: VehicleState) {
-    if (!this.silent) this.rush.answer(car, state)
+  answer(car: {x: number; z: number; id: number}, state: VehicleState, kind?: Parameters<RushSound['answer']>[2]) {
+    if (!this.silent) this.rush.answer(car, state, kind)
   }
 
   horn(on: boolean) {
@@ -291,6 +306,13 @@ export class DriveMix {
     smooth(this.scrub.rate, 0.65 + 0.81 * v, t)
     this.frontSkid?.(t, tyres.frontLevel, tyres.frontRate, tyres.frontPan)
     this.rearSkid?.(t, tyres.rearLevel, tyres.rearRate, tyres.rearPan)
+    const brakes = brakeSound(state)
+    smooth(this.pads.level, brakes.rushLevel, t, 0.04)
+    smooth(this.padsHz, brakes.rushHz, t, 0.07)
+    for (let i = 0; i < 2; i++) {
+      smooth(this.shoes[i].level, brakes.squealLevel * (i ? 0.44 : 0.56), t, 0.03)
+      smooth(this.shoes[i].pitch, brakes.squealHz * (i ? 1.009 : 1), t, 0.05)
+    }
     let jolt = 0, side = 0
     for (let i = 0; i < 4; i++) {
       const compression = state.travel[i] - this.travel[i]

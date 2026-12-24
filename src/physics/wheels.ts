@@ -135,6 +135,7 @@ export class RunningGear {
     state.roll = state.slip = 0
     state.grounded = Math.abs(this.height) < TRAVEL
     state.braking = false
+    state.brake = 0
     state.longitudinalG = state.lateralG = 0
     state.wheelSpeeds.fill(speed)
     state.wheelRoll.fill(0)
@@ -180,6 +181,7 @@ export class RunningGear {
     body.resetTorques(true)
     state.grounded = false
     state.braking = power.brake > 0 || input.handbrake
+    state.brake = power.brake
     state.slip = 0
     for (let i = 0; i < 4; i++) {
       const wheel = wheels[i]

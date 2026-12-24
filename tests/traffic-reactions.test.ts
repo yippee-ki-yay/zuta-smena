@@ -86,7 +86,7 @@ test('the nearest car can ignore a horn or honk back, and a held horn never spam
     Object.assign(s,behind(near))
     assert.equal(t.update(dt,s,false,[],horn),undefined)
   }
-  const quiet=car(11)
+  const quiet=car(15)
   assert.equal(tap(scene(quiet),behind(quiet),horn),undefined)
 })
 
@@ -120,7 +120,7 @@ test('a closing car in the passing lane blocks a merge, so the driver speeds up 
 
 test('a minority speed and take a passing gap without being prompted',()=>{
   const n=Array.from({length:200},(_,i)=>driverFor(i+1,0)).filter(d=>d.bold).length
-  assert.ok(n>25&&n<60)
+  assert.ok(n>65&&n<100)
   const a=car(6,0,11),slow=car(2,0,7,tesle,23)
   slow.pace=.53
   const t=scene(a,slow),s=behind(a)

@@ -8,8 +8,10 @@ import type {Agent,Course} from '../traffic'
 import type {Section} from '../trams/service'
 import {obstacleGap,separation,type Pedestrian} from '../yielding'
 
-export type TrafficSignals={horn:boolean;flash:boolean}
+/** waiting: the game itself holds the taxi still, for a fare or before the first move of a shift. */
+export type TrafficSignals={horn:boolean;flash:boolean;waiting?:boolean}
 export type TrafficReply={kind:'left'|'right'|'go'|'retort';id:number;x:number;z:number}
+export type TrafficHonk={kind:'tap'|'double'|'long';id:number;x:number;z:number}
 export interface Driver {
   bold:boolean
   tryAt:number
@@ -22,7 +24,7 @@ export interface Driver {
 export function driverFor(id:number,clock:number):Driver{
   // Separate from the spawn stream so a honk doesn't reroll the next cars.
   const r=random(id*41731)
-  return {bold:r()<.22,tryAt:clock+.45+r()*2,rushUntil:0,coolUntil:0,blinkAt:-10,warnAt:-15}
+  return {bold:r()<.4,tryAt:clock+.45+r()*2,rushUntil:0,coolUntil:0,blinkAt:-10,warnAt:-15}
 }
 
 // The nearest vehicle masks vehicles beyond it, even if this one is
@@ -96,7 +98,7 @@ function switchLane(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonl
     if(!next||!gapClear(a,side,next,s,cars,city,people,fast))continue
     a.route=next
     a.driver.blinkAt=clock
-    a.driver.tryAt=clock+8
+    a.driver.tryAt=clock+6
     return side<0?'left':'right'
   }
 }
@@ -121,7 +123,7 @@ function giveRoom(a:Agent,cars:Agent[],city:City,people:readonly Pedestrian[]){
   })
 }
 
-// Some drivers anticipate the green by a little over a second. Only
+// Some drivers anticipate the green by a second and a half. Only
 // release a waiting car in an empty junction. The normal crosswalk,
 // junction and tram forecasts still run after this speed decision.
 function jumpStart(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number){
@@ -134,7 +136,7 @@ function jumpStart(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly
     if(!(q.stop&1))continue
     const stopAt=d-fleetDimensions[a.type].length*.5-q.clearance-.34
     if(q===route.blocked||stopAt>1.5||stopAt< -1.1||q.path.seg.road.bits&8||
-      lightPhase(clock,q.bearing)!=='red'||lightPhase(clock+1.35,q.bearing)!=='green')break
+      lightPhase(clock,q.bearing)!=='red'||lightPhase(clock+1.55,q.bearing)!=='green')break
     const near=(p:XYZ,range:number)=>Math.abs(p.y-q.y)<2.6&&(p.x-q.x)**2+(p.z-q.z)**2<range*range
     if(people.some(p=>p.crossing&&near(p,18))||city.trams?.sections.some(t=>near(t,23+t.speed*2.2)))break
     function conflict(b:Agent|VehicleState){
@@ -151,12 +153,110 @@ function jumpStart(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly
   }
 }
 
+const taxi={length:3.5,width:1.56}
+// Bumper gap to a body squarely in the lane ahead, measured the way the
+// car-following rule does. Infinity when the lane ahead is clear.
+function gapAhead(a:Agent,b:Agent|VehicleState){
+  const x=b.x-a.x,z=b.z-a.z
+  if(Math.abs(x)>14||Math.abs(z)>14||Math.abs(b.y-a.y)>2.3)return Infinity
+  const sin=Math.sin(a.heading),cos=Math.cos(a.heading)
+  const along=x*sin-z*cos
+  if(along<.05)return Infinity
+  const mine=fleetDimensions[a.type],size='type' in b?fleetDimensions[b.type]:taxi
+  const p=Math.abs(Math.cos(a.heading-b.heading)),q=Math.abs(Math.sin(a.heading-b.heading))
+  if(Math.abs(x*cos+z*sin)>(mine.width+size.width*p+size.length*q)*.5+.27)return Infinity
+  return along-(size.length*p+size.width*q+mine.length)*.5
+}
+
+// The nearest car within reach that this one is queued behind.
+function leader(a:Agent,cars:Agent[],reach:number){
+  let lead:Agent|undefined
+  for(const b of cars){
+    if(b===a)continue
+    const gap=gapAhead(a,b)
+    if(gap<reach){lead=b;reach=gap}
+  }
+  return lead
+}
+
+// The first signal still ahead on a driver's own route.
+function signalAhead(a:Agent,clock:number,range:number):'none'|'green'|'held'{
+  const r=a.route!,half=fleetDimensions[a.type].length*.5
+  for(let i=r.current+1;i<r.line.length;i++){
+    const q=r.line[i],d=q.d-r.s
+    if(d>range)break
+    if(!(q.stop&1)||d-half-q.clearance-.34< -1.1)continue
+    return q===r.blocked||lightPhase(clock,q.bearing)!=='green'?'held':'green'
+  }
+  return 'none'
+}
+
+// Someone on a crossing ahead, or a tram passing the spot where the
+// queue starts. Nobody sounds a horn at those.
+function yielding(a:Agent,head:XYZ,reach:number,city:City,people:readonly Pedestrian[]){
+  const sin=Math.sin(a.heading),cos=Math.cos(a.heading)
+  for(const p of people){
+    if(!p.crossing||Math.abs(p.y-a.y)>2.4)continue
+    const x=p.x-a.x,z=p.z-a.z,d=x*sin-z*cos
+    if(d>0&&d<reach&&Math.abs(x*cos+z*sin)<8)return true
+  }
+  const trams=city.trams?.sections
+  if(trams)for(const t of trams){
+    if(Math.abs(t.y-head.y)<2.6&&(t.x-head.x)**2+(t.z-head.z)**2<(14+t.length*.5)**2)return true
+  }
+  return false
+}
+
+// A queue, a wreck or a car lying across the taxi's lane, or traffic
+// crossing its nose that it has to give way to. Gaps run bumper to
+// bumper, so a bus ahead counts from its tail and not from its middle.
+function taxiWaits(a:Agent,s:VehicleState,cars:Agent[]){
+  const sin=Math.sin(s.heading),cos=Math.cos(s.heading)
+  for(const b of cars){
+    if(b===a||b.parked||Math.abs(b.y-s.y)>2.3)continue
+    const x=b.x-s.x,z=b.z-s.z
+    if(x*x+z*z>22*22)continue
+    const d=x*sin-z*cos,side=Math.abs(x*cos+z*sin)
+    if(d<1)continue
+    const size=fleetDimensions[b.type]
+    const p=Math.abs(Math.cos(b.heading-s.heading)),q=Math.abs(Math.sin(b.heading-s.heading))
+    if(b.speed<3&&d-(size.length*p+size.width*q+taxi.length)*.5<8.5&&side<(size.width*p+size.length*q)*.5+.95)return true
+    if(b.speed>1.5&&side<9&&d<16&&p<.75)return true
+  }
+  return false
+}
+
+// Oncoming cars about to pass on the taxi's left. A taxi waiting to turn
+// across them has a reason to stand, so the driver behind gives it longer.
+function oncomingStream(a:Agent,s:VehicleState,cars:Agent[]){
+  const sin=Math.sin(s.heading),cos=Math.cos(s.heading)
+  for(const b of cars){
+    if(b===a||b.parked||Math.abs(b.y-s.y)>2.3)continue
+    // How fast it is coming down the road towards the taxi.
+    const closing=b.vz*cos-b.vx*sin
+    if(closing<1.5||closing<.75*Math.hypot(b.vx,b.vz))continue
+    const x=b.x-s.x,z=b.z-s.z,d=x*sin-z*cos,side=x*cos+z*sin
+    if(d>0&&d<6+closing*3.2&&side< -.9&&side> -7)return true
+  }
+  return false
+}
+
+// How long one driver puts up with a blocked lane, and how far their
+// complaint has escalated. Buses have a temper too, but no Driver.
+interface Temper {patience:number;grudge:number;limit:number;held:number;wait:number;nags:number;sighs:number;next:number;sore:number}
+
 export class TrafficDrivers {
   private horn=false
   private flash=false
   private next=0
   private serial=0
   private lastComplaint=-6
+  private tempers=new WeakMap<Agent,Temper>()
+  private queue:{car:Agent;at:number;kind:TrafficHonk['kind']}[]=[]
+  private sounded=0
+  private heard=0
+  private hush=0
+  private grumble=0
   private pending?:{car:Agent;at:number;until:number;range:number;roll:number;flash:boolean;answered:boolean}
 
   respond(s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number,input?:TrafficSignals):TrafficReply|undefined{
@@ -224,10 +324,10 @@ export class TrafficDrivers {
   // their braking space. Predict the lateral gap before sounding a horn
   // so an ordinary pass in the next lane and a queue at rest stay quiet.
   private protest(s:VehicleState,cars:Agent[],clock:number):TrafficReply|undefined{
-    if(clock-this.lastComplaint<6||Math.abs(s.speed)<3.5)return
+    if(clock-this.lastComplaint<4||Math.abs(s.speed)<3.5)return
     for(const a of cars){
       const d=a.driver
-      if(!d?.bold||clock-d.warnAt<13||!a.route||a.parked||a.crashed||a.speed<6||Math.abs(a.y-s.y)>1.6)continue
+      if(!d||clock-d.warnAt<9||!a.route||a.parked||a.crashed||a.speed<6||Math.abs(a.y-s.y)>1.6)continue
       const x=s.x-a.x,z=s.z-a.z
       if(x*x+z*z>17**2)continue
       const sn=Math.sin(a.heading),cs=Math.cos(a.heading)
@@ -241,8 +341,161 @@ export class TrafficDrivers {
       const offset=sideways+t*(s.vx*cs+s.vz*sn)
       if(Math.abs(sideways)>2.55||Math.abs(offset)>1.27)continue
       this.lastComplaint=d.warnAt=clock
-      return {kind:'retort',id:a.id,x:a.x,z:a.z}
+      if(d.bold)return {kind:'retort',id:a.id,x:a.x,z:a.z}
+      // A calmer driver flashes, often with a short horn, and leaves it
+      // there. That is no argument for the cab to talk about.
+      if(this.roll(a)()<.6)this.queue.push({car:a,at:clock,kind:'tap'})
+      return
     }
+  }
+
+  // Separate from both the spawn stream and the replies to the taxi's
+  // own signals, so an extra horn never changes who moves over.
+  private roll(a:Agent){
+    return random(a.id*7349+(++this.sounded)*613)
+  }
+  private temper(a:Agent){
+    let m=this.tempers.get(a)
+    if(!m){
+      const r=random(a.id*7349+17),bus=a.type===4
+      m={patience:bus?3.8+r()*2.2:a.driver?.bold?1.2+r()*.7:1.7+r()*1.3,grudge:3+r()*4.5,
+        limit:bus?2:5,held:0,wait:0,nags:0,sighs:0,next:0,sore:0}
+      this.tempers.set(a,m)
+    }
+    return m
+  }
+
+  /** The taxi has hit this car. Called before the impact takes its route away. */
+  struck(a:Agent,clock:number){
+    if(a.parked||a.crashed||!a.route||courier(a.type))return
+    const m=this.temper(a)
+    if(clock<m.sore)return
+    m.sore=clock+6
+    m.next=clock+3
+    this.queue.push({car:a,at:clock+.2+this.roll(a)()*.3,kind:'long'})
+  }
+
+  // Horns that ask nothing of the taxi: a blocked lane, a bump, a cut-in,
+  // a wrong-way taxi and the odd grumble in a queue. One driver at a time,
+  // so a jam sounds impatient without turning into a wall of noise.
+  vent(s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number,think:boolean,out:TrafficHonk[],waiting=false){
+    for(let i=0;i<this.queue.length;i++){
+      const {car,at,kind}=this.queue[i]
+      if(clock<at)continue
+      // One horn at a time here too. A second driver hit in the same
+      // crash waits for the first to finish, and a late one lets it go.
+      if(clock<this.hush){
+        if(clock>at+1.6)this.queue.splice(i--,1)
+        continue
+      }
+      this.queue.splice(i--,1)
+      out.push({kind,id:car.id,x:car.x,z:car.z})
+      this.hush=clock+1.2
+    }
+    if(!think)return
+    const dt=Math.min(.3,clock-this.heard)
+    this.heard=clock
+    if(dt<=0)return
+    for(const a of cars){
+      // Parked and crashed cars have no route. Couriers ring nothing.
+      if(!a.route||courier(a.type))continue
+      const x=s.x-a.x,z=s.z-a.z
+      if(x*x+z*z>70*70)continue
+      if(a.speed>.5){
+        // Crawling behind a dawdling taxi wears on a driver as well.
+        if(a.speed<4.5&&Math.abs(s.speed)>.3&&Math.abs(s.speed)<3.5&&a.speed<.35*a.route.speed(clock,a)&&gapAhead(a,s)<3.8+.61*a.speed){
+          this.behindTaxi(a,s,cars,city,people,clock,dt,out,waiting,true)
+          continue
+        }
+        const m=this.tempers.get(a)
+        if(m&&a.speed>1.5)m.held=m.nags=m.sighs=0
+        if(a.speed>2&&a.driver&&clock>=this.hush)this.oncoming(a,s,x,z,clock,out)
+        continue
+      }
+      if(gapAhead(a,s)<2.4)this.behindTaxi(a,s,cars,city,people,clock,dt,out,waiting,false)
+      else if(a.driver&&a.stuck>1)this.inQueue(a,s,cars,city,people,clock,dt,out)
+    }
+  }
+
+  // Held up by the taxi with the road ahead of it open: a tap, then a
+  // double with the headlights, then the driver leans on the horn.
+  private behindTaxi(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],
+    clock:number,dt:number,out:TrafficHonk[],waiting:boolean,crawl:boolean){
+    const m=this.temper(a),light=signalAhead(a,clock,34)
+    if(waiting){
+      // A fare is getting in or out. Nobody blames the driver for that.
+      m.held=m.nags=0
+      return
+    }
+    if(light==='held'||a.route!.speed(clock,a)<2.2||yielding(a,s,24,city,people)||taxiWaits(a,s,cars)){
+      m.held=0
+      return
+    }
+    // A crawl is easier to bear than a standstill, and a taxi giving way
+    // to oncoming cars is given about three times as long.
+    m.held+=dt*(crawl?.5:oncomingStream(a,s,cars)?.35:1)
+    // Nobody waits long behind a car asleep at a green light.
+    const due=m.nags?m.wait:light==='green'&&!crawl?.65+.3*m.patience:m.patience
+    if(m.held<due||clock<m.next||clock<this.hush)return
+    const r=this.roll(a)
+    if(m.nags&&a.driver)a.driver.warnAt=clock
+    out.push({kind:m.nags>1?'long':m.nags?'double':'tap',id:a.id,x:a.x,z:a.z})
+    m.nags++
+    m.held=0
+    // After a few goes the driver gives up for a while.
+    m.wait=m.nags>=m.limit?20+r()*10:m.nags===1?1.5+r()*1.1:m.nags===2?2.2+r()*1.4:5+r()*3.5
+    this.hush=clock+1.1+r()*.9
+  }
+
+  // The taxi coming the wrong way down this driver's lane.
+  private oncoming(a:Agent,s:VehicleState,x:number,z:number,clock:number,out:TrafficHonk[]){
+    if(Math.abs(a.y-s.y)>1.6||Math.cos(a.heading-s.heading)> -.8)return
+    const sin=Math.sin(a.heading),cos=Math.cos(a.heading)
+    const pace=s.vx*sin-s.vz*cos
+    if(pace> -2.5)return
+    const gap=x*sin-z*cos-(taxi.length+fleetDimensions[a.type].length)*.5
+    if(gap<1.5||gap>30)return
+    const t=gap/(a.speed-pace),sideways=x*cos+z*sin
+    if(t>2.3||Math.abs(sideways)>2.4||Math.abs(sideways+t*(s.vx*cos+s.vz*sin))>1.15)return
+    const m=this.temper(a)
+    if(clock<m.next)return
+    const r=this.roll(a)
+    a.driver!.warnAt=clock
+    m.next=clock+5+r()*3
+    this.hush=clock+1.1+r()*.9
+    out.push({kind:t<1.1?'long':'double',id:a.id,x:a.x,z:a.z})
+  }
+
+  // Stuck behind a driver who has no signal, crossing or tram to wait
+  // for. Some drivers just sigh, and each horn takes longer than the last.
+  private inQueue(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],
+    clock:number,dt:number,out:TrafficHonk[]){
+    const m=this.temper(a)
+    if(clock<m.next)return
+    const lead=leader(a,cars,3)
+    let blame=!!lead?.route&&lead.speed<=.3&&signalAhead(a,clock,75)!=='held'&&!yielding(a,lead,34,city,people)
+    if(blame){
+      // The one to blame heads the queue, or sits across it. A driver
+      // boxed in by the same queue is as stuck as this one. Behind the
+      // taxi's own complainant, join in only once that driver has started.
+      const next=leader(lead!,cars,3.2)
+      if(gapAhead(lead!,s)<3.2)blame=!!this.tempers.get(lead!)?.nags
+      else if(next&&next!==a)blame=Math.cos(next.heading-lead!.heading)<.75
+    }
+    if(!blame){
+      m.held=0
+      return
+    }
+    m.held+=dt
+    if(m.held<m.grudge||clock<this.hush||clock<this.grumble)return
+    const r=this.roll(a)
+    m.held=0
+    m.next=clock+(9+r()*9)*(1+.5*m.sighs)
+    this.grumble=clock+2+r()*2.5
+    if(r()>.75)return
+    m.sighs++
+    this.hush=clock+1.1+r()*.9
+    out.push({kind:r()<.72?'tap':'double',id:a.id,x:a.x,z:a.z})
   }
 
   impatient(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly Pedestrian[],clock:number){
@@ -250,9 +503,9 @@ export class TrafficDrivers {
     const d=a.driver!
     if(clock<d.tryAt||a.route!.merge||a.speed<3.5)return
     const r=random(a.id*2909+Math.round(d.tryAt*100))
-    d.tryAt=clock+1.5+r()*1.6
+    d.tryAt=clock+1+r()*1.3
     const q=a.route!.line[a.route!.current+1]
-    if(a.target<q.path.seg.road.limit/3.6*1.08||r()<.19)
+    if(a.target<q.path.seg.road.limit/3.6*1.08||r()<.28)
       switchLane(a,s,cars,city,people,clock,true)
   }
 }

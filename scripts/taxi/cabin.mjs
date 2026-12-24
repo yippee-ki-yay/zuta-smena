@@ -22,26 +22,42 @@ const shot=async n=>{
 }
 const key=code=>page.keyboard.press(code)
 const move=async (x,y,s=9)=>{await page.mouse.move(x,y,{steps:s});await page.waitForTimeout(330)}
+// Hold a button and the view turns the way the mouse travels. The first step only leaves the click slop.
+const drag=async (x,y,dx,button='left')=>{
+  await page.mouse.move(x,y)
+  await page.mouse.down({button})
+  await page.mouse.move(x+dx,y,{steps:9})
+  await page.mouse.up({button})
+  await page.waitForTimeout(330)
+}
+const gaze=()=>page.evaluate(()=>[game.view.orbit,game.view.tilt])
 const state=async name=>page.waitForSelector('.vozi-phone[data-state="'+name+'"]',{state:'attached',timeout:30000})
 try{
   await page.goto('http://127.0.0.1:'+(prod?4173:5173))
   await state('offer')
   await page.waitForTimeout(850)
   await shot('offer')
+  // The pointer is a free cursor: neither a hover nor a click turns the view.
   await move(720,402)
-  await move(1226,425);await shot('right')
+  await move(1226,425);await move(100,380);await move(720,330)
+  await page.mouse.down();await page.mouse.move(723,331);await page.mouse.up()
+  if(!prod)assert.equal(await page.evaluate(()=>Math.abs(game.view.orbit)+Math.abs(game.view.tilt)),0)
+  await drag(720,330,171);await shot('right')
   if(!prod)assert.ok(await page.evaluate(()=>game.view.orbit>.78))
-  await move(100,380);await shot('left')
+  await drag(720,330,-360);await shot('left')
   if(!prod)assert.ok(await page.evaluate(()=>game.view.orbit<-.92))
-  await move(720,432);await shot('center')
+  if(!prod)assert.equal(await page.evaluate(()=>document.querySelector('#world').classList.contains('panning')),false)
+  await key('z');await shot('center')
   if(!prod)assert.ok(await page.evaluate(()=>Math.abs(game.view.orbit)<.03))
   for(const [width,height] of [[1366,768],[1280,800],[1440,960],[1120,800],[1024,768],[860,660],[715,900],[530,780],[1920,1080],[1440,900]]){
     await page.setViewportSize({width,height})
     await shot(width+'x'+height)
   }
   const b=await page.locator('#ride-yes').boundingBox()
+  const rest=prod?[]:await gaze()
   await move(b.x+b.width*.5,b.y+b.height*.5)
   await page.locator('#ride-yes').click()
+  if(!prod)assert.deepEqual(await gaze(),rest)
   await state('pickup');await shot('pickup')
   await page.locator('.drive-minimap').click()
   await page.locator('#atlas').waitFor({state:'visible'})
@@ -53,7 +69,9 @@ try{
   if(!prod)assert.equal(await page.evaluate(()=>game.view.consoleView),true)
   await key('y')
   await key('c')
-  await move(322,300);await shot('chase')
+  await move(322,300)
+  if(!prod)assert.equal(await page.evaluate(()=>Math.abs(game.view.orbit)),0)
+  await drag(720,300,-160,'right');await shot('chase')
   if(!prod)assert.ok(await page.evaluate(()=>game.view.orbit<-.72&&!game.view.inCabin))
   await key('z');await shot('chase-front')
   await key('c');await key('r')

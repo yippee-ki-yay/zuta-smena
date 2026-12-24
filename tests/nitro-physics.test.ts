@@ -58,13 +58,15 @@ test('a six-second charge cuts the 0–60 km/h sprint through the front tyres, w
 
 test('rolling boost gives a passing advantage and pushes past stock terminal speed', async t => {
   const car = await rig(t)
-  for (const [start, seconds] of [[60, 3], [135, 6]]) {
+  // The 30% larger shot is worth 21 km/h in three seconds of third gear,
+  // up from 16. Air resistance takes a share of it flat out in top.
+  for (const [start, seconds, gain] of [[60, 3, 19.5], [135, 6, 23]]) {
     car.reset(0, 0, 0, 0, start / 3.6)
     run(car, seconds, gas, 6)
     const stock = car.state.speed * 3.6
     car.reset(0, 0, 0, 0, start / 3.6)
     close(run(car, seconds, spray, 6), 6 - seconds)
-    assert.ok(car.state.speed * 3.6 > stock + 14)
+    assert.ok(car.state.speed * 3.6 > stock + gain)
     assert.ok(car.state.rpm < 6750)
     assert.equal(car.renderState.boost, car.state.boost)
     run(car, 1, spray, 0)

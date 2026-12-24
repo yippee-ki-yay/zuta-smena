@@ -75,7 +75,7 @@ try {
   await p.goto(base)
   await ready()
   const before = await step()
-  assert.equal(before.health, 2000)
+  assert.equal(before.health, 4000)
   assert.equal(before.nitro, 6)
   assert.equal(before.gl, 0)
   assert.equal(before.high, false)
