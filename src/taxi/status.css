@@ -1,4 +1,4 @@
-#shift{position:absolute;left:var(--minimap-left);top:calc(var(--pad) + 46px);width:max-content;z-index:1}
+#shift{position:absolute;left:var(--minimap-left);top:max(calc(var(--pad) - 3px),env(safe-area-inset-top));width:max-content;z-index:1}
 /* The taximeter: a black box with lit figures, two lamp bars and the
    Yugo's fuel dial, on the checkered band every Belgrade cab wears. */
 #shiftBook{
@@ -82,7 +82,7 @@
 #newShift kbd{border-color:#473b1e55;background:#fff5d6;color:#302a1e}
 @keyframes ticket{from{opacity:0;transform:translateY(10%) rotate(3deg)}}
 @media(max-width:870px),(max-height:642px){
-  #shift{top:calc(57px + env(safe-area-inset-top))}
+  #shift{top:max(12px,env(safe-area-inset-top))}
   #shiftBook{gap:8px;padding:6px 8px 11px 7px;background-size:10px 5px,auto}
   #money{padding:6px 6px 4px;gap:3px}
   #money:after{font-size:10px}
@@ -104,14 +104,13 @@
   #fareNote i svg{width:15px}
   #notices{top:25%}
 }
-@media(max-width:560px){#notices{top:36%}#playing{top:62px;max-width:calc(100vw - 292px)}}
+@media(max-width:560px){#shift{top:calc(57px + env(safe-area-inset-top))}#notices{top:36%}#playing{top:62px;max-width:calc(100vw - 292px)}}
 @media(max-height:540px){#notices{top:36%}#fareNote{display:none}#shift{top:8px;left:calc(var(--minimap-left) + 194px)}#shiftBook{padding:4px 7px 9px 5px}#fuelGauge b{display:none}}
 @media(max-height:540px) and (max-width:760px){#shift{left:calc(var(--minimap-left) + 144px)}}
-@media(max-height:540px) and (max-width:675px){#shift{left:var(--minimap-left);top:54px}}
+@media(max-height:540px) and (max-width:675px){#shift{left:var(--minimap-left);top:4px}#hud .vozi-phone:not(.mounted){top:47%}}
 @media(max-height:490px){#totaled{padding:12px}.shift-slip{padding:21px 22px 12px}.shift-slip h1{font-size:46px;margin-top:10px}.shift-slip p{font-size:14px;padding-bottom:10px;margin-bottom:9px}.slip-line{margin:4px 0;font-size:13px}.end-pay{padding-top:5px}#newShift{min-height:42px;margin-top:12px}}
 
 @media(max-height:540px) and (min-width:676px){
-  #hud .badge{top:max(16px,env(safe-area-inset-top))}
   #hud .switches{top:max(8px,env(safe-area-inset-top))}
 }
 @media(max-height:540px) and (min-width:761px) and (pointer:coarse){

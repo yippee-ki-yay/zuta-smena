@@ -155,6 +155,7 @@ export class Contacts {
   private readonly orientation = new Quaternion()
   private readonly arm = new Vector3()
   private readonly normal = new Vector3()
+  private speed = 0
   private frame = 0
   private clock = 0
 
@@ -225,7 +226,8 @@ export class Contacts {
       this.origin.add(local)
       this.body.setTranslation(ZERO, true)
     }
-    const p = this.body.translation()
+    const p = this.body.translation(), v = this.body.linvel()
+    this.speed = Math.hypot(v.x, v.z)
     this.frame++
     for (const [id, hit] of this.lastHit) if (this.clock - hit.time > IMPACT_INTERVAL) this.lastHit.delete(id)
     let n = 0, changed = false
@@ -264,8 +266,9 @@ export class Contacts {
   private activate(c: Obstacle) {
     let proxy = this.proxies.get(c.id)
     // Streaming changes the ends of runs. Bins tip over and become
-    // shorter and wider while retaining their object IDs.
-    if (proxy && !sameShape(proxy.source, c)) {
+    // shorter and wider while retaining their object IDs. A signpost is
+    // only free to move once the car is fast enough to break it.
+    if (proxy && (!sameShape(proxy.source, c) || !!proxy.body !== this.movable(c))) {
       this.remove(proxy)
       proxy = undefined
     }
@@ -274,6 +277,10 @@ export class Contacts {
     proxy.seen = this.frame
     proxy.reported = undefined
     return proxy
+  }
+
+  private movable(c: Obstacle) {
+    return c.kind !== 'wall' && !!c.mass && c.mass > 0 && this.speed >= (c.snap ?? 0)
   }
 
   private insert(c: Obstacle) {
@@ -307,7 +314,7 @@ export class Contacts {
       }
     }
     let body: RAPIER.RigidBody | undefined
-    if (c.kind !== 'wall' && c.mass && c.mass > 0) {
+    if (c.kind !== 'wall' && c.mass && this.movable(c)) {
       body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setGravityScale(0)
           .enabledTranslations(true, false, true).enabledRotations(false, true, false),

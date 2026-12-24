@@ -43,7 +43,6 @@ svg{display:block;flex-shrink:0}
 #hud:after{background:linear-gradient(0deg,rgb(9 14 18 / .39),transparent min(235px,32%));z-index:-1}
 #hud.clean>:not(#notices),#hud.clean:before,#hud.clean:after{display:none!important}
 #hud button,#hud a{pointer-events:auto}
-.badge{position:absolute;top:max(var(--pad),env(safe-area-inset-top));left:var(--minimap-left);filter:drop-shadow(0 2px 3px #0b162753) drop-shadow(0 1px 8px #10203d38)}
 .wordmark{font:italic 800 33px/.98 var(--display);display:inline-flex;align-items:center;letter-spacing:-.6px;white-space:nowrap;color:#fff}
 .wordmark i{color:#ffbf24;font:inherit}
 .wordmark svg{height:.72em;color:#ffbf24;margin-right:.21em}
@@ -109,7 +108,6 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
 @media(max-width:760px),(pointer:coarse) and (max-height:620px){
   :root{--pad:14px;--minimap-bottom:calc(22px + env(safe-area-inset-bottom))}
   #keytips{display:none}
-  .badge{top:max(17px,env(safe-area-inset-top))}
   .wordmark{font-size:24px}
   .switches{gap:6px;top:max(12px,env(safe-area-inset-top))}
   .switches .square,.switches #time{height:33px}

@@ -28,6 +28,9 @@ interface Movable {
   z: number
   /** Omit mass for an immovable object. */
   mass?: number
+  /** Something fixed to the pavement: stands firm against a car slower than
+   * this many m/s, and breaks off its mount when hit any faster. */
+  snap?: number
   vx?: number
   vz?: number
   spin?: number

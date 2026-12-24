@@ -236,6 +236,8 @@ const footprints={
   parking:[.41,.42,2.46],repair:[1.22,1.49,1.25],
 }
 type Prop=keyof typeof footprints
+/** Kilograms the car feels as each one breaks off its mount. */
+const weights:Record<Prop,number>={cabinet:110,courier:90,bike:22,parking:65,repair:40}
 const sizes=Object.keys(footprints) as Prop[]
 
 // Only a handful of anchored details in front of the school, restaurant and
@@ -244,7 +246,9 @@ const forecourt:[number,number,number,Prop][]=[
   [5.26,3.79,-.49,'courier'],[14.9,2.78,1.42,'cabinet'],[-4.81,4.39,.12,'bike'],
 ]
 interface Placement {
-  add:(x:number,y:number,z:number,heading:number,w:number,d:number,h:number)=>void
+  /** Called before anything of a new object is drawn. */
+  begin:()=>void
+  add:(x:number,y:number,z:number,heading:number,w:number,d:number,h:number,mass:number)=>void
   inside:(x:number,z:number)=>boolean
   clear:(x:number,z:number,margin:number)=>boolean
   ground:(x:number,z:number)=>number
@@ -266,6 +270,7 @@ export class Sidewalk {
   private place(x:number,z:number,yaw:number,prop:Prop,seed:number){
     const y=this.site.ground(x,z),rng=random(seed)
     const [w,d,h]=footprints[prop]
+    this.site.begin()
     const f=frame(this.model,this.labels,this.signs,x,y,z,yaw)
     const shadow=(r:number,t:number):P=>{
       const [a,,b]=f.p(r,0,t)
@@ -280,7 +285,7 @@ export class Sidewalk {
       case 'repair':repairs(f);break
     }
     this.counts[prop]++
-    this.site.add(x,y,z,yaw,w,d,h)
+    this.site.add(x,y,z,yaw,w,d,h,weights[prop])
   }
   offer(x:number,z:number,heading:number,seed:number,marked:boolean){
     const {site}=this

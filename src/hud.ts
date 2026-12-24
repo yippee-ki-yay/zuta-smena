@@ -1,4 +1,4 @@
-import {icon,button,logo,type Icon} from './icons'
+import {icon,button,type Icon} from './icons'
 import {segments} from './segments'
 import type {Action} from './input'
 import type {VehicleState} from './physics'
@@ -30,7 +30,6 @@ export class Hud {
   private speedEl:HTMLElement
   constructor(public root:HTMLElement,private command:(cmd:Action)=>void){
     root.innerHTML=`
-      <div class="badge">${logo}</div>
       <div class="switches">
         <div role="group" aria-label="Driving tools">
           <time id="time" datetime="22:00">${icon('moon')}<span class="assistive">22:00</span>${segments('22:00')}</time>

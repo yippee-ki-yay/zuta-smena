@@ -2,7 +2,7 @@ import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
 import * as T from 'three'
 import type {Block,City} from './city'
-import {type XZ,type XYZ,random,clamp,d2Seg,onSeg,CURB,mix} from './geo'
+import {type XZ,random,clamp,d2Seg,onSeg,CURB,mix} from './geo'
 import {Builder,UP,type P} from './mesh'
 import {addBatch,geometry} from './materials'
 import type {Collider,Impact} from './physics'
@@ -15,6 +15,8 @@ import {noviClear,noviBoxes} from './landmarks/novi.sites'
 import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
 import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
+import {Breakables,type Car,type Fixture,type Part} from './breakables'
+import {enamel} from './city-surfaces'
 const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
 const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
 type Litter={id:string;motionId:number;x:number;y:number;z:number;vx:number;vz:number;spin:number;a:number;tip:number;fall:number;idle:number}
@@ -120,6 +122,15 @@ function planter(m:Builder,x:number,y:number,z:number,a:number,rng:()=>number){
     if(i%2===1)m.box(q[0],q[1]+h-.02,q[2],.14,.11,.1,i>2?0xe2546a:0xf2a6a3,a)
   }
 }
+type Post=Exclude<Collider,{kind:'wall'}>
+/** About 11 km/h. A nudge while parking leaves the sign where it is. */
+const snapSpeed=3
+function moving(source:T.Material){
+  const copy=source.clone()
+  copy.onBeforeCompile=source.onBeforeCompile
+  copy.customProgramCacheKey=source.customProgramCacheKey
+  return copy
+}
 function shadeTexture(){
   const c=document.createElement('canvas')
   c.width=c.height=128
@@ -146,27 +157,39 @@ function binShape(){
 }
 export class StreetLife {
   private shade=new T.MeshBasicMaterial({map:shadeTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,toneMapped:false})
-  private populated=new WeakMap<Block,{root:T.Group;bins:Litter[]}>()
+  private populated=new WeakMap<Block,{root:T.Group;bins:Litter[];fixtures:Breakables}>()
   private bins=new Map<string,Litter>()
   private nextBin=0
   private binBatch:T.InstancedMesh
   private temp=new T.Object3D()
+  /** Broken pieces tumble, so like the bins they need their own material. */
+  private loose:T.Material
   constructor(private city:City){
     // Only the collision-enabled bins move. Keep their velocity attribute
     // out of the material shared by the otherwise stationary street mesh.
-    const street=city.palette.streets,finish=street.clone()
-    finish.onBeforeCompile=street.onBeforeCompile
-    finish.customProgramCacheKey=street.customProgramCacheKey
+    const street=city.palette.streets,finish=moving(street)
     this.binBatch=new T.InstancedMesh(binShape(),finish,205)
     this.binBatch.userData.motionIds=new Int32Array(this.binBatch.instanceMatrix.count)
     this.binBatch.count=0;this.binBatch.frustumCulled=false
     this.binBatch.castShadow=true;this.binBatch.receiveShadow=true
     city.scene.add(this.binBatch)
+    this.loose=moving(street)
+    // Compile the shaders of the pieces with the rest of the street. The
+    // first sign to be knocked down would otherwise hold up a frame.
+    const blank=new T.CanvasTexture(document.createElement('canvas'))
+    for(const material of [this.loose,enamel(city.palette,blank)]){
+      const b=new Builder()
+      b.tri([0,0,0],[0,0,0],[0,0,0],0xffffff,0,UP)
+      const warm=addBatch(city.scene,b.finish(),material,true)!
+      warm.frustumCulled=false;warm.userData.motionRoot=true
+    }
   }
   private decorate(block:Block){
     const {ox,oz}=block,roads=this.city.roads,signs=new Signs(this.city.palette)
     const m=new Builder(),labels=new Builder(),dark=new Builder()
     const bins:Litter[]=[],slots=new Set<string>()
+    const fixtures:Fixture[]=[]
+    let from=[0,0,0]
     const rng=random(2945+ox*17+oz)
     const inside=(x:number,z:number)=>x>=ox&&x<ox+512&&z>=oz&&z<oz+512
     const own=(x:number,z:number)=>Math.floor(x/2.25)+'|'+Math.floor(z/2.25)
@@ -174,12 +197,23 @@ export class StreetLife {
     const prefix='f'+ox+'_'+oz+':'
     let counter=0
     const pole=(x:number,y:number,z:number,h:number,r:number)=>{
-      block.addWall({kind:'pole',id:prefix+counter++,x,y,z,height:h,radius:r})
+      const wall:Post={kind:'pole',id:prefix+counter++,x,y,z,height:h,radius:r}
+      block.addWall(wall)
       slots.add(own(x,z));if(r<3)contact(dark,x,y,z,.56+r*2,.56+r*2)
+      return wall
     }
     const box=(x:number,y:number,z:number,a:number,w:number,l:number,h:number)=>{
-      block.addWall({kind:'box',id:prefix+counter++,x,y,z,width:w,length:l,height:h,heading:a})
+      const wall:Post={kind:'box',id:prefix+counter++,x,y,z,width:w,length:l,height:h,heading:a}
+      block.addWall(wall)
       slots.add(own(x,z));contact(dark,x,y,z,w,l)
+      return wall
+    }
+    // Everything drawn between begin() and breaks() comes away in one piece.
+    const begin=()=>{from=[m,labels,dark].map(b=>b.indices.length)}
+    const breaks=(wall:Post,mass:number)=>{
+      wall.mass=mass;wall.snap=snapSpeed
+      const parts=[m,labels,dark].map((b,i):Part=>[from[i],b.indices.length-from[i]])
+      fixtures.push({wall,parts})
     }
     const clear=(x:number,z:number,offset:number)=>{
       if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z))||slots.has(own(x,z)))return false
@@ -265,9 +299,9 @@ export class StreetLife {
           break
         }
         case 4:
-          bench(m,x,y,z,a+Math.PI*.5);box(x,y,z,a+Math.PI*.5,1.81,.58,.86);break
+          begin();bench(m,x,y,z,a+Math.PI*.5);breaks(box(x,y,z,a+Math.PI*.5,1.81,.58,.86),60);break
         case 5:addBin(x,z);break
-        case 6:signpost(m,x,y,z,.84,.069);pole(x,y,z,.84,.08);break
+        case 6:begin();signpost(m,x,y,z,.84,.069);breaks(pole(x,y,z,.84,.08),38);break
         case 8:{
           const p=right(a,.77)
           kiosk(m,labels,signs,x+p[0],y,z+p[1],a);box(x+p[0],y,z+p[1],a,1.83,3.44,2.73)
@@ -284,10 +318,12 @@ export class StreetLife {
         const {x,z}=onSeg(s,exit.t,side*(s.road.width*.5+margin))
         if(!clear(x,z,1.08))continue
         const y=yAt(x,z)
+        begin()
         signpost(m,x,y,z,3.06,.061)
-        pole(x,y,z,3.06,.067)
+        const post=pole(x,y,z,3.06,.067)
         const [u,v]=right(a,0,-.08)
         signQuad(labels,x+u,y+2.74,z+v,2.48,.62,a,signs.taxiZone())
+        breaks(post,36)
         break
       }
     }
@@ -317,9 +353,11 @@ export class StreetLife {
               signQuad(labels,x,y+2.38,z,2.1,.4,a,signs.board(r.name))
             }
           }else if(n.signal&6){
+            begin()
             signpost(m,x,y,z,3.01)
-            pole(x,y,z,3,.042)
+            const post=pole(x,y,z,3,.042)
             signQuad(labels,x,y+2.72,z,.72,.72,a,signs.icon(n.signal&4?'stop':'cross'))
+            breaks(post,28)
           }
         }
       }
@@ -356,13 +394,16 @@ export class StreetLife {
         const p=onSeg(s,Math.min(7.7,s.length*.5)/s.length,r.width*.5+1)
         if(clear(p.x,p.z,.28)){
           const y=yAt(p.x,p.z)
-          signpost(m,p.x,y,p.z,2.84);pole(p.x,y,p.z,2.88,.04)
+          begin()
+          signpost(m,p.x,y,p.z,2.84)
+          const post=pole(p.x,y,p.z,2.88,.04)
           signQuad(labels,p.x,y+2.66,p.z,2.24,.395,s.angle,signs.board(r.name))
+          breaks(post,28)
         }
       }
     }
     const detail=new Sidewalk(m,labels,signs,dark,{
-      add:box,inside,clear,ground:yAt,paving:(x,z)=>inside(x,z)&&block.sample(x,z)===1
+      begin,add:(x,y,z,a,w,d,h,mass)=>breaks(box(x,y,z,a,w,d,h),mass),inside,clear,ground:yAt,paving:(x,z)=>inside(x,z)&&block.sample(x,z)===1
     })
     for(const s of segments){
       const road=s.road
@@ -378,14 +419,18 @@ export class StreetLife {
     }
     const root=new T.Group()
     root.name='Streetscape'
-    addBatch(root,m.finish(),this.city.palette.streets,true)
+    const solid=addBatch(root,m.finish(),this.city.palette.streets,true)
+    let print:T.Mesh|undefined,loosePrint:T.Material|undefined
     if(labels.size){
-      block.materials.push(signs.finish())
-      addBatch(root,labels.finish(),signs.material,true)
+      // Copied before the sheet is cropped and handed to the block to free.
+      loosePrint=moving(signs.material)
+      block.materials.push(signs.finish(),loosePrint)
+      print=addBatch(root,labels.finish(),signs.material,true)
     }
-    addBatch(root,dark.finish(),this.shade,false,false)
+    const shadow=addBatch(root,dark.finish(),this.shade,false,false)
     block.root.add(root)
-    return {root,bins}
+    return {root,bins,fixtures:new Breakables(root,block,fixtures,[
+      {mesh:solid,material:this.loose},{mesh:print,material:loosePrint},{mesh:shadow}])}
   }
   collide(x:number,z:number,r:number,out:Collider[]){
     for(const b of this.bins.values())if(Math.abs(b.x-x)<r+1&&Math.abs(b.z-z)<r+1){
@@ -395,6 +440,7 @@ export class StreetLife {
   impacts(events:Impact[]){
     for(const e of events){
       if(typeof e.id!=='string')continue
+      if(e.vx||e.vz)for(const block of this.city.tiles.values())if(this.populated.get(block)?.fixtures.hit(e))break
       const b=this.bins.get(e.id)
       if(!b)continue
       b.vx=clamp(e.vx,-19,19);b.vz=clamp(e.vz,-19,19)
@@ -402,7 +448,7 @@ export class StreetLife {
       b.spin=clamp(e.spin+e.speed*.15,-5,5)
     }
   }
-  update(dt:number,p:XYZ){
+  update(dt:number,p:Car){
     const pool=this.binBatch
     this.bins.clear();pool.count=0
     for(const b of this.city.tiles.values()){
@@ -412,6 +458,7 @@ export class StreetLife {
         detail=this.decorate(b);this.populated.set(b,detail)
       }
       detail.root.visible=b.distance<265
+      detail.fixtures.update(dt,p,this.city.roads.ground)
       for(const bin of detail.bins){
         if((p.x-bin.x)**2+(p.z-bin.z)**2>160**2)continue
         if(pool.count>=pool.instanceMatrix.count)break

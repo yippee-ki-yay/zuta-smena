@@ -97,6 +97,12 @@ export class Buckets<T> {
       else this.cells.set(k,[item])
     }
   }
+  remove(item:T) {
+    for(const cell of this.cells.values()){
+      const i=cell.indexOf(item)
+      if(i>=0)cell.splice(i,1)
+    }
+  }
   at(x:number,z:number) {return this.cells.get(this.key(x,z))||this.empty}
   within(x:number,z:number,r:number) {
     const s=this.size,a=Math.floor((x-r)/s),b=Math.floor((x+r)/s),c=Math.floor((z-r)/s),d=Math.floor((z+r)/s)
