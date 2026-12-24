@@ -1,5 +1,6 @@
 import {prepareWest,westHeight} from './branko-west'
 import {eastHeight} from './savamala'
+import {raiseAutokomanda} from './autokomanda'
 import {closestT,d2Seg,mix,type Roads,type Road,type RoadNode,type Segment,type XYZ} from '../geo'
 
 // Straight cuts next to an underpass keep its crossing road at the terrain height.
@@ -87,6 +88,7 @@ export function adjustProfiles(roads:Roads){
   river(roads,593948550,95.5,203,208)
   river(roads,593948551,95.5,208,165)
   prepareWest(roads)
+  raiseAutokomanda(roads)
   // Preserve exact heights at forks on the approaches. An OSM way can be
   // split in the middle of a carrying span, e.g. on the east bank at Branko.
   for(const r of roads.roads){

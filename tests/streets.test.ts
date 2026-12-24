@@ -128,19 +128,16 @@ test('The service lane of Dvadeset sedmog marta runs between two wings and under
   })
 })
 
-test('The viaduct rail above the Autokomanda link keeps its foot over a car on the link',()=>{
-  const walls:Collider[]=[]
-  const deck=roads.roads.find(r=>r.id===41411820)!
-  for(const s of deck.segments.slice(1,4))level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),c=>walls.push(c))
-  const side=walls.filter(w=>w.kind==='wall'&&/_-1b?$/.test(String(w.id)))
-  assert.deepEqual(side.map(w=>w.id),['deck41411820_1_-1','deck41411820_2_-1','deck41411820_2_-1b','deck41411820_3_-1'])
-  const [,low,high]=side
-  if(low.kind!=='wall'||high.kind!=='wall')throw Error()
-  // The link crosses under the upper half. A Yugo is 1.39 m tall and the
-  // lane sweep counts anything below 1.56 m.
-  assert.ok(high.y-roads.land.at(523.4,2269.2)>1.65)
-  const link=roads.roads.find(r=>r.id===721914241)!
-  for(const s of link.segments)for(const [x,z] of [[low.x1,low.z1],[low.x2,low.z2]]){
-    assert.ok(d2Line(x,z,s.a,s.b)>4**2)
+test('Viaduct rails at Autokomanda keep their feet over cars on the roads below',()=>{
+  const rails=(id:number,from:number,to:number)=>{
+    const walls:Collider[]=[]
+    for(const s of roads.byId.get(id)!.segments.slice(from,to))level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),c=>walls.push(c))
+    return walls.filter(w=>w.kind==='wall'&&String(w.id).startsWith('deck'))
   }
+  // The raised flyover carries whole rails, a lorry's height over the link.
+  const high=rails(41411820,1,4)
+  assert.ok(high.length>=6&&high.every(w=>!/b$/.test(String(w.id))))
+  for(const w of high)if(w.kind==='wall')assert.ok(w.y-roads.land.at(w.x1,w.z1)>4.5,String(w.id))
+  // A slip road that comes down across another still needs its rail in two.
+  assert.deepEqual(rails(23786369,5,6).filter(w=>/_-1b?$/.test(String(w.id))).map(w=>w.id),['deck23786369_5_-1','deck23786369_5_-1b'])
 })

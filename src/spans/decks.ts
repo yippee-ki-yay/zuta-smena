@@ -1,6 +1,7 @@
 import {closestT,d2Seg,mix,type Segment,type Roads} from '../geo'
 import {Builder} from '../mesh'
 import {cuts} from './profiles'
+import {bank,banks} from './autokomanda'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {tunnel} from './tunnels'
 
@@ -121,7 +122,8 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
   const left=s.road.one?inner:outer
   flat(m,p,-half-left,half+outer,.013,-.09,l+.09,0xffffff,4)
   flat(m,p,-half-left+.46,half+outer-.46,-depth,0,l,0x736f69)
-  if(local)supports(s,r,p,m,add,half)
+  if(banks.has(s))bank(s,r,p,m,add,-half-left,half+outer)
+  else if(local)supports(s,r,p,m,add,half)
   for(const k of [-1,1]){
     const median=k<0&&s.road.one,w=k>0?outer:left
     const edge=half*k,side=(half+w)*k

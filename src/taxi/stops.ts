@@ -125,7 +125,7 @@ export const stops:TaxiStop[]=[
   {id:'vmc',title:'Vojnomedicinski centar Karaburma',street:'Dragoslava Srejovića',x:2771.59,z:-442.48,heading:1.93797,district:'Karaburma'},
   {id:'dz-karaburma',title:'Dom zdravlja Karaburma',street:'Pana Đukića',x:4059.96,z:-408.24,heading:0.06487,district:'Karaburma'},
   // Voždovac
-  {id:'autokomanda',title:'Autokomanda',street:'Bulevar oslobođenja',x:523.66,z:2312.34,heading:0.22208,district:'Voždovac'},
+  {id:'autokomanda',title:'Autokomanda',street:'Surdulička',x:431.96,z:2231.47,heading:0.21986,district:'Voždovac'},
   {id:'dusanovac',title:'Dušanovačka pijaca',street:'Vojvode Skopljanca',x:1468.05,z:2825.34,heading:5.69581,district:'Voždovac'},
   {id:'vozdovac',title:'Pijaca Voždovac',street:'Bajronova',x:883.02,z:3374.79,heading:4.28588,district:'Voždovac'},
   {id:'opstina',title:'Opština Voždovac',street:'Ustanička',x:1338.68,z:2494.35,heading:5.12093,district:'Voždovac'},
