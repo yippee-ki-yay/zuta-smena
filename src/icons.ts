@@ -5,6 +5,9 @@ const art={
  tape:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 19l2-3h10l2 3"/><circle cx="8" cy="10.5" r="2"/><circle cx="16" cy="10.5" r="2"/><path d="M8 12.5h8"/>',
 
  sound:'<path d="M3 9v6h4l5 4V5L7 9H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+ voice:'<path d="M4 4h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 16h-8l-5 5v-5H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 4ZM7 8.5h10M7 12h6"/>',
+ blur:'<circle cx="16" cy="12" r="6"/><path d="M2 7h7M1 12h6m-5 5h7"/>',
+ keys:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9.5h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M7 14.5h10"/>',
  mute:'<path d="M3 9v6h4l5 4V5L7 9H3zm13 1 5 5m0-5-5 5"/>',
  sun:'<circle cx="12" cy="12" r="4.4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.3 4.3l2.1 2.1m11.2 11.2 2.1 2.1m0-15.4-2.1 2.1M6.4 17.6l-2.1 2.1"/>',
  sunset:'<path d="M2 17h20M5 20h14m-5-6a4 4 0 1 0-6 0M2 11h1.5m17 0H22M5 5l1.5 1.5M19 5l-1.5 1.5M12 2v3"/>',

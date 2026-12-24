@@ -1,4 +1,4 @@
-import {icon,button,logo} from './icons'
+import {icon,button,logo,type Icon} from './icons'
 import {$,cameras} from './hud'
 import {times,type View} from './view'
 import type {Transmission} from './physics'
@@ -28,7 +28,7 @@ const extraKeys=[
 ]
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
-const check=(id:string,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/><span>${name}</span></label>`
+const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
 export const defaults:Preferences={transmission:'auto',quality:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
 export function settings():Preferences{
   try{
@@ -57,7 +57,7 @@ export class Menu {
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
         <button id="showMap" class="subtle">${icon('map',18)} City map</button>
         <button id="showShop" class="subtle">${icon('shop',18)} Žika’s shop</button></div>
-      <div id="career" hidden><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button></div>
+      <div id="career" hidden><i>${icon('person',19,2.1)}</i><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button></div>
       <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
       <div class="tab-page">
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
@@ -65,8 +65,8 @@ export class Menu {
         <div class="setting"><span>Camera</span>${choices('viewChoices',cameras)}</div>
         <div class="setting"><span>Time of day</span>${choices('timeChoices',times)}</div>
         <div class="setting"><span>Graphics</span>${choices('qualityChoices',profiles)}</div>
-        <div class="toggles">${check('muteAudio','Sound')}${check('voices','Voices')}${check('motionBlur','Motion blur')}${check('toggleTips','Key hints')}</div>
-        <div class="extras-row"><button id="free" class="subtle">${icon('car',17)} Free drive</button><button id="photo" class="subtle">${icon('download',17)} Save a photo</button></div>
+        <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}</div>
+        <div class="extras-row"><button id="free" class="subtle">${icon('car',20)} Free drive</button><button id="photo" class="subtle">${icon('download',20)} Save a photo</button></div>
       </div>
       <div class="tab-page" hidden>
         <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
