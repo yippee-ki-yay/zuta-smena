@@ -23,7 +23,7 @@ Open [the local game](http://127.0.0.1:5173/). For the optimized local build, ru
 
 ## First trip
 
-1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the left by the side mirror. Press **Enter** or tap **Accept** for Mila.
+1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
 3. After she boards, you have two and a half minutes to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 

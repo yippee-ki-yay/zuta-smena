@@ -690,6 +690,7 @@ async function run(){
       display.turn+=dt*.45
       const below=innerWidth<=760
       view.present(stageFor(display.angle,display.turn,below?.6:Math.min(450,innerWidth*.46)/innerWidth,below))
+      phone.stow()
     }
     // Nobody gets in or out while the driver is at the counter.
     const passing=menuState==='shop'?0:dt

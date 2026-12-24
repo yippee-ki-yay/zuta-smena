@@ -559,8 +559,8 @@ async function inspect({ hz, shots, aspect }) {
       check(m.leftScreenAngle < 12, gesture + ': visible sideways fold at the watch')
       check(arms.left.hand.morphTargetInfluences[6] > 0.99, gesture + ': horn fingers not extended')
     }
-    if (arms.left.hand.morphTargetInfluences[4] >= 0.99) {
-      check(m.leftScreenAngle < 15 && m.leftFlexion < 18, gesture + ': awkward phone tap')
+    if (arms.right.hand.morphTargetInfluences[4] >= 0.99) {
+      check(projectedBend(arms.right) < 15 && m.rightFlexion < 18, gesture + ': awkward phone tap')
     }
     if (cig?.visible) transforms.cigarette = cig
     const pose = {}
@@ -758,7 +758,7 @@ async function inspect({ hz, shots, aspect }) {
   any('lock', f => f.steer < 0.003 - PARK_LOCK)
   for (const i of [0, 1]) any('lock', f => f.regrip[i] > 0.3)
   for (const p of ['accept', 'decline', 'phone-turn', 'phone-right-turn'])
-    any(p, f => f.left[4] > 0.95 && f.metrics.leftHandPhoneGap < 1)
+    any(p, f => f.right[4] > 0.95 && f.metrics.rightHandPhoneGap < 1)
   for (const k of ['horn', 'stalk-horn', 'phone-horn', 'horn-turn', 'horn-right-turn']) any(k, f => f.horn > 0.95)
   any('parking', f => f.brake > 0.95)
   for (const k of ['brake-shift', 'ignition-shift']) any(k, f => f.right[1] > 0.95 && f.gesture === 'shift')

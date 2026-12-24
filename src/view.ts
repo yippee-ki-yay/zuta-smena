@@ -256,16 +256,16 @@ export class View {
     this.tilt=0
   }
   // Recorded drives aim the view at a gaze target in the windscreen; the
-  // player drags instead. A broad centre and a resting zone over the phone
-  // and wheel keep the controls steady.
+  // player drags instead. A broad centre and a resting zone over the wheel
+  // and phone keep the controls steady.
   look(x:number,y:number){
     if(this.portrait||this.consoleView||this.lookingBack)return
     const side=x*2-1,up=y*2-1
     const axis=(v:number,dead:number)=>Math.sign(v)*clamp((Math.abs(v)-dead)/(1-dead))**1.26
     let turn=axis(side,.103),pitch=axis(up,.138)
     if(this.inCabin){
-      const phone=.5-.60/this.camera.aspect
-      const panel=clamp((y-.43)/.114)*clamp((x-phone+.21)/.075)*clamp((.691-x)/.095)
+      const phone=.5+.60/this.camera.aspect
+      const panel=clamp((y-.43)/.114)*clamp((x-.309)/.095)*clamp((phone+.21-x)/.075)
       turn*=1-panel
       pitch*=1-panel
     }

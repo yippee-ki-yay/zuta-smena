@@ -1,5 +1,5 @@
 /* The head of an old petrol pump: enamel, a red band and counter windows. */
-#pump{position:absolute;right:max(24px,9vw);top:44%;transform:translateY(-50%);display:grid;min-width:290px;padding:0 0 8px;overflow:hidden;color:#1b2326;background:linear-gradient(100deg,#fffaf0,#efe5cd 60%,#d9ccad);border-radius:12px 12px 5px 5px;box-shadow:0 0 0 2px #16181a,inset 0 0 0 1px #fff,0 8px 22px #0008;z-index:4}
+#pump{position:absolute;right:max(24px,9vw);top:36%;transform:translateY(-50%);display:grid;min-width:290px;padding:0 0 8px;overflow:hidden;color:#1b2326;background:linear-gradient(100deg,#fffaf0,#efe5cd 60%,#d9ccad);border-radius:12px 12px 5px 5px;box-shadow:0 0 0 2px #16181a,inset 0 0 0 1px #fff,0 8px 22px #0008;z-index:4}
 #pump[hidden]{display:none}
 #pump header{display:flex;align-items:center;gap:8px;margin-bottom:4px;padding:11px 14px 10px;font:italic 800 23px/1 var(--display);color:#fff;background:linear-gradient(#cf3524,#a92113)}
 #pump header small{margin-left:auto;font:700 16px/1 var(--display)}

@@ -150,8 +150,8 @@ export class ArmJoint {
       elbow.copy(wrist).add(pivot)
     }
     if (sign < 0) {
-      // The dash phone projects over the upper left of the wheel.
-      // Keep the forearm underneath when reaching across the horn.
+      // Keep the forearm low, out of the driver's view of the road and
+      // the door mirror, when reaching across the horn.
       const near = (1 - smoothstep(elbow.z, -0.035, 0.061)) * (1 - smoothstep(elbow.x, -0.543, -0.459))
       const cap = 0.757 - 0.024 * smoothstep(wrist.y, 0.84, 0.903)
       const dy = elbow.y - near * softPlus(elbow.y - cap, 0.021) - wrist.y

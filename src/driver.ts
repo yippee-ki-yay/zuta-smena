@@ -321,34 +321,36 @@ export class Driver {
     this.cigarette.paper(fine)
   }
   tapPhone(position: T.Vector3, q: T.Quaternion) {
-    if (this.held || this.push > 0.08 || this.tapTime < 0.78 || this.controls.reach > 0.12) return
+    const { controls } = this
+    if (this.current || this.relaxed > 0 || this.brakeReach > 0.08 || controls.start > 0 || this.tapTime < 0.78) return
     this.tapTime = 0
-    this.tapOrientation.copy(q).multiply(new T.Quaternion().setFromEuler(new T.Euler(0.67, -0.168, -0.849, 'YXZ')))
-    // Measure back from the fingertip, including the left-hand reflection.
+    this.tapOrientation.copy(q).multiply(new T.Quaternion().setFromEuler(new T.Euler(0.67, 0.34, 0.849, 'YXZ')))
+    // Measure back from the tip of the right index finger.
     this.tapNormal.set(0, 0, 1).applyQuaternion(q)
-    this.tapPos.set(-0.004, 0.037, -0.081).applyQuaternion(this.tapOrientation).negate().add(position)
+    this.tapPos.set(0.004, 0.037, -0.081).applyQuaternion(this.tapOrientation).negate().add(position)
   }
   private reachPhone(dt: number) {
     if (this.tapTime >= 1) return 0
     // Interrupt early taps by reversing the same path at the same
     // extension. The old fixed timestamp jumped straight to mid-return.
-    const priority = this.held > 0 || this.controls.operating
+    const priority = !!this.current || this.controls.brake > 0
     if (priority && this.tapTime < 0.296) this.tapTime = 0.435 + (0.366 - this.tapTime) * (0.381 / 0.356)
     const t = (this.tapTime += dt * (priority ? 1.12 : 1))
     const amount = blend(t, 0.01, 0.366) * (1 - blend(t, 0.435, 0.816))
     const reach = blend(amount, 0.2, 1),
-      open = this.left.release(amount)
+      open = this.right.release(amount)
     const press = blend(t, 0.296, 0.383) * (1 - blend(t, 0.405, 0.508))
-    const { hand } = this.left
+    const { hand } = this.right
     hand.position.lerp(this.tapPos, reach)
     hand.position.addScaledVector(this.tapNormal, 0.014 * reach * (1 - press))
     const arc = Math.sin(reach * Math.PI)
-    hand.position.z += 0.06 * arc
-    hand.position.x += 0.07 * arc
-    hand.position.y += 0.02 * arc
+    // Come round the near edge of the handset, below the glass.
+    hand.position.z += 0.1 * arc
+    hand.position.x -= 0.05 * arc
+    hand.position.y -= 0.05 * arc
     hand.quaternion.slerp(this.tapOrientation, reach)
     const shape = blend(reach, 0, 0.83)
-    this.left.shape((1 - shape) * open, 0, 0)
+    this.right.shape((1 - shape) * open, 0, 0)
     hand.morphTargetInfluences![4] = shape
     return blend(t, 0.018, 0.253) * (1 - blend(t, 0.52, 0.91))
   }
@@ -482,29 +484,31 @@ export class Driver {
     // gearbox or horn command remains buffered through that handoff.
     const waitForRight = this.right.repositioning
     const waitForLeft = this.left.repositioning || smoke.away
+    // The right hand comes back from the phone before it does anything else.
+    const tapping = this.tapTime < 0.82
     e.update(
       s,
       dt,
-      waitForRight || smoke.away || this.tapTime < 0.74 || this.push > 0.045 || this.held > 0,
-      waitForLeft || !!this.current || this.brakeReach > 0
+      waitForRight || smoke.away || this.push > 0.045 || this.held > 0,
+      waitForLeft || tapping || !!this.current || this.brakeReach > 0
     )
-    const free = !waitForRight && !smoke.away && this.tapTime >= 0.636 && e.reach < 0.06
+    const free = !waitForRight && !smoke.away && e.reach < 0.06
     if (!s.horn && free) this.held = Math.max(0, this.held - dt)
     if (this.push === 0) this.strokeTime = this.left.hornDuration
     this.push = clamp(this.push + dt * (this.held && free ? 1 / this.strokeTime : -3.02), 0, 1)
     this.relaxed = clamp(
-      this.relaxed + dt * (s.cockpit && s.inspecting && Math.abs(s.speed) < 2.5 ? 2.75 : -2.92),
+      this.relaxed + dt * (s.cockpit && s.inspecting && !tapping && Math.abs(s.speed) < 2.5 ? 2.75 : -2.92),
       0,
       1
     )
     // Let the brake operate immediately while the right hand finishes a
     // shift or releases the radio. Never switch poses while still extended.
-    const brakeTarget = waitForLeft || this.current || e.start > 0 ? 0 : e.brake
+    const brakeTarget = waitForLeft || tapping || this.current || e.start > 0 ? 0 : e.brake
     this.brakeReach += clamp(brakeTarget - this.brakeReach, -3.26 * dt, 3.58 * dt)
     // Only the free hand may move to a fresh grip. Without this
     // interlock, both palms can lift off halfway through a tight turn.
-    const leftBusy = smoke.away || this.push > 0 || e.reach > 0.01 || this.tapTime < 0.82
-    const rightBusy = !!this.current || this.relaxed > 0.12 || this.brakeReach > 0.1 || e.start > 0.05
+    const leftBusy = smoke.away || this.push > 0 || e.reach > 0.01
+    const rightBusy = tapping || !!this.current || this.relaxed > 0.12 || this.brakeReach > 0.1 || e.start > 0.05
     const leftQueued = leftBusy || this.held > 0 || e.operating
     const rightQueued = rightBusy || e.brake > 0
     this.left.steer(dt, delta, angle, leftBusy && !waitForRight, !rightQueued && !waitForRight, rightQueued)
@@ -516,7 +520,6 @@ export class Driver {
       !leftQueued && !this.left.repositioning,
       leftQueued
     )
-    const tapping = smoke.away || waitForRight ? 0 : this.reachPhone(dt)
     this.left.controls(e)
     this.left.press(this.push)
     poseSmoke(this.left, smoke.draw, smoke.flick, smoke.snap, s.cockpit, smoke.inhale)
@@ -533,6 +536,7 @@ export class Driver {
       hand.quaternion.slerp(this.rotation, d)
       this.right.shape(open, 0, 0)
     }
+    const phone = waitForLeft ? 0 : this.reachPhone(dt)
     let focus = 0,
       yaw = 0,
       pitch = 0
@@ -568,7 +572,7 @@ export class Driver {
       focus = d
       yaw = 0.606
       pitch = 0.578
-    } else if (this.current && (!waitForLeft || this.elapsed > 0)) {
+    } else if (this.current && !tapping && (!waitForLeft || this.elapsed > 0)) {
       const { action, value } = this.current
       const gearshift = action === 'shift'
       const t = (this.elapsed += dt * (this.next?.action === 'shift' && !gearshift ? 1.21 : 1))
@@ -627,9 +631,9 @@ export class Driver {
         } else this.flush()
       }
     }
-    if (tapping > 0 && !focus) {
-      focus = tapping
-      yaw = -0.425
+    if (phone > 0 && !focus) {
+      focus = phone
+      yaw = 0.3
       pitch = 0.178
     }
     if (!focus && e.reach && e.which !== 'turn') {

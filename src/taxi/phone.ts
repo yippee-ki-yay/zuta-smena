@@ -26,20 +26,19 @@ function screenGeometry(width:number,height:number,radius:number){
   return geo
 }
 
-/** Retract the mount toward the windscreen on narrower displays.
- * The joint lifts over the forearm, then tips the lower corner out
- * of the way so the phone can sit below the driver's door mirror. */
+/** Over the radio, right of the wheel, where it leaves all three mirrors
+ * clear. On narrower displays the arm swings in towards the wheel. */
 export function placeHandset(root:T.Group,aspect=1.515){
-  const slide=Math.max(0,Math.min(1,(1.515-aspect)/.23))
-  root.position.set(-.613-.004*slide,.934+(.042-.048*slide)*slide,-.102-.053*slide)
-  root.rotation.set(-.256+.11*slide,.478+.22*slide,-.033-.13*slide,'YXZ')
+  const slide=Math.max(0,Math.min(1,(1.6-aspect)/.31))
+  root.position.set(-.08-.07*slide,.946+.02*slide,-.069)
+  root.rotation.set(-.3,-.5,.03,'YXZ')
 }
 
 function mount(parent:T.Group,face:T.Texture){
   const root=new T.Group(),plastic:T.BufferGeometry[]=[]
   root.name='VOZI dash mount'
   placeHandset(root)
-  root.scale.setScalar(.91)
+  root.scale.setScalar(.783)
   const block=(x:number,y:number,z:number,w:number,h:number,d:number,r:number,col:number)=>{
     const geom=new RoundedBoxGeometry(w,h,d,2,r)
     const c=new T.Color(col)
@@ -58,7 +57,7 @@ function mount(parent:T.Group,face:T.Texture){
   }
   block(0,-.108,-.007,.018,.014,.009,.003,0x211f1f)
   // The bracket runs back to the dashboard. A separate flexible lead
-  // curls around its underside and disappears under the trim.
+  // drops from the phone and disappears between the vents and the radio.
   root.updateMatrix()
   const local=(x:number,y:number,z:number)=>new T.Vector3(x,y,z).applyMatrix4(root.matrix.clone().invert())
   const pipe=(path:T.Vector3[],r:number,col:number)=>{
@@ -68,9 +67,9 @@ function mount(parent:T.Group,face:T.Texture){
     g.setAttribute('color',new T.BufferAttribute(colors,3))
     plastic.push(g)
   }
-  pipe([new T.Vector3(0,0,-.022),local(-.633,.878,-.245),local(-.636,.797,-.364),local(-.619,.805,-.47)],.010,0x222326)
-  pipe([new T.Vector3(0,-.109,-.007),new T.Vector3(.003,-.133,-.021),local(-.602,.584,-.257),
-    local(-.574,.535,-.322),local(-.57,.581,-.49)],.0029,0x17181c)
+  pipe([new T.Vector3(0,0,-.022),local(-.05,.925,-.19),local(-.02,.865,-.35),local(-.01,.785,-.475)],.010,0x222326)
+  pipe([new T.Vector3(0,-.109,-.007),new T.Vector3(.003,-.133,-.021),local(-.05,.68,-.2),
+    local(-.02,.6,-.33),local(-.02,.63,-.42)],.0029,0x17181c)
   const hardware=new T.Mesh(mergeGeometries(plastic),new T.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.18}))
   for(const g of plastic)g.dispose()
   coat(hardware.material,'rubber')
@@ -140,6 +139,8 @@ export class DashboardPhone{
     const point=new T.Vector3(yes?.014:-.0325,-.077,.001).applyMatrix4(root.matrix)
     this.car.arms.tapPhone(point,root.quaternion)
   }
+  /** Out of the way of the parts on show in the shop, until the next update. */
+  stow(){this.kit.root.visible=false}
   private position(){
     const {root,screen}=this.kit
     const v=this.view,cam=v.camera

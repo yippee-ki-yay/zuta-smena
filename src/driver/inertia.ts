@@ -29,7 +29,7 @@ class Spring {
   }
 }
 
-// The dash phone sits near the left screen edge on squarer monitors. Leave
+// The dash phone sits near the right screen edge on squarer monitors. Leave
 // enough clearance for simultaneous braking, lateral load and turn preview.
 export function cabinGain(aspect: number, height: number) {
   if (aspect < 1.29 || height < 610) return .72 // Compact phone

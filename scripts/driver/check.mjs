@@ -130,7 +130,7 @@ try {
     await page.keyboard.press('Enter')
     await pose(0.185, 'phone-reach')
     await pose(0.205, 'phone')
-    assert.ok(await page.evaluate(() => game.car.arms.left.hand.morphTargetInfluences[4] > 0.98))
+    assert.ok(await page.evaluate(() => game.car.arms.right.hand.morphTargetInfluences[4] > 0.98))
     await pose(0.206, 'phone-return')
     await pose(0.45)
     await page.keyboard.press('Backspace')
