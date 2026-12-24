@@ -3,7 +3,7 @@ import type { Contacts } from './contacts'
 import {
   clamp, DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, HALF_TRACK, MASS, Powertrain, RADIUS,
 } from './powertrain'
-import { Steering } from './steering'
+import { Steering, steeringLock } from './steering'
 import { DisplayPose } from './pose'
 import { Tyre } from './tyre'
 import { stock, type DriveInput, type Ground, type Setup, type Surface, type VehicleState } from './types'
@@ -13,6 +13,9 @@ const GRIP = { road: 0.92, paving: 0.82, grass: 0.54, water: 0.31 }
 const ROLLING = { road: 0.014, paving: 0.026, grass: 0.087, water: 0.26 }
 const TRAVEL = 0.106
 const WEIGHT = MASS * GRAVITY
+// Below this size, or slower than 25 km/h, a pothole only shakes the car.
+export const CRATER = 0.6
+const CRATER_SPEED = 7
 
 class Wheel {
   readonly tyre = new Tyre()
@@ -32,6 +35,10 @@ class Wheel {
   speed = 0
   lateral = 0
   surface: Surface = 'road'
+  pothole: ReturnType<Ground>['pothole']
+  dip = 0
+  /** The hole this tyre is in and has already been jolted by. */
+  struck: ReturnType<Ground>['pothole']
 
   constructor(index: number) {
     this.front = index < 2
@@ -88,6 +95,8 @@ export class RunningGear {
       const sample = ground(origin.x + point.x, origin.z + point.z, refY)
       point.y = sample.y - origin.y
       wheel.surface = sample.surface
+      wheel.pothole = sample.pothole
+      wheel.dip = sample.dip ?? 0
       wheel.condition = clamp(sample.grip ?? 1, 0.05, 1.5)
       const { setup } = this, base = GRIP[sample.surface]
       // Long suspension keeps the tyre pressed into cobbles and ruts.
@@ -186,6 +195,7 @@ export class RunningGear {
     this.centre.copy(contacts.centre).applyQuaternion(rotation).add(position)
     const speed = velocity.dot(forward)
     const side = velocity.dot(right)
+    this.potholes(speed, state, contacts)
     this.steering.step(input, speed, side, -omega.dot(this.up))
     power.step(input, speed, side)
     body.resetForces(true)
@@ -278,6 +288,36 @@ export class RunningGear {
     }
     this.airTime = state.grounded ? 0 : this.airTime + DT
     return used
+  }
+
+  /**
+   * The springs feel the hole itself. On top of that the far edge knocks the
+   * front wheel towards its own side, and a deep one taken fast bends it.
+   */
+  private potholes(speed: number, state: VehicleState, contacts: Contacts) {
+    const pace = Math.abs(speed)
+    // Long suspension swallows part of the blow, as it does on cobbles.
+    const soften = 1 - this.setup.rough
+    for (const w of this.wheels) {
+      const hole = w.pothole
+      if (!hole) {
+        w.struck = undefined
+        continue
+      }
+      if (w.struck === hole || w.dip < hole.depth * 0.35 || w.normalForce <= 0) continue
+      w.struck = hole
+      if (w.front && pace > 1.5) state.pothole = { size: hole.size, side: Math.sign(w.x) }
+      if (w.front) this.steering.kick(Math.sign(w.x) * steeringLock(speed) * (0.1 + 0.2 * hole.size) *
+        clamp((pace - 1.5) / 6) * soften)
+      // The rear tyre follows through the same hole. Count it once.
+      if (w.front !== speed > 0 || hole.size < CRATER || pace < CRATER_SPEED) continue
+      const { origin } = contacts, closing = pace * hole.depth / (0.42 * hole.long)
+      state.impacts.push({
+        id: '@ground', wheel: true, x: w.contact.x + origin.x, y: w.contact.y + origin.y, z: w.contact.z + origin.z,
+        localX: w.x, localZ: w.z, speed: closing, impulse: w.load / GRAVITY * closing,
+        energy: Math.min(0.06, 0.016 + 0.003 * (pace - CRATER_SPEED) * hole.size) * soften, vx: 0, vz: 0, spin: 0,
+      })
+    }
   }
 
   private suspension(w: Wheel) {

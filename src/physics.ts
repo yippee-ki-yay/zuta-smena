@@ -141,6 +141,7 @@ export class Physics {
   /** Supply elapsed seconds. Never replay a long stall after a tab switch. */
   step(dt: number, input: DriveInput, nitroSeconds = 0): VehicleState {
     this.state.impacts.length = 0
+    this.state.pothole = undefined
     this.nitroUsed = 0
     if (!(dt > 0)) return this.state
     const available = input.nitro && Number.isFinite(nitroSeconds) ? Math.max(0, nitroSeconds) : 0

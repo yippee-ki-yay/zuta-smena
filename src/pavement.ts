@@ -2,6 +2,7 @@ import * as T from 'three'
 import {slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
 import {level} from './spans/decks'
 import {retaining} from './spans/autokomanda'
+import {drawPothole} from './potholes'
 import {brankovaWall} from './spans/brankova-wall'
 import {pierColliders} from './spans/model'
 import {lining,lens} from './spans/skin'
@@ -134,6 +135,7 @@ export class Pavement{
       if(s.elevated)level(s,roads,bridge,rail,skin,light,collide)
       marks(s,roads,marksMesh)
     }
+    for(const hole of roads.potholes?.within(ox+256,oz+256,257)??[])if(inside(hole))drawPothole(marksMesh,hole,roads)
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
     if(ox===512&&(oz===1536||oz===2048))retaining(roads,ox,oz,bridge,rail,collide)
     if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)

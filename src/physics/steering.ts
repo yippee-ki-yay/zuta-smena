@@ -25,12 +25,21 @@ export class Steering {
   /** Lock and quickness of the rack, against the stock car. */
   gain = 1
   private axis = 0
+  private jolt = 0
+  private push = 0
 
   reset() {
-    this.angle = this.axis = 0
+    this.angle = this.axis = this.jolt = this.push = 0
+  }
+
+  /** Something knocked the front wheels aside, by this many radians to the right. */
+  kick(angle: number) {
+    this.push = clamp(this.push + angle, -0.06, 0.06)
   }
 
   step(input: DriveInput, forward: number, side: number, yaw: number) {
+    // The driver works against the wheel as it was before a knock.
+    this.angle -= this.jolt
     const speed = Math.abs(forward)
     const lock = Math.min(PARK_LOCK, steeringLock(Math.hypot(forward, side)) * this.gain)
     const command = clamp(input.steer, -1, 1)
@@ -72,5 +81,13 @@ export class Steering {
     const response = keys ? 30 : unwind ? 19 : 16.5
     this.angle += clamp((target - this.angle) * (1 - Math.exp(-DT * response)), -rate * DT, rate * DT)
     if (!target && Math.abs(this.angle) < 1e-6) this.angle = 0
+    // A knock arrives over a few hundredths of a second and is held off again
+    // in about a fifth.
+    this.push *= Math.exp(-DT * 9)
+    this.jolt += (this.push - this.jolt) * (1 - Math.exp(-DT * 45))
+    if (Math.abs(this.push) + Math.abs(this.jolt) < 1e-5) this.push = this.jolt = 0
+    const turned = clamp(this.angle + this.jolt, -PARK_LOCK, PARK_LOCK)
+    this.jolt = turned - this.angle
+    this.angle = turned
   }
 }

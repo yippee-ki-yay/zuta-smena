@@ -245,14 +245,14 @@ export class ShiftBook{
   miss(){this.missed++;this.reputation=adjust(this.reputation,-missPenalty);this.save(true)}
   /** Lost outright, however good its condition was. */
   writeOff(){this.damage=durability;this.save(true)}
-  impact(impacts:readonly (Pick<Impact,'energy'>&Partial<Pick<Impact,'localX'|'localZ'>>)[]){
+  impact(impacts:readonly (Pick<Impact,'energy'>&Partial<Pick<Impact,'localX'|'localZ'|'wheel'>>)[]){
     // One manifold may contain more than one contact on the same obstacle.
     // Use the largest normal impact with a small allowance for secondary hits.
     if(!impacts.length||this.totaled)return 0
     let peak=0,sum=0
-    for(const {energy:e,localX:x,localZ:z} of impacts)if(e>.014&&Number.isFinite(e)){
+    for(const {energy:e,localX:x,localZ:z,wheel} of impacts)if(e>.014&&Number.isFinite(e)){
       peak=Math.max(peak,e);sum+=e
-      if(e>.026&&x!==undefined&&z!==undefined&&Number.isFinite(x+z)){
+      if(e>.026&&!wheel&&x!==undefined&&z!==undefined&&Number.isFinite(x+z)){
         if(this.dents.length===24)this.dents.shift()
         this.dents.push([x,z,e])
       }

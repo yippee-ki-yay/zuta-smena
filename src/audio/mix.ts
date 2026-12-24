@@ -313,6 +313,11 @@ export class DriveMix {
       smooth(this.shoes[i].level, brakes.squealLevel * (i ? 0.44 : 0.56), t, 0.03)
       smooth(this.shoes[i].pitch, brakes.squealHz * (i ? 1.009 : 1), t, 0.05)
     }
+    const hole = state.pothole
+    if (hole && t - this.bumped > 0.14) {
+      this.bumped = t
+      play(this.mix, this.knock, 0.07 + 0.15 * hole.size, 1.5 - 0.3 * hole.size, hole.side * 0.36)
+    }
     let jolt = 0, side = 0
     for (let i = 0; i < 4; i++) {
       const compression = state.travel[i] - this.travel[i]

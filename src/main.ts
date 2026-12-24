@@ -36,6 +36,7 @@ import {Hud,cameras,$,set} from './hud'
 import {Input,type Action} from './input'
 import {Menu,settings,persist,modes,modeNames,type Preferences} from './menu'
 import {Effects} from './effects'
+import {Potholes} from './potholes'
 import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Weather} from './weather'
 import {Forecourt} from './fuel/forecourt'
@@ -84,7 +85,7 @@ async function run(){
   const effects=new Effects(view.scene,roads)
   const traffic=new Traffic(roads,fleet,city)
   const forecourt=new Forecourt(view.scene,roads,palette.solid)
-  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics(roads.ground,nearby)])
+  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
   function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
     traffic.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out)
@@ -92,6 +93,7 @@ async function run(){
   }
   city.trams=trams
   roads.railAt=trams.trackAt
+  roads.potholes=new Potholes(roads)
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
   let busy=false,first=true,menuState:'drive'|'pause'|'map'|'shop'='drive',focusLost=false
@@ -607,7 +609,8 @@ async function run(){
     input.roadFeel(dt,s)
     for(const e of s.impacts){
       if(e.energy>0){
-        car.dent(e.localX,e.localZ,e.energy);view.shake(e.energy)
+        if(!e.wheel)car.dent(e.localX,e.localZ,e.energy)
+        view.shake(e.energy)
       }
     }
     traffic.impacts(s.impacts);props.impacts(s.impacts)

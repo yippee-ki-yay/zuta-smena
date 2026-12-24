@@ -6,6 +6,7 @@ import {decodeHeightfield} from './heightfield'
 import {adjustProfiles} from './spans/profiles'
 import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
+import type { Potholes } from './potholes'
 
 import {grid,inside} from './area'
 export {inside}
@@ -179,6 +180,7 @@ export class Roads {
   readonly hydro=new Buckets<number[][]>(320)
   cover?:(x:number,z:number)=>TerrainKind|undefined
   railAt?:(x:number,z:number,radius:number,y:number)=>boolean
+  potholes?:Potholes
   wet=0
   constructor(public land:Heights, data:RoadData, outline:Outline={water:[],green:[]},turns:TurnRule[]=[]){
     this.water=outline.water;this.green=outline.green

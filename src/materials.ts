@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoadMirror,wetHeader} from './reflections'
 import {CityLighting,lampHeader} from './lighting'
 import {asphaltHeader,citySurfaces,coveredLighting,facadeArray,facadeNames,roomHeader,surfaceHeader} from './city-surfaces'
+import {potholeKind,potholeShader} from './potholes'
 import type {Batch} from './mesh'
 import type {CityCell} from './render/city-cells'
 
@@ -426,6 +427,7 @@ const paintShader=`
   graded=true;
   float wet=c==18.?0.:rain;
   vec3 under=pavingAt(surfaceUV,wet,seconds,slope,roughnessFactor,film);
+  if(c==${potholeKind}.){${potholeShader}}else{
   // Worn and chipped paint exposes the same material as the adjacent road.
   float chip=smoothstep(.157,.235,texture2D(cracked,surfaceUV*.19).r);
   float cover=.27+.715*chip;
@@ -433,6 +435,7 @@ const paintShader=`
   if(c==18.)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.48,.257,.121);
   roughnessFactor=mix(roughnessFactor,.56-.33*wet,.84*cover);
   slope*=1.-.47*cover;
+  }
 `
 
 export class Palette {

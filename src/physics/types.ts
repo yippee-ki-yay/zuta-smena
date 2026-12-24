@@ -12,6 +12,9 @@ export type Ground = (
   surface: Surface
   /** Optional friction multiplier for rain, etc. */
   grip?: number
+  /** The pothole at this point, and how far y lies below the road in it. */
+  pothole?: { size: number; depth: number; long: number }
+  dip?: number
 }
 
 export type ObjectId = number | string
@@ -103,6 +106,8 @@ export interface Impact {
   vx: number
   vz: number
   spin: number
+  /** Taken by a tyre and its suspension. Costs condition but leaves no dent. */
+  wheel?: boolean
 }
 
 /** Driving cues from the vehicle, computed at the fixed simulation rate. */
@@ -163,6 +168,8 @@ export interface VehicleState extends Motion {
   skids: number[]
   grounded: boolean
   surface: Surface
+  /** A front tyre dropped into a pothole during the last step(), on this side. */
+  pothole?: { size: number; side: number }
   /** Cleared at each call to step(). */
   impacts: Impact[]
 }
