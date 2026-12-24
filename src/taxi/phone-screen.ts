@@ -2,6 +2,7 @@ import {type Maneuver,type Navigation,lengthLabel} from '../navigation'
 import type {VehicleState} from '../physics'
 import type {Minimap} from '../minimap'
 import {clock,type TaxiShift} from './dispatch'
+import {standingLine} from './reputation'
 
 type Ink=CanvasRenderingContext2D
 const sun='#ffca36',milk='#fffdf4',dim='#64707b',ink='#111925'
@@ -103,14 +104,14 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     plate(c,28,553,28,28,5,'#e79500')
     text(c,a.pickup.title,77,492,36,ink,317)
     text(c,a.drop.title,77,565,36,ink,317)
-    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.urgent?'   ·   Rush':''),25,646,33,dim,370)
+    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.urgent?'   ·   Rush':a.premium?'   ·   Premium':''),25,646,33,a.premium?'#9a6200':dim,370)
     footer(c,'Accept',true)
     handle(c,'#929594')
   }else if(stage==='wrecked'){
     plate(c,0,433,W,441,38,milk)
     text(c,'Shift over',210,519,57,ink,367,'center',true)
     text(c,'Yugo out of service',210,604,34,'#ac3326',365,'center')
-    text(c,'Fares completed  ·  '+t.book.rides,210,702,32,ink,364,'center')
+    text(c,t.book.tier.name+'  ·  Fares completed  '+t.book.rides,210,702,32,ink,364,'center')
     handle(c,'#929594')
   }else if(stage==='receipt'||stage==='missed'){
     const ok=stage==='receipt'
@@ -120,7 +121,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       text(c,'★'.repeat(t.stars)+'☆'.repeat(5-t.stars),210,377,54,'#d88a02',365,'center')
       text(c,'+'+(t.charge+t.tip)+' RSD',210,467,72,ink,382,'center',true)
       text(c,'Fare '+t.charge+'  ·  Tip '+t.tip,210,548,31,dim,358,'center')
-      text(c,t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':'Total rides  '+t.book.rides,210,627,31,ink,364,'center')
+      text(c,t.promoted?'You are now '+t.promoted:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,627,31,ink,364,'center')
     }else{
       text(c,t.reason,210,419,36,'#b53425',360,'center')
       text(c,'No fare charged',210,502,32,dim,357,'center')

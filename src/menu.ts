@@ -65,6 +65,7 @@ export class Menu {
       <div class="menu-heading">${logo}${button('full','fullscreen','Full screen (Alt + Enter)')}${button('closeMenu','close','Close settings')}</div>
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
         <button id="showMap" class="subtle">${icon('map',18)} City map</button></div>
+      <div id="career" hidden><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button></div>
       <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
       <div class="tab-page">
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
@@ -142,6 +143,8 @@ export class Menu {
       el.addEventListener('change',()=>{edit(k,k==='muted'?!el.checked:el.checked);this.sync()})
     }
   }
+  /** The driver's standing, and the offer to keep it on an account, where there is one to make. */
+  career?:()=>{title:string;detail:string;keep?:()=>void}
   private chooseTab(index:number){
     this.tab=index
     this.root.querySelectorAll('.tabs button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)))
@@ -149,6 +152,14 @@ export class Menu {
   }
   sync(){
     this.chooseTab(this.tab)
+    const career=this.career?.()
+    $('career').hidden=!career
+    if(career){
+      $('career').querySelector('b')!.textContent=career.title
+      $('career').querySelector('small')!.textContent=career.detail
+      $('keepProgress').hidden=!career.keep
+      $('keepProgress').onclick=career.keep??null
+    }
     this.root.querySelectorAll<HTMLButtonElement>('button[data-paint]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.paint===this.prefs.paint)))
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))

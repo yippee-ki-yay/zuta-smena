@@ -1,6 +1,7 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
+import {adjust,earned,missPenalty,tierOf,wreckPenalty} from './reputation'
 
 // Twice the body the 2,000 point car had. A hit costs the same number of
 // points as before, so it takes twice as much punishment to write it off.
@@ -8,6 +9,8 @@ export const durability = 4000
 const scales=[1000,2000,durability]
 export const nitroCapacity = 6
 const refillRate = 40 // RSD per second
+/** A written-off Yugo put back on the road. Dearer than any repair made in time. */
+export const rebuildPrice = 1800
 const record='zuta-smena.counter.v2'
 const fresh=()=>({rides:0,dinars:0,gross:0,stars:0,missed:0,damage:0,best:0,career:0})
 export class ShiftBook{
@@ -29,31 +32,57 @@ export class ShiftBook{
   /** Number of the last rider dropped. Skipped offers use up numbers, so it can run ahead of the ride count. */
   lastFare=0
   dents:[number,number,number][]=[]
+  /** Standing with the dispatcher. Kept from shift to shift. */
+  reputation=0
+  /** When this was last written, in ms. Two copies of a save are told apart by it. */
+  at=0
+  /** Called after each write that is worth keeping somewhere else too. */
+  onSave?:()=>void
   constructor(){
-    try{
-      const p=JSON.parse(localStorage.getItem(record)||'null')
-      const props=Object.keys(fresh()) as (keyof ReturnType<typeof fresh>)[]
-      // The first saves recorded damage on a 1,000 point scale without
-      // naming it, later ones on 2,000. Preserve the condition, including
-      // a totaled car, when the capacity changes.
-      const max=p?.capacity??1000
-      if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return
-      for(const k of props)this[k]=p[k]
-      this.damage=Math.round(p.damage*durability/max)
-      if(Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity)this.nitro=this.savedNitro=p.nitro
-      if(Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=tankLitres)this.fuel=this.savedFuel=p.fuel
-      if(typeof p.lastStop==='string')this.lastStop=p.lastStop
-      if(Number.isSafeInteger(p.lastFare)&&p.lastFare>=0)this.lastFare=p.lastFare
-      if(p.damage&&Array.isArray(p.dents))this.dents=p.dents.filter((a:unknown)=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.abs(a[0])<4&&Math.abs(a[1])<5&&a[2]>.026&&a[2]<=1).slice(-24)
-    }catch{/* The shift works in private browsing too. */}
+    try{this.read(JSON.parse(localStorage.getItem(record)||'null'))}
+    catch{/* The shift works in private browsing too. */}
   }
-  private save(){
+  /** Take over a saved shift. Anything malformed leaves this one as it is. */
+  read(p:any){
+    const props=Object.keys(fresh()) as (keyof ReturnType<typeof fresh>)[]
+    // The first saves recorded damage on a 1,000 point scale without
+    // naming it, later ones on 2,000. Preserve the condition, including
+    // a totaled car, when the capacity changes.
+    const max=p?.capacity??1000
+    if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return false
+    for(const k of props)this[k]=p[k]
+    this.damage=Math.round(p.damage*durability/max)
+    this.nitro=this.savedNitro=Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity?p.nitro:nitroCapacity
+    this.fuel=this.savedFuel=Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=tankLitres?p.fuel:tankLitres
+    this.lastStop=typeof p.lastStop==='string'?p.lastStop:''
+    this.lastFare=Number.isSafeInteger(p.lastFare)&&p.lastFare>=0?p.lastFare:0
+    this.dents=p.damage&&Array.isArray(p.dents)?p.dents.filter((a:unknown)=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.abs(a[0])<4&&Math.abs(a[1])<5&&a[2]>.026&&a[2]<=1).slice(-24):[]
+    // Saves from before the dispatcher kept score are credited with the
+    // rides of the shift they hold, at the same rate as a ride earns now.
+    this.reputation=Number.isSafeInteger(p.reputation)&&p.reputation>=0?p.reputation:Math.max(0,p.stars-2*p.rides)
+    this.at=Number.isFinite(p.at)&&p.at>0?p.at:0
+    return true
+  }
+  /** Everything a save holds, as plain data. */
+  snapshot(){
+    const {savedNitro,savedFuel,onSave,...data}=this
+    return JSON.parse(JSON.stringify(data)) as Record<string,unknown>&{career:number;best:number;reputation:number;at:number;rides:number}
+  }
+  /** Write the shift down. `keep` marks a moment worth a copy off this device. */
+  private save(keep=false){
     this.savedNitro=this.nitro;this.savedFuel=this.fuel
-    try{
-      const {savedNitro,savedFuel,...data}=this
-      localStorage.setItem(record,JSON.stringify(data))
-    }catch{/* Session only */}
+    this.at=Date.now()
+    try{localStorage.setItem(record,JSON.stringify(this.snapshot()))}
+    catch{/* Session only */}
+    if(keep)this.onSave?.()
   }
+  /** Take a copy kept elsewhere, and write it here. */
+  adopt(p:unknown){
+    if(!this.read(p))return false
+    this.save()
+    return true
+  }
+  get tier(){return tierOf(this.reputation)}
   get health(){return durability-this.damage}
   get totaled(){return this.health<=0}
   get condition(){return Math.ceil(100*this.health/durability)}
@@ -66,7 +95,7 @@ export class ShiftBook{
     if(!this.canRefill)return false
     this.dinars-=this.refillPrice
     this.nitro=nitroCapacity
-    this.save()
+    this.save(true)
     return true
   }
   spendNitro(seconds:number){
@@ -103,26 +132,38 @@ export class ShiftBook{
     const litres=this.fuelOffer>=1?this.fuelOffer:slateLitres-this.fuel,cost=this.fuelOffer>=1?this.fuelPrice:0
     this.dinars-=cost
     this.fuel=Math.min(tankLitres,this.fuel+litres)
-    this.save()
+    this.save(true)
     return {litres,cost}
   }
   /** A tow to the nearest pump takes what the driver has, up to the fee. */
   tow(){
     const cost=Math.min(this.dinars,towPrice)
     this.dinars-=cost
-    this.save()
+    this.save(true)
     return cost
   }
   get canRepair(){return !this.totaled&&this.damage>0&&this.dinars>=this.repairPrice}
   repair(){
     if(!this.canRepair)return false
-    this.dinars-=this.repairPrice;this.damage=0;this.dents=[];this.save()
+    this.dinars-=this.repairPrice;this.damage=0;this.dents=[];this.save(true)
     return true
   }
+  get canRebuild(){return this.totaled&&this.dinars>=rebuildPrice}
+  /** Pay to put a written-off car back on the road. The shift and its cash carry on. */
+  rebuild(){
+    if(!this.canRebuild)return false
+    this.dinars-=rebuildPrice;this.damage=0;this.dents=[]
+    // The workshop hands it back with enough in the tank to reach a pump.
+    this.fuel=Math.max(this.fuel,slateLitres)
+    this.save(true)
+    return true
+  }
+  /** A new shift in a fresh car. Cash goes, standing stays, less a little for a car that was not rebuilt. */
   restart(){
     const {best,career}=this
-    Object.assign(this,fresh(),{best,career,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',lastFare:0,dents:[]})
-    this.save()
+    const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
+    Object.assign(this,fresh(),{best,career,reputation,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',lastFare:0,dents:[]})
+    this.save(true)
   }
   credit(amount:number,stars:number,stop='',fare=0){
     this.lastStop=stop
@@ -130,11 +171,12 @@ export class ShiftBook{
     this.rides++;this.stars+=stars
     this.dinars+=amount;this.gross+=amount;this.career+=amount
     this.best=Math.max(this.best,this.gross)
-    this.save()
+    this.reputation=adjust(this.reputation,earned(stars))
+    this.save(true)
   }
-  miss(){this.missed++;this.save()}
+  miss(){this.missed++;this.reputation=adjust(this.reputation,-missPenalty);this.save(true)}
   /** Lost outright, however good its condition was. */
-  writeOff(){this.damage=durability;this.save()}
+  writeOff(){this.damage=durability;this.save(true)}
   impact(impacts:readonly (Pick<Impact,'energy'>&Partial<Pick<Impact,'localX'|'localZ'>>)[]){
     // One manifold may contain more than one contact on the same obstacle.
     // Use the largest normal impact with a small allowance for secondary hits.
@@ -150,7 +192,7 @@ export class ShiftBook{
     const lost=Math.round((Math.max(0,peak-.014)+.14*(sum-peak))*1150)
     if(lost>0){
       this.damage=clamp(this.damage+lost,0,durability)
-      this.save()
+      this.save(this.totaled)
     }
     return lost
   }

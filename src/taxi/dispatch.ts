@@ -8,6 +8,7 @@ import {CabTalk} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
+import {tiers,premiumCall,premiumRate,type Tier} from './reputation'
 
 export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
 type Quote={price:number; duration:number; distance:number}
@@ -16,6 +17,8 @@ type Fare=Quote&{
   id:number; name:string; female:boolean; pickup:TaxiStop; drop:TaxiStop
   intro:boolean; original?:Quote; detour?:Quote
   via?:TaxiStop; urgent:boolean
+  /** A rider the dispatcher only sends to drivers it trusts. Pays half as much again. */
+  premium?:boolean
 }
 export type RideCue='request'|'accept'|'open'|'close'|'talk'|'success'|'late'|'fail'|'time'|'crash'|'bonus'
 export interface PassengerCue{
@@ -68,7 +71,8 @@ function timeFor(route:Route){
   return seconds
 }
 
-export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id):Fare|undefined{
+/** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */
+export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id,standing:Tier=tiers[0]):Fare|undefined{
   const openingReturn=id===2&&trip===2&&avoid?.id==='skupstina'&&dist(s,avoid)<75
   const candidates=openingReturn?[at('dvor')]:stops.filter(p=>p.id!==avoid?.id)
   const toward=(a:TaxiStop)=>(a.x-s.x)*Math.sin(s.heading)-(a.z-s.z)*Math.cos(s.heading)
@@ -88,7 +92,12 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
   // Fare two uses a real shared approach through Terazije. The detour
   // branches at the square, leaving time to change lanes after the call.
   const scripted=id===2&&trip===2&&pickup.id==='dvor'
-  const target=trip===2?1050:trip===3?1420:[1650,2450,940,1350,2600,1300,1820][id%7]
+  // Drivers with a name get the long runs: two of every seven calls go far across town.
+  const far=standing.long&&trip>3?[0,0,3400,0,0,4100,0][id%7]:0
+  const target=trip===2?1050:trip===3?1420:far||[1650,2450,940,1350,2600,1300,1820][id%7]
+  const premium=premiumCall(standing,trip,urgent)
+  const pay=standing.rate*(premium?premiumRate:1)
+  const fee=(metres:number,stop=false)=>10*Math.round((25+metres*.023+(urgent?13:0)+(stop?11:0))*pay)
   const fit=(p:TaxiStop)=>Math.abs(target*.76-dist(p,from))+.12*dist(p,from)
   const list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
   // A skipped offer always proposes a different job, including at the same rank.
@@ -101,9 +110,9 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     if(!direct||direct.distance<230)continue
     if(direct.distance>target*2.1){
       if(!fallback||direct.distance<fallback.distance){
-        const price=10*Math.round(25+direct.distance*.023+(urgent?13:0))
+        const price=fee(direct.distance)
         const duration=Math.round((timeFor(direct)*(urgent?1.14:1.36)+36)/5)*5
-        fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration}
+        fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
       }
       continue
     }
@@ -133,11 +142,11 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
         via=p;distance=total;travel=timeFor(one)+timeFor(two);break
       }
     }
-    const price=10*Math.round(25+distance*.023+(urgent?13:0)+(via?11:0))
+    const price=fee(distance,!!via)
     const duration=Math.round((travel*(urgent?1.16:1.39)+36+(via?18:0))/5)*5
-    const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration}
+    const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
     if(via){
-      const original={distance:direct.distance,price:10*Math.round(25+direct.distance*.023+(urgent?13:0)),
+      const original={distance:direct.distance,price:fee(direct.distance),
         duration:Math.round((timeFor(direct)*(urgent?1.16:1.39)+36)/5)*5}
       candidate.detour={distance,price,duration:Math.max(duration,original.duration+25)}
       candidate.original=original
@@ -170,6 +179,9 @@ export class TaxiShift{
   readonly passes=new CleanPass()
   stars=5
   reason=''
+  /** What the last ride did to the driver's standing, and the tier it reached, if any. */
+  standing=0
+  promoted=''
   private serial=1
   private viaDone=false
   private asked=false
@@ -309,12 +321,18 @@ export class TaxiShift{
     this.serial=Math.max(1,this.book.rides,this.book.lastFare)
     this.enter(this.book.totaled?'wrecked':'off')
     if(this.wrecked)return
-    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1)
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.book.tier)
     if(job){this.fare=job;this.enter('offer');this.sound('request')}
   }
   restart(){
     this.book.restart()
     this.first()
+  }
+  /** Pay for the written-off car and carry on with the same shift. Call once the car is back on a road. */
+  rebuild(s:Position){
+    if(!this.book.rebuild())return false
+    this.resume(s)
+    return true
   }
   /** The game put the taxi back on a road with the ride still running. */
   relocated(s:Position){
@@ -330,7 +348,7 @@ export class TaxiShift{
   }
   offer(s:Position){
     const last=this.stage==='off'?undefined:this.fare.drop
-    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1)
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.book.tier)
     if(!job){this.off();return false}
     this.fare=job
     this.enter('offer')
@@ -364,7 +382,10 @@ export class TaxiShift{
     this.off()
     this.enter('missed')
     this.sound('fail')
+    const before=this.book.reputation
     this.book.miss()
+    this.standing=this.book.reputation-before
+    this.promoted=''
   }
   cancel(){
     if(this.active)this.fail('Ride cancelled')
@@ -389,9 +410,12 @@ export class TaxiShift{
     this.tip=this.stars>=4&&this.remaining>this.budget*.13?10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10):0
     this.charge=this.fare.price
     this.tip+=this.story.bonus+this.passes.tips
+    const before=this.book.reputation,tier=this.book.tier
     this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id)
+    this.standing=this.book.reputation-before
+    this.promoted=this.book.tier===tier?'':this.book.tier.name
     this.enter('receipt')
-    this.sound('success')
+    this.sound(this.promoted?'bonus':'success')
   }
   private finishDetour(s:VehicleState){
     this.viaDone=true

@@ -1,4 +1,6 @@
-import {nitroCapacity} from './ledger'
+import {nitroCapacity,rebuildPrice} from './ledger'
+import {standingLine} from './reputation'
+import type {CloudSave} from './cloud'
 import {tankLitres,towPrice} from '../fuel/tank'
 import {icon} from '../icons'
 import {dial,segments} from '../segments'
@@ -11,6 +13,7 @@ import './status.css'
 
 const number=new Intl.NumberFormat('sr-Latn-RS',{maximumFractionDigits:0})
 export const amount=(n:number)=>number.format(n)+' RSD'
+const signed=(n:number)=>(n>0?'+':'−')+Math.abs(n)
 
 export class ShiftStatus{
   private panel=document.createElement('section')
@@ -28,6 +31,9 @@ export class ShiftStatus{
   pump?:{name:string;distance:number}
   /** The controller is in use, so name its button in the tow hint. */
   pad=false
+  /** The player's Patch account, where the game is served by Patch. */
+  account?:CloudSave
+  private slip=''
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
     el.id='shift'
@@ -62,11 +68,41 @@ export class ShiftStatus{
       <div class="slip-line"><span>Fares completed</span><b id="endCount"></b></div>
       <div class="slip-line"><span>Expenses</span><b id="endCosts"></b></div>
       <div class="slip-line"><span>Best gross</span><b id="endBest"></b></div>
-      <div class="slip-line end-pay"><span>Take-home pay</span><b id="endMoney"></b></div>
+      <div class="slip-line"><span>Reputation</span><b id="endRep"></b></div>
+      <div class="slip-line end-pay"><span id="endMoneyLabel">Take-home pay</span><b id="endMoney"></b></div>
+      <button id="rebuild">${icon('mechanic',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <button id="newShift">${icon('undo',19,2.5)} Start a new shift <kbd>Enter</kbd></button>
+      <small id="endNote"></small>
+      <button id="keepCareer" hidden>Keep this career on your Patch account</button>
+      <small id="endAccount" hidden></small>
       </div>`
     document.body.append(over)
+    $('rebuild').onclick=()=>command('accept')
     $('newShift').onclick=()=>command('restartShift')
+    $('keepCareer').onclick=()=>void this.account?.signIn()
+  }
+  /** The account changed while the slip was up. */
+  refresh(){if(!this.receipt.hidden)this.choices()}
+  /** The slip's choices follow the cash in hand and who is signed in. */
+  private choices(){
+    const b=this.taxi.book,cloud=this.account
+    const code=[b.canRebuild,b.dinars,b.reputation,cloud?.state,cloud?.label].join()
+    if(code===this.slip)return false
+    this.slip=code
+    const pay=b.canRebuild
+    $('rebuild').hidden=!pay
+    $('rebuild').querySelector('span')!.textContent='Rebuild the Yugo · '+amount(rebuildPrice)
+    $('newShift').classList.toggle('second',pay)
+    $('newShift').querySelector('kbd')!.hidden=pay
+    set('endMoneyLabel',pay?'Cash in hand':'Take-home pay')
+    set('endRep',b.tier.name+' · '+standingLine(b.reputation))
+    set('endNote',pay?'Rebuilding carries this shift on with the rest of your cash. A new shift starts with a fresh car and none of it.'
+      :'A rebuild costs '+amount(rebuildPrice)+'. A new shift starts with a fresh car and no cash. You stay '+b.tier.name+'.')
+    $('keepCareer').hidden=cloud?.state!=='guest'
+    const kept=cloud?.state==='saved'||cloud?.state==='offline'
+    $('endAccount').hidden=!kept
+    if(kept)set('endAccount',cloud!.state==='saved'?'Career saved to '+cloud!.label:'Could not reach Patch. The career is saved in this browser.')
+    return true
   }
   /** The slip waits while the last crash is still playing out. */
   update(dt:number,s:VehicleState,crashing=false){
@@ -76,9 +112,11 @@ export class ShiftStatus{
       set('endCount',String(b.rides))
       set('endCosts',amount(b.gross-b.dinars))
       set('endBest',amount(b.best));set('endMoney',amount(b.dinars))
+      this.slip='';this.choices()
       this.receipt.hidden=false
-      $('newShift').focus({preventScroll:true})
-    }else if(!t.wrecked&&!this.receipt.hidden){
+      $(b.canRebuild?'rebuild':'newShift').focus({preventScroll:true})
+    }else if(t.wrecked&&!this.receipt.hidden)this.choices()
+    else if(!t.wrecked&&!this.receipt.hidden){
       this.receipt.hidden=true
       $('hud').classList.remove('knockout')
       $('world').focus({preventScroll:true})
@@ -164,9 +202,12 @@ export class ShiftStatus{
         label=t.driverSpeaking?'You':a.name;detail=t.message;if(t.driverSpeaking)symbol='car'
       }
     }else if(t.stage==='receipt'){
-      label='+'+amount(t.charge+t.tip);detail='Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars);symbol='destination'
+      // A new tier is the headline. Otherwise the ride's pay is, with what it did for the driver's name.
+      label=(t.promoted?'Now '+t.promoted+'  ·  ':'')+'+'+amount(t.charge+t.tip)
+      detail=t.promoted?b.tier.perk:'Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
+      symbol='destination'
     }else if(t.stage==='missed'){
-      label=t.reason;detail='Try again or find a new fare';symbol='undo'
+      label=t.reason;detail='Try again or find a new fare'+(t.standing?'  ·  Rep '+signed(t.standing):'');symbol='undo'
     }else if(b.lowFuel&&!t.active){
       label='Fuel low · '+Math.ceil(b.fuel)+' L';detail=pump;symbol='fuel'
     }else if(b.condition<=25&&!t.active){

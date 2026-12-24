@@ -60,7 +60,11 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 </details>
 
-Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
+Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers two ways on. With 1,800 RSD in hand the Yugo can be rebuilt, and the shift carries on with the rest of the cash. A new shift starts with a fresh car and no cash, and keeps career totals and reputation.
+
+Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 15 points, Trusted from 45 and Legend from 100. Each pays more per fare, Regular adds long hauls across town, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
+
+On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
 ## Narodna radio
 

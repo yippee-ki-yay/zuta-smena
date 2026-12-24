@@ -66,6 +66,17 @@
 .end-pay{margin-top:16px;padding-top:16px;border-top:2px dashed #2829216b}
 .end-pay b{font:700 31px/1 var(--display)}
 #newShift{display:flex;width:100%;background:#ffbd16;color:#171f24;font-weight:850;justify-content:center;border-radius:8px;min-height:52px;margin-top:23px}
+#rebuild{display:flex;width:100%;background:#ffbd16;color:#171f24;font-weight:850;justify-content:center;border-radius:8px;min-height:52px;margin-top:23px}
+#rebuild:hover{background:#ffcb43}
+#rebuild:focus-visible{outline-color:#403d30}
+#rebuild kbd{border-color:#473b1e55;background:#fff5d6;color:#302a1e}
+#rebuild[hidden],#keepCareer[hidden]{display:none}
+#newShift.second{background:none;box-shadow:inset 0 0 0 2px #1b232655;min-height:44px;margin-top:9px}
+#newShift.second:hover{background:#1b23260f}
+#endNote,#endAccount{display:block;font-size:12px;line-height:1.35;color:#4c5146;margin-top:11px}
+#keepCareer{display:block;width:100%;margin-top:12px;padding:9px 0 0;border-top:2px dashed #2829216b;border-radius:0;background:none;color:#1b2326;font-size:13px;font-weight:750;text-decoration:underline;text-underline-offset:3px;text-align:left}
+#keepCareer:hover{color:#8a4a00}
+#endAccount{padding-top:9px;border-top:2px dashed #2829216b}
 #newShift:hover{background:#ffcb43}
 #newShift:focus-visible{outline-color:#403d30}
 #newShift kbd{border-color:#473b1e55;background:#fff5d6;color:#302a1e}

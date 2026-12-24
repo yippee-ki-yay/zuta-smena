@@ -24,6 +24,9 @@ import {CabMarkers} from './taxi/marker'
 import {DashboardPhone} from './taxi/phone'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
+import {CloudSave,type PatchApi} from './taxi/cloud'
+import {rebuildPrice} from './taxi/ledger'
+import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
 import {Navigation,routeBetween,type Destination} from './navigation'
@@ -102,6 +105,11 @@ async function run(){
   const nav=new Navigation(roads,note)
   const extras=new RoadControls()
   const taxi=new TaxiShift(roads,cue=>audio.cue(cue),()=>audio.voices)
+  // Where Patch serves the game, a signed-in player's shift follows them
+  // from one device to the next. Everyone else plays from this browser's copy.
+  let accountChanged=()=>{}
+  const cloud=new CloudSave((window as {patch?:PatchApi}).patch,taxi.book,()=>accountChanged())
+  await cloud.connect()
   for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),jump,note,taxi,command)
   const wreck=new WreckScene(view,canvas,()=>wreck.skip())
@@ -114,11 +122,19 @@ async function run(){
   markers.root.userData.omitFromProbe=true
   const phone=new DashboardPhone(hud.root,car,roads,view,taxi,nav,command)
   const menu=new Menu(prefs,view,command,edit)
+  shiftStatus.account=cloud
+  menu.career=()=>{
+    const b=taxi.book,state=cloud.state
+    const saved=state==='saved'?'Saved to '+cloud.label:state==='offline'?'Saved in this browser · Patch is out of reach':state==='guest'?'Saved in this browser':''
+    return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
+      keep:state==='guest'?()=>void cloud.signIn():undefined}
+  }
+  accountChanged=()=>{shiftStatus.refresh();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
   }
-  window.addEventListener('pagehide',()=>taxi.book.flush(true))
+  window.addEventListener('pagehide',()=>{taxi.book.flush(true);cloud.flush()})
   const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
@@ -185,6 +201,8 @@ async function run(){
     if(busy)return
     if(taxi.wrecked){
       if(wreck.playing){if(action==='accept')wreck.skip()}
+      // Enter takes the offer on the slip: the rebuild when the cash covers it.
+      else if(action==='accept'&&taxi.book.canRebuild)void rebuildYugo()
       else if(action==='accept'||action==='restartShift')void beginShift(true)
       return
     }
@@ -353,6 +371,17 @@ async function run(){
       taxi.first()
       if(retry)taxi.accept(state)
     }
+  }
+  // The written-off Yugo comes back from the workshop to the last street it
+  // was driven on, with the shift's rides, cash and standing as they were.
+  async function rebuildYugo(){
+    const p=lastSafe
+    if(!await go(p.x,p.z,p.h,false,p.y)||!taxi.rebuild(state))return
+    wreck.clear()
+    car.repair()
+    view.reset(true)
+    radio.pause(false);audio.pause(false)
+    audio.cue('bonus');note('Yugo rebuilt · −'+rsd(rebuildPrice))
   }
   async function go(x:number,z:number,h?:number,intro=false,y?:number,exact=false,keepRide=false){
     if(busy)return false
@@ -628,7 +657,7 @@ async function run(){
   progress(1,'Ready')
   prev=performance.now()
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

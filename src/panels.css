@@ -20,6 +20,11 @@
 .menu-heading .square{box-shadow:none;border-color:var(--line);height:33px;width:33px;border-radius:10px}
 .menu-heading .wordmark{font-size:28px;margin-right:auto}
 .resume-row{margin:25px 0 19px}
+#career{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-7px 0 17px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px}
+#career[hidden],#keepProgress[hidden]{display:none}
+#career b{display:block;font-weight:780}
+#career small{display:block;opacity:.72;margin-top:2px}
+#career .subtle{flex:0 0 auto;min-height:34px;padding:0 12px;font-size:12px}
 .primary,.subtle,.choices button{background:rgb(212 231 246 / 9%);border-radius:10px;min-height:42px;flex:1 1 0;font-size:13px;font-weight:730;white-space:nowrap;transition:background .16s,color .16s}
 .primary{background:var(--orange);color:white;border:1px solid #ffac7b88;box-shadow:0 2px 12px #d83d0e40}
 .primary:hover{background:#fc784a}
