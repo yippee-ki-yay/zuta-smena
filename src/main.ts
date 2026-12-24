@@ -40,6 +40,7 @@ import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Weather} from './weather'
 import {Forecourt} from './fuel/forecourt'
 import {PumpPanel,type PumpOffer} from './fuel/panel'
+import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
 import {burnRate,litrePrice,reserveLitres,tankLitres} from './fuel/tank'
 import type {FuelSite} from './fuel/sites'
@@ -98,7 +99,7 @@ async function run(){
   let warned=false
   // The pump bay the taxi stands in, and the job the attendant is doing.
   let station:FuelSite|undefined
-  let service:{site:FuelSite;label:string;left:number;total:number;done:string;repair:boolean;restart:boolean;litres:number}|undefined
+  let service:{site:FuelSite;sale:PumpSale;restart:boolean}|undefined
   const hud=new Hud($('hud'),command)
   const radio=new Radio(hud.root,(label,tuning)=>car.arms.display(()=>car.radio(label,tuning)),(kind,value)=>car.arms.operate(kind,value))
   const note=(s:string)=>hud.notify(s)
@@ -316,29 +317,51 @@ async function run(){
   // Enter at the pump. True when the key was used here.
   function atPump(){
     const b=taxi.book
-    if(service)return true
+    if(service){finishService();return true}
     if(station&&Math.abs(state.speed)<.6&&b.canRefuel){serve(true);return true}
     if(b.dry&&!station){tow();return true}
     return false
   }
   function serve(fuel:boolean){
     const b=taxi.book
-    if(service||taxi.locked||taxi.wrecked)return
+    // The key that started the job stops it too.
+    if(service){finishService();return}
+    if(taxi.locked||taxi.wrecked)return
     if(!station){note(fuel?'Pull up at a gas station to refuel':'Pull up at a gas station for repairs');return}
     if(Math.abs(state.speed)>.6){note('Stop at the pump first');return}
     if(fuel){
-      const full=tankLitres-b.fuel<2,sale=b.refuel()
-      if(!sale){note(full?'The tank is full':'Not enough cash for fuel');return}
-      const litres=Math.round(sale.litres),time=clamp(.6+sale.litres*.085,1.1,3.2)
-      service={site:station,label:'Filling up…',left:time,total:time,repair:false,litres:sale.litres,restart:state.stalled&&prefs.transmission!=='clutch',
-        done:sale.cost?(b.fuel>tankLitres-.5?'Tank full':'Topped up')+' · +'+litres+' L · −'+rsd(sale.cost):'The attendant spots you '+litres+' litres'}
+      const sale=PumpSale.start(b,false)
+      if(!sale){note(tankLitres-b.fuel<2?'The tank is full':'Not enough cash for fuel');return}
+      service={site:station,sale,restart:state.stalled&&prefs.transmission!=='clutch'}
     }else{
       if(!b.damage){note('Nothing to repair');return}
-      const price=b.repairPrice
-      if(!b.repair()){note('Earn '+rsd(Math.max(0,price-b.dinars))+' more for repairs');return}
-      service={site:station,label:'Repairing…',left:2.6,total:2.6,repair:true,restart:false,litres:0,done:'Yugo repaired · −'+rsd(price)}
+      const sale=PumpSale.start(b,true)
+      if(!sale){note('Not enough cash for repairs');return}
+      service={site:station,sale,restart:false}
     }
+    hud.showHints()
     input.clear()
+  }
+  // The job is done, or the driver has had enough. Either way it is paid for.
+  function finishService(){
+    if(!service)return
+    const {sale,restart}=service,b=taxi.book,cost=sale.paid?' · −'+rsd(sale.paid):''
+    service=undefined
+    sale.close()
+    if(taxi.wrecked)return
+    if(sale.repair){
+      if(sale.amount){
+        car.repair()
+        for(const [x,z,force] of b.dents)car.dent(x,z,force)
+      }
+      note((b.damage?'Repaired to '+b.condition+'%':'Yugo repaired')+cost)
+    }else{
+      // An automatic that ran dry starts again by itself once there is fuel.
+      if(restart&&state.stalled&&!b.dry&&!physics.start(1))car.switches.ignition()
+      const litres=(sale.amount<9.95?sale.amount.toFixed(1):Math.round(sale.amount))+' L'
+      note(cost?(b.fuel>tankLitres-.5?'Tank full':'Topped up')+' · +'+litres+cost:'The attendant spots you '+litres)
+    }
+    audio.cue('bonus');hud.showHints()
   }
   function tow(){
     const near=forecourt.nearest(state)
@@ -390,6 +413,7 @@ async function run(){
     if(exact){
       p.x=x;p.z=z;p.y=y??roads.land.at(x,z);p.heading=h??p.heading
     }
+    finishService()
     if(!keepRide)taxi.off()
     busy=true;input.clear();audio.pause(true);radio.pause(true)
     if(!first&&dist(p,state)>190){
@@ -483,17 +507,7 @@ async function run(){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
       controls.brakeOnly=true;controls.handbrake=false
     }
-    if(service){
-      service.left-=dt
-      if(service.left<=0){
-        if(service.repair)car.repair()
-        // An automatic that ran dry starts again by itself once there is fuel.
-        if(service.restart&&state.stalled&&!physics.start(1))car.switches.ignition()
-        note(service.done);audio.cue('bonus')
-        service=undefined
-        hud.showHints()
-      }
-    }
+    if(service&&(station!==service.site||service.sale.run(dt)))finishService()
     controls.horn=controls.horn||cockpit.horn
     const hint=extras.prepare(dt,controls,taxi.book.nitro,taxi.locked)
     if(hint)note(hint)
@@ -588,17 +602,22 @@ async function run(){
   function pumpOffer(speed:number):PumpOffer|undefined{
     const b=taxi.book
     // The figure climbs while the pump runs.
-    const tank=Math.ceil(b.fuel-(service?service.litres*service.left/service.total:0)-1e-6)+' / '+tankLitres+' L'
+    const tank=Math.ceil(b.fuel-1e-6)+' / '+tankLitres+' L'
     const pad=input.onPad
-    if(service)return {station:service.site.name,tank,pad,busy:{label:service.label,done:1-service.left/service.total}}
+    if(service){
+      const {sale,site}=service
+      return {station:site.name,tank,pad,busy:{repair:sale.repair,label:sale.repair?'Repairing':'Filling up',
+        detail:sale.repair?'Condition '+b.condition+'%':'+'+sale.amount.toFixed(1)+' L',price:rsd(sale.paid),done:sale.done}}
+    }
     if(!station||Math.abs(speed)>1.6||taxi.locked||taxi.wrecked)return
     const room=tankLitres-b.fuel,litres=Math.round(b.fuelOffer)
     return {station:station.name,tank,pad,
-      fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':''),price:rsd(b.fuelPrice),enabled:true}
+      fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':' · stop any time'),price:rsd(b.fuelPrice),enabled:true}
         :b.fuelOnTheSlate?{label:'Refuel',detail:'A few litres on the slate',price:rsd(0),enabled:true}
         :room>=2?{label:'Refuel',detail:'Not enough cash',price:rsd(Math.ceil(room*litrePrice)),enabled:false}
         :{label:'Tank full',detail:Math.round(b.fuel)+' of '+tankLitres+' L',price:'',enabled:false},
-      repair:b.damage?{label:'Repair',detail:'Condition '+b.condition+'% → 100%',price:rsd(b.repairPrice),enabled:b.canRepair}
+      repair:b.damage?{label:'Repair',detail:!b.canRepair?'Not enough cash':b.condition+'% → '+Math.ceil(100*(b.health+b.repairOffer)/b.capacity)+'%'+(b.repairOffer<b.damage?' · all the cash covers':' · stop any time'),
+        price:rsd(b.canRepair?b.repairOfferPrice:b.repairPrice),enabled:b.canRepair}
         :{label:'No repairs needed',detail:'Condition 100%',price:'',enabled:false}}
   }
   function render(dt:number,handbrake:boolean){
@@ -628,7 +647,7 @@ async function run(){
       pump.show(offer)
       const b=taxi.book
       hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,
-        offer&&!offer.busy&&offer.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active?'':taxi.prompt)
+        offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active?'':taxi.prompt)
     }
     view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
     view.draw();rerender=false

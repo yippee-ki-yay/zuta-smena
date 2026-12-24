@@ -1,6 +1,7 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
+import {PumpSale} from '../fuel/sale'
 import {adjust,earned,missPenalty,tierOf,wreckPenalty} from './reputation'
 
 // Twice the body the 2,000 point car had. A hit costs the same number of
@@ -127,14 +128,17 @@ export class ShiftBook{
   // by the attendant, enough to reach the next fare.
   get fuelOnTheSlate(){return this.fuel<reserveLitres/2&&this.dinars<litrePrice&&!this.totaled}
   get canRefuel(){return !this.totaled&&(this.fuelOffer>=1||this.fuelOnTheSlate)}
+  /** Litres the attendant lends when the pocket is empty too. */
+  get slate(){return slateLitres-this.fuel}
+  /** Fill up in one go, as far as the cash goes. */
   refuel(){
-    if(!this.canRefuel)return undefined
-    const litres=this.fuelOffer>=1?this.fuelOffer:slateLitres-this.fuel,cost=this.fuelOffer>=1?this.fuelPrice:0
-    this.dinars-=cost
-    this.fuel=Math.min(tankLitres,this.fuel+litres)
-    this.save(true)
-    return {litres,cost}
+    const sale=PumpSale.start(this,false)
+    if(!sale)return undefined
+    sale.run(Infinity);sale.close()
+    return {litres:sale.amount,cost:sale.paid}
   }
+  /** Write down a job at the pump. */
+  settle(){this.save(true)}
   /** A tow to the nearest pump takes what the driver has, up to the fee. */
   tow(){
     const cost=Math.min(this.dinars,towPrice)
@@ -142,10 +146,16 @@ export class ShiftBook{
     this.save(true)
     return cost
   }
-  get canRepair(){return !this.totaled&&this.damage>0&&this.dinars>=this.repairPrice}
+  /** Points of damage the pump can mend now: all of it, or what the cash covers. */
+  get repairOffer(){return this.dinars>=this.repairPrice?this.damage:Math.floor(this.damage*this.dinars/this.repairPrice)}
+  get repairOfferPrice(){return this.damage?Math.min(this.dinars,Math.ceil(this.repairPrice*this.repairOffer/this.damage-1e-7)):0}
+  // Less than one percent is not worth lifting the bonnet for.
+  get canRepair(){return !this.totaled&&this.damage>0&&(this.repairOffer===this.damage||this.repairOffer>=durability/100)}
+  /** Repair in one go, as far as the cash goes. */
   repair(){
-    if(!this.canRepair)return false
-    this.dinars-=this.repairPrice;this.damage=0;this.dents=[];this.save(true)
+    const sale=PumpSale.start(this,true)
+    if(!sale)return false
+    sale.run(Infinity);sale.close()
     return true
   }
   get canRebuild(){return this.totaled&&this.dinars>=rebuildPrice}

@@ -92,15 +92,15 @@ The three instrumentals were generated for this game with OpenAI Sound and edite
 
 Forty-one of Belgrade's filling stations sell fuel and repairs, each where OpenStreetMap places it: NIS Petrol, OMV, MOL, Lukoil, EKO, Gazprom, Knez Petrol and the smaller names. Every one has a pump island and a name sign beside its forecourt lane, under the mapped canopy where there is one. Their colours are picked by the game and are not the chains' own.
 
-- Stop in the marked bay beside the pumps and a panel offers the two jobs with their prices. **Enter** fills the tank and **R** repairs the car. Both can also be clicked or tapped.
-- The Yugo carries 32 litres, enough for about an hour of town driving, so one stop every few fares is plenty. A litre costs 15 RSD and a full tank about one good fare. With less cash the pump sells what the money covers. Hard acceleration at high revs and nitro use the most.
+- Stop in the marked bay beside the pumps and a panel offers the two jobs with their prices. **Enter** fills the tank and **R** repairs the car. The meter counts up as they work. Press the same key again to stop, and you pay only for the litres or the repairs done so far. Both can also be clicked or tapped.
+- The Yugo carries 32 litres, enough for about an hour of town driving, so one stop every few fares is plenty. A litre costs 15 RSD and a full tank about one good fare. With less cash the pump sells, or repairs, what the money covers. Hard acceleration at high revs and nitro use the most.
 - The third gauge beside the money shows the tank. Below four litres it turns amber, a pin marks the nearest pump and the hint names it with the distance. The phone map shows every station, and its fuel button sets a route to the nearest.
 - An empty tank stops the engine. **Enter** calls a tow to the nearest pump for up to 300 RSD. A driver with no money left is lent six litres.
 - Repairs are now sold at the pumps instead of on the phone, at the same price as before. A new shift starts with a full tank, and so do saves from earlier versions.
 
 `node --import tsx scripts/fuel/stations.mjs` rebuilds the pump bays in `src/fuel/sites.ts` from the map's fuel stations. It keeps pumps out of buildings and streets and skips a station with no room for a bay.
 
-On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride. At a pump, press the left face button (X) to fill the tank, or hold the left bumper and press X to repair. With an empty tank X calls the tow.
+On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride. At a pump, press the left face button (X) to fill the tank, or hold the left bumper and press X to repair. X again stops either job. With an empty tank X calls the tow.
 
 ## Behind the wheel
 
