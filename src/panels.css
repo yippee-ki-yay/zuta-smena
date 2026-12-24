@@ -16,7 +16,7 @@
   overscroll-behavior:contain;
 }
 .settings-panel>*{flex-shrink:0}
-.menu-heading,.resume-row,.tabs,.toggles,.setting,.paints,.slider,.key-list>div{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.menu-heading,.resume-row,.tabs,.toggles,.setting,.key-list>div{display:flex;align-items:center;justify-content:space-between;gap:9px}
 .menu-heading .square{box-shadow:none;border-color:var(--line);height:33px;width:33px;border-radius:10px}
 .menu-heading .wordmark{font-size:28px;margin-right:auto}
 .resume-row{margin:25px 0 19px}
@@ -45,19 +45,11 @@
 .tab-page summary:after{content:"";float:right;width:7px;height:7px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg);margin:4px}
 .tab-page details[open] summary:after{transform:translateY(3px) rotate(225deg)}
 .tab-page summary:focus-visible{outline:2px solid #ffca36;outline-offset:1px}
-.paints,.slider,.setting{min-height:50px}
-.paints{justify-content:flex-start;gap:17px;margin:0 0 10px}
-.paints>span{width:95px}
-.paints button{width:27px;height:27px;border-radius:50%;background:linear-gradient(155deg,#ffffff58,transparent 45%,#0004),var(--paint);border:1px solid #ffffff42;box-shadow:0 2px 3px #0003;padding:0}
-.paints button[aria-pressed=true]{outline:2px solid white;outline-offset:3px}
-.paints button:hover{transform:scale(1.09)}
-.setting>span,.slider>span{width:100px;flex-shrink:0}
+.setting{min-height:50px}
+.setting>span{width:100px;flex-shrink:0}
 .choices{display:flex;flex:1;gap:3px;min-width:0;border-radius:10px;padding:3px;background:#0a101777;border:1px solid #ffffff10}
 .choices button{min-height:32px;border-radius:7px;font-size:12px;color:#b6c1cc;padding:0 6px;background:none}
 .choices button[aria-pressed=true]{background:#394854;box-shadow:0 1px 3px #0005,inset 0 1px 1px #ffffff20;color:white}
-.slider{cursor:pointer;min-height:46px}
-.slider input{flex:1;min-width:50px;accent-color:var(--orange);cursor:pointer}
-.slider output{width:43px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:#d9e2ed}
 .toggles{flex-wrap:wrap;margin-top:10px;padding:19px 0;border-top:1px solid var(--line)}
 .toggle{cursor:pointer;display:flex;align-items:center;gap:9px;white-space:nowrap}
 .toggle input{appearance:none;width:33px;height:19px;border-radius:10px;background:#5a646e;margin:0;cursor:pointer;position:relative}
@@ -76,12 +68,8 @@
   .resume-row button{font-size:11.5px;gap:5px}
   .resume-row svg{width:14px}
   .tab-page,.tabs button{font-size:12px}
-  .paints{gap:clamp(6px,3.45vw,16px)}
-  .paints button{width:22px;height:22px}
-  .paints>span{width:auto;margin-right:auto}
   .setting{flex-wrap:wrap;gap:6px;margin:13px 0}
   .setting>span{width:100%}
-  .slider>span{width:85px}
   .toggle{gap:5px}
   .toggles{display:grid;grid-template-columns:1fr 1fr;row-gap:15px}
   .key-list{grid-template-columns:1fr}
@@ -92,6 +80,6 @@
 #gearChoices button{flex:auto;font-size:11.5px}
 @media(max-width:530px){#gearHelp{padding:0 0 4px;margin-top:-5px}}
 
-.extras-row{display:flex;align-items:stretch;padding-top:8px;gap:8px;flex-wrap:wrap}
+.extras-row{display:flex;align-items:stretch;padding-top:15px;border-top:1px solid var(--line);gap:8px;flex-wrap:wrap}
 .extras-row .subtle{flex:1;min-width:104px;padding:5px 6px;margin:0;font-size:12px;gap:6px}
 .extras-row #photo{width:auto;margin:0;min-width:115px}

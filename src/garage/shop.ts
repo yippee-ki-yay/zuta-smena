@@ -83,6 +83,10 @@ export class Shop{
       b.setAttribute('role','option')
       b.innerHTML=`<span><b></b><small></small></span><em></em>`
       b.querySelector('b')!.textContent=i.name
+      if(i.colour){
+        const chip=document.createElement('i')
+        chip.style.setProperty('--paint',i.colour);b.prepend(chip)
+      }
       b.querySelector('small')!.textContent=perkLabels(i).join(' · ')
       b.onclick=()=>this.pick(i)
       b.ondblclick=()=>this.act()
@@ -109,9 +113,10 @@ export class Shop{
     const b=this.book,i=this.picked,on=b.fitted.includes(i.id)
     if(i.supply)return b.stock(i.id)>=pocket?{label:'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
     if(i.refill)return b.refillPrice?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
+    if(i.colour&&b.owns(i.id))return {label:on?'Back to taxi yellow':'Paint it again',can:true}
     if(on)return i.permanent?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
     if(b.owns(i.id))return {label:'Fit it again',can:true}
-    return {label:'Buy and fit',can:b.canBuy(i.id)}
+    return {label:i.colour?'Buy and paint':'Buy and fit',can:b.canBuy(i.id)}
   }
   private act(){
     const b=this.book,i=this.picked
@@ -133,7 +138,7 @@ export class Shop{
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
       row.classList.toggle('dear',state==='sale'&&b.dinars<price)
-      tag.textContent=state==='on'?'On the car':state==='owned'?'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
+      tag.textContent=state==='on'?'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
     }
     const {label,can}=this.offer,price=b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.
@@ -141,7 +146,7 @@ export class Shop{
     this.detail.innerHTML=`<h2></h2><p></p><small></small><button type="button" class="shop-buy"><span></span><b></b></button>`
     this.detail.querySelector('h2')!.textContent=i.local
     this.detail.querySelector('p')!.textContent=i.about
-    this.detail.querySelector('small')!.textContent=rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.owns(i.id)?'Fitted for good.':''
+    this.detail.querySelector('small')!.textContent=i.colour?rival?'Goes over the '+rival.name.toLowerCase().replace('danube','Danube')+'. You can have either back for free.':b.fitted.includes(i.id)?'':'You can go back to taxi yellow for free.':rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.owns(i.id)?'Fitted for good.':''
     const buy=this.detail.querySelector<HTMLButtonElement>('.shop-buy')!
     buy.disabled=!can
     buy.querySelector('span')!.textContent=!can&&sale&&short>0?'Earn '+rsd(short)+' more':label

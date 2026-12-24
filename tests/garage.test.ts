@@ -4,7 +4,7 @@ import type {City} from '../src/city'
 import {driverFor} from '../src/traffic/drivers'
 import type {Fleet} from '../src/fleet'
 import {random} from '../src/geo'
-import {bestChance,categories,coffeeSeconds,items,itemOf,perkLabels,perksOf,pocket,rakijaSeconds,refit,setupOf,treatChance} from '../src/garage/catalogue'
+import {bestChance,categories,colourOf,coffeeSeconds,items,itemOf,perkLabels,perksOf,pocket,rakijaSeconds,refit,setupOf,taxiYellow,treatChance} from '../src/garage/catalogue'
 import {stageFor} from '../src/garage/showroom'
 import {Refreshments} from '../src/garage/refreshments'
 import type {VehicleState} from '../src/physics'
@@ -130,6 +130,27 @@ test('the big bottle comes full and is refilled to its own size',()=>{
   assert.equal(b.refillPrice,160)
   b.refill()
   assert.equal(b.nitro,10)
+})
+
+test('a respray changes only the colour, is paid for once, and taxi yellow is always free',()=>{
+  const paints=items.filter(i=>i.category==='paint')
+  assert.equal(new Set(paints.map(i=>i.colour)).size,paints.length)
+  assert.ok(paints.length>=6&&paints.every(i=>i.slot==='paint'&&/^#[0-9a-f]{6}$/.test(i.colour!)&&i.colour!==taxiYellow))
+  const b=rich(2500)
+  assert.equal(colourOf(b.fitted),taxiYellow)
+  assert.ok(b.buy('tree')&&b.buy('paint-red'))
+  const cash=b.dinars,red=itemOf('paint-red')!.colour
+  assert.equal(colourOf(b.fitted),red)
+  assert.deepEqual(setupOf(b.perks),{...stock})
+  assert.ok(b.fit('paint-red',false))
+  assert.equal(colourOf(b.fitted),taxiYellow)
+  assert.ok(b.fit('paint-red',true)&&!b.buy('paint-red'))
+  assert.deepEqual([colourOf(b.fitted),b.dinars],[red,cash])
+  assert.ok(b.buy('paint-white'))
+  assert.deepEqual([colourOf(b.fitted),b.fitted.includes('paint-red'),b.owns('paint-red')],[itemOf('paint-white')!.colour,false,true])
+  // The colour outlasts a wreck and a new shift.
+  b.damage=b.capacity;b.restart()
+  assert.equal(colourOf(b.fitted),itemOf('paint-white')!.colour)
 })
 
 test('Žika refills the nitro for what was used, and it is never kept as a part',()=>{

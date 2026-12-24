@@ -99,7 +99,7 @@ async function run(){
   // Standing where the game put the taxi: at the start of a shift, or at
   // the kerb for a fare, until it first drives off. Nobody honks at that.
   let settled=true
-  let parked=true,horn=false,wetTime=0,restartCrowd=false,lastStreet='',streetTimer=0,rerender=true
+  let parked=true,horn=false,wetTime=0,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
   // The pump bay the taxi stands in, and the job the attendant is doing.
@@ -171,9 +171,7 @@ async function run(){
   const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
-    people.density=prefs.pedestrians;traffic.density=prefs.traffic
     view.pipeline.motionBlur=prefs.motionBlur
-    car.paint(prefs.paint)
     hud.hints=prefs.hints
     audio.setMuted(prefs.muted);audio.setVoices(prefs.voices);radio.setMuted(prefs.muted)
     view.refreshTime()
@@ -184,7 +182,6 @@ async function run(){
     else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
     else{
       Object.assign(prefs,{[key]:value})
-      if(key==='traffic'||key==='pedestrians')restartCrowd=true
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
       if(key==='quality')view.setQuality(prefs.quality)
@@ -199,10 +196,6 @@ async function run(){
     menuState=next
     hud.root.hidden=next!=='drive'
     if(next==='drive'){
-      if(restartCrowd){
-        traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
-        restartCrowd=false
-      }
       canvas.focus({preventScroll:true})
     }
     menu.visible(next==='pause')

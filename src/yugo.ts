@@ -284,7 +284,7 @@ export class Yugo {
     this.driverWindow=new DriverWindow(this.root)
     const car=this
     this.kit=new Kit({root:this.root,wheels:this.wheels,lever:this.lever,contact:this.contact,lip,
-      bolt:(mesh,on)=>this.bolt(mesh,on),gloves:on=>{gloves.value=on?1:0},smokes:on=>this.arms.smokes(on),
+      bolt:(mesh,on)=>this.bolt(mesh,on),paint:colour=>this.paint(colour),gloves:on=>{gloves.value=on?1:0},smokes:on=>this.arms.smokes(on),
       get ride(){return car.ride},set ride(metres){car.ride=metres}})
     // The dial owns its own instrument finish. Track it for disposal only
     // after applying the shared finishes to the imported model.

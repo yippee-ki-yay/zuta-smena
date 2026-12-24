@@ -2,7 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {Forge,looks,wash,type Look,type PartMesh} from './forge'
 import {leopard} from '../driver/interior'
-import {perksOf} from './catalogue'
+import {colourOf,perksOf} from './catalogue'
 import type {YugoState} from '../yugo'
 
 const {chrome,steel,gold,black,matt,carbon,red,white,yellow}=looks
@@ -20,6 +20,7 @@ export interface Car{
   readonly lip:readonly T.Object3D[]
   /** Let the body panels carry this along when they buckle. */
   bolt(mesh:PartMesh,on:boolean):void
+  paint(colour:string):void
   gloves(on:boolean):void
   smokes(on:boolean):void
   /** Height of the body above stock, in metres. */
@@ -352,6 +353,7 @@ export class Kit{
     for(const id of next)if(!this.on.has(id))this.switch(id,true)
     this.on=next
     this.car.ride=perksOf(ids).lift
+    this.car.paint(colourOf(ids))
     const bare=ids.some(id=>id.startsWith('rims-'))
     this.car.wheels.forEach((w,i)=>w.geometry.setIndex(bare?this.stockIndex[i].bare:this.stockIndex[i].all))
   }

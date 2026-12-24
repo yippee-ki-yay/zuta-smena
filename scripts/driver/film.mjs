@@ -61,13 +61,17 @@ await page.addInitScript(() => {
   window.requestAnimationFrame = f => (window.game && f.name === 'frame' ? 0 : frame(f))
   localStorage.setItem(
     'bg45.settings',
-    JSON.stringify({ quality: 2, traffic: 0.66, pedestrians: 0.8, transmission: 'manual', gearbox: true })
+    JSON.stringify({ quality: 2, transmission: 'manual', gearbox: true })
   )
 })
 let index = 0
 try {
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForFunction(() => window.game, undefined, { timeout: 60000 })
+  await page.evaluate(() => {
+    game.traffic.density = 0.66
+    game.people.density = 0.8
+  })
   await page.evaluate(
     async ({ proof, fps, width, height, gestures }) => {
       const g = window.game,

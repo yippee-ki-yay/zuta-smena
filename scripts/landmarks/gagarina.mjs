@@ -101,7 +101,7 @@ try {
     window.requestAnimationFrame = fn => (fn.name === 'frame' && window.game ? 0 : raf(fn))
     localStorage.setItem(
       'bg45.settings',
-      JSON.stringify({ quality: 2, muted: true, traffic: 1, pedestrians: 1 })
+      JSON.stringify({ quality: 2, muted: true })
     )
   })
   await page.goto(server ? 'http://127.0.0.1:5196/' : base, { waitUntil: 'domcontentloaded' })

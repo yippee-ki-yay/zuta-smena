@@ -97,7 +97,7 @@ await page.addInitScript(
     window.requestAnimationFrame = f => (window.game && f.name === 'frame' ? 0 : frame(f))
     localStorage.setItem(
       'bg45.settings',
-      JSON.stringify({ quality: proof ? 1 : 2, traffic: 0.45, pedestrians: 0.72, transmission: 'manual', gearbox: true })
+      JSON.stringify({ quality: proof ? 1 : 2, transmission: 'manual', gearbox: true })
     )
   },
   { proof }
@@ -107,6 +107,10 @@ const report = []
 try {
   await page.goto(process.env.GAME_URL || 'http://127.0.0.1:5173/')
   await page.waitForFunction(() => !!window.game, undefined, { timeout: 60000 })
+  await page.evaluate(() => {
+    game.traffic.density = 0.45
+    game.people.density = 0.72
+  })
   await page.evaluate(
     async ({ hz, proof }) => {
       const g = window.game

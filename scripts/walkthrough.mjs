@@ -101,8 +101,6 @@ async function run(mobile=false,landscape=false){
  await click('#settings')
  await page.locator('#resume').waitFor()
  await shot('menu')
- await click('#moreSettings summary')
- await click('[data-paint="#185386"]')
  assert.deepEqual(await page.locator('#viewChoices button').allTextContents(),['Chase','Driver’s seat'])
  await click('#viewChoices button[data-index="0"]')
  await click('#viewChoices button[data-index="1"]')

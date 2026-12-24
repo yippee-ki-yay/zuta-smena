@@ -65,7 +65,7 @@ await page.addInitScript(() => {
   window.requestAnimationFrame = f => (window.game && f.name === 'frame' ? 0 : raf(f))
   localStorage.setItem(
     'bg45.settings',
-    JSON.stringify({ quality: 2, traffic: 1, pedestrians: 1, transmission: 'auto' })
+    JSON.stringify({ quality: 2, transmission: 'auto' })
   )
 })
 let counter = 0

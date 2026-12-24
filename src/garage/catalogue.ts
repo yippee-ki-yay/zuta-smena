@@ -4,9 +4,9 @@ import type {Setup} from '../physics/types'
 // RSD: the bits for the mirror pay for themselves in a few rides, the big
 // parts take an evening. A part stays with the driver through a wreck and
 // into the next shift. The cash does not, so it is there to be spent.
-export type Category='wheels'|'engine'|'body'|'cabin'|'show'|'drinks'
+export type Category='wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'drinks'
 /** Parts that go in the same place. Only one of them is on the car at a time. */
-export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'
+export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'|'paint'
 /** Where the showroom camera stands to look at a part. */
 export type Angle='wheel'|'rear'|'front'|'roof'|'side'|'mirror'|'dash'|'lever'|'shelf'|'seats'|'hands'
 
@@ -57,6 +57,8 @@ export interface Item{
   supply?:Supply
   /** Fills the nitro bottle that is in the car. Sold by the second, so the price here is for an empty stock bottle. */
   refill?:boolean
+  /** A respray in this colour. */
+  colour?:string
 }
 export type Supply='rakija'|'coffee'|'treat'
 
@@ -64,10 +66,16 @@ export const categories:readonly {id:Category;name:string;local:string}[]=[
   {id:'wheels',name:'Wheels',local:'Točkovi i trap'},
   {id:'engine',name:'Engine',local:'Motor i gorivo'},
   {id:'body',name:'Body',local:'Limarija'},
+  {id:'paint',name:'Paint',local:'Farbanje'},
   {id:'cabin',name:'Cabin',local:'Kabina'},
   {id:'show',name:'Show',local:'Šou program'},
   {id:'drinks',name:'Kafana',local:'Za poneti'}
 ]
+
+/** The colour the Yugo came in, and goes back to for free. */
+export const taxiYellow='#ffbd16'
+/** The colour of the car with these parts on. */
+export const colourOf=(fitted:readonly string[])=>fitted.map(id=>itemOf(id)?.colour).find(Boolean)??taxiYellow
 
 /** Seconds a glass or a cup lasts. */
 export const rakijaSeconds=60
@@ -118,6 +126,19 @@ export const items:readonly Item[]=[
     about:'Tread plate, bolted on front and back. A quarter more body to lose.'},
   {id:'bullbar',category:'body',slot:'bumper',angle:'front',name:'Bull bar',local:'Kengur branik',price:3600,perks:{armour:.5},
     about:'For all the kangaroos on Slavija. Half as much body again.'},
+
+  {id:'paint-cream',category:'paint',slot:'paint',angle:'side',name:'Cream',local:'Krem',price:800,colour:'#f6dec3',
+    about:'The colour of every Yugo that belonged to a schoolteacher.'},
+  {id:'paint-white',category:'paint',slot:'paint',angle:'side',name:'White',local:'Bela',price:800,colour:'#dfe5e6',
+    about:'What most Belgrade taxis wear. Shows every splash by lunchtime.'},
+  {id:'paint-red',category:'paint',slot:'paint',angle:'side',name:'Red',local:'Crvena',price:1000,colour:'#e52a17',
+    about:'Feels about ten kilometres an hour faster. It is not.'},
+  {id:'paint-blue',category:'paint',slot:'paint',angle:'side',name:'Danube blue',local:'Dunav plava',price:1000,colour:'#185386',
+    about:'Bluer than the Danube has been in years.'},
+  {id:'paint-olive',category:'paint',slot:'paint',angle:'side',name:'Olive',local:'Maslinasta',price:1000,colour:'#48624a',
+    about:'There was half a barrel left over. Do not ask from where.'},
+  {id:'paint-graphite',category:'paint',slot:'paint',angle:'side',name:'Graphite',local:'Grafit',price:1400,colour:'#30353c',
+    about:'For the driver who wants a black limousine and has a Yugo.'},
 
   {id:'tree',category:'cabin',slot:'tree',angle:'mirror',name:'Little pine',local:'Jelkica, bor',price:180,perks:{tips:.06},
     about:'Hangs from the mirror. The cab smells of a forest, and only of a forest.'},
@@ -189,6 +210,7 @@ const pct=(n:number)=>Math.round(n*100)+'%'
 export function perkLabels(item:Item):string[]{
   if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride'}[item.supply]]
   if(item.refill)return ['Fills the bottle','40 RSD a second']
+  if(item.colour)return ['Full respray']
   const p=item.perks??{},out:string[]=[]
   if(p.tips)out.push('+'+pct(p.tips)+' tip chance')
   if(p.grip)out.push('+'+pct(p.grip)+' grip')

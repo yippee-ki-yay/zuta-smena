@@ -80,6 +80,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Wheels | Four sets of flashy rims (+10% to +16% tips), rain, sport and semi-slick tyres, big suspension, lowered springs, racing gloves (+5% steering) |
 | Engine | Short shifter, sport exhaust, nitro refills, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
 | Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%) |
+| Paint | Six resprays: cream, white, red, Danube blue, olive and graphite. Taxi yellow is always free to go back to |
 | Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog and leopard seat covers, all for tips |
 | Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
 | Kafana | Šljivovica (about 10% more top speed for a minute), coffee (sharper steering for 90 seconds) and ratluk (+25% tips on this ride) |
