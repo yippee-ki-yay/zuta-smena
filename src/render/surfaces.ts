@@ -51,6 +51,20 @@ function aerial(p:Program,palette:Palette){
   `+p.fragmentShader.replace('#include <fog_fragment>',atmosphere)
 }
 
+// A NaN or an infinity must never leave a surface. The street probe and the wet
+// road mirror each show the other's last picture, and their mipmaps widen a
+// single bad pixel into a block. One was enough to turn a wet street black
+// until the next cut. Look at the exponent bits, since a driver may assume
+// that isnan() is always false. The limit is far above any highlight and
+// leaves half floats room for additive blending on top.
+export const finiteOutput=`
+  vec4 finiteLight(vec4 c){
+    const uvec4 exponent=uvec4(0x7f800000u);
+    if(any(equal(floatBitsToUint(c)&exponent,exponent)))return vec4(0.);
+    return clamp(c,0.,4096.);
+  }
+`
+const seal='gl_FragColor=finiteLight(gl_FragColor);'
 const buffers=`
   layout(location=1) out highp vec4 frameMotion;
   layout(location=2) out highp vec4 frameSurface;
@@ -65,9 +79,9 @@ const motionHeader=`
     return n.xy*.5+.5;
   }
 `
-function wrap(code:string,main:string){
-  return code.replace(/void\s+main\s*\(\s*(void)?\s*\)/,'void shadeSurface()')+
-    '\nvoid main(){\nshadeSurface();\n'+main+'\n}\n'
+function wrap(code:string,main:string,name='shadeSurface'){
+  return code.replace(/void\s+main\s*\(\s*(void)?\s*\)/,`void ${name}()`)+
+    `\nvoid main(){\n${name}();\n${main}\n}\n`
 }
 
 // Moving surfaces store their own previous clip transform. A static mesh
@@ -112,6 +126,7 @@ export class WorldSurfaces{
       if(lamplit())this.lampSpill.inject(p)
       beamProfile(p,this.beamUp,this.beamHigh)
       if(local)this.probe.inject(p)
+      p.fragmentShader=finiteOutput+wrap(p.fragmentShader,seal,'colourSurface')
       if(!this.hdr)return
       // Blend only colour on glass, rain and particles. With normal or
       // additive blending a zero-alpha output leaves both other targets intact.

@@ -177,3 +177,23 @@ test('surface injection still finds physical lighting, contact and motion hooks 
   assert.doesNotMatch(compile().fragmentShader,/lampSpill/)
   m.dispose();geo.dispose()
 })
+
+test('no surface can hand a NaN or an infinity to the reflections, which would keep it alive',()=>{
+  const palette={rain:{value:0},night:{value:0},sunDir:{value:new T.Vector3()},lamps:{uniforms:{lampLight:{value:null},lampOrigin:{value:new T.Vector2()}}}} as unknown as Palette
+  const geo=new T.BoxGeometry(),seal='gl_FragColor=finiteLight(gl_FragColor);'
+  for(const hdr of [true,false])for(const m of [new T.MeshStandardMaterial(),new T.MeshStandardMaterial({transparent:true}),
+    new T.MeshBasicMaterial({toneMapped:false}),new T.ShaderMaterial({fragmentShader:'void main(){gl_FragColor=vec4(1.);}'})]){
+    const scene=new T.Scene();scene.add(new T.Mesh(geo,m))
+    new WorldSurfaces(palette,hdr).prepare(scene)
+    const lib=m instanceof T.ShaderMaterial?m:m instanceof T.MeshBasicMaterial?T.ShaderLib.basic:T.ShaderLib.standard
+    const shader={vertexShader:lib.vertexShader,fragmentShader:lib.fragmentShader,uniforms:{}} as T.WebGLProgramParametersWithUniforms
+    m.onBeforeCompile(shader,{} as T.WebGLRenderer)
+    const code=shader.fragmentShader,at=code.indexOf(seal)
+    assert.ok(at>0&&code.indexOf('floatBitsToUint')<at)
+    // The seal is the last word on colour, whatever else is written after it.
+    assert.doesNotMatch(code.slice(at+seal.length),/gl_FragColor(\.\w+)?\s*[-+*/]?=[^=]/)
+    assert.equal(code.match(/void\s+main\s*\(/g)?.length,1)
+    m.dispose()
+  }
+  geo.dispose()
+})
