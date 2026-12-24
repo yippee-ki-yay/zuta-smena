@@ -1,10 +1,12 @@
 import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,type Roads,type RawBuilding} from './geo'
 import {extent,hasTile,zonePath,mapFocus} from './area'
 import {drives} from './places'
+import {fuelSites} from './fuel/sites'
+import {pumpStop} from './fuel/bay'
 import type {Route,Position,Destination} from './navigation'
 import {passages,span} from './passages'
 
-type Marker={x:number;z:number;value:Destination}
+type Marker={x:number;z:number;value:Destination;pump?:boolean}
 type District=[string,number,number,string]
 const fill=(c:CanvasRenderingContext2D,x:number,y:number,r:number,color:string)=>{
   c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill()
@@ -304,6 +306,12 @@ export class Chart {
       if(!block(x,z,12,12))continue
       this.markers.push({x,z,value:d})
     }
+    // Fuel stations appear once the streets around them can be told apart.
+    if(s>.075)for(const site of fuelSites){
+      const x=this.px(site.x),z=this.pz(site.z)
+      if(x<this.left-12||x>w+12||z< -12||z>h+12||this.selection&&dist(site,this.selection)<15||!block(x,z,10,10))continue
+      this.markers.push({x,z,value:pumpStop(site),pump:true})
+    }
     if(names.length){
       names.sort((a,b)=>b.idx-a.idx||b.length-a.length)
       const seen=new Set<string>()
@@ -326,6 +334,14 @@ export class Chart {
     }
     for(const m of this.markers){
       const {x,z}=m
+      if(m.pump){
+        fill(c,x,z,10.5,'#172532');fill(c,x,z,9,'#5edff7')
+        c.fillStyle=c.strokeStyle='#172532'
+        c.beginPath();c.roundRect(x-4.6,z-4.8,6.2,9.6,1);c.fill()
+        c.fillStyle='#5edff7';c.fillRect(x-3.4,z-3.6,3.8,2.7)
+        c.lineWidth=1.25;c.beginPath();c.moveTo(x+1.6,z-1);c.lineTo(x+3.9,z-1);c.lineTo(x+3.9,z+3.6);c.stroke()
+        continue
+      }
       fill(c,x,z,12,'#172532');fill(c,x,z,10.5,'#fbe1cd')
       fill(c,x,z,9,'#ce4c20')
       c.fillStyle='#fff';c.fillRect(x-4,z+3.5,8,1.35)

@@ -1,4 +1,5 @@
 import {nitroCapacity} from './ledger'
+import {tankLitres,towPrice} from '../fuel/tank'
 import {icon} from '../icons'
 import {set,$} from '../hud'
 import type {VehicleState} from '../physics'
@@ -18,6 +19,9 @@ export class ShiftStatus{
   private cash=0
   private health=-1
   private nitro=-1
+  private fuel=-1
+  /** The nearest pump, for the low fuel and repair hints. */
+  pump?:{name:string;distance:number}
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
     el.id='shift'
@@ -26,11 +30,18 @@ export class ShiftStatus{
         <span class="car-gauges">
         <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',16,2.2)}<b></b><i></i></span>
         <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill from the map">${icon('nitro',16,2.2)}<b></b><i></i></span>
+        <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${icon('fuel',16,2.2)}<b></b><i></i></span>
         </span>
       </button>
       <div id="fareNote" role="status" hidden><i></i><div><b></b><small></small></div></div>`
     container.append(el)
     $('shiftBook').onclick=()=>command('map')
+    // With no keyboard, tap the hint to call the tow or find a pump.
+    $('fareNote').onclick=()=>{
+      const b=taxi.book
+      if(b.dry)command('accept')
+      else if(!taxi.active&&(b.lowFuel||b.condition<=25))command('station')
+    }
     over.id='totaled';over.hidden=true
     over.setAttribute('role','dialog')
     over.setAttribute('aria-modal','true')
@@ -81,6 +92,16 @@ export class ShiftStatus{
       boost.style.setProperty('--life',100*quantity/(nitroCapacity*10)+'%')
       boost.title=quantity?'Accelerate with N · Refill from the map':'Open the map to refill nitro'
     }
+    const litres=Math.ceil(b.fuel-1e-6)
+    if(this.fuel!==litres){
+      this.fuel=litres
+      const gauge=$('fuelGauge')
+      gauge.classList.toggle('low',b.lowFuel&&!b.dry)
+      gauge.classList.toggle('dry',b.dry)
+      gauge.querySelector('b')!.textContent=litres?litres+' L':'Empty'
+      gauge.style.setProperty('--life',100*b.fuel/tankLitres+'%')
+      gauge.title='Fuel · '+litres+' of '+tankLitres+' litres'
+    }
     if(this.health!==b.health){
       this.health=b.health
       const gauge=$('health')
@@ -91,8 +112,12 @@ export class ShiftStatus{
     }
     this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
     set('money',amount(Math.round(this.cash)))
-    let label='',detail='',symbol:'pin'|'person'|'destination'|'mechanic'|'horn'|'radio'|'route'|'car'|'undo'='person'
-    if(t.stage==='offer'&&a.intro){
+    let label='',detail='',symbol:'pin'|'person'|'destination'|'mechanic'|'horn'|'radio'|'route'|'car'|'undo'|'fuel'='person'
+    const pump=this.pump?this.pump.name+' · '+Math.round(this.pump.distance/10)*10+' m':'Find a gas station'
+    if(b.dry&&!t.locked){
+      label='Out of fuel';symbol='fuel'
+      detail=this.pump&&this.pump.distance<9?'Fill up at the pump':'Enter · Tow to '+(this.pump?.name??'a pump')+' · '+amount(Math.min(b.dinars,towPrice))
+    }else if(t.stage==='offer'&&a.intro){
       label='Pick up '+a.name
       detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'
     }else if(t.stage==='offer'&&t.elapsed<6){
@@ -127,8 +152,10 @@ export class ShiftStatus{
       label='+'+amount(t.charge+t.tip);detail='Fare '+t.charge+'  ·  Tip '+t.tip+'  ·  '+'★'.repeat(t.stars);symbol='destination'
     }else if(t.stage==='missed'){
       label=t.reason;detail='Try again or find a new fare';symbol='undo'
+    }else if(b.lowFuel&&!t.active){
+      label='Fuel low · '+Math.ceil(b.fuel)+' L';detail=pump;symbol='fuel'
     }else if(b.condition<=25&&!t.active){
-      label='Repairs needed';detail='Open the phone with M';symbol='mechanic'
+      label='Repairs needed';detail=pump;symbol='mechanic'
     }
     // The driver also has opinions with nobody in the back.
     if(!label&&t.messageFor>0&&t.driverSpeaking){label='You';detail=t.message;symbol='car'}
@@ -141,6 +168,7 @@ export class ShiftStatus{
       note.querySelector('small')!.textContent=detail
       note.querySelector('i')!.innerHTML=icon(symbol,21,2.35)
       note.dataset.kind=t.stage
+      note.classList.toggle('tap',symbol==='fuel'||symbol==='mechanic'&&label==='Repairs needed')
     }
   }
 }

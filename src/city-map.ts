@@ -9,6 +9,8 @@ import {amount} from './taxi/status'
 import type {Action} from './input'
 import type {VehicleState} from './physics'
 import {Chart} from './chart'
+import {fuelSites} from './fuel/sites'
+import {nearestSite} from './fuel/bay'
 import './city-map.css'
 
 export class CityMap {
@@ -92,7 +94,7 @@ export class CityMap {
       close();command('skip')
     }
     $('mapNitro').onclick=()=>this.command('refill')
-    $('mapRepair').onclick=()=>this.command('fix')
+    $('mapRepair').onclick=()=>this.command('station')
     $('zoomIn').onclick=()=>this.chart?.zoom(1.58)
     $('zoomOut').onclick=()=>this.chart?.zoom(1/1.58)
     $('findMe').onclick=()=>this.chart?.locate()
@@ -158,11 +160,13 @@ export class CityMap {
     boost.querySelector('strong')!.textContent=amount(b.refillPrice)
     boost.title=b.canRefill?'Fill the bottle with fare money':'Earn '+amount(Math.max(0,b.refillPrice-b.dinars))+' more to refill'
     const cost=$<HTMLButtonElement>('mapRepair')
-    const stopped=Math.abs(this.player.speed)<.6
-    cost.hidden=!b.damage||t.active
-    cost.disabled=!b.canRepair||!stopped
-    cost.querySelector('span')!.textContent=stopped?'Repair Yugo · '+b.condition+'%':'Stop before repairs'
-    cost.querySelector('strong')!.textContent=amount(b.repairPrice)
+    // Fuel and repairs are sold at the pumps. The phone finds the nearest.
+    const pump=nearestSite(fuelSites,this.player)
+    cost.hidden=!pump||!b.damage&&!b.lowFuel||t.active
+    cost.disabled=false
+    cost.querySelector('span')!.textContent=(b.lowFuel?b.damage?'Fuel and repairs':'Fuel':'Repairs · '+b.condition+'%')+' at '+(pump?.site.name??'')
+    cost.querySelector('strong')!.textContent=pump?lengthLabel(pump.distance):''
+    cost.title='Set a route to the nearest gas station'
     $('mapTrip').hidden=t.stage==='off'&&!!this.nav.route
     set('mapAction',t.stage==='offer'?a.name+' · '+amount(a.price):t.active?t.stopText:t.stage==='receipt'?'Trip complete':t.stage==='missed'?t.reason:'Free drive')
     set('mapTime',t.active?t.locked?'':clock(t.remaining):t.stage==='offer'?clock(a.duration):b.rides+' rides')

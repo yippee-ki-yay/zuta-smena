@@ -31,13 +31,14 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 | Control | Action |
 | --- | --- |
-| Enter | Accept a fare |
+| Enter | Accept a fare. At a pump, fill the tank. |
+| R | Repair the Yugo at a gas station |
 | W / S | Accelerate / brake and reverse |
 | A / D | Steer |
 | Q / E | Shift down / up. This switches to manual with an assisted clutch. |
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
-| M | Open the VOZI phone and map, buy nitro or repair |
+| M | Open the VOZI phone and map, buy nitro or find a gas station |
 | Esc, P | Open Settings and pause the game |
 
 <details>
@@ -59,7 +60,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 </details>
 
-Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
+Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
 
 ## Narodna radio
 
@@ -80,8 +81,20 @@ The three instrumentals were generated for this game with OpenAI Sound and edite
 - Tap **F** for two headlight flashes. Hold to repeat. The lights go dark between pulses and resume their previous setting afterward. Drivers ahead can signal and move right, or hug the curb where there is room. A flash reaches roughly 55 m. Parked vehicles, blocked lanes and crossing traffic can prevent a move. **H** honks and can get a reply. Watch the indicators before passing. Impatient drivers sometimes overtake, exceed the limit or creep through a red when the junction looks clear.
 - Hold the accelerator and tap **N** for a short burst. Hold **N** for a longer run. The shot adds 30% more torque than the first kit, worth about 21 km/h in three seconds of third gear. In first and second the front tyres set the limit. The bottle holds six seconds. Use **M** and select **Refill nitro** to spend 40 RSD per second used, up to 240 RSD for an empty bottle. Braking cuts the boost.
 - With a passenger aboard, pass a responding car or use nitro to overtake a moving vehicle within six seconds. A clean pass earns 40 RSD, up to three per trip. Collect the tip at the destination. Parked vehicles, Glovo cyclists and Wolt scooters do not earn tips.
-- The Yugo now starts with 4,000 points of health, twice the earlier 2,000, so the same knock costs half the percentage. Old saves retain their condition percentage and dents. Restore the car between rides before it reaches zero or start a fresh shift after a write-off.
+- The Yugo now starts with 4,000 points of health, twice the earlier 2,000, so the same knock costs half the percentage. Old saves retain their condition percentage and dents. Have it repaired at a gas station before it reaches zero or start a fresh shift after a write-off.
 - Belgrade traffic has woken up. Drivers cruise a little over the limit and close up the gaps, and four in ten are the impatient kind who jump the green, squeeze a late amber and swap lanes to get past. Sit at a green light, dawdle or block a lane and the car behind lets you know: first a tap, then a double with the headlights, then a hand flat on the horn. Bump someone, cut in too close or come down the wrong side and you will hear about that too. Nobody honks while a fare is getting in or out, at a red light, or when you are giving way.
+
+## Gas stations
+
+Forty-one of Belgrade's filling stations sell fuel and repairs, each where OpenStreetMap places it: NIS Petrol, OMV, MOL, Lukoil, EKO, Gazprom, Knez Petrol and the smaller names. Every one has a pump island and a name sign beside its forecourt lane, under the mapped canopy where there is one. Their colours are picked by the game and are not the chains' own.
+
+- Stop in the marked bay beside the pumps and a panel offers the two jobs with their prices. **Enter** fills the tank and **R** repairs the car. Both can also be clicked or tapped.
+- The Yugo carries 32 litres, enough for about an hour of town driving, so one stop every few fares is plenty. A litre costs 15 RSD and a full tank about one good fare. With less cash the pump sells what the money covers. Hard acceleration at high revs and nitro use the most.
+- The third gauge beside the money shows the tank. Below four litres it turns amber, a pin marks the nearest pump and the hint names it with the distance. The phone map shows every station, and its fuel button sets a route to the nearest.
+- An empty tank stops the engine. **Enter** calls a tow to the nearest pump for up to 300 RSD. A driver with no money left is lent six litres.
+- Repairs are now sold at the pumps instead of on the phone, at the same price as before. A new shift starts with a full tank, and so do saves from earlier versions.
+
+`node --import tsx scripts/fuel/stations.mjs` rebuilds the pump bays in `src/fuel/sites.ts` from the map's fuel stations. It keeps pumps out of buildings and streets and skips a station with no room for a bay.
 
 On a standard gamepad, click the left stick for the horn, press the upper face button (Y) for the high beams and click the right stick while accelerating for nitro. Hold the left bumper and press Y to accept a ride.
 

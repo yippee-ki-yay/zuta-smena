@@ -1,5 +1,6 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
+import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
 
 // Twice the body the 2,000 point car had. A hit costs the same number of
 // points as before, so it takes twice as much punishment to write it off.
@@ -21,6 +22,9 @@ export class ShiftBook{
   readonly capacity=durability
   nitro=nitroCapacity
   private savedNitro=nitroCapacity
+  /** Litres in the tank. Saves from before the pumps opened start full. */
+  fuel=tankLitres
+  private savedFuel=tankLitres
   lastStop=''
   dents:[number,number,number][]=[]
   constructor(){
@@ -35,14 +39,15 @@ export class ShiftBook{
       for(const k of props)this[k]=p[k]
       this.damage=Math.round(p.damage*durability/max)
       if(Number.isFinite(p.nitro)&&p.nitro>=0&&p.nitro<=nitroCapacity)this.nitro=this.savedNitro=p.nitro
+      if(Number.isFinite(p.fuel)&&p.fuel>=0&&p.fuel<=tankLitres)this.fuel=this.savedFuel=p.fuel
       if(typeof p.lastStop==='string')this.lastStop=p.lastStop
       if(p.damage&&Array.isArray(p.dents))this.dents=p.dents.filter((a:unknown)=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.abs(a[0])<4&&Math.abs(a[1])<5&&a[2]>.026&&a[2]<=1).slice(-24)
     }catch{/* The shift works in private browsing too. */}
   }
   private save(){
-    this.savedNitro=this.nitro
+    this.savedNitro=this.nitro;this.savedFuel=this.fuel
     try{
-      const {savedNitro,...data}=this
+      const {savedNitro,savedFuel,...data}=this
       localStorage.setItem(record,JSON.stringify(data))
     }catch{/* Session only */}
   }
@@ -69,7 +74,42 @@ export class ShiftBook{
     // on release, pause and page exit as well.
     if(!this.nitro||this.savedNitro-this.nitro>=.25)this.save()
   }
-  flush(){if(this.savedNitro!==this.nitro)this.save()}
+  // Fuel trickles away every frame. Write it when a quarter litre has
+  // gone, and whatever is left when the page closes or the game pauses.
+  flush(all=false){if(this.savedNitro!==this.nitro||this.savedFuel-this.fuel>=(all?1e-6:.25))this.save()}
+  burn(litres:number){
+    if(!(litres>0)||!this.fuel)return
+    this.fuel=Math.max(0,this.fuel-litres)
+    if(this.fuel<1e-6){this.fuel=0;this.save()}
+  }
+  get dry(){return this.fuel<=0}
+  get lowFuel(){return this.fuel<=reserveLitres}
+  /** Litres the pump can sell now: what fits, or what the cash covers. */
+  get fuelOffer(){
+    const room=tankLitres-this.fuel
+    if(room<2)return 0
+    return Math.min(room,this.dinars/litrePrice)
+  }
+  get fuelPrice(){return Math.min(this.dinars,Math.ceil(this.fuelOffer*litrePrice-1e-7))}
+  // A driver with an empty pocket and an empty tank is lent a few litres
+  // by the attendant, enough to reach the next fare.
+  get fuelOnTheSlate(){return this.fuel<reserveLitres/2&&this.dinars<litrePrice&&!this.totaled}
+  get canRefuel(){return !this.totaled&&(this.fuelOffer>=1||this.fuelOnTheSlate)}
+  refuel(){
+    if(!this.canRefuel)return undefined
+    const litres=this.fuelOffer>=1?this.fuelOffer:slateLitres-this.fuel,cost=this.fuelOffer>=1?this.fuelPrice:0
+    this.dinars-=cost
+    this.fuel=Math.min(tankLitres,this.fuel+litres)
+    this.save()
+    return {litres,cost}
+  }
+  /** A tow to the nearest pump takes what the driver has, up to the fee. */
+  tow(){
+    const cost=Math.min(this.dinars,towPrice)
+    this.dinars-=cost
+    this.save()
+    return cost
+  }
   get canRepair(){return !this.totaled&&this.damage>0&&this.dinars>=this.repairPrice}
   repair(){
     if(!this.canRepair)return false
@@ -78,7 +118,7 @@ export class ShiftBook{
   }
   restart(){
     const {best,career}=this
-    Object.assign(this,fresh(),{best,career,nitro:nitroCapacity,lastStop:'',dents:[]})
+    Object.assign(this,fresh(),{best,career,nitro:nitroCapacity,fuel:tankLitres,lastStop:'',dents:[]})
     this.save()
   }
   credit(amount:number,stars:number,stop=''){

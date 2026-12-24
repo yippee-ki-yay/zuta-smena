@@ -3,7 +3,11 @@
 #shiftBook{display:flex;align-items:center;gap:13px;padding:8px 13px;min-height:41px;font:700 22px/.95 var(--display);font-variant-numeric:tabular-nums}
 #money{color:#ffcc42;min-width:48px;white-space:nowrap}
 .car-gauges{display:grid;gap:2px;padding-left:11px;border-left:1px solid #ffffff33}
-#health,#boostGauge{display:grid;grid-template-columns:16px 38px auto;align-items:center;gap:5px}
+#health,#boostGauge,#fuelGauge{display:grid;grid-template-columns:16px 38px auto;align-items:center;gap:5px}
+#fuelGauge{--status:#f3e6c4}
+#fuelGauge.low{--status:#ffbc42}
+#fuelGauge.dry{--status:#ff6146}
+#fuelGauge b{color:var(--status)}
 .car-gauges b{font:700 15px/1 var(--display);text-align:left;white-space:nowrap}
 #boostGauge{--status:#5edff7}
 #boostGauge.empty{--status:#ffbc42}
@@ -13,6 +17,7 @@
 #boostGauge.flow svg{fill:currentColor}
 #fareNote{display:flex;align-items:center;gap:11px;padding:10px 15px 11px 13px;margin-top:9px;width:max-content;max-width:100%;text-wrap:pretty}
 #fareNote i{color:#ffca36;display:flex}
+#fareNote.tap{pointer-events:auto;cursor:pointer}
 #fareNote b,#fareNote small{display:block}
 #fareNote b{font:700 21px/1.05 var(--display)}
 #fareNote small{font-size:12px;color:#e7eef3;margin-top:3px}
@@ -41,7 +46,7 @@
   #shift{top:calc(57px + env(safe-area-inset-top));max-width:46vw}
   #shiftBook{padding:5px 9px;gap:8px;font-size:18px;min-height:32px}
   .car-gauges{gap:1px;padding-left:8px}
-  #health,#boostGauge{gap:4px;grid-template-columns:14px 32px auto}
+  #health,#boostGauge,#fuelGauge{gap:4px;grid-template-columns:14px 32px auto}
   .car-gauges i{width:48px}
   .car-gauges svg{width:14px;height:14px}
   .car-gauges b{font-size:13px}
