@@ -48,6 +48,9 @@ export function frameWreck(s:VehicleState,hit:Pick<Impact,'localX'|'localZ'>|und
  * and the camera pulls back from the car. The slip follows. */
 export class WreckScene{
   private elapsed=-1
+  /** Whether the shift ended in the water, and how far the car has gone under in metres. */
+  sunk=false
+  get depth(){return this.sunk?.38*(this.view.shot?.progress??0):0}
   private title=document.createElement('section')
   private still=matchMedia('(prefers-reduced-motion: reduce)')
   get playing(){return this.elapsed>=0}
@@ -58,7 +61,8 @@ export class WreckScene{
     this.title.addEventListener('click',skip)
     document.body.append(this.title)
   }
-  start(s:VehicleState,nearby:Nearby){
+  start(s:VehicleState,nearby:Nearby,sunk=false){
+    this.sunk=sunk
     this.elapsed=0
     const hit=s.impacts.reduce<Impact|undefined>((a,b)=>a&&a.energy>=b.energy?a:b,undefined)
     this.view.reset()
@@ -79,6 +83,7 @@ export class WreckScene{
   /** Back to colour for the next shift. */
   clear(){
     this.elapsed=-1
+    this.sunk=false
     this.title.hidden=true
     this.canvas.classList.remove('rekt')
     this.view.shot=undefined

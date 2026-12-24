@@ -333,8 +333,13 @@ async function run(){
       if(!first)splash.hidden=true
     }
   }
-  // Only for a taxi in the river or off the edge of the map, which has no
-  // way to drive out. There is no control for it.
+  // The Yugo is gone, against a wall or under water. Play its last scene.
+  function endShift(sunk:boolean){
+    input.clear();nav.clear();radio.pause(true);car.switches.select(2)
+    physics.killEngine();wreck.start(state,nearby,sunk)
+  }
+  // Only for a taxi off the edge of the map or below its streets, which has
+  // no way to drive out. There is no control for it.
   function returnToRoad(message:string){
     const p=lastSafe
     go(p.x,p.z,p.h,false,p.y,false,true).then(ok=>{if(ok)note(message)})
@@ -438,14 +443,11 @@ async function run(){
     const tunnel=isInTunnel(roads,s)
     view.pipeline.surfaces.lampSpill.shelter(tunnel,dt)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
-    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,taxi.book.severity,traffic.cars)
+    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars)
     if(nav.route&&taxi.stage!=='off')taxi.off()
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort'})
-    if(taxi.wrecked&&!wreck.playing){
-      input.clear();nav.clear();radio.pause(true);car.switches.select(2)
-      physics.killEngine();car.writeOff();wreck.start(s,nearby)
-    }
+    if(taxi.wrecked&&!wreck.playing){car.writeOff();endShift(false)}
     markers.update(dt,taxi,s,hud.clean)
     nav.update(dt,s)
     streetTimer-=dt
@@ -465,7 +467,8 @@ async function run(){
       returnToZone()
       return
     }
-    if(wetTime>.78||s.y<58){
+    if(wetTime>.78){taxi.drown();endShift(true);render(dt,true);return}
+    if(s.y<58){
       returnToRoad('Back on the road')
       return
     }
@@ -474,7 +477,7 @@ async function run(){
   function render(dt:number,handbrake:boolean){
     const s=physics.renderState
     if(view.portrait&&(Math.abs(s.speed)>.5||view.lookingBack))view.reset()
-    car.root.position.set(s.x,s.y,s.z)
+    car.root.position.set(s.x,s.y-wreck.depth,s.z)
     car.root.quaternion.copy(s.quaternion)
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
     car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin})

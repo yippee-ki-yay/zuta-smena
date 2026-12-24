@@ -436,14 +436,20 @@ export class TaxiShift{
       this.say(this.stars>3?'thanks':'rough',2.75)
     }
   }
+  private endShift(){
+    this.rides.clear()
+    this.enter('wrecked')
+    this.sound('crash')
+  }
+  /** The taxi went into the water. No condition survives that. */
+  drown(){
+    if(this.wrecked)return
+    this.book.writeOff()
+    this.endShift()
+  }
   update(dt:number,s:VehicleState,approaching=false,signals:Signals={}){
     if(this.wrecked)return
-    if(this.book.impact(s.impacts)&&this.book.totaled){
-      this.rides.clear()
-      this.enter('wrecked')
-      this.sound('crash')
-      return
-    }
+    if(this.book.impact(s.impacts)&&this.book.totaled){this.endShift();return}
     if(approaching&&this.stage==='boarding')this.elapsed=0
     else this.elapsed+=dt
     this.messageFor=Math.max(0,this.messageFor-dt)

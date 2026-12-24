@@ -353,7 +353,8 @@ export class Effects {
         const vx=p.vx*.42+.14+(r()-.5)*.38,vz=p.vz*.42+(r()-.5)*.32
         this.dust.emit(p.x+side*c+u*along,p.y+.75,p.z+side*u-c*along,
           vx,.68+r()*.57,vz,.6+severity*(.67+r()*.46),.26+r()*.51,night?0x878682:r()<.6?0xcbd3cd:0xe4ede9)
-        // A written-off engine also pours black smoke from the middle.
+        // A written-off engine also pours black smoke from the middle. One
+        // that went under water only steams.
         if(damage>=1000)for(let i=0;i<3;i++){
           const ahead=1.15+r()*.5,over=(r()-.5)*.8
           this.dust.emit(p.x+over*c+u*ahead,p.y+.8,p.z+over*u-c*ahead,

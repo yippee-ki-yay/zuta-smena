@@ -89,6 +89,8 @@ export class ShiftBook{
     this.save()
   }
   miss(){this.missed++;this.save()}
+  /** Lost outright, however good its condition was. */
+  writeOff(){this.damage=durability;this.save()}
   impact(impacts:readonly (Pick<Impact,'energy'>&Partial<Pick<Impact,'localX'|'localZ'>>)[]){
     // One manifold may contain more than one contact on the same obstacle.
     // Use the largest normal impact with a small allowance for secondary hits.

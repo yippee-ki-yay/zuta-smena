@@ -222,6 +222,15 @@ test('damage persists between fares and through a return to the road. Paid repai
   assert.equal(t.book.condition,100)
   assert.equal(t.fare.name,'Mila')
 })
+test('water ends the shift at once, even for an undamaged Yugo with a rider aboard',()=>{
+  const {t}=begin()
+  board(t)
+  assert.equal(t.book.condition,100)
+  t.drown()
+  assert.deepEqual([t.wrecked,t.active,t.target,t.book.condition,t.book.canRepair],[true,false,undefined,0,false])
+  t.restart()
+  assert.deepEqual([t.wrecked,t.book.condition,t.fare.name],[false,100,'Mila'])
+})
 test('ledger survives denied storage access, old saves and malformed data',()=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   let saved=''

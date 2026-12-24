@@ -59,7 +59,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 </details>
 
-Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that ends up in the river or outside the map is put back on the road with its damage. When the Yugo is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
+Money, damage, dents, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short, and again to start a new shift. A new shift resets the taxi and shift earnings while preserving career totals.
 
 ## Narodna radio
 
