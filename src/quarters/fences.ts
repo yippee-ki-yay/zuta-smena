@@ -1,4 +1,4 @@
-import {CURB,dist,type Heights,type XZ} from '../geo'
+import {CURB,dist,mix,type Heights,type XZ} from '../geo'
 import {colorScale,type Builder,type P} from '../mesh'
 import type {Collider} from '../physics'
 import {kindOf} from './families'
@@ -57,7 +57,7 @@ export function garden(m:Builder,plots:Plots,land:Heights,{id,ring,sides,look,do
       else{
         const low=kind==='hedge'?.42:.85
         face(s,t,.24,g0+low,g1+low,g0-.3,g1-.3,render,0,ends)
-        if(kind==='hedge')face(s+.02,t-.02,.7,g0+1.75,g1+1.75,g0+low-.08,g1+low-.08,0xffffff,leaf,ends)
+        if(kind==='hedge')face(s,t,.7,g0+1.75,g1+1.75,g0+low-.08,g1+low-.08,0xffffff,leaf,ends)
         else{
           const p=(x:number,y:number):P=>{const q=at(x);return [q.x,y,q.z]},high=.95
           for(const y of [.1,high-.06])m.quad(p(s,g0+low+y),p(s,g0+low+y+.05),p(t,g1+low+y+.05),p(t,g1+low+y),iron)
@@ -79,8 +79,9 @@ export function garden(m:Builder,plots:Plots,land:Heights,{id,ring,sides,look,do
     const n=car?2:1
     for(let i=0;i<n;i++){
       const s=l+.16+(r-l-.32)*i/n,t=l+.16+(r-l-.32)*(i+1)/n
-      face(s+.01,t-.01,.06,g0+h,g1+h,g0+.07,g1+.07,iron,0)
-      for(const y of [.55,1.2]){const c=at((s+t)/2);m.box(c.x,(g0+g1)/2+y,c.z,t-s-.08,.05,.09,colorScale(iron,1.5),Math.atan2(v,u),0,false)}
+      const u0=mix(g0,g1,i/n),u1=mix(g0,g1,(i+1)/n)
+      face(s+.01,t-.01,.06,u0+h,u1+h,u0+.07,u1+.07,iron,0)
+      for(const y of [.55,1.2]){const c=at((s+t)/2);m.box(c.x,(u0+u1)/2+y,c.z,t-s-.08,.05,.09,colorScale(iron,1.5),Math.atan2(v,u),0,false)}
     }
     walls.push({kind:'wall',id:`h${id}_${l.toFixed(1)}`,x1:p.x,z1:p.z,x2:q.x,z2:q.z,y:Math.min(g0,g1)-.4,height:2.2,thickness:.3})
     start=r

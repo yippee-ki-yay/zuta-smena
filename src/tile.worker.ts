@@ -39,7 +39,7 @@ worker.onmessage=async({data})=>{
     const result:TileResult={key,tx,tz,buildings,ground,cells}
     worker.postMessage(result,[
       ...transferBatch(buildings.shell),...transferBatch(buildings.details),...transferBatch(ground.floor),...transferBatch(ground.edge),...transferBatch(ground.water),
-      ground.mask,ground.samples.buffer,buildings.signs
+      ground.mask,ground.samples.buffer,ground.tarmac.buffer,buildings.signs
     ])
   }catch(e){
     worker.postMessage({key,tx,tz,error:String(e)+'\n'+(e as Error).stack})

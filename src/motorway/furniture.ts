@@ -143,7 +143,7 @@ function lamps(s:Segment,roads:Roads,b:Builder,list:Lamp[],collide:(w:Collider)=
     const r=gap===undefined?half+(hasShoulder(s.road.idx,s.road.lanes,s.road.one)?SHOULDER+1.2:1.9):-half-gap/2
     const [x,y,z]=p(d,r,0)
     if(isMouth(x,z))continue
-    if(roads.grid.at(x,z).some(q=>q.road!==s.road&&(q.elevated?Math.max(q.ya,q.yb)>y+1.5&&d2Seg(q,x,z)<(q.road.width/2+3)**2:d2Seg(q,x,z)<(q.road.width/2+.35)**2)))continue
+    if(roads.grid.at(x,z).some(q=>q.road!==s.road&&(q.elevated?Math.max(q.ya,q.yb)>y-1.5&&d2Seg(q,x,z)<(q.road.width/2+(Math.max(q.ya,q.yb)>y+1.5?3:.35))**2:d2Seg(q,x,z)<(q.road.width/2+.35)**2)))continue
     const index=Math.round((s.along+d)/SPACING)
     mast(b,list,x,y-(s.elevated?0:.05),z,s.angle,gap===undefined?[-1]:[-1,1],gap!==undefined&&index%2===0)
     collide({kind:'pole',id:'mast'+s.road.id+'_'+index,x,y,z,radius:.16,height:11})

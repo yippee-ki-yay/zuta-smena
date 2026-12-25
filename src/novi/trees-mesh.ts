@@ -17,7 +17,9 @@ const spread=[.62,1,.25,.44,.96,.54,.46,1,1,.62,.68,.6,.7,.76,.36,.86]
 /** `lean` tips a stem by so many radians towards the heading `to`. */
 export interface Plant {x:number;y:number;z:number;h:number;w:number;novi:number;turn:number;hue:[number,number,number];lean?:number;to?:number}
 
-const leafKind=0,barkKind=1
+const leafKind=0,barkKind=1,prunedKind=2
+/** Street trees: their lowest leaves are kept above the roof of a bus. */
+const pruned=new Set([LINDEN,BROAD,PLANE,MAPLE,STUBS,PAGODA,CHESTNUT])
 const SHEET_W=2048,SHEET_H=1536
 type Cell=[number,number,number,number]
 const cell=(i:number):Cell=>[(i%4*512+3)/SHEET_W,1-(Math.floor(i/4)*512+509)/SHEET_H,(i%4*512+509)/SHEET_W,1-(Math.floor(i/4)*512+3)/SHEET_H]
@@ -26,6 +28,7 @@ const strip=(i:number):Cell=>i<4?[(1536+i*128+4)/SHEET_W,1-1020/SHEET_H,(1536+i*
   [(1536+(i-4)*128+4)/SHEET_W,1-1532/SHEET_H,(1536+(i-4)*128+124)/SHEET_W,1-1028/SHEET_H]
 
 class Plantlet extends Builder{
+  leaf=leafKind
   /** A spray centred on `at`, spanned by the half vectors u and v. */
   spray(at:P,u:P,v:P,[a,b,c,d]:Cell,heart:P,shade:number,low=.7){
     const k=this.size
@@ -33,7 +36,7 @@ class Plantlet extends Builder{
       const p=add(at,add(mul(u,i),mul(v,j)))
       const n=unit(add(unit(sub(p,heart)),[0,.22,0]))
       // A shade above one would wrap round to black in its byte.
-      this.vert(p,n,i<0?a:c,j<0?b:d,0xffffff,leafKind,Math.min(1,shade*(j<0?low:1)))
+      this.vert(p,n,i<0?a:c,j<0?b:d,0xffffff,this.leaf,Math.min(1,shade*(j<0?low:1)))
     }
     this.indices.push(k,k+1,k+2,k,k+2,k+3)
   }
@@ -128,6 +131,7 @@ function tree(kind:number,level:number){
     const knee=add(mul(add(from,end),.5),[0,kind===WILLOW?.07:-.02,0]),g=s.girth*mix(.55,.3,f)
     b.limb([from,knee,end],[g,g*.68,.0015],s.bark,level?3:4,.85)
   }
+  if(pruned.has(kind))b.leaf=prunedKind
   const n=s.sprays[level],size=s.size*(level===0?1:level===1?1.5:2.12)
   for(let i=0;i<n;i++){
     const t=clamp((i+.5)/n+(rng()-.5)*.05),a=i*2.39996+rng()*.5
@@ -215,11 +219,16 @@ function foliage(mat:Palette){
       .replace('#include <color_vertex>',`
         #include <color_vertex>
         // The tint of a tree colours its leaves only.
-        if(kind>.5)vColor.rgb=color.rgb;
-        groveBark=kind;
+        groveBark=kind==1.?1.:0.;
+        if(groveBark>.5)vColor.rgb=color.rgb;
       `)
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        // The boughs that hang into a street are cut back, less so on young trees.
+        if(kind>1.5){
+          float tall=length(instanceMatrix[1].xyz),cut=min(4.4/tall,.56);
+          transformed.y=max(transformed.y,cut-(cut-transformed.y)*.35);
+        }
         grovePoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
       `)
     shader.fragmentShader='varying float groveBark; varying vec3 grovePoint; uniform float groveRain,night;\n'+lampHeader+shader.fragmentShader

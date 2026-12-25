@@ -45,6 +45,7 @@ for(const file of files){
 for(const item of ['index.html','map/roads.bg','map/levels.bg','yugo/yugo45.glb.gz','fleet/vehicles.bin.gz','textures/zuta-smena.webp',
   'textures/zuta-fare.webp','textures/zuta-bridge.webp',
   'textures/city-surfaces.webp','textures/asphalt_surface.webp','textures/novi-leaves.webp',
+  ...['novi1','novi2','novi3','novi-surfaces','quarter1','quarter2','quarter3','quarter4','quarter-surfaces'].map(s=>'textures/'+s+'.webp'),
   ...['narodna','turbo','rap'].flatMap(s=>['hello-1','hello-2',...Array.from({length:8},(_,i)=>'talk-'+(i+1))].map(c=>'audio/radio/dj/'+s+'/'+c+'.mp3')),
   'yugo/surfaces.bin.gz','yugo/trim.webp','yugo/hands.yg','yugo/forearms.webp','audio/tape-1.mp3','audio/tape-2.mp3','audio/tape-3.mp3',
   'audio/narodna/gagarinovo-kolo.mp3','audio/narodna/do-zore-na-savi.mp3','audio/narodna/zuti-taksi.mp3',

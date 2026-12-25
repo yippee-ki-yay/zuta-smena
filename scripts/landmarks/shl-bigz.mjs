@@ -76,7 +76,7 @@ function tower(m){
   const cx=x0-1.6,cz=z0-2.7,q=3,k=m.near?20:10
   m.reflect(()=>m.lathe(0x5a6a78,cx,0,cz,[[q,HIGH],[q,TW-.5]],k))
   for(let y=TOP+.4;y<TW-.4;y+=m.near?1.05:3)m.lathe(0xe2dfd3,cx,0,cz,[[q+.05,y],[q+.05,y+(m.near?.34:.9)]],k)
-  if(m.near)m.radial(k,q+.09,(HIGH+TW)/2,()=>m.box(0xe2dfd3,cx,0,cz,.24,TW-HIGH,.06,'btd'))
+  if(m.near)m.at(cx,(HIGH+TW)/2,cz,0,()=>m.radial(k,q+.09,0,()=>m.box(0xe2dfd3,0,0,0,.24,TW-HIGH,.06,'btd')))
   m.lathe(white,cx,0,cz,[[q+.12,TW-.6],[q+.12,TW+.5],[q-.4,TW+.7],[0,TW+.8]],k)
 }
 function ground(m){

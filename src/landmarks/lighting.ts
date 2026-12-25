@@ -96,7 +96,7 @@ const header=`
       }
       // The station hall is one bright room behind its green glass; the bluer
       // windows of the office wings light one by one.
-      if(scheme==12.&&base.b<base.g*1.7)return vec3(1.,.79,.55)*(.3+.07*sin(u*.9))*horizontal*smoothstep(26.,-2.,y)+spill*base;
+      if(scheme==12.&&base.b<base.g*1.7)return vec3(1.,.79,.55)*(.3+.07*sin(u*.9))*horizontal*(1.-smoothstep(-2.,26.,y))+spill*base;
       // Separate warm and cool interiors from the dark glazing of empty floors.
       vec2 block=floor((modelWorld.xz-p.xz)*.001)*29.77;
       float wing=bay.z>0.?bay.z:pattern(vec2(floor(u/4.),level)+block);

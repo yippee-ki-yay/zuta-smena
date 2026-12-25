@@ -423,7 +423,8 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           cutFront(shell,s,openings,{base:baseY,top:y,bottom1,bottom2,color,trim:colorScale(trimCol,.78),tags,uv,ao:shade})
         }else{
           shell.quad(pt(s,0,baseY),pt(s,0,y),pt(s,l,y),pt(s,l,baseY),color,tags,uv,shade)
-          if(!base)shell.quad(pt(s,0,bottom1),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,bottom2),own?0x6d6860:colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
+          // Uphill the plinth ends at the wall, or the two would lie in one plane.
+          if(!base)shell.quad(pt(s,0,Math.min(bottom1,baseY-.01)),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,Math.min(bottom2,baseY-.01)),own?0x6d6860:colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
         }
         if(!active)continue
         if(id===295105653&&i===9&&r===0)gvozdara(trimBatch,s,l,floor,land)

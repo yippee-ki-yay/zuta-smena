@@ -47,7 +47,7 @@ const views:P[][]=[
   // Before the front of Saint Alexander Nevsky.
   [[466,-1170],[467,-1148],[452,-1132],[430,-1158],[448,-1176]],
   // Front and bell tower of the Vaznesenjska church.
-  [[95,216],[126,244],[112,262],[82,236]],
+  [[95,216],[126,244],[111,264],[85.5,242],[82,236]],
   // Bajrakli mosque from Gospodar Jevremova.
   [[-228,-1347],[-210,-1326],[-206,-1314],[-246,-1343],[-244,-1351]],
   // The portico of the University Library.
@@ -58,7 +58,7 @@ const views:P[][]=[
   [[-598,2451],[-646,2415],[-603,2359],[-556,2396]],
   // The court of the Topčider residence, the church front and the station.
   [[-1392.4,3290],[-1408.1,3279.3],[-1416,3288],[-1399,3301]],[[-1289,3194],[-1288,3208],[-1304,3209],[-1305,3194]],
-  [[-1835.3,3687.2],[-1836.4,3669.2],[-1817,3666],[-1815.8,3687]]
+  [[-1835.3,3687.2],[-1836.4,3669.2],[-1829,3661.5],[-1808.5,3661.5],[-1808,3679],[-1815.8,3687]]
 ]
 export const oldTownView=(x:number,z:number)=>x>-1900&&x<1230&&views.some(p=>inside(p,x,z))
 

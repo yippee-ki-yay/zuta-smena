@@ -22,8 +22,13 @@ function attributes(b:Batch){
   return g
 }
 export function geometry(b:Batch){
-  const g=attributes(b)
-  g.computeBoundingSphere()
+  // As computeBoundingSphere, without a call per corner. Tiles have many.
+  const g=attributes(b),p=b.pos,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+  for(let i=0;i<p.length;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i]}
+  const [x,y,z]=lo.map((v,k)=>p.length?(v+hi[k])*.5:0)
+  let far=0
+  for(let i=0;i<p.length;i+=3)far=Math.max(far,(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2)
+  g.boundingSphere=new T.Sphere(new T.Vector3(x,y,z),Math.sqrt(far))
   return g
 }
 // A block owns all its ranges for their entire lifetime. Share one GPU
@@ -292,7 +297,7 @@ const kitHeaders=`
       }
     }
     // Brick shows where the plaster has fallen, close to the ground first.
-    float loss=skinLoss[skin]*(.55+.25*block)*smoothstep(3.4,.1,high)+.1*skinLoss[skin];
+    float loss=skinLoss[skin]*(.55+.25*block)*(1.-smoothstep(.1,3.4,high))+.1*skinLoss[skin];
     float bare=cover*smoothstep(.93-.5*loss,.96-.5*loss,blot+.35*(grain-1.))*step(.02,loss);
     if(bare>.01){
       vec2 brick=vec2(wall.x*4.+.5*mod(floor(wall.y*13.),2.),wall.y*13.);

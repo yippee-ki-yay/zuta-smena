@@ -23,7 +23,7 @@ On paving the blue channel selects slabs, granite, small blocks or patched aspha
 
 ## Cost
 
-Models go into the two meshes of the streetscape and paint into the lane markings, so there is no new draw call and no new texture. The busiest tiles gain about 19,000 triangles, mostly posts along Karađorđeva at 13 each. A tile is laid out once, when the taxi comes within 267 m.
+Models go into the two meshes of the streetscape and paint into the lane markings, so there is no new draw call and no new texture. The busiest tiles gain about 19,000 triangles, mostly posts along Karađorđeva at 13 each. A tile is laid out once, a few milliseconds a frame, when the taxi comes within 285 m.
 
 ## What the photographs confirm
 

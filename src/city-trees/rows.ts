@@ -112,9 +112,10 @@ export function verges(roads:Roads,ox:number,oz:number){
   }
   return new Float32Array(out)
 }
-/** How far from the kerb people walk: behind the strip, where a street has one. */
+/** How far from the kerb people walk: behind the strip or the beds of the
+ * trees, where a street has them. The second choice is for cramped footways. */
 export function footway(roads:Roads,s:Segment,side:number){
-  if(!lined(s)||!eastOfSava(Math.floor(s.a.x/512)*512,Math.floor(s.a.z/512)*512))return 1.35
-  const {rows,between}=rowsAt(roads,s,side),r=rows.find(r=>r.grass&&!r.behind)
-  return r&&!between?offset(r)+strip(offset(r))*.5+1:1.35
+  if(!lined(s)||!eastOfSava(Math.floor(s.a.x/512)*512,Math.floor(s.a.z/512)*512))return [1.35]
+  const {rows,between}=rowsAt(roads,s,side),r=rows.find(r=>!r.behind)
+  return !r||between?[1.35]:r.grass?[offset(r)+strip(offset(r))*.5+1]:offset(r)<1.5?[offset(r)+1.3,1.35]:[1.35]
 }

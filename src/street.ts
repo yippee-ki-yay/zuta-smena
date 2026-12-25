@@ -18,7 +18,7 @@ import {isMouth} from './spans/portals'
 import {lampPlaces} from './city-trees/lamps'
 import {Breakables,type Car,type Fixture,type Part} from './breakables'
 import {enamel} from './city-surfaces'
-import {noviProps} from './novi/props'
+import {gapTo,noviProps} from './novi/props'
 import {CityThings,atContainers} from './city-things/layout'
 import {cobbles,oldCity,trolley} from './city-things/lists'
 const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
@@ -62,7 +62,7 @@ function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side
     light(-3.52*side,5.58,1.14)
   }
 }
-function lamp(block:Block,m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
+function lamp(lamps:Block['lamps'],m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
   const p=(d:number,u:number):P=>[x+Math.cos(a)*d*side,y+u,z+Math.sin(a)*d*side]
   m.tube(p(0,-.11),p(0,h-.58),.105,steel,7,.059,0,.64)
   m.tube(p(0,-.02),p(0,.71),.19,0x383e3d,8,.128)
@@ -72,7 +72,7 @@ function lamp(block:Block,m:Builder,x:number,y:number,z:number,a:number,side:num
   m.box(...p(-2.28,h),.88,.157,.37,0x444947,a)
   m.box(...p(-2.36,h-.094),.63,.056,.303,0xfff5d9,a,12)
   const [lx,ly,lz]=p(-2.36,h-.193)
-  block.lamps.push({x:lx,y:ly,z:lz,warm:h<8||Math.cos(.0073*x-.009*z)<.1,reach:h*2.23})
+  lamps.push({x:lx,y:ly,z:lz,warm:h<8||Math.cos(.0073*x-.009*z)<.1,reach:h*2.23})
 }
 function column(m:Builder,x:number,y:number,z:number,a:number){
   m.tube([x,y,z],[x,y+3.55,z],.62,0x46564b,14,.62)
@@ -125,9 +125,13 @@ function binShape(){
   }
   return geometry(b.finish())
 }
+interface Furnished {root:T.Group;bins:Litter[];fixtures:Breakables}
+/** Milliseconds a frame may spend on the furniture of tiles ahead. */
+const slice=3
 export class StreetLife {
   private shade=new T.MeshBasicMaterial({map:shadeTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,toneMapped:false})
-  private populated=new WeakMap<Block,{root:T.Group;bins:Litter[];fixtures:Breakables}>()
+  private populated=new WeakMap<Block,Furnished>()
+  private started=new WeakMap<Block,Generator<void,Furnished>>()
   private bins=new Map<string,Litter>()
   private nextBin=0
   private binBatch:T.InstancedMesh
@@ -154,11 +158,15 @@ export class StreetLife {
       warm.frustumCulled=false;warm.userData.motionRoot=true
     }
   }
-  private decorate(block:Block){
+  /** Furnishes a tile. It may pause at every yield, so that a street ahead
+   * never holds up the frame. */
+  private *decorate(block:Block):Generator<void,Furnished>{
     const {ox,oz}=block,roads=this.city.roads,signs=new Signs(this.city.palette)
     const m=new Builder(),labels=new Builder(),dark=new Builder()
     const bins:Litter[]=[],slots=new Set<string>()
     const fixtures:Fixture[]=[]
+    // Handed over in one go. The light field is redrawn whenever their number changes.
+    const lamps:Block['lamps']=[]
     let from=[0,0,0]
     const rng=random(2945+ox*17+oz)
     const inside=(x:number,z:number)=>x>=ox&&x<ox+512&&z>=oz&&z<oz+512
@@ -191,7 +199,7 @@ export class StreetLife {
       fixtures.push({wall,parts})
     }
     const open=(x:number,z:number,offset:number)=>{
-      if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z)))return false
+      if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z))||block.tarmac(x,z))return false
       for(const s of roads.grid.at(x,z))if((!s.elevated||!s.road.tunnel&&Math.min(s.ya,s.yb)<yAt(x,z)+10.3)&&d2Seg(s,x,z)<(s.road.width*.5+offset)**2)return false
       return true
     }
@@ -203,7 +211,7 @@ export class StreetLife {
     const things=new CityThings({ox,oz,roads,kit:{solid:m,labels,signs},walls:block.walls,sample:(x,z)=>block.sample(x,z),open,clear,begin,
       box:(x,y,z,a,w,l,h,mass)=>{const wall=box(x,y,z,a,w,l,h);if(mass)breaks(wall,mass)},
       post:(x,y,z,h,r,mass,shade=true)=>{const wall=shade?pole(x,y,z,h,r):post(x,y,z,h,r);if(mass)breaks(wall,mass)},
-      light:([x,y,z],warm,reach)=>block.lamps.push({x,y,z,warm,reach})})
+      light:([x,y,z],warm,reach)=>lamps.push({x,y,z,warm,reach})})
     const addBin=(x:number,z:number)=>{
       if(!clear(x,z,.29))return
       const y=yAt(x,z)
@@ -246,7 +254,7 @@ export class StreetLife {
       if(!inside(x,z))continue
       const y=yAt(x,z)
       pole(x,y,z,11.8,.16)
-      block.lamps.push({x:x+s*4,z:z+c*4,y:y+11.69,warm:false,reach:24.8})
+      lamps.push({x:x+s*4,z:z+c*4,y:y+11.69,warm:false,reach:24.8})
     }
     if(inside(499,836))pole(498.74,yAt(499,836)-.1,835.63,1.21,16.42)
     // Stone central planters and ornamental advertising columns by Pionirski park.
@@ -263,9 +271,13 @@ export class StreetLife {
         signQuad(labels,x+u,y+1.84,z+v,1.02,2.37,2.35,signs.poster(3))
       }
     }
-    things.fountain();things.fences();things.containers()
+    yield
+    things.fountain();things.fences()
+    yield
+    things.containers()
     // Mapped individual fixtures.
     for(const prop of block.props.street){
+      yield
       const {x,z,kind,label}=prop
       if((x-263.04)**2+(z-38.25)**2<2.25)continue
       const q=roads.snap(x,z,52)
@@ -273,7 +285,7 @@ export class StreetLife {
       const a=q.angle+((x-q.x)*(-q.seg.dz)+(z-q.z)*q.seg.dx<0?Math.PI:0)
       const y=yAt(x,z)
       switch(kind){
-        case 2:if(oldCity(x))things.lamp(x,y,z,a,1,8.5,q.seg.road,1);else lamp(block,m,x,y,z,a,1,8.5);pole(x,y,z,8,.106);break
+        case 2:if(oldCity(x))things.lamp(x,y,z,a,1,8.5,q.seg.road,1);else lamp(lamps,m,x,y,z,a,1,8.5);pole(x,y,z,8,.106);break
         case 3:things.stop(x,z,String(label||'Beograd'));break
         case 4:
           begin();bench(m,x,y,z,a+Math.PI*.5);breaks(box(x,y,z,a+Math.PI*.5,1.81,.58,.86),60);break
@@ -284,6 +296,7 @@ export class StreetLife {
     }
     const segments=roads.grid.within(ox+256,oz+256,270)
     for(const s of segments){
+      yield
       const exit=zoneExit(s)
       if(!exit||s.elevated)continue
       const a=exit.heading,side=exit.rev?-1:1
@@ -302,6 +315,7 @@ export class StreetLife {
     }
     const nearbySignals:XZ[]=[]
     for(const s of segments){
+      yield
       const r=s.road
       if(r.idx===0||s.elevated)continue
       for(const n of [s.a,s.b]){
@@ -313,8 +327,17 @@ export class StreetLife {
           const a=s.angle+(t<0?Math.PI:0)
           const amount=n.signal&1?1.1:.74
           const [dx,dz]=right(a,r.width*.5+amount,n.signal&2?-3.1:-1.1)
-          const x=n.x+dx,z=n.z+dz,y=yAt(x,z)
           const lit=(n.signal&1)!==0
+          // At a wide mouth the kerb lies further out than the lanes end. Where a
+          // house stands at the kerb, the post keeps to the edge of the footway.
+          let out=0
+          if(lit){
+            const at=(d:number):[number,number]=>[n.x+dx+Math.cos(a)*d,n.z+dz+Math.sin(a)*d]
+            const walled=(d:number)=>[...block.walls.within(...at(d),1)].some(w=>w.kind==='wall'&&gapTo(w,...at(d))<.2)||block.sample(...at(d))===4
+            while(out<3&&inside(...at(out))&&block.tarmac(...at(out)))out+=.5
+            if(out>=3||walled(out))out=walled(0)?-.75:0
+          }
+          const x=n.x+dx+Math.cos(a)*out,z=n.z+dz+Math.sin(a)*out,y=yAt(x,z)
           if(!lit&&!clear(x,z,.09))continue
           if(lit&&nearbySignals.some(q=>Math.hypot(q.x-x,q.z-z)<3.8))continue
           if(lit){
@@ -337,8 +360,9 @@ export class StreetLife {
       }
     }
     things.taxis()
-    if(oldCity(ox+512))things.wires(segments,lampPlaces)
+    if(oldCity(ox+512))for(const s of segments){things.wires([s],lampPlaces);yield}
     for(const s of segments){
+      yield
       const r=s.road,east=oldCity(s.a.x)
       things.parking(s)
       if(s.elevated||r.idx<2||r.idx===10||s.length<7)continue
@@ -352,7 +376,7 @@ export class StreetLife {
         if(brankoRoof({x,y,z},2))continue
         const u=rand()
         if(east)things.lamp(x,y,z,s.angle,side,h,r,u)
-        else lamp(block,m,x,y,z,s.angle,side,h)
+        else lamp(lamps,m,x,y,z,s.angle,side,h)
         pole(x,y,z,h,.128)
         const heading=side===-1?s.angle+Math.PI:s.angle
         if(u<(!east?.19:r.idx>=4?.12:.05)||r.name==='Trg Nikole Pašića'){
@@ -382,6 +406,7 @@ export class StreetLife {
       begin,add:(x,y,z,a,w,d,h,mass)=>breaks(box(x,y,z,a,w,d,h),mass),inside,clear,ground:yAt,paving:(x,z)=>inside(x,z)&&block.sample(x,z)===1
     })
     for(const s of segments){
+      yield
       const road=s.road
       if(s.elevated||road.idx<2||road.idx>=8||s.length<12||road.bits&14)continue
       const seed=road.id*67+s.i*3229,sideRng=random(seed)
@@ -393,13 +418,15 @@ export class StreetLife {
         }
       }
     }
-    if(oldCity(ox+512))things.bollards(segments)
+    if(oldCity(ox+512))for(const s of segments){things.bollards([s]);yield}
     const root=new T.Group()
     root.name='Streetscape'
     noviProps(block,this.city,root,{solid:m,begin,box:(x,y,z,a,w,l,h,mass)=>breaks(box(x,y,z,a,w,l,h),mass),
       post:(x,y,z)=>{begin();signpost(m,x,y,z,.84,.069);breaks(pole(x,y,z,.84,.08),38)},
-      lamp:(x,y,z,reach)=>block.lamps.push({x,y,z,warm:true,reach})})
+      lamp:(x,y,z,reach)=>lamps.push({x,y,z,warm:true,reach})})
+    yield
     const solid=addBatch(root,m.finish(),this.city.palette.streets,true)
+    yield
     let print:T.Mesh|undefined,loosePrint:T.Material|undefined
     if(labels.size){
       // Copied before the sheet is cropped and handed to the block to free.
@@ -407,7 +434,9 @@ export class StreetLife {
       block.materials.push(signs.finish(),loosePrint)
       print=addBatch(root,labels.finish(),signs.material,true)
     }
+    yield
     const shadow=addBatch(root,dark.finish(),this.shade,false,false)
+    block.lamps.push(...lamps)
     block.root.add(root)
     return {root,bins,fixtures:new Breakables(root,block,fixtures,[
       {mesh:solid,material:this.loose},{mesh:print,material:loosePrint},{mesh:shadow}])}
@@ -429,13 +458,18 @@ export class StreetLife {
     }
   }
   update(dt:number,p:Car){
-    const pool=this.binBatch
+    const pool=this.binBatch,until=dt?performance.now()+slice:Infinity
     this.bins.clear();pool.count=0
     for(const b of this.city.tiles.values()){
       let detail=this.populated.get(b)
       if(!detail){
-        if(b.distance>267)continue
-        detail=this.decorate(b);this.populated.set(b,detail)
+        if(b.distance>285||performance.now()>until)continue
+        let steps=this.started.get(b)
+        if(!steps)this.started.set(b,steps=this.decorate(b))
+        let step=steps.next()
+        while(!step.done&&performance.now()<until)step=steps.next()
+        if(!step.done)continue
+        detail=step.value;this.populated.set(b,detail);this.started.delete(b)
       }
       detail.root.visible=b.distance<265
       detail.fixtures.update(dt,p,this.city.roads.ground)

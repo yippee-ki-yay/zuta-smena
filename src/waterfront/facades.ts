@@ -87,7 +87,7 @@ export const waterfrontHeaders=`
     opening=mix(opening,bwPanel[k]*.8,spandrel);
     if(k==${RAW}){
       // The light falls a little way in, over the slab and a grey back wall.
-      opening=bwPanel[k]*(.24+.5*smoothstep(.55,0.,v)+.35*step(.7,flat_.x))*(.8+.5*grain);
+      opening=bwPanel[k]*(.24+.5*(1.-smoothstep(0.,.55,v))+.35*step(.7,flat_.x))*(.8+.5*grain);
       glazing=0.;
     }else glazing=window*(1.-frame*.85)*(1.-spandrel);
     // Beyond a pixel per window both tones settle to their mean.

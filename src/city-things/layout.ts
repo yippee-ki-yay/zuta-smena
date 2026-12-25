@@ -6,6 +6,7 @@ import {centre} from './ground'
 import {cobbles,oldCity,trolley} from './lists'
 import * as M from './models'
 import {containers,ranks} from './sites.json'
+import {overrun} from './turns'
 import {zoneAt} from './zones'
 
 // Where the things of today's streets stand east of the Sava. The tile says
@@ -37,6 +38,7 @@ export class CityThings {
   /** Stretches of kerb without posts, where people get on and off. */
   private busy:{x:number;z:number;r:number}[]=[]
   private corners:XZ[]=[]
+  private posts=new Set<number>()
   constructor(private site:Site){}
   private tally(k:string,x:number,z:number){this.log.push([k,x,z])}
   private inside(x:number,z:number){const {ox,oz}=this.site;return x>=ox&&x<ox+TILE&&z>=oz&&z<oz+TILE}
@@ -195,7 +197,7 @@ export class CityThings {
       if(!(s.road.bits&(side>0?32:64)))continue
       for(let d=(33-(s.along+s.road.id%20)%33)%33;d<s.length;d+=33)for(const off of [2.75,2.45,.5]){
         const p=onSeg(s,d/s.length,side*(s.road.width/2+off))
-        if(this.site.sample(p.x,p.z)!==1||!this.site.clear(p.x,p.z,.4))continue
+        if(this.site.sample(p.x,p.z)!==1||!this.site.clear(p.x,p.z,.4)||[...this.site.walls.within(p.x,p.z,1)].some(w=>gapTo(w,p.x,p.z)<.3))continue
         const y=this.y(p.x,p.z),f=M.frame(this.site.kit,p.x,y,p.z,s.angle+(side<0?Math.PI:0))
         this.site.begin();f.tube([0,-.06,0],[0,3.66,0],.036,M.galvanized,6);M.parkingPlates(f,f.signs.zone(zoneAt(p.x,p.z)))
         this.site.post(p.x,y,p.z,3.6,.045,34);this.tally('parking plate',p.x,p.z);break
@@ -221,7 +223,7 @@ export class CityThings {
     M.blade(M.frame(this.site.kit,x,y,z,yaw),h,Math.min(1.45,.62+name.length*.045),this.site.kit.signs.blade(name))
   }
   bollards(segments:Iterable<Segment>){
-    const {site}=this,used=new Set<number>()
+    const {site}=this,used=this.posts
     for(const s of segments){
       const r=s.road,full=rows.has(r.name)
       if(s.elevated||r.tunnel||r.bits&14||r.idx<2||r.idx>7||cobbles.has(r.id)||s.length<4||!oldCity(s.a.x))continue
@@ -236,7 +238,7 @@ export class CityThings {
           const near=Math.min(node(s.a)?d:99,node(s.b)?s.length-d:99),zebra=Math.min(s.a.signal&2?d:99,s.b.signal&2?s.length-d:99)
           if(zebra<3.1||!full&&near>15)continue
           const p=onSeg(s,d/s.length,side*(r.width/2+.35)),{x,z}=p
-          if(!this.inside(x,z)||site.sample(x,z)!==1)continue
+          if(!this.inside(x,z)||site.sample(x,z)!==1||overrun(x,z))continue
           const cell=Math.round(x)*4096+Math.round(z)
           if(used.has(cell)||this.busy.some(b=>Math.hypot(b.x-x,b.z-z)<b.r))continue
           let free=true

@@ -14,6 +14,7 @@ const old=[WOOD,0x54382a,0x7b5a41],render=0xece9e2
 // The shader draws lots for the row of each bay and lays its own weather over
 // the whole front, so plain render carries almost none: it would end at the bay.
 const plaster={stain:.03,cloud:.03}
+// For the same reason an outdoor unit has to fit inside one bay.
 // White PVC beside old timber, about half and half.
 const frame=(a,b)=>hash(a,b,91)>.5?PVC:old[Math.floor(hash(a,b,92)*3)]
 /** The box of the roller above a window, a second skin added in the nineties. */
@@ -45,7 +46,7 @@ const paint={
       casement(s,x-w,y+.95,x+w,y+2.42,{n:3,frame:(i+f)%3?old[i]:PVC,z:-.16,sill:0})
       drip(s,x-w-.15,x+w+.15,y+.8,.9,.3,f*3+i)
     }
-    outdoorUnit(s,a+.0,.42);outdoorUnit(s,2*a+.05,h+.4)
+    outdoorUnit(s,a+.6,.42);outdoorUnit(s,2*a+.65,h+.4)
   },
   // Thin lines at sill and head run over the whole front.
   banded(s,a,h){
@@ -61,7 +62,7 @@ const paint={
       for(const t of [.86,2.42])s.put(0,y+t,W,y+t+.12,.1,concrete(0xf1eee6,{stain:.2,seed:8}),TINT)
       drip(s,0,W,y+.86,1.05,.25,f+31)
     }
-    outdoorUnit(s,a+.35,.4);outdoorUnit(s,2.86*a,h+.42)
+    outdoorUnit(s,a+.6,.4);outdoorUnit(s,2.86*a,h+.42)
   },
   // Bulevar despota Stefana: flat dirty render of the twenties, French rails.
   plain(s,a,h){
@@ -75,7 +76,7 @@ const paint={
       drip(s,x-w-.12,x+w+.12,y+.76,1.15,.42,f*3+i+50)
     }
     for(const y of [0,h])s.put(0,y-.06,W,y+.07,.06,concrete(0xe2dfd8,{stain:.3}),TINT)
-    outdoorUnit(s,a-.02,.42)
+    outdoorUnit(s,a+.6,.42)
   },
   // The common infill of the sixties and seventies with a stack of loggias.
   infill(s,a,h){
@@ -91,7 +92,7 @@ const paint={
       drip(s,.5,a-.5,y+.9,.8,.28,f);drip(s,a+.2,2*a-.2,y+.1,.5,.3,f+5)
       s.put(0,y-.012,W,y+.012,-.02,0xa9a69e)
     }
-    outdoorUnit(s,2*a+2.55,1.1);outdoorUnit(s,.32,h+.42)
+    outdoorUnit(s,2*a+2.55,1.1);outdoorUnit(s,.5,h+.42)
   },
   // Brick slab with raw concrete floor edges. White brick by itself, the red
   // one comes from the tint, dark joints and all.
@@ -107,7 +108,7 @@ const paint={
       s.put(0,y-.17,W,y+.13,.05,concrete(0xaaa59b,{stain:.45,seed:f+1}),{})
       drip(s,0,W,y-.17+h,.9,.16,f+4)
     }
-    outdoorUnit(s,a*.98,.52);outdoorUnit(s,2.06*a,h+.5)
+    outdoorUnit(s,a-.55,.52);outdoorUnit(s,2*a+.5,h+.5)
   },
   // Dunavski kej: pale yellow brick, brown strips and brown recessed balconies.
   terrace(s,a,h){
@@ -124,7 +125,7 @@ const paint={
       loggia(s,a+.2,y+.1,2*a-.2,y+h-.2,{wall:0x4d342a,parapet:.98,deep:1.3,panel:concrete(0x5b3e31,{stain:.2}),glazed:f===1})
     }
     s.tone(a,0,2*a,H,()=>.95)
-    outdoorUnit(s,.25,h+.38)
+    outdoorUnit(s,.55,h+.38)
   },
   // Private block of the nineties: pastel field, cream parapets, scored lines.
   investor(s,a,h){
@@ -140,7 +141,7 @@ const paint={
       s.put(0,y-.02,W,y+.025,.0,0xf6f5f0)
       for(const x of [a*.0,a,2*a])s.put(x-.02,y,x+.02,y+h,.0,0xf2f0ea)
     }
-    outdoorUnit(s,.95*a,1.0);outdoorUnit(s,2.03*a,h+.55)
+    outdoorUnit(s,a-.5,.55);outdoorUnit(s,2*a+.55,h+.55)
   },
   // Beige limestone panels and pairs of upright windows with rollers.
   stone(s,a,h){
@@ -189,7 +190,7 @@ const paint={
       railing(s,x-.02,y+.32,x+w+.02,y+1.25,.05,0x33383b,.11)
     }
     // The outdoor unit sits in a small louvred box of its own.
-    s.put(a*1.98-.36,h+.4,a*1.98+.3,h+1.02,.03,(x,y)=>times(hex(0x6a6e71),.7+.45*mod(y/.07,1)),{rough:.5})
+    s.put(.12,h+.4,.78,h+1.02,.03,(x,y)=>times(hex(0x6a6e71),.7+.45*mod(y/.07,1)),{rough:.5})
   },
   // One-storey street house: tall double casements in a moulded band.
   cottage(s,a,h){
@@ -201,7 +202,7 @@ const paint={
       casement(s,x-w,y+.95,x+w,y+2.68,{n:2,transom:.5,frame:[0xd9d6ca,old[0],PVC,old[1],0x9fae9f,0xd9d6ca][i+f*3],z:-.16,sill:0xc9c2b4})
       drip(s,x-w-.2,x+w+.2,y+.86,.8,.34,f*3+i+70)
     }
-    outdoorUnit(s,2*a,h+.62)
+    outdoorUnit(s,2*a+.5,h+.48)
   },
   // Garden villa: cream walls, dark green shutters.
   villa(s,a,h){

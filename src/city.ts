@@ -29,6 +29,7 @@ export class Block{
   readonly markets:MarketDoors[]=[]
   walls=new Buckets<Collider>(28)
   samples:Uint8Array
+  private asphalt:Uint8Array
   props:TerrainProps
   materials:T.Material[]=[]
   shell:T.Mesh[]
@@ -58,7 +59,7 @@ export class Block{
     addBatch(this.root,ground.floor,surface)
     addBatch(this.root,ground.edge,palette.streets)
     addBatch(this.root,ground.water,palette.water)
-    this.samples=ground.samples;this.props=ground.props
+    this.samples=ground.samples;this.asphalt=ground.tarmac;this.props=ground.props
     for(const w of buildings.walls)this.addWall(w)
     this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w),this.lamps,this.props.street)
   }
@@ -80,6 +81,11 @@ export class Block{
     this.pavement.update(d)
   }
   sample(x:number,z:number){return this.samples[Math.floor(z-this.oz)*512+Math.floor(x-this.ox)]}
+  /** Whether the ground is a carriageway, wider at places than its lanes. */
+  tarmac(x:number,z:number){
+    const u=Math.floor((x-this.ox)*2),v=Math.floor((z-this.oz)*2)
+    return !!(this.asphalt[(v>>1)*512+(u>>1)]>>(v&1)*2+(u&1)&1)
+  }
   dispose(){destroy(this.root,this.materials)}
 }
 const distanceToTile=(tx:number,tz:number,x:number,z:number)=>Math.hypot(

@@ -29,6 +29,7 @@ function realTile(tx:number,tz:number){
   const block={ox,oz,samples,walls,
     props:{trees:data[4].filter(p=>p[0]===1).map(([,x,z,h])=>({x:ox+x*.1,z:oz+z*.1,size:+h||9,mapped:true})),street:[],walks:[]},
     sample:(x:number,z:number)=>samples[Math.floor(z-oz)*512+Math.floor(x-ox)],
+    tarmac:(x:number,z:number)=>roads.grid.at(x,z).some(s=>!s.elevated&&!s.road.tunnel&&d2Seg(s,x,z)<(s.road.width/2)**2),
     addWall:(w:Collider)=>{if(w.kind==='wall')walls.insert(w,w.x1,w.z1,w.x2,w.z2,1);else walls.insert(w,w.x,w.z,w.x,w.z,1)}} as unknown as Block
   for(const ring of buildings(tx,tz)){
     fill(ring,4)
@@ -86,7 +87,7 @@ test('rows are straight, and trees stand between parked cars and lamps',()=>{
 
 test('people walk behind a mown strip, which stays off other carriageways',()=>{
   const s=[...roads.grid.within(-1090,2040,80)].find(s=>s.road.name==='Bulevar vojvode Putnika')!
-  assert.ok(footway(roads,s,1)>2.5)
+  assert.ok(footway(roads,s,1)[0]>2.5)
   let strips=0
   for(const [tx,tz] of [[-3,3],[0,2],[4,5]]){
     const v=verges(roads,tx*512,tz*512)
@@ -97,7 +98,8 @@ test('people walk behind a mown strip, which stays off other carriageways',()=>{
     }
   }
   assert.ok(strips>60)
-  assert.equal(footway(roads,[...roads.grid.within(1328,-270,30)].find(s=>s.road.name==='Dalmatinska')!,1),1.35)
+  // Past the beds at the kerb, or beside the stems where the footway is narrow.
+  assert.deepEqual(footway(roads,[...roads.grid.within(1328,-270,30)].find(s=>s.road.name==='Dalmatinska')!,1).map(v=>+v.toFixed(2)),[2.15,1.35])
 })
 
 test('the data names real streets and known species',()=>{

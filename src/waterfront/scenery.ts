@@ -2,7 +2,7 @@ import plan from './plan.json'
 import {sites,trails} from './ground'
 import {shopPoint,type ShopFace} from '../frontage-trim'
 import {CURB,inRing,random,TILE,type Heights} from '../geo'
-import {UP,colorScale,type Builder,type P} from '../mesh'
+import {UP,colorScale,unit,type Builder,type P} from '../mesh'
 import type {Collider} from '../physics'
 
 // What stands on the plots between the towers: hoardings, bare frames, cranes
@@ -277,7 +277,9 @@ function footbridge(k:Kit){
   for(const t of [.02,.36,.68,.975])for(const o of [-1.1,1.1]){
     const [x,,z]=p(s.len*t,0,o),g=k.ground(x,z);m.tube([x,g-.3,z],[x,y-.2,z],.2,GREEN,6);pole(k,'park-bridge'+t+o,x,z,.24,5)
   }
-  for(const [from,to] of [[a,[80.67,-2121.42]],[b,[50.8,-2015.89]],[b,[70.88,-2018.64]]] as Pt[][]){
+  // The mapped third flight, west of the bridge, would hang over the lane of
+  // Cara Uroša, which lies closer here than it does in the street.
+  for(const [from,to] of [[a,[80.67,-2121.42]],[b,[70.88,-2018.64]]] as Pt[][]){
     const f=face(from as Pt,to as Pt),g=k.ground(...to as Pt),n=14
     for(let i=0;i<n;i++){
       const h=y-(y-g)*(i+1)/n,q=shopPoint(f,f.len*(i+.5)/n,0,0);m.box(q[0],h,q[2],f.len/n+.02,.16,2.2,0xb7b3aa,f.angle)
@@ -310,10 +312,13 @@ function extension(k:Kit){
     const a=i*2*Math.PI/n,d=r*(.86+.28*rng()),u=x+Math.cos(a)*d*1.15-Math.sin(a)*d*.25,v=z+Math.sin(a)*d*.72+Math.cos(a)*d*.3
     return [u,k.ground(u,v)+h-(h?0:.3),v]
   }))
+  // Shared corners with their own shade: loose earth has no flat faces.
+  const first=m.size,put=(p:P)=>{const u=p[0]-x,v=p[2]-z,l=Math.hypot(u,v)/.45||1;m.vert(p,unit([u/l,1,v/l]),0,0,colorScale(0x9c8260,.84+.3*rng()),0)}
+  rings.flat().forEach(put);put([x,k.ground(x,z)+6.1,z])
   for(let i=0;i<n;i++){
-    const j=(i+1)%n
-    for(const r of [0,1])m.quad(rings[r][i],rings[r+1][i],rings[r+1][j],rings[r][j],0xa58c6b,15,[i/2,r,i/2+.5,r+1])
-    m.tri(rings[2][i],[x,k.ground(x,z)+6.1,z],rings[2][j],0xa58c6b,15,undefined,6)
+    const j=(i+1)%n,at=(r:number,q:number)=>first+r*n+q
+    for(const r of [0,1])m.indices.push(at(r,i),at(r+1,i),at(r+1,j),at(r,i),at(r+1,j),at(r,j))
+    m.indices.push(at(2,i),at(3,0),at(2,j))
   }
   pole(k,'spoil',x,z,13,5)
 }

@@ -11,6 +11,17 @@ export const centre=[-1000,-1250,-560,-1420,-60,-1560,330,-1330,560,-960,960,-56
 /** Beograd na vodi, next to it, is paved with slabs as well. */
 const modern=[-860,0,-330,560,-480,760,-620,900,-820,1010,-1030,1010,-1030,0]
 
+// Dorćol, the centre, Savski venac and Vračar, where houses stand on the footway.
+const inner=[-1000,-1250,-560,-1420,-430,-1860,60,-1720,640,-1240,960,-800,1500,-560,1900,500,1900,1250,1100,1560,560,1340,240,1040,-260,960,-520,620,-860,0]
+/** Limits drawing to the inner city in the tiles it reaches. The caller restores. */
+export function inTown(ctx:OffscreenCanvasRenderingContext2D,ox:number,oz:number){
+  if(ox< -1024||ox>1024||oz< -2048||oz>1536)return false
+  ctx.save();ctx.beginPath()
+  for(let i=0;i<inner.length;i+=2)ctx.lineTo(inner[i]-ox,inner[i+1]-oz)
+  ctx.clip()
+  return true
+}
+
 export function streetGround(ctx:OffscreenCanvasRenderingContext2D,rows:Float32Array,ox:number,oz:number){
   const pass=(mode:GlobalCompositeOperation,color:string,draw:()=>void)=>{
     ctx.globalCompositeOperation=mode

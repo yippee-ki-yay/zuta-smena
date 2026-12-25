@@ -1,5 +1,6 @@
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
 import {apron} from '../apron'
+import {overrun} from '../city-things/turns'
 import {clearGarden} from '../gardens'
 import {customTrees} from '../landmarks/streets'
 import {oldTownBushes,oldTownPlants} from '../landmarks/old-town.sites'
@@ -7,6 +8,7 @@ import {clearing,swell} from '../novi/trees'
 import {BUSH,type Plant} from '../novi/trees-mesh'
 import {saplings,tended} from '../waterfront/ground'
 import type {Block,City} from '../city'
+import type {Collider} from '../physics'
 import {lampPlaces} from './lamps'
 import {chance,lined,offset,rowsAt,stretch} from './rows'
 import {pick,plain,type Kind} from './species'
@@ -34,7 +36,9 @@ const room:Record<number,number>={2:1.7,3:5.2,4:1.9,5:1.3,6:1.1,8:3.2}
 
 export function plantCity(block:Block,roads:Roads,tram?:City['trams']){
   const {ox,oz}=block,list:CityTree[]=[],rng=random(751+ox*389+oz*37)
-  const {lawn,lawnAround,free,stand}=clearing(block,roads,tram)
+  const {lawn,lawnAround,stand,...site}=clearing(block,roads,tram)
+  /** Also off the asphalt between two carriageways that have no bed. */
+  const free:typeof site.free=(x,z,...room)=>site.free(x,z,...room)&&!block.tarmac(x,z)&&!overrun(x,z)
   const inside=(x:number,z:number)=>x>=ox&&x<ox+512&&z>=oz&&z<oz+512
   /** Distance to the nearest facade within `r` metres, and the way to it. */
   const facade=(x:number,z:number,r:number)=>{
@@ -51,7 +55,7 @@ export function plantCity(block:Block,roads:Roads,tram?:City['trams']){
     const hue=sort.hues[Math.floor(chance(seed,1,1)*sort.hues.length)],light=.92+chance(seed,2,1)*.15
     let w=h*sort.wide*mix(.9,1.1,chance(seed,3,1))
     // A crown gives way to the house behind it, and grows out over the road.
-    const wall=facade(x,z,w*.5)
+    const wall=facade(x,z,w*.5),cramped=wall.best<w*.5?wall.best:9
     if(wall.best<w*.5){
       lean=Math.max(lean,Math.min(.09,(w*.5-wall.best)*.035));to=wall.to+Math.PI
       w=Math.max(h*.34,Math.min(w,2*(wall.best+1.2)))
@@ -62,12 +66,14 @@ export function plantCity(block:Block,roads:Roads,tram?:City['trams']){
     list.push(stand(t))
     // A cramped footway keeps a passage beside a slim stem.
     const radius=clamp(h*(sort.stem??.017),.07,kerb<1?.2:kind==='giant'?1.2:.36)
-    block.addWall({kind:'pole',id:'city-tree'+ox+'_'+oz+':'+list.length,x,y:t.y,z,radius,height:h*.5})
+    const post:Collider&{kind:'pole'}={kind:'pole',id:'city-tree'+ox+'_'+oz+':'+list.length,x,y:t.y,z,radius,height:h*.5}
+    block.addWall(post)
     if(!bed||sink)return
     if(block.sample(x,z)===1){
-      const scale=clamp((kerb-.28)/.7,0,h>14.5?1.25:1)
+      // The bed leaves people a way past the house.
+      const scale=clamp(Math.min(kerb-.28,cramped-.7)/.7,0,h>14.5?1.25:1)
       if(scale<.5)return
-      t.pit=true;t.bed='pit';t.bedScale=scale;t.angle=angle
+      t.pit=true;t.bed='pit';t.bedScale=scale;t.angle=angle;post.bed=.7*scale
     }else if(!pine&&chance(seed,5,1)<.3){t.bed='grass';t.bedScale=kerb<2?.5:.8}
   }
   /** The nearest street with its kerb, for a tree the survey has put somewhere. */
