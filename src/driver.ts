@@ -642,7 +642,7 @@ export class Driver {
       // Thread the narrow gap between the driver's right knee and
       // the stick in second gear on the way to the volume dial.
       hand.position.x += (volume ? lerp(0.055, -0.01, blend(reach, 0.32, 0.96)) : 0.047) * lift
-      hand.position.y += ((volume ? 0.09 : 0.043) + 0.064 * resting) * lift
+      hand.position.y += ((volume ? 0.078 : 0.043) + 0.064 * resting) * lift
       hand.position.z += (volume ? 0.065 : 0.109) * (1 - resting) * lift
       hand.quaternion.slerp(this.rotation, reach)
       this.right.shape(Math.max(0, lerp(resting, 1, open) - grip), gearshift ? grip : 0, gearshift ? 0 : grip)

@@ -160,6 +160,20 @@ export class ArmJoint {
         elbow.y = wrist.y + dy
         elbow.z = wrist.z + Math.sqrt(Math.max(0.0001, forearm ** 2 - dx ** 2 - dy ** 2))
       }
+    } else {
+      // A hand lifted off the top of the rim passes below the phone. Keep
+      // the forearm under its corner. Taps come from nearer the driver.
+      const near =
+        smoothstep(wrist.y, 0.835, 0.872) *
+        smoothstep(wrist.z, -0.272, -0.238) *
+        (1 - smoothstep(wrist.z, -0.19, -0.13))
+      const drop = near * softPlus(elbow.y - 0.76, 0.012)
+      if (drop > 0) {
+        const dy = elbow.y - drop - wrist.y
+        const dx = elbow.x - wrist.x
+        elbow.y = wrist.y + dy
+        elbow.z = wrist.z + Math.sqrt(Math.max(0.0001, forearm ** 2 - dx ** 2 - dy ** 2))
+      }
     }
     upper.subVectors(shoulder, elbow).setLength(upperArm)
     shoulder.copy(elbow).add(upper)
