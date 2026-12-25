@@ -1,3 +1,4 @@
+import {west65Trees,west65Boxes} from './west65.sites'
 import {jgsBoxes,jgsClear,jgsTrees} from './jgs.sites'
 import {jgwBoxes,jgwClear} from './jgw.sites'
 import {vracarBoxes,vracarTrees,vracarClear} from './vracar.sites'
@@ -44,7 +45,7 @@ export function customGarden(x:number,z:number){
   for(const reserved of gardens)if(reserved(x,z))return true
   return false
 }
-export const customTrees=[...jgsTrees,...francuskaTrees,...kaplariTrees,...drapsinTrees,...pressTrees,...petarTrees,...blok30Trees,...dorstreetTrees,...dusanTrees,...vracarTrees,...kalenicTrees,
+export const customTrees=[...west65Trees,...jgsTrees,...francuskaTrees,...kaplariTrees,...drapsinTrees,...pressTrees,...petarTrees,...blok30Trees,...dorstreetTrees,...dusanTrees,...vracarTrees,...kalenicTrees,
   ...marakanaTrees,...grobljeTrees,...dorcolTrees,...vozdovacTrees,...istokTrees,...skadarlijaTrees,...waterfrontTrees,
   ...maderaTrees,...nemanjinaTrees,...fortTrees,...hramTrees,...slavijaSwTrees,
   ...slavijaEastTrees,...slavijaNeTrees,...slavijaNwTrees
@@ -58,7 +59,7 @@ const platoBoxes=[
   ...[-1,1].map(d=>[-175.53+d*3.456,-910.87+d*3.38,-2.33,2.11,1.11,.71]),
   [-153.73,-914.64,2.414,23.96,3.99,.54]
 ]
-export const customBoxes=[...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
+export const customBoxes=[...west65Boxes,...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
   ...marakanaBoxes,...partizanBoxes,...grobljeBoxes,...tehnickiBoxes,...konakBoxes,...pijaceBoxes,...tasmajdanBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
   ...waterfrontBoxes,...maderaBoxes,...nemanjinaBoxes,...fortBoxes,...hramBoxes,...slavijaSwBoxes,
   ...slavijaNeBoxes,...slavijaNwBoxes,...jgwBoxes,...jgsBoxes
