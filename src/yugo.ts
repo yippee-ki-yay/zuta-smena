@@ -40,8 +40,7 @@ export interface YugoState {
   speed: number
   rpm: number
   cockpit: boolean
-  /** Seen from inside with nobody at the wheel. From the driver's own eyes
-   * there are only arms and knees, which look severed from anywhere else. */
+  /** Nobody at the wheel, as in the shop: no body, arms or knees. */
   vacant?: boolean
   dt?: number
   rain?: number
@@ -501,8 +500,8 @@ export class Yugo {
     contact.visible = !s.cockpit && (s.grounded ?? Math.max(fl,fr,rl,rr) > -.097)
     body.exhaust.update(s,contact)
     this.kit.update(s)
-    this.driver.visible = !s.cockpit
-    this.arms.figure.visible = this.knees.visible = !(s.cockpit && s.vacant)
+    this.driver.visible = !s.cockpit && !s.vacant
+    this.arms.figure.visible = this.knees.visible = !s.vacant
     for (const panel of body.mirrors) panel.visible = s.cockpit
     const wheel = this.part('Steering'), horn = this.part('HornPad')
     wheel.quaternion.setFromAxisAngle(column, this.arms.columnAngle)

@@ -43,5 +43,5 @@ export function stageFor(angle:Angle,drift:number,covered:number,below:boolean,c
     else aim.z=(car.nose+car.stern)/2
     range*=angle==='wheel'?1.12:angle==='roof'?1.06:angle==='rear'||angle==='front'?1.1:grown
   }
-  return {aim,eye:v(Math.sin(a)*Math.cos(rise),Math.sin(rise),Math.cos(a)*Math.cos(rise)).multiplyScalar(range).add(aim),fov,inside:false,vacant:false,covered,below}
+  return {aim,eye:v(Math.sin(a)*Math.cos(rise),Math.sin(rise),Math.cos(a)*Math.cos(rise)).multiplyScalar(range).add(aim),fov,inside:false,vacant:true,covered,below}
 }

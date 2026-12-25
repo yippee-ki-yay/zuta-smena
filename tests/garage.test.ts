@@ -279,10 +279,10 @@ test('a big tip is asked for once per ride paid, and only a nicer cab ever gets 
   assert.equal(lucky.tip-plain.tip,lucky.bakshish)
 })
 
-test('the shop shows the cabin without the driver, whose arms have no body in it, except to fit the gloves',()=>{
+test('the shop shows the car without the driver, inside and out, except to fit the gloves',()=>{
   for(const i of items){
     const s=stageFor(i.angle,0,.4,false)
-    assert.equal(s.vacant,s.inside&&i.id!=='gloves',i.id)
+    assert.equal(s.vacant,i.id!=='gloves',i.id)
   }
   assert.ok(items.some(i=>i.id==='leopard'&&stageFor(i.angle,0,.4,false).vacant))
 })
