@@ -8,3 +8,7 @@ The driver and some passengers use strong language. Voices can be turned off in 
 
 Source words are in src/taxi/dialogue.json. The recording script and voice settings
 are in scripts/taxi/dialogue.py.
+
+The five riders with their own rides, their sounds and the people in the street use the
+same synthetic speech. The other sounds are synthesized, except the wedding band, which was
+generated with Google Lyria 4. See scripts/taxi/effects.py and scripts/people/shouts.py.

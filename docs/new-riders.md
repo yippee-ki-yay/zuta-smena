@@ -1,6 +1,6 @@
 # Five new riders: characters, stories and audio script
 
-Everything is already playable with captions. Each recording is picked up as soon as its file is in the folder, so you can add them one at a time in any order. No code change is needed.
+All 157 lines and 9 sounds are recorded. `scripts/taxi/dialogue.py` makes the speech, with a direction for every line in `scripts/taxi/cast-voice.json`, and `scripts/taxi/effects.py` makes the sounds. A new file under the same name replaces a recording. No code change is needed.
 
 ## How to deliver the audio
 

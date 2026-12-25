@@ -6,6 +6,8 @@ With no names every missing clip is made; naming clips (f2-hurry, d-idiot, or a 
 hurry for all four passengers) records them again; --mix only repeats the mix. Words are in
 src/taxi/dialogue.json, destinations in stops-voice.json, and src/taxi/topics.json lists the
 subjects that belong to one passenger only. Raw takes stay in .cache/cab-voices.
+The five riders with their own rides have their words in src/taxi/cast.json and a direction
+for every line in cast-voice.json. Their sounds (fx-) come from effects.py.
 """
 import concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
@@ -20,7 +22,14 @@ CAST = {
     'm': ('Achird', 'A friendly Belgrade man in his thirties, a taxi passenger.'),
     'm2': ('Rasalgethi', 'A grumbling but likeable Belgrade man in his sixties, a taxi passenger.'),
     'd': ('Alnilam', 'A gruff Belgrade taxi driver in his fifties, a heavy smoker with a gravelly voice, tired of traffic.'),
+    'gane': ('Algenib', 'A very drunk Belgrade man of about fifty in the back of a taxi. Hoarse, warm, slurring heavily, swinging between tears and joy, never aggressive.'),
+    'nigel': ('Sadaltager', 'An English tourist of about sixty-five in the back of a taxi. Polite, cheerful, educated southern English accent, received pronunciation.'),
+    'jovana': ('Autonoe', 'A Belgrade woman in her late twenties, a bride running away from her own wedding by taxi. Breathless, sharp, funny, half panic and half relief.'),
+    'lana': ('Zephyr', 'A Belgrade influencer of twenty-two, streaming live from a taxi. Fast, bright, over-excited.'),
+    'marija': ('Kore', 'A Belgrade woman in her early thirties, in labour in the back of a taxi. Funny, bossy, tough.'),
 }
+# The driver's English, for the tourist.
+ABROAD = ' He speaks slow, confident, broken English with a very thick Serbian accent, hard rolled r.'
 CALM = ' Speaking casually inside a car, the way people really talk, not reading aloud.'
 MOOD = {
     'angry': ' Suddenly annoyed and loud, snapping at the driver.',
@@ -50,7 +59,8 @@ MOODS = {
 }
 TOPICS = json.loads((ROOT / 'src/taxi/topics.json').read_text())
 owner = {talk[0]: who for who, talks in TOPICS.items() for talk in talks}
-mood = {line: MOOD['gossip'] for line in owner} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()}
+DIRECTION = json.loads((ROOT / 'scripts/taxi/cast-voice.json').read_text())
+mood = {line: MOOD['gossip'] for line in owner} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
 
 
 def script():
@@ -63,25 +73,54 @@ def script():
             continue
         for who in [owner[key]] if key in owner else ('f', 'f2', 'm', 'm2'):
             clips[f'{who}-{key}'] = (who, key, male[0] if male and who[0] == 'm' else female)
+    for key, (_, text) in json.loads((ROOT / 'src/taxi/cast.json').read_text()).items():
+        if text:
+            clips[key] = (key.split('-')[0], key, text)
     for place, text in places.items():
         for who in ('f', 'f2', 'm', 'm2'):
             clips[f'{who}-to-{place}'] = (who, 'to-' + place, text)
     return clips
 
 
+# Drawn out for the microphone only.
+SUNG = {'gane-sing': 'Еее, то је моја песма! Кад певааам, не мути ми се!'}
+
+
+def quicker(pcm):
+    """Shorten the pauses inside a farewell: the door is already open."""
+    step, out, still = RATE // 100, pcm[:0], 0
+    for i in range(0, len(pcm), step):
+        part = pcm[i:i + step]
+        still = still + 1 if max(map(abs, part)) < 500 else 0
+        if still <= 16:
+            out.extend(part)
+    return out
+
+
+def accent(key):
+    if key.startswith('nigel-'):
+        return ''
+    return ABROAD if key.startswith('d-nigel-') and '-after' not in key else NATIVE
+
+
 def make(name, who, key, text, fresh):
     voice, style = CAST[who]
     take, dry, draft = RAW / (name + '.pcm'), RAW / (name + '.dry'), RAW / (name + '.mp3')
     if fresh or not take.exists():
-        record(voice, style + mood.get(key, CALM) + NATIVE, text, take)
+        record(voice, style + mood.get(key, CALM) + accent(key), SUNG.get(key, text), take)
     speech = join([take], gap=.02)
+    tempo = ''
+    if key.split('-', 1)[-1] in ('bye', 'bye-bad', 'bye-honest'):
+        speech = quicker(speech)
+        # They have about four seconds.
+        tempo = f'atempo={min(1.25, max(1, len(speech) / RATE / 4)):.3f},'
     dry.write_bytes(speech.tobytes())
     subprocess.run([os.environ.get('FFMPEG', 'ffmpeg'), '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', str(dry),
-                    '-af', 'highpass=f=90,acompressor=threshold=-21dB:ratio=2.6:attack=6:release=120:makeup=1.5,alimiter=limit=0.89',
+                    '-af', tempo + 'highpass=f=90,acompressor=threshold=-21dB:ratio=2.6:attack=6:release=120:makeup=1.5,alimiter=limit=0.89',
                     '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '48k', str(draft)], check=True)
     length = seconds(draft)
     # A runaway take rambles on after the line. Serbian runs at about 14 letters a second.
-    if abs(length - len(speech) / RATE) > .25 or not .3 < length < 3.6 + len(text) / 8:
+    if not tempo and abs(length - len(speech) / RATE) > .25 or not .3 < length < 3.6 + len(text) / 8:
         take.unlink()
         raise RuntimeError(f'{length:.1f} s for "{text}"')
     draft.replace(OUT / (name + '.mp3'))
