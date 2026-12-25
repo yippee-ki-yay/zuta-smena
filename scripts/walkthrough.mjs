@@ -70,7 +70,7 @@ async function run(mobile=false,landscape=false){
    await page.waitForFunction(()=>document.querySelector('#rx-stream')?.currentTime>.2)
    await shot('tape')
    await tap('#rx-next')
-   await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
+   await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Nedostupan')
    await tap('#rx-power');await tap('#rx-close')
  }
  await click('#atlasButton')

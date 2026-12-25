@@ -31,7 +31,7 @@ try {
       const path = new URL(r.url()).pathname
       if ((!expected || path.startsWith('/_patch/r/' + expected + '/')) && path.endsWith('terrain.bin'))
         found = true
-      if (path.endsWith('gagarinovo-kolo.mp3')) heard = true
+      if (path.endsWith('turbo/dzip.mp3')) heard = true
     })
     const shot = name => tab.screenshot({ path: dir + '/' + mode + '-' + name + '.jpg', quality: 94 })
     await tab.goto(base.href, { waitUntil: 'domcontentloaded' })
@@ -54,7 +54,8 @@ try {
     await tab.keyboard.press('Enter')
     await tab.locator('.vozi-phone[data-state="pickup"]').waitFor({ state: 'attached' })
     if (mode === 'chase') await tab.keyboard.press('c')
-    await tab.keyboard.press('k')
+    // The radio is on already unless the browser refused to start it.
+    if ((await tab.locator('#rx-power').getAttribute('aria-pressed')) !== 'true') await tab.keyboard.press('k')
     await tab.waitForFunction(() => document.querySelector('#rx-stream').currentTime > 0.25, null, {
       timeout: 12500,
     })

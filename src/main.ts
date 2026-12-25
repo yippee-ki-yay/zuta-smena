@@ -687,7 +687,7 @@ async function run(){
   if(!document.hidden)await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
   busy=false
   first=false
-  audio.pause(!canDrive());radio.pause(!canDrive())
+  audio.pause(!canDrive())
   function endTest(){
     wreck.clear();taxi.off()
     change('start')
@@ -943,6 +943,8 @@ async function run(){
   prev=performance.now()
   // The scripts that drive the game during development go straight to the wheel.
   if(!(import.meta.env.DEV&&navigator.webdriver)){change('start');render(0,true)}
+  // Not before the start screen: a browser refuses music until the driver presses something.
+  radio.pause(!canDrive())
   splash.hidden=true
   if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)

@@ -29,6 +29,8 @@ try{
   const result=await page.goto(url.href,{waitUntil:'domcontentloaded'})
   assert.ok(result?.ok(),'HTTP '+result?.status())
   await page.locator('#splash').waitFor({state:'hidden'})
+  // No radio downloads on the start screen.
+  assert.ok(![...assets].some(url=>/\/(narodna|radio)\//.test(url)))
   await beginShift(page)
   await stage('offer')
   const ready=Date.now()-start
@@ -49,9 +51,8 @@ try{
     await page.setViewportSize({width:1440,height:900})
     await page.evaluate(()=>document.querySelector('#splash').hidden=true)
   }
-  // No radio downloads until the driver powers it. Check all three songs
-  // from the guest origin, plus the original cassette and band memory.
-  assert.ok(![...assets].some(url=>/\/(narodna|radio)\//.test(url)))
+  // Turbo comes on with the shift. Check the Narodna instrumentals from the
+  // guest origin, plus the original cassette and band memory.
   const radioTrack=async (title,suffix)=>{
     await page.waitForFunction(([title,suffix])=>{
       const a=document.querySelector('#rx-stream')
@@ -60,7 +61,9 @@ try{
     },[title,suffix],{timeout:20000})
     assert.ok([...assets].some(url=>url.endsWith(suffix)),suffix)
   }
+  await radioTrack('Dok grad spava','turbo/dzip.mp3')
   await key('v')
+  await page.locator('#rx-narodna').click()
   await radioTrack('Gagarinovo kolo','gagarinovo-kolo.mp3')
   await page.locator('#rx-next').click()
   await radioTrack('Do zore na Savi','do-zore-na-savi.mp3')

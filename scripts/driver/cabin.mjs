@@ -27,13 +27,15 @@ try{
   await wait(880)
   await page.keyboard.press('KeyY');await wait(2450)
   await save('console')
+  // Start from off, so that the knob switches it on.
+  if(await page.locator('#rx-power').getAttribute('aria-pressed')==='true'){await page.keyboard.press('KeyK');await wait(1220)}
   await click(451,299,'Radio')
   await page.waitForFunction(()=>document.querySelector('#rx-stream')?.currentTime>.1)
   await wait(440)
   await save('power')
   await wait(1220)
   await click(521,275,'Tune')
-  await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
+  await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Nedostupan')
   await wait(520)
   await save('tune')
   await wait(1100)

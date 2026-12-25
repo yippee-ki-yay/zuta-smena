@@ -70,7 +70,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
 | Space | Handbrake |
 | Backspace | Skip an offer or cancel an active ride |
-| V, K, [ and ] | Open the radio and start the music, switch it on or off, or change songs |
+| V, K, [ and ] | Open the radio, switch it on or off, or change songs |
 | Comma, period, slash | Left indicator, right indicator or hazards |
 | T, L | Cycle the time of day or override automatic headlights |
 | Alt + Enter, O, U, X | Fullscreen, mute, hide the display or save a photo |
@@ -139,7 +139,7 @@ Every car has its own gearbox too, from the Yugo's four gears to nine in the E-C
 
 ## Narodna radio
 
-Press **V** and the music starts. The first station is **Narodna**. **Turbo**, **Rap** and the original cassette under **Tape** have their own buttons, with the arrows or **[** and **]** to change songs. **K** switches the radio on or off without opening it. Your own files, and live FM outside the Patch build, are under the fold at the bottom. Each band remembers the last song during the session. Conversations in the cab briefly lower the music. The engine mix makes space for the radio while it is audible.
+The radio is on when a shift starts, tuned to **Turbo**. Press **V** to open it. **Narodna**, **Turbo**, **Rap** and the original cassette under **Tape** have their own buttons, with the arrows or **[** and **]** to change songs. **K** switches the radio on or off without opening it. Your own files, and live FM outside the Patch build, are under the fold at the bottom. Each band remembers the last song during the session. Conversations in the cab briefly lower the music. The engine mix makes space for the radio while it is audible.
 
 | Song | Style | Time |
 |---|---|---|
@@ -147,7 +147,7 @@ Press **V** and the music starts. The first station is **Narodna**. **Turbo**, *
 | [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
 | [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
 
-The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries five sung folk songs, and Turbo and Rap have five songs each. Those fifteen have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you turn the stereo on.
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries five sung folk songs, and Turbo and Rap have five songs each. Those fifteen have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you start driving.
 
 ## Night traffic
 

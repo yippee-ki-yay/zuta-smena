@@ -72,11 +72,14 @@ try{
     await press('KeyG')
     console.log('manual shifts, clutch lockout, stall, restart, automatic OK')
   }
-  // Opening the radio is enough to hear it.
+  // The radio is on from the start, tuned to Turbo.
   await press('KeyV')
   await page.locator('#receiver').waitFor()
   assert.equal(remote.size,0)
   if(!flags.includes('--live-only')){
+    await playing('turbo')
+    assert.equal(await read('rx-title'),'Dok grad spava')
+    await click('rx-narodna')
     await playing('kolo')
     assert.equal(await read('rx-title'),'Gagarinovo kolo')
     await press('BracketLeft')

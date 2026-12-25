@@ -52,16 +52,17 @@ const pad=(n:number)=>String(n).padStart(2,'0')
 const bind=(id:string,fn:()=>void)=>$(id).addEventListener('click',()=>{fn();$(id).blur()})
 const volumeKey='beograd.stereo.level'
 
-/** Every station, the tapes and FM have independent channel memory. The first power-up is local.
+/** Every station, the tapes and FM have independent channel memory. The radio is on from the start,
+ * tuned to Turbo, and the first song loads when the driver takes the wheel.
  * Live streams are only requested after selecting an FM preset. */
 export class Radio {
   private audio?:HTMLAudioElement
   private hls?:Hls
   private playlist:Track[]=[]
-  private band:Local|'fm'|'file'='narodna'
+  private band:Local|'fm'|'file'='turbo'
   private index={narodna:0,turbo:0,rap:0,tape:0,fm:3,file:0}
-  private active=false
-  private paused=false
+  private active=true
+  private paused=true
   private muted=false
   private attenuation=1
   /** The song sits under a host who talks over it. */
@@ -71,7 +72,7 @@ export class Radio {
   /** Banter playing in place of a song. The song it leads into is already selected. */
   private banter?:string
   private follows=false
-  /** The song the radio was switched on with. It starts at full level, with no host over it. */
+  /** The song the radio came on with. It starts at full level, with no host over it. */
   private first?:HTMLAudioElement
   private connecting=false
   private message=''
@@ -242,7 +243,7 @@ export class Radio {
     if(value)this.close()
     if(!this.active)return
     if(value)this.disconnect()
-    else this.play()
+    else{this.play();this.first??=this.audio}
     this.paint()
   }
   private choose(band:typeof this.band,index:number,gesture=true){
