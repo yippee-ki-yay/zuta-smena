@@ -278,6 +278,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.17.0 rebuilds the seven cars of Žika's yard, each with its own cabin, instruments and gearbox, from five gears in the Octavia to nine in the E-Class. Five riders have rides of their own, fully voiced: Gane, Nigel, Jovana, Lana and Marija. Some pedestrians leap or roll out of the way at the last moment, and those who are hit cry out and complain, as the couriers do. The game fits on phones, though it plays best on a computer.
+
 Version 0.16.0 opens with a start screen that explains a ride and the controls. It offers the saved shift or a ten-minute test drive, where every car and part is free and nothing is saved. The wider map of the first versions is back around the taxi zone, in gray: free to drive, less accurate and without fares. Riders give you half the time they used to, so shortcuts matter. Couriers fall off their bikes and spill the order when the taxi hits them. Pedestrians can be knocked down too, which costs the ride's tip, and they clear the way for a honk or a flash.
 
 Version 0.15.0 opens a car yard at Žika's shop with seven cars to trade the Yugo for, from a Škoda Octavia to a Mercedes E-Class. The shift is saved once the third ride is paid, and starting over goes back to that save, without anything bought since. An extra life for 2,000 RSD carries on after a wreck with the same ride, cash and parts. Belgrade east of the Sava is reworked from recent photographs, with new facades, trees and landmarks, among them Saborna crkva, Geozavod, BIGZ and the Prokop station. Passengers have 49 more lines and repeat themselves far less.
@@ -309,7 +311,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.16.0 npm run build:patch
+PCH_VERSION=0.17.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
