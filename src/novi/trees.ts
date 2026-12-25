@@ -8,6 +8,7 @@ import {noviEastView} from '../landmarks/novi-east.sites'
 import {taxiParkingReserved} from '../taxi/stops'
 import {isMouth} from '../spans/portals'
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
+import {SPACING,isMotorway,median} from '../motorway/furniture'
 import type {Block,City} from '../city'
 
 // Where the trees of Novi Beograd stand. Street rows follow aerial and street
@@ -240,6 +241,19 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
         // Paved frontages keep every other tree, in a plain square of soil.
         else if(named&&!between&&!named.share&&index%2===0){const p=at(plan.off-.6);tree(p.x,p.z,species,h*.85,{kerb:2,wall:3.6,gap:6,edge:0})}
       }
+    }
+  }
+  // Hedges grown together between the rails of the motorway.
+  for(const s of segments){
+    if(!isMotorway(s.road)||s.elevated||s.dx>0)continue
+    const half=s.road.width/2,a=-Math.atan2(s.dz,s.dx)
+    for(let d=Math.ceil(s.along/2.5)*2.5-s.along;d<s.length;d+=2.5){
+      const at=s.along+d,gap=median(roads,s,d)
+      // Gaps where shrubs died, and none at the lamps.
+      if(gap===undefined||gap<3.4||swell(at,s.road.id%97,46,8)<.36||Math.abs(at/SPACING-Math.round(at/SPACING))*SPACING<1.6)continue
+      const p=onSeg(s,d/s.length,-half-gap/2)
+      if(p.x<ox||p.x>=ox+512||p.z<oz||p.z>=oz+512||isMouth(p.x,p.z)||!lawn(p.x,p.z))continue
+      add(p.x,p.z,HEDGE,.75+.45*swell(at,3,17,9),2.62,swell(at,5,30,10),a,.08)
     }
   }
   for(const t of block.props.trees){

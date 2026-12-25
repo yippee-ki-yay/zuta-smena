@@ -286,7 +286,7 @@ export class StreetLife {
       const {x,z,kind,label}=prop
       if((x-263.04)**2+(z-38.25)**2<2.25)continue
       const q=roads.snap(x,z,52)
-      if(!q||q.seg.elevated&&kind!==3||!clear(x,z,.16))continue
+      if(!q||q.seg.elevated&&kind!==3||q.seg.road.idx===10||!clear(x,z,.16))continue
       const a=q.angle+((x-q.x)*(-q.seg.dz)+(z-q.z)*q.seg.dx<0?Math.PI:0)
       const y=yAt(x,z)
       switch(kind){
@@ -365,7 +365,7 @@ export class StreetLife {
     }
     for(const s of segments){
       const r=s.road
-      if(s.elevated||r.idx<2||s.length<7)continue
+      if(s.elevated||r.idx<2||r.idx===10||s.length<7)continue
       const major=r.idx>=4
       const rand=random(s.road.id*17+s.i*881)
       const spacing=major?31:39

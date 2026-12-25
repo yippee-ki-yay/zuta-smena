@@ -9,6 +9,8 @@ import {lining,lens} from './spans/skin'
 import {Builder, type P, UP} from './mesh'
 import {addBatch, type Palette} from './materials'
 import type {Collider} from './physics'
+import type {Lamp} from './lighting'
+import {furnish} from './motorway/furniture'
 import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
 export function lightPhase(t:number,axis:number) {
@@ -83,11 +85,13 @@ function marks(s:Segment,roads:Roads,b:Builder){
         strip(b,s,roads,a,v,off,.136)
         if(r.lanes>=4)strip(b,s,roads,a,v,off-.28,.122)
       }else if(r.idx>=3||r.lanes>2){
-        const period=r.idx>=10?9:6,dash=r.idx>=10?4:2.8
+        // Broad short dashes set off the lane for joining and leaving.
+        const joining=r.idx===10&&r.one&&c===r.lanes-1&&/Čarnojevića|Zagreb/.test(r.name)
+        const period=joining?4.5:r.idx>=10?12:6,dash=joining?2.5:r.idx>=10?4:2.8
         const phase=s.along+s.road.id%3
         for(let d=Math.floor((a+phase)/period)*period-phase;d<v;d+=period){
           const first=Math.max(a,d),last=Math.min(v,d+dash)
-          if(first<last-.09)strip(b,s,roads,first,last,off,.13)
+          if(first<last-.09)strip(b,s,roads,first,last,off,joining?.3:.13)
         }
       }
     }
@@ -125,8 +129,8 @@ function crosswalk(n:RoadNode,s:Segment,roads:Roads,b:Builder){
 }
 export class Pavement{
   fine=new T.Group()
-  constructor(parent:T.Object3D,ox:number,oz:number,roads:Roads,mat:Palette,collide:(w:Collider)=>void){
-    const marksMesh=new Builder(),bridge=new Builder(),rail=new Builder(),skin=new Builder(),light=new Builder()
+  constructor(parent:T.Object3D,ox:number,oz:number,roads:Roads,mat:Palette,collide:(w:Collider)=>void,lamps:Lamp[]=[]){
+    const marksMesh=new Builder(),bridge=new Builder(),rail=new Builder(),skin=new Builder(),light=new Builder(),fast=new Builder()
     const inside=(a:XZ)=>a.x>=ox&&a.z>=oz&&a.x<ox+512&&a.z<oz+512
     for(const s of roads.grid.within(ox+256,oz+256,278)){
       if(inside(s.a)&&s.a.signal&&s.a.links[0]===s)crosswalk(s.a,s,roads,marksMesh)
@@ -134,6 +138,7 @@ export class Pavement{
       if(!inside(onSeg(s,.5)))continue
       if(s.elevated)level(s,roads,bridge,rail,skin,light,collide)
       marks(s,roads,marksMesh)
+      furnish(s,roads,fast,lamps,collide)
     }
     for(const hole of roads.potholes?.within(ox+256,oz+256,257)??[])if(inside(hole))drawPothole(marksMesh,hole,roads)
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
@@ -141,6 +146,7 @@ export class Pavement{
     if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)
     pierColliders(roads,ox,oz,collide)
     addBatch(this.fine,marksMesh.finish(),mat.markings)
+    addBatch(parent,fast.finish(),mat.streets,true)
     addBatch(parent,bridge.finish(),mat.streets,true)
     if(skin.size)addBatch(parent,skin.finish(),lining(mat),true)
     if(light.size)addBatch(parent,light.finish(),lens(mat),false,false)

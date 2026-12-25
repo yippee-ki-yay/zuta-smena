@@ -12,10 +12,11 @@ import {portals,isMouth} from './spans/portals'
 import {onBank} from './spans/underpass'
 import {onBrankovaBank} from './spans/brankova'
 import {gridStep,sharp} from './ground-grid'
-import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,playgrounds} from './novi/ground'
+import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds} from './novi/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
+import {ROW,edgeStrip,fastEdges,shoulders,type FastEdge} from './motorway/edges'
 import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, Heights, clamp, mix, decode, random, type XZ } from './geo'
 
 // Clipped in 32 m cells for elevation, with continuous kerbs across the
@@ -46,7 +47,7 @@ function roadWear(ctx:OffscreenCanvasRenderingContext2D,paths:Float32Array){
   if(ctx.globalCompositeOperation!=='lighten'){ctx.restore();return}
   ctx.lineCap='round'
   ctx.beginPath()
-  for(let i=0;i<paths.length;i+=6){
+  for(let i=0;i<paths.length;i+=ROW){
     const x=paths[i],z=paths[i+1],u=paths[i+2],v=paths[i+3]
     const width=paths[i+4],lanes=paths[i+5],lane=width/lanes
     const distance=Math.hypot(u-x,v-z),half=Math.min(.76,lane*.29)
@@ -62,7 +63,7 @@ function roadWear(ctx:OffscreenCanvasRenderingContext2D,paths:Float32Array){
 }
 
 // RGB control map (paving, contact occlusion, water/wear), generated once per block.
-function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,wear?:Float32Array){
+function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,wear?:Float32Array,fast:FastEdge[]=[]){
   const q=new OffscreenCanvas(res,res),ctx=q.getContext('2d',{willReadFrequently:true})!
   const scale=res/TILE
   ctx.scale(scale,scale)
@@ -105,6 +106,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     // Before the parks, car parks and squares surveyed on top of them.
     if(k===5)lawns(ctx,ox,oz)
   }
+  ovalGround(ctx,ox,oz)
   aprons(ctx,ox,oz,buildings,shape=>path(ctx,shape))
   if((ox===0||ox===TILE)&&oz===TILE){
     ctx.fillStyle='#fff500'
@@ -130,6 +132,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   playgrounds(ctx,ox,oz)
   hramGround(ctx,ox,oz)
   fortGround(ctx,ox,oz)
+  shoulders(ctx,fast,ASPHALT)
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.
   for(const edge of edges){
     path(ctx,edge,false)
@@ -332,8 +335,8 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
 export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array){
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
-  const edges=bankCurbs(data[1],lakes)
-  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,wear)
+  const {edges,fast}=fastEdges(bankCurbs(data[1],lakes),wear)
+  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,wear,fast)
   const m=new Builder(),street=new Builder()
   const cut=new Map<number,Shape[]>()
   for(const [idx,...s] of data[0])cut.set(idx,s)
@@ -352,6 +355,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   }
   roadHardware(street,heights,ox,oz,edges,cut,wear)
   for(const edge of edges)curbs(edge,ox,oz,heights,street)
+  edgeStrip(fast,ox,oz,heights,street)
   const water=addWater(ox,oz,heights,lakes,street)
   for(const [type,w,a] of data[3]){
     if(type<5||type===11)continue

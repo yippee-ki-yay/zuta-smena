@@ -29,7 +29,7 @@ const colourScale=1.5
 export const halfLength=(size:number)=>size<CRATER?.17+.36*size:.72+.8*(size-CRATER)
 
 // Metres of lane to one hole. Side streets wait longest for new asphalt.
-const spacing=(road:Road)=>road.idx>=10?230:road.idx>=6?115:80
+const spacing=(road:Road)=>road.idx>=6?115:80
 
 function shape(rng:()=>number,big:boolean){
   const size=big?CRATER+.4*rng():.08+.36*rng()
@@ -38,7 +38,7 @@ function shape(rng:()=>number,big:boolean){
 }
 
 function* along(road:Road,roads:Roads):Generator<Pothole>{
-  if(road.idx<2||road.tunnel||road.bridge||road.bits&16||road.lanes<1||road.width<3.2||road.length<12)return
+  if(road.idx<2||road.idx>=10||road.tunnel||road.bridge||road.bits&16||road.lanes<1||road.width<3.2||road.length<12)return
   const rng=random(road.id%2147483647)
   // Some streets were resurfaced lately and some never were.
   const gap=spacing(road)/road.lanes*(.62+1.1*rng())

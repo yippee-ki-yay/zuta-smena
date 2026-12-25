@@ -2,6 +2,7 @@ import {type Heights, type Shape, CURB, TILE, inRing, mix, random, rings} from '
 import {type Builder, type P, UP} from './mesh'
 import {isMouth} from './spans/portals'
 import {gridStep} from './ground-grid'
+import {FAST,ROW} from './motorway/edges'
 
 /** Fit dry utilities to the actual carriageway cuts, including curved
  * islands. No changes to the triangles used by tyre or pedestrian tests. */
@@ -44,10 +45,10 @@ export function roadHardware(batch:Builder, land:Heights, ox:number, oz:number,
   }
   const rng=random(337+ox*53+oz*151)
   const spaced=new Set<number>()
-  for(let j=0;j<paths.length;j+=6){
+  for(let j=0;j<paths.length;j+=ROW){
     const ax=paths[j]+ox,az=paths[j+1]+oz,ux=paths[j+2]+ox-ax,uz=paths[j+3]+oz-az
     const length=Math.hypot(ux,uz),width=paths[j+4],lanes=paths[j+5]
-    if(width<3.4||length<8)continue
+    if(width<3.4||length<8||paths[j+6]>=FAST)continue
     const dx=ux/length,dz=uz/length
     const seed=random(Math.round(ax*30+az*120))
     const step=34+seed()*18

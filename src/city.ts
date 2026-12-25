@@ -57,7 +57,7 @@ export class Block{
     addBatch(this.root,ground.water,palette.water)
     this.samples=ground.samples;this.props=ground.props
     for(const w of buildings.walls)this.addWall(w)
-    this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w))
+    this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w),this.lamps)
   }
   addWall(w:Collider){
     if(w.kind==='wall')this.walls.insert(w,w.x1,w.z1,w.x2,w.z2,1)
@@ -134,7 +134,7 @@ export class City{
     }
     return out
   }
-  // Send only lane endpoints and widths to the surface worker. A small bleed
+  // Send only lane endpoints, widths and class to the surface worker. A small bleed
   // covers the outer lanes of divided roads on the opposite side of a seam.
   private wearPaths(job:Request){
     const ox=job.tx*TILE,oz=job.tz*TILE,half=TILE*.5
@@ -142,7 +142,7 @@ export class City{
     for(const s of this.roads.grid.within(ox+half,oz+half,half+22)){
       const r=s.road
       if(s.elevated||r.idx<2||r.lanes<1||s.length<.15)continue
-      paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes)
+      paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes,r.idx,+r.one)
     }
     return new Float32Array(paths)
   }

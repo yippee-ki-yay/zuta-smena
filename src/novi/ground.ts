@@ -31,6 +31,15 @@ export function lawns(ctx:Ctx,ox:number,oz:number){
     ctx.fill()
   }
 }
+// The motorway and its service roads pass below the two oval junctions at the
+// Arena. The survey calls the ground inside them a square; most of it is grass.
+const ovals=[[-3003,-152,-2993,-171,-2980,-188,-2960,-202,-2941,-205,-2926,-194,-2919,-176,-2925,-150,-2936,-131,-2955,-109,-2977,-100,-2997,-107,-3008,-121,-3007,-140],
+  [-3332,-366,-3323,-385,-3309,-401,-3289,-416,-3270,-417,-3253,-402,-3249,-390,-3255,-365,-3268,-341,-3286,-322,-3304,-313,-3324,-318,-3338,-336,-3338,-351]]
+export function ovalGround(ctx:Ctx,ox:number,oz:number){
+  if(ox!==-3584&&ox!==-3072||oz!==-512&&oz!==0)return
+  ctx.fillStyle=LAWN
+  for(const ring of ovals){outline(ctx,ring,ox,oz);ctx.fill()}
+}
 /** A concrete walk hugs each building. Shops keep a wider paved front. */
 export function aprons(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace:(shape:RawBuilding[5])=>void){
   if(!isNovi(ox))return
