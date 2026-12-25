@@ -5,7 +5,8 @@ import {leavingZone,returnLane} from './zone'
 import {View,times} from './view'
 import {Palette} from './materials'
 import {City} from './city'
-import {loadYugo} from './yugo'
+import {Garage,loadYugo} from './yugo'
+import {chassisOf,measure,shapeOf} from './cars/shape'
 import {createPhysics,type Collider,type Gear,type Transmission} from './physics'
 import {loadFleet} from './fleet'
 import {loadPeople} from './people'
@@ -76,7 +77,7 @@ async function run(){
     asset(Roads.load(),.20),asset(loadYugo(),.13),asset(loadFleet(),.07),
     palette.load(portion=>advance(.40*portion)),asset(view.loadSky(0),.20)
   ])
-  progress(.39,'Preparing the Yugo…')
+  progress(.39,'Preparing the taxi…')
   if(prefs.quality!==1)view.setQuality(prefs.quality)
   const city=new City(view.scene,roads,palette)
   const grove=new Grove(palette)
@@ -116,16 +117,52 @@ async function run(){
   let accountChanged=()=>{}
   const cloud=new CloudSave((window as {patch?:PatchApi}).patch,taxi.book,()=>accountChanged())
   await cloud.connect()
-  for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
   const fresh=new Refreshments(()=>tune())
   const tune=()=>physics.tune(setupOf(taxi.book.perks,fresh.rakija>0,fresh.coffee>0))
   const fitOut=()=>{
     if(!taxi.book.fitted.includes('beacon'))fresh.beacon=false
-    tune();car.kit.show(taxi.book.fitted)
+    adopt();tune();void showCar(taxi.book.car,taxi.book.fitted)
   }
-  fitOut()
+  // The driver's own car on the road. The shop may have another one on show.
+  const garage=new Garage(car)
+  let driven='yugo',swapped=false,dented=false
+  function adopt(){
+    const id=taxi.book.car
+    if(id===driven)return
+    driven=id;swapped=true
+    const shape=shapeOf(id)
+    measure(shape);physics.fit(chassisOf(shape))
+  }
+  const dentCar=()=>{
+    dented=true
+    for(const [x,z,force] of taxi.book.dents)car.dent(x,z,force)
+  }
+  async function showCar(id:string,fitted:readonly string[]){
+    const stays=car.shape.id===id
+    if(stays)garage.stay()
+    else{
+      try{if(!await garage.bring(id))return}
+      catch(e){
+        console.error(e)
+        note('Unable to bring that car round')
+        return
+      }
+      dented=false
+    }
+    car.kit.show(fitted)
+    if(!dented&&id===taxi.book.car)dentCar()
+    rerender=true
+  }
+  /** Drive off in another car. It may not fit where the old one stood. */
+  async function handOver(){
+    if(!swapped||busy)return
+    swapped=false
+    await go(state.x,state.z,state.heading,false,state.y,false,true)
+  }
+  adopt();tune();swapped=false
+  await showCar(taxi.book.car,taxi.book.fitted)
   taxi.charm=()=>{
     const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance)
     fresh.treat=false
@@ -133,14 +170,15 @@ async function run(){
   }
   let display:{angle:Parameters<typeof stageFor>[0];lamp:boolean;turn:number}|undefined
   const shop=new Shop(taxi.book,{
-    preview:(fitted,angle,lamp)=>{
-      car.kit.show(fitted)
+    preview:(fitted,angle,lamp,id)=>{
+      void showCar(id,fitted)
       display={angle,lamp,turn:display?.turn??0}
     },
     changed:(_item,what)=>{
       fitOut()
       audio.till(what==='bought')
     },
+    tied:()=>taxi.stage==='boarding'||taxi.stage==='riding'||taxi.stage==='leaving'?'Drop the rider off first':'',
     refused:()=>audio.till(false),
     close:()=>change('drive')
   })
@@ -162,7 +200,7 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined}
   }
-  accountChanged=()=>{shiftStatus.refresh();fitOut();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{shiftStatus.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
@@ -204,6 +242,7 @@ async function run(){
     else if(before==='shop'){
       shop.hide();display=undefined
       view.present();fitOut()
+      void handOver()
     }
     audio.pause(!canDrive());radio.pause(!canDrive())
     rerender=true
@@ -233,7 +272,7 @@ async function run(){
     if(taxi.wrecked){
       if(wreck.playing){if(action==='accept')wreck.skip()}
       // Enter takes the offer on the slip: the rebuild when the cash covers it.
-      else if(action==='accept'&&taxi.book.canRebuild)void rebuildYugo()
+      else if(action==='accept'&&taxi.book.canRebuild)void rebuildTaxi()
       else if(action==='accept'||action==='restartShift')void beginShift(true)
       return
     }
@@ -299,7 +338,7 @@ async function run(){
         const rakija=action==='rakija'
         if(!taxi.book.use(action)){note((rakija?'No šljivovica left':'No coffee left')+' · J for Žika’s shop');break}
         fresh.take(action)
-        audio.cue('bonus');note(rakija?'Živeli! The Yugo feels lighter':'Strong coffee · Sharper hands')
+        audio.cue('bonus');note(rakija?'Živeli! The car feels lighter':'Strong coffee · Sharper hands')
         break
       }
       case 'treat':
@@ -401,9 +440,9 @@ async function run(){
     if(sale.repair){
       if(sale.amount){
         car.repair()
-        for(const [x,z,force] of b.dents)car.dent(x,z,force)
+        dentCar()
       }
-      note((b.damage?'Repaired to '+b.condition+'%':'Yugo repaired')+cost)
+      note((b.damage?'Repaired to '+b.condition+'%':'Car repaired')+cost)
     }else{
       // An automatic that ran dry starts again by itself once there is fuel.
       if(restart&&state.stalled&&!b.dry&&!physics.start(1))car.switches.ignition()
@@ -442,16 +481,16 @@ async function run(){
       if(retry)taxi.accept(state)
     }
   }
-  // The written-off Yugo comes back from the workshop to the last street it
+  // The written-off taxi comes back from the workshop to the last street it
   // was driven on, with the shift's rides, cash and standing as they were.
-  async function rebuildYugo(){
+  async function rebuildTaxi(){
     const p=lastSafe
     if(!await go(p.x,p.z,p.h,false,p.y)||!taxi.rebuild(state))return
     wreck.clear()
     car.repair()
     view.reset(true)
     radio.pause(false);audio.pause(false)
-    audio.cue('bonus');note('Yugo rebuilt · −'+rsd(rebuildPrice))
+    audio.cue('bonus');note('Car rebuilt · −'+rsd(rebuildPrice))
   }
   async function go(x:number,z:number,h?:number,intro=false,y?:number,exact=false,keepRide=false){
     if(busy)return false
@@ -491,7 +530,7 @@ async function run(){
       if(!first)splash.hidden=true
     }
   }
-  // The Yugo is gone, against a wall or under water. Play its last scene.
+  // The taxi is gone, against a wall or under water. Play its last scene.
   function endShift(sunk:boolean){
     input.clear();nav.clear();radio.pause(true);car.switches.select(2)
     physics.killEngine();wreck.start(state,nearby,sunk)
@@ -550,7 +589,7 @@ async function run(){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
       controls.brakeOnly=true;controls.handbrake=false
     }else if(taxi.walkout){
-      // The rider wants out. The Yugo comes to a stop, and the wheel stays with the player.
+      // The rider wants out. The taxi comes to a stop, and the wheel stays with the player.
       controls.throttle=0;controls.brake=Math.max(controls.brake,.55);controls.clutch=1
       controls.brakeOnly=true;controls.nitro=false
     }
@@ -680,20 +719,18 @@ async function run(){
   function render(dt:number,handbrake:boolean){
     const s=physics.renderState
     if(view.portrait&&(Math.abs(s.speed)>.5||view.lookingBack))view.reset()
-    car.root.quaternion.copy(s.quaternion)
     // On other springs the body rides higher or lower over the same wheels.
-    car.root.position.set(0,car.ride,0).applyQuaternion(s.quaternion)
-    car.root.position.x+=s.x;car.root.position.y+=s.y-wreck.depth;car.root.position.z+=s.z
+    car.place(s,s.quaternion,wreck.depth)
     if(display){
       display.turn+=dt*.45
       const below=innerWidth<=760
-      view.present(stageFor(display.angle,display.turn,below?.6:Math.min(450,innerWidth*.46)/innerWidth,below))
+      view.present(stageFor(display.angle,display.turn,below?.6:Math.min(450,innerWidth*.46)/innerWidth,below,car.shape))
       phone.stow()
     }
     // Nobody gets in or out while the driver is at the counter.
     const passing=menuState==='shop'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
-    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:taxi.book.severity,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:car.shape.id===driven?taxi.book.severity:0,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
     curbside.update(passing,taxi,s)
     exchange.update(passing,s,taxi.exchange)
     passenger.update(passing,s,taxi.passenger,exchange.reach)

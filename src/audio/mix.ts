@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import {RushSound} from './rush'
 import {PassengerVoices} from './voices'
 import {TaxiSounds} from './taxi'
@@ -273,9 +274,9 @@ export class DriveMix {
     // Leave a little room for the receiver under acceleration. The motor
     // ramps below smooth the change. Tyre and warning cues are independent.
     const volume = 0.7 * (1 - .39 * clip(radioLevel*2))
-    const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1) * volume
+    const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1) * volume * cab.loud
     smooth(this.intake.frequency, (1450 + 2200 * rev + 1400 * load) * (cockpit ? 0.57 : 1), t)
-    smooth(this.fallback.pitch, rpm / 120, t, 0.031)
+    smooth(this.fallback.pitch, rpm * cab.pitch / 120, t, 0.031)
     smooth(this.fallback.level, this.motor.length ? 0 : level * 0.34, t, 0.08)
     // Varispeed keeps the firing order continuous. Overlap only the two
     // adjacent recordings, with logarithmic spacing across engine speed.
@@ -284,7 +285,7 @@ export class DriveMix {
       const adjacent = this.baseRPM[i + (rpm < base ? -1 : 1)]
       const distance = adjacent ? clip(Math.log(rpm / base) / Math.log(adjacent / base)) : 0
       const weight = Math.cos(distance * Math.PI / 2)
-      smooth(this.motor[i].rate, rpm / base, t, 0.031)
+      smooth(this.motor[i].rate, rpm / base * cab.pitch, t, 0.031)
       smooth(this.motor[i].level, weight * level, t, 0.051)
     }
   }

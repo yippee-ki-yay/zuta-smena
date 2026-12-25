@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { yugo, type Shape } from '../cars/shape'
 
 const stroke = 0.415
 const main = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/
@@ -61,7 +62,8 @@ function install(mat: T.Material, travel: { value: number }, water = false) {
 
 export class DriverWindow {
   private readonly travel = { value: 0 }
-  constructor(root: T.Group) {
+  private readonly stroke: number
+  constructor(root: T.Group, shape: Shape = yugo) {
     const pane = root.getObjectByName('Glass') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
     const g = pane.geometry,
       { position: p, normal: n } = g.attributes
@@ -69,10 +71,20 @@ export class DriverWindow {
     // scripts/yugo.py batches five windows. Select the separate left door
     // island before any dents, preserving the fixed quarterlight at z=-.345.
     // The leading edge of the moving pane follows the rake of the A-pillar.
-    for (let i = 0; i < p.count; i++) {
+    const own = shape !== yugo, uv = g.attributes.uv
+    let deep = 0
+    if (own) {
+      // The panes of the other cars are numbered, and measured down from the top.
+      for (let i = 0; i < p.count; i++)
+        if (Math.floor(uv.getX(i)) === 2) {
+          coords.setXY(i, uv.getY(i), 1)
+          deep = Math.max(deep, uv.getY(i))
+        }
+    } else for (let i = 0; i < p.count; i++) {
       const z = p.getZ(i)
       if (n.getX(i) < -0.66 && z < 0.43) coords.setXY(i, 1.296 - p.getY(i), z + 0.345)
     }
+    this.stroke = own ? Math.min(0.43, deep * 0.97) : stroke
     g.setAttribute('driverPane', coords)
     // Only this window needs a cabin-facing edge. Cull the other back
     // faces in the shader, retaining the original view through the windscreen.
@@ -83,7 +95,7 @@ export class DriverWindow {
     if (drops) install(drops.material, this.travel, true)
   }
   update(open: number) {
-    this.travel.value = stroke * T.MathUtils.clamp(open, 0, 1)
+    this.travel.value = this.stroke * T.MathUtils.clamp(open, 0, 1)
   }
   dispose() {
     // Yugo and RainGlass own both materials and the shared vertex buffer.

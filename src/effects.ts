@@ -1,10 +1,10 @@
+import {cab} from './cars/shape'
 import * as T from 'three'
 import {clamp,random,type Roads} from './geo'
 import type {VehicleState} from './physics'
 import dimensions from '../scripts/fleet/dimensions.json'
 import {courier,BICYCLE} from './traffic/kinds'
 import type {Agent} from './traffic'
-import {HALF_TRACK,HALF_BASE} from './physics/powertrain'
 import {tyreMark} from './tyre-marks'
 
 const particles=376
@@ -183,7 +183,7 @@ class Tracks {
         continue
       }
       const side=w%2?1:-1
-      const mid=this.next.set(side*HALF_TRACK,0,w<2?-HALF_BASE:HALF_BASE).applyQuaternion(s.quaternion)
+      const mid=this.next.set(side*cab.halfTrack,0,w<2?-cab.halfBase:cab.halfBase).applyQuaternion(s.quaternion)
       mid.x+=s.x;mid.z+=s.z
       mid.y=roads.ground(mid.x,mid.z,s.y).y+.023
       if(Math.abs(mid.y-s.y)>.58){this.held[w]=false;continue}

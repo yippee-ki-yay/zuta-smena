@@ -14,6 +14,7 @@ node --import tsx scripts/fleet/deliveries.mjs 20
 ```
 
 - `public/yugo/yugo45.glb` contains the Yugo, the cabin, the driver, and the articulated wheels, steering wheel and two gauge needles. `src/yugo.ts` drives these parts, lamps and deformation. Both the generator and the game use the midpoint of the axles at road level as the origin. A cockpit mirror pass can be requested with `car.renderMirror(renderer, scene)`. It shares a rear-facing render across the three panes at up to 12 Hz.
+- `public/cars/<id>.glb` contains the cars from Žika's yard, built around the same seat, wheel and pedals. The driver comes from the Yugo's file. `blender --background --factory-startup --python-exit-code 1 -P scripts/cars/build.py -- eclass` models one, bakes its cavities and exports it, and writes its measurements to `src/cars/anchors.json`. Add `--look DIR --views front,rear,cabin` to render stills in place of the export. `src/cars/shape.ts` hands the measurements to lamps, wipers, shop parts, physics, passengers and traffic.
 - `public/fleet/vehicles.bin.gz` contains three indexed levels of detail per traffic body. `dimensions.json` lists nominal widths, lengths, heights, masses and wheel radii in SI units. The row order is the vehicle ID in the table below. Traffic origins are at road level halfway between the bumpers. `src/fleet.ts` batches visible models by type and level and generates a local atlas for lights, glass, registrations, decals and destination boards.
 - `src/fleet-shadow.ts` supplies a patch of contact shading for both the Yugo and traffic.
 

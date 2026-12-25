@@ -5,6 +5,21 @@ import {coat} from './surface'
 // most are thinner than a pixel. Reconstruct the ten strips and bus bars
 // on the deformed rear window and integrate their actual pixel coverage.
 export function fitDemister(rubber:T.Mesh,pane:T.Mesh){
+  cutWires(rubber)
+  return print(pane,flatten(pane))
+}
+/** Elements for a rear window that carries its own coordinates. */
+export function printDemister(pane:T.Mesh){
+  const g=pane.geometry,index=g.getIndex()!,from=g.attributes.uv,uv=new T.BufferAttribute(new Float32Array(from.count*2),2)
+  const triangles:number[]=[],rear=(i:number)=>Math.floor(from.getX(i))===1
+  for(let i=0;i<from.count;i++)if(rear(i))uv.setXY(i,((from.getX(i)-1.02)/.96*2-1)*1.03,(from.getY(i)-.12)*9/.76)
+  for(let i=0;i<index.count;i+=3){
+    const t=[index.getX(i),index.getX(i+1),index.getX(i+2)]
+    if(t.every(rear))triangles.push(...t)
+  }
+  return print(pane,{uv,triangles})
+}
+function cutWires(rubber:T.Mesh){
   // The wires in the glTF are batched with the black rubber gasket. The
   // copper colour ratios survive the baked cavity shading on these triangles.
   const trim=rubber.geometry,ids=trim.getIndex()!,pos=trim.attributes.position,c=trim.attributes.color
@@ -20,6 +35,8 @@ export function fitDemister(rubber:T.Mesh,pane:T.Mesh){
     if(!(wire[a]&&wire[b]&&wire[d]))keep.push(a,b,d)
   }
   trim.setIndex(keep)
+}
+function flatten(pane:T.Mesh){
   const glass=pane.geometry,index=glass.getIndex()!,p=glass.attributes.position,n=glass.attributes.normal
   const uv=new T.BufferAttribute(new Float32Array(p.count*2),2)
   const rear=(i:number)=>p.getZ(i)>1.15&&Math.abs(n.getX(i))<.7
@@ -43,6 +60,10 @@ export function fitDemister(rubber:T.Mesh,pane:T.Mesh){
     }
     uv.setXY(i,u,(t-.157)*9/.658)
   }
+  return {uv,triangles}
+}
+function print(pane:T.Mesh,{uv,triangles}:{uv:T.BufferAttribute;triangles:number[]}){
+  const {position:p,normal:n}=pane.geometry.attributes
   const geom=new T.BufferGeometry()
   geom.setAttribute('position',p)
   geom.setAttribute('normal',n)

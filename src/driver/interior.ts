@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { coat, vehicleLayer } from './surface'
+import { yugo, type Shape } from '../cars/shape'
 
 // Positions stay in vehicle space on the door and in part-local space
 // for the steering wheel and the shifter. Colour and relief both move
@@ -18,6 +19,8 @@ export const leopard = { value: 0 }
 const shape = `
   uniform sampler2D uCabinGrain;
   uniform float uLeopard;
+  // Where the cloth of the door card and of the headliner begins.
+  uniform vec2 uCloth;
   vec3 cabSample(vec3 p,vec3 n){
     vec3 b=abs(n);
     b*=b;b*=b;b*=b;
@@ -61,8 +64,8 @@ const patina = `
     diffuseColor.rgb*=.983+trim.r*.53;
   #else
     fabric=1.-smoothstep(.415,.526,vAutoP.y);
-    fabric=max(fabric,smoothstep(1.18,1.25,vAutoP.y));
-    fabric=max(fabric,smoothstep(.58,.66,abs(vAutoP.x))*(1.-smoothstep(.79,.91,vAutoP.y)));
+    fabric=max(fabric,smoothstep(uCloth.y,uCloth.y+.07,vAutoP.y));
+    fabric=max(fabric,smoothstep(uCloth.x,uCloth.x+.08,abs(vAutoP.x))*(1.-smoothstep(.79,.91,vAutoP.y)));
     diffuseColor.rgb*=vec3(.973,.986,1.)*(.998+mix(trim.r*.4,trim.b*.69,fabric));
   #endif
 `
@@ -110,10 +113,15 @@ export class ConsoleLamp {
       )
   }
 }
-export function dressCabin(model: T.Group, light: ConsoleLamp) {
+export function cabinTrim() {
   const texture = new T.TextureLoader().load(import.meta.env.BASE_URL + 'yugo/trim.webp')
   texture.wrapS = texture.wrapT = T.RepeatWrapping
   texture.anisotropy = 4
+  return texture
+}
+export function dressCabin(model: T.Group, light: ConsoleLamp, texture: T.Texture, car: Shape = yugo) {
+  const cloth = { value: car === yugo ? new T.Vector2(0.58, 1.18) : new T.Vector2(car.wide - 0.12, car.roof - 0.2) }
+  const hinge = { value: new T.Vector3(...car.hinge) }
   model.traverse(obj => {
     if (!(obj instanceof T.Mesh) || finish[obj.name] === undefined) return
     const mat = obj.material as T.MeshStandardMaterial & { defines: Record<string, number | string> }
@@ -122,6 +130,7 @@ export function dressCabin(model: T.Group, light: ConsoleLamp) {
       if (finish[obj.name] <= 1) light.illuminate(program)
       program.uniforms.uCabinGrain = { value: texture }
       program.uniforms.uLeopard = leopard
+      program.uniforms.uCloth = cloth
       program.fragmentShader =
         shape +
         program.fragmentShader.replace(
@@ -131,10 +140,11 @@ ${patina}`
         )
     }
     coat(mat, 'vinyl', {
-      coord: obj.name === 'DoorCabin' ? 'vAutoP+=vec3(.730,.605,-.648);' : '',
+      coord: obj.name === 'DoorCabin' ? 'vAutoP+=uHinge;' : '',
+      declare: 'uniform vec3 uHinge;\n',
+      uniforms: { uHinge: hinge },
       selector: `fabric>.50?${vehicleLayer('seat')}:uVehicleGrade`,
       finish: relief,
     })
   })
-  return texture
 }

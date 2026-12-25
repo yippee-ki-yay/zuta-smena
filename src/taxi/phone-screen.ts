@@ -114,7 +114,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
   }else if(stage==='wrecked'){
     plate(c,0,433,W,441,38,milk)
     text(c,'Shift over',210,519,57,ink,367,'center',true)
-    text(c,'Yugo out of service',210,604,34,'#ac3326',365,'center')
+    text(c,'Taxi out of service',210,604,34,'#ac3326',365,'center')
     text(c,t.book.tier.name+'  ·  Fares completed  '+t.book.rides,210,702,32,ink,364,'center')
     handle(c,'#929594')
   }else if(stage==='receipt'||stage==='missed'){

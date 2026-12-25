@@ -37,7 +37,7 @@ export class CityMap {
       <div class="map-tools">
         ${button('zoomIn','plus','Zoom in')}
         ${button('zoomOut','minus','Zoom out')}
-        ${button('findMe','locate','Centre on the Yugo')}
+        ${button('findMe','locate','Centre on the taxi')}
       </div>
       <aside id="mapShelf">
         <div class="shelf-title"><h2><i>VOZI</i> City map</h2><span id="mapPay"></span></div>
@@ -153,7 +153,7 @@ export class CityMap {
     set('mapTime',t.active?t.locked?'':clock(t.remaining):t.stage==='offer'?clock(a.duration):b.rides+' rides')
     set('mapFare',t.active||t.stage==='offer'?a.pickup.title+' → '+a.drop.title:t.stage==='receipt'?'+'+amount(t.charge+t.tip):'Beograd')
     set('mapRequest',t.via?'Via '+t.via.title:t.messageFor?t.message:t.stage==='riding'&&t.story.active?t.story.label:t.stage==='offer'?lengthLabel(a.distance)+' · '+(a.urgent?'Rush fare':'Standard fare'):t.active?'Timer paused while the map is open':'')
-    set('mapAccept',t.active?'Back to the Yugo':t.prompt)
+    set('mapAccept',t.active?'Back to the taxi':t.prompt)
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
     $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'
     $('mapReject').classList.remove('confirm')

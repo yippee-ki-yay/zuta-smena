@@ -1,7 +1,8 @@
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
-import {itemOf,perksOf,pocket,refit,type Perks} from '../garage/catalogue'
+import {carOf,itemOf,perksOf,pocket,refit,tradeShare,type Perks} from '../garage/catalogue'
+import type {CarId} from '../cars/shape'
 import {PumpSale} from '../fuel/sale'
 import {adjust,earned,missPenalty,tierOf,wreckPenalty} from './reputation'
 
@@ -40,6 +41,10 @@ export class ShiftBook{
   parts:string[]=[]
   fitted:string[]=[]
   pantry:Record<string,number>={}
+  /** The car. It survives a wreck and a new shift, as the parts do. */
+  car:CarId='yugo'
+  /** Cash Žika paid back on cars this shift, on top of what the riders paid. */
+  sold=0
   #perks:Perks=perksOf([])
   /** When this was last written, in ms. Two copies of a save are told apart by it. */
   at=0
@@ -56,8 +61,10 @@ export class ShiftBook{
     // naming it, later ones on 2,000. Preserve the condition, including
     // a totaled car, when the capacity changes.
     const max=p?.capacity??1000
-    if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross)return false
+    if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross+(Number.isSafeInteger(p.sold)&&p.sold>0?p.sold:0))return false
     for(const k of props)this[k]=p[k]
+    this.sold=Number.isSafeInteger(p.sold)&&p.sold>0?p.sold:0
+    this.car=typeof p.car==='string'&&carOf(p.car)?.car||'yugo'
     // The parts come first: they decide how much fuel and nitro fits.
     const known=(a:unknown)=>Array.isArray(a)?[...new Set(a)].filter((id):id is string=>typeof id==='string'&&!!itemOf(id)&&!itemOf(id)!.supply&&!itemOf(id)!.refill):[]
     this.parts=known(p.parts)
@@ -98,7 +105,7 @@ export class ShiftBook{
   /** Put exactly these parts on the car, one to a slot. */
   private wear(ids:readonly string[]){
     this.fitted=ids.reduce<string[]>((on,id)=>refit(on,id,true),[])
-    this.#perks=perksOf(this.fitted)
+    this.#perks=perksOf(this.fitted,this.car)
   }
   /** What the parts on the car add up to. */
   get perks():Readonly<Perks>{return this.#perks}
@@ -106,6 +113,28 @@ export class ShiftBook{
   /** RSD a litre, for petrol or for plin. */
   get litre(){return litrePrice-this.#perks.cheaper}
   get nitroSize(){return nitroCapacity+this.#perks.nitro}
+  /** What Žika gives for the car as it stands. Dents and scratches come off the price, never more than half. */
+  get tradeIn(){
+    const worth=carOf(this.car)!.price*tradeShare
+    return 10*Math.round(worth*(1-.5*this.damage/durability)/10)
+  }
+  /** The difference to pay for another car. Below zero when there is cash back. */
+  swapPrice(id:string){return (carOf(id)?.price??0)-this.tradeIn}
+  canSwap(id:string){return !!carOf(id)&&id!==this.car&&!this.totaled&&this.dinars>=this.swapPrice(id)}
+  /** Sell the car, pay the difference and drive away in the other one. The parts move over. */
+  swap(id:string){
+    if(!this.canSwap(id))return false
+    const cost=this.swapPrice(id),full=this.fuel/this.tankSize
+    this.dinars-=cost
+    if(cost<0)this.sold-=cost
+    this.car=carOf(id)!.car
+    this.wear(this.fitted)
+    // Žika fills it as full as the old one was, and hands it over without a scratch.
+    this.fuel=Math.min(this.tankSize,full*this.tankSize)
+    this.damage=0;this.dents=[]
+    this.save(true)
+    return true
+  }
   owns(id:string){return this.parts.includes(id)}
   stock(id:string){return this.pantry[id]??0}
   /** What an item costs now. A refill is charged by what is missing from the bottle. */
@@ -233,11 +262,11 @@ export class ShiftBook{
     this.save(true)
     return true
   }
-  /** A new shift in a fresh car. Cash goes. Žika moves the parts over. Standing stays, less a little for a car that was not rebuilt. */
+  /** A new shift in a fresh car. Cash goes. The car and its parts stay. Standing stays, less a little for a car that was not rebuilt. */
   restart(){
     const {best,career}=this
     const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
-    Object.assign(this,fresh(),{best,career,reputation,nitro:this.nitroSize,fuel:this.tankSize,lastStop:'',lastFare:0,dents:[]})
+    Object.assign(this,fresh(),{best,career,reputation,sold:0,nitro:this.nitroSize,fuel:this.tankSize,lastStop:'',lastFare:0,dents:[]})
     this.save(true)
   }
   credit(amount:number,stars:number,stop='',fare=0){

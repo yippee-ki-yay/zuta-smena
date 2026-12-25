@@ -36,7 +36,7 @@ export class Hud {
           ${button('atlasButton','map','VOZI phone and map (M)')}
           ${button('radio','radio','Car radio (V)')}
           ${button('camera','camera','Change camera (C)')}
-          ${button('shopButton','shop','Kod Žike, parts for the Yugo (J)')}
+          ${button('shopButton','shop','Kod Žike, cars and parts (J)')}
         </div>
         <button id="settings" type="button" aria-label="Settings" title="Settings (Esc)" aria-haspopup="dialog">${icon('settings',22,2)}<span>Settings</span></button>
       </div>

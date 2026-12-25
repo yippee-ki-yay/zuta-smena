@@ -49,6 +49,9 @@ type Options={
   // Material selectors that reuse a single draw call for mixed surfaces.
   selector?:string
   finish?:string
+  // Names and values of anything else the snippets above read.
+  declare?:string
+  uniforms?:Record<string,T.IUniform>
 }
 const varying=`
   varying vec3 vAutoP, vAutoN;
@@ -88,13 +91,14 @@ export function shadeVehicle(s:Program,kind:Grade,options:Options={}){
   s.uniforms.uVehicleSurface=tex
   s.uniforms.uVehicleGrade={value:new T.Vector4(...profiles[kind])}
   s.uniforms.uVehicleRain=vehicleRain
-  s.vertexShader=varying+s.vertexShader.replace('#include <begin_vertex>',`
+  Object.assign(s.uniforms,options.uniforms)
+  s.vertexShader=varying+(options.declare??'')+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vAutoP=position;
     vAutoN=normal;
     ${options.coord??''}
   `)
-  s.fragmentShader=varying+sampler+s.fragmentShader
+  s.fragmentShader=varying+(options.declare??'')+sampler+s.fragmentShader
     .replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec4 grade=${options.selector??'uVehicleGrade'};
@@ -135,7 +139,7 @@ export function shadeVehicle(s:Program,kind:Grade,options:Options={}){
 /** Preserve any existing trim, glazing, emission or skin shader edits. */
 export function coat<TMat extends T.MeshStandardMaterial>(mat:TMat,kind:Grade,options:Options={}):TMat{
   const base=mat.onBeforeCompile
-  const key=[mat.customProgramCacheKey(),options.coord,!!options.wet,options.exposure,options.selector,options.finish].join('|')
+  const key=[mat.customProgramCacheKey(),options.coord,!!options.wet,options.exposure,options.selector,options.finish,...options.declare?[options.declare]:[]].join('|')
   mat.customProgramCacheKey=()=>key
   mat.onBeforeCompile=(s,r)=>{
     base.call(mat,s,r)

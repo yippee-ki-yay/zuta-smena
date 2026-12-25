@@ -65,7 +65,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 </details>
 
-Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the Yugo at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers two ways on. With 3,000 RSD in hand the Yugo can be rebuilt, and the shift carries on with the rest of the cash. A new shift starts with a fresh car and no cash, and keeps career totals and reputation.
+Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the car at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers two ways on. With 3,000 RSD in hand the car can be rebuilt, and the shift carries on with the rest of the cash. A new shift starts with the same car as new and no cash, and keeps career totals and reputation.
 
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
 
@@ -77,6 +77,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 
 | Shelf | What is on it |
 | --- | --- |
+| Cars | Seven cars to trade the Yugo for. See below |
 | Wheels | Four sets of flashy rims (+10% to +16% tips), rain, sport and semi-slick tyres, big suspension, lowered springs, racing gloves (+5% steering) |
 | Engine | Short shifter, sport exhaust, nitro refills, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
 | Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%) |
@@ -86,6 +87,23 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Kafana | Šljivovica (about 10% more top speed for a minute), coffee (sharper steering for 90 seconds) and ratluk (+25% tips on this ride) |
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
+
+### Cars
+
+Žika takes the car you drive as part of the price: 60% of what it costs new, less up to half of that for damage. The parts move over to the next car. Trading down pays the difference back. A car stays through a wreck and a new shift, and cannot be changed with a rider on board.
+
+| Car | Class | Price in RSD | Fares | Tip chance | 0–100 km/h | Top speed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Yugo 45 | Classic | 2,500 | | | 17 s | 142 km/h |
+| Škoda Octavia, first series | Classic | 6,500 | +5% | +2% | 14 s | 161 km/h |
+| Citroën C4 Cactus | City | 8,500 | +8% | +4% | 13 s | 164 km/h |
+| Peugeot 408 | City | 12,000 | +13% | +6% | 11 s | 178 km/h |
+| Toyota RAV4 | Comfort | 18,000 | +20% | +8% | 10 s | 177 km/h |
+| Alfa Romeo Giulia | Comfort | 22,000 | +22% | +10% | 9 s | 190 km/h |
+| Audi A6 | Premium | 32,000 | +33% | +16% | 9 s | 194 km/h |
+| Mercedes-Benz E-Class | Premium | 36,000 | +40% | +20% | 9 s | 194 km/h |
+
+The bigger cars also brake harder, hold more fuel and take more damage. The RAV4 and the Cactus shrug off kerbs and potholes. `scripts/cars` models all seven in Blender, and `src/cars` fits them to the game.
 
 ## Narodna radio
 

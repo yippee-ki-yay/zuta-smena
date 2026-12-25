@@ -1,3 +1,4 @@
+import {cab} from './cars/shape'
 import type {Agent} from './traffic'
 import type {Collider,VehicleState} from './physics'
 import {fleetDimensions} from './fleet'
@@ -10,7 +11,7 @@ interface Box {
 const times=[0,.14,.31,.51,.74,1,1.31,1.66,2.05,2.47,2.92]
 export interface Pedestrian extends XYZ { heading:number;pace:number;crossing:boolean }
 const empty=():Box=>({x:0,z:0,c:0,s:0,w:0,l:0})
-const geometry=(a:Agent|VehicleState)=>'type'in a?fleetDimensions[a.type]:{width:1.56,length:3.49}
+const geometry=(a:Agent|VehicleState)=>'type'in a?fleetDimensions[a.type]:{width:1.56+cab.wider,length:3.49+cab.longer}
 function footprint(p:Box,x:number,z:number,dx:number,dz:number,w:number,l:number){
   const d=Math.sqrt(dx*dx+dz*dz)||1
   p.x=x;p.z=z;p.c=-dz/d;p.s=dx/d;p.l=l*.5;p.w=w*.5
@@ -297,8 +298,8 @@ export class Junctions {
 type MovingShape={x:number;z:number;y:number;heading:number;type?:number;width?:number;length?:number}
 export function separation(a:MovingShape,b:MovingShape){
   const x=a.x-b.x,z=a.z-b.z
-  const d1=a.type===undefined?{width:a.width??1.56,length:a.length??3.49}:fleetDimensions[a.type]
-  const d2=b.type===undefined?{width:b.width??1.56,length:b.length??3.49}:fleetDimensions[b.type]
+  const d1=a.type===undefined?{width:a.width??1.56+cab.wider,length:a.length??3.49+cab.longer}:fleetDimensions[a.type]
+  const d2=b.type===undefined?{width:b.width??1.56+cab.wider,length:b.length??3.49+cab.longer}:fleetDimensions[b.type]
   const p=Math.cos(a.heading),q=Math.sin(a.heading)
   const r=Math.cos(b.heading),s=Math.sin(b.heading)
   const c=Math.abs(p*r+q*s),d=Math.abs(p*s-q*r)

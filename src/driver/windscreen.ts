@@ -65,7 +65,8 @@ export class Windscreen{
   private image?:T.CanvasTexture
   private grade=0
   private side=0
-  constructor(private root:T.Group,private glass:T.Mesh){}
+  /** `own` for a car whose panes carry their number and coordinates. */
+  constructor(private root:T.Group,private glass:T.Mesh,private own=false){}
   private create(){
     const canvas=document.createElement('canvas')
     canvas.width=1792;canvas.height=832
@@ -76,7 +77,7 @@ export class Windscreen{
       vertexShader:`
         varying vec3 vPane;
         void main(){
-          vPane=vec3(position.x*.75188+.5,(position.y-.884)*2.28,step(abs(normal.x),.64)*step(position.z,0.));
+          vPane=${this.own?'vec3((uv.x-.02)/.96,uv.y,step(uv.x,.999))':'vec3(position.x*.75188+.5,(position.y-.884)*2.28,step(abs(normal.x),.64)*step(position.z,0.))'};
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`

@@ -1,3 +1,4 @@
+import {cab} from './cars/shape'
 import * as T from 'three'
 import type {Collider,Impact,VehicleState} from './physics'
 import {clamp,mix} from './geo'
@@ -18,9 +19,9 @@ const attributes=['position','normal','color','uv','kind']
 // Far enough that nobody sees the sign stand up again.
 const mended=230
 const pieces=24
-// The Yugo as falling things meet it, in metres from the middle of the axles.
-const nose=-1.8,tail=1.75,flank=.78,sill=.3,bonnet=.86,roof=1.44
-const outline=(z:number)=>mix(bonnet,roof,clamp((z+.8)/.55)*clamp((1.75-z)/.4))
+// The taxi as falling things meet it, in metres from the middle of the axles.
+const sill=.3
+const outline=(z:number)=>mix(.86+cab.taller*.5,1.44+cab.taller,clamp((z+.8)/.55)*clamp((1.75+cab.behind-z)/.4))
 const points:T.Vector3[]=[]
 for(let a=-1;a<=1;a+=.25)for(const b of [-1,0,1])for(const c of [-1,0,1])
   points.push(new T.Vector3(b,a,c),new T.Vector3(a,b,c))
@@ -106,6 +107,7 @@ export class Piece{
     if((p.x-car.x)**2+(p.z-car.z)**2>reach*reach||Math.abs(p.y-car.y)>reach)return false
     const s=Math.sin(car.heading),c=Math.cos(car.heading)
     let depth=0,up=0,ahead=0,side=0
+    const nose=-1.8-cab.ahead,tail=1.75+cab.behind,flank=.78+cab.wider/2
     for(const point of points){
       corner.copy(point).multiply(half).applyQuaternion(q).add(p)
       const dx=corner.x-car.x,dz=corner.z-car.z

@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import {courier} from './kinds'
 import type {City} from '../city'
 import {fleetDimensions} from '../fleet'
@@ -63,7 +64,7 @@ function gapClear(a:Agent,side:-1|1,next:Course,s:VehicleState,cars:Agent[],
     const lateralEnd=lateral+(dx*cos+dz*sin)*side
     if(Math.max(lateral,lateralEnd)<.93||Math.min(lateral,lateralEnd)>5.55)return false
     const alongEnd=along+dx*sin-dz*cos-a.speed*horizon
-    const length='type' in b?fleetDimensions[b.type].length:'length' in b?b.length:3.49
+    const length='type' in b?fleetDimensions[b.type].length:'length' in b?b.length:3.49+cab.longer
     const space=(fleetDimensions[a.type].length+length)*.5+margin
     return Math.min(along,alongEnd)<space+2&&Math.max(along,alongEnd)>-space
   }
@@ -154,7 +155,7 @@ function jumpStart(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly
   }
 }
 
-const taxi={length:3.5,width:1.56}
+const taxi={get length(){return 3.5+cab.longer},get width(){return 1.56+cab.wider}}
 // Bumper gap to a body squarely in the lane ahead, measured the way the
 // car-following rule does. Infinity when the lane ahead is clear.
 function gapAhead(a:Agent,b:Agent|VehicleState){
@@ -334,7 +335,7 @@ export class TrafficDrivers {
       const x=s.x-a.x,z=s.z-a.z
       if(x*x+z*z>17**2)continue
       const sn=Math.sin(a.heading),cs=Math.cos(a.heading)
-      const gap=x*sn-z*cs-(3.5+fleetDimensions[a.type].length)*.5
+      const gap=x*sn-z*cs-(taxi.length+fleetDimensions[a.type].length)*.5
       if(gap<.18||gap>13)continue
       const approach=a.speed-(s.vx*sn-s.vz*cs)
       if(!(approach>3.1))continue

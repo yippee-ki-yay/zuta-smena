@@ -322,6 +322,7 @@ export class TaxiShift{
     this.praised=this.passes.tips
     const wrongTurn=this.rides.detours!==this.detours
     this.detours=this.rides.detours
+    this.talk.behind(this.book.car)
     const said=this.talk.update(dt,s.speed,{
       riding,wrongTurn,passed,urgent:this.fare.urgent,
       alone:(stage==='off'||stage==='offer'||stage==='pickup')&&Math.abs(s.speed)>3,
@@ -352,6 +353,11 @@ export class TaxiShift{
     this.nearDist=Infinity
     this.clockWarn=false
   }
+  /** Riders pay more for a better car. */
+  private get standingTier(){
+    const {tier,perks}=this.book
+    return perks.fare?{...tier,rate:tier.rate*(1+perks.fare)}:tier
+  }
   first(){
     this.rides.clear()
     this.fare=first
@@ -367,7 +373,7 @@ export class TaxiShift{
     this.serial=Math.max(1,this.book.rides,this.book.lastFare)
     this.enter(this.book.totaled?'wrecked':'off')
     if(this.wrecked)return
-    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.book.tier)
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(job){this.fare=job;this.enter('offer');this.sound('request')}
   }
   restart(){
@@ -394,7 +400,7 @@ export class TaxiShift{
   }
   offer(s:Position){
     const last=this.stage==='off'?undefined:this.fare.drop
-    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.book.tier)
+    const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(!job){this.off();return false}
     this.fare=job
     this.enter('offer')

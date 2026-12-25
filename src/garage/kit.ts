@@ -1,16 +1,15 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {Forge,looks,wash,type Look,type PartMesh} from './forge'
+import {Forge,looks,wash,type Look,type PartMesh,isShared} from './forge'
 import {leopard} from '../driver/interior'
 import {colourOf,perksOf} from './catalogue'
 import type {YugoState} from '../yugo'
+import {perch,read,rear,top,yugo,type Shape} from '../cars/shape'
 
 const {chrome,steel,gold,black,matt,carbon,red,white,yellow}=looks
 const {sin,cos,PI,abs,sign}=Math
 const {clamp,damp}=T.MathUtils
 const TAU=2*PI
-/** A stock rim ends here. The tyre bead outside it stays. */
-const bead=.1675
 
 export interface Car{
   readonly root:T.Group
@@ -18,6 +17,7 @@ export interface Car{
   readonly lever:T.Object3D
   readonly contact:T.Object3D
   readonly lip:readonly T.Object3D[]
+  readonly shape:Shape
   /** Let the body panels carry this along when they buckle. */
   bolt(mesh:PartMesh,on:boolean):void
   paint(colour:string):void
@@ -89,13 +89,16 @@ function spinnerRim(){
   wheel.add(blades)
   return wheel
 }
-function stripe(look:Look,twice=false){
-  return ()=>{
-    const f=new Forge()
-    f.spin([[.216,.0782],[.2225,.0788]],look,56)
-    if(twice)f.spin([[.229,.0788],[.2355,.0782]],look,56)
-    return f.mesh('Tyre stripe',false)
+/** Bands painted on the sidewall. `wall` finds it: how far out the rubber is at this share of its height. */
+function stripe(look:Look,wall:(share:number)=>[number,number],twice=false){
+  const f=new Forge()
+  const band=(a:number,b:number)=>{
+    const [r0,x0]=wall(a),[r1,x1]=wall(b)
+    f.spin([[r0,x0],[r1,x1]],look,56)
   }
+  band(.456,.512)
+  if(twice)band(.572,.633)
+  return f.mesh('Tyre stripe',false)
 }
 
 // An aerofoil in z and y, flat side up: it pushes down, not up.
@@ -135,8 +138,9 @@ const along=(x:number,xs:readonly number[],zs:readonly number[])=>{
   const t=clamp((x-xs[i-1])/(xs[i]-xs[i-1]),0,1)
   return zs[i-1]+(zs[i]-zs[i-1])*t
 }
-const frontZ=(x:number)=>along(x,[0,.3,.6,.75],[-1.785,-1.785,-1.779,-1.735])
-const rearZ=(x:number)=>along(x,[0,.6,.75],[1.73,1.728,1.717])
+/** The bumpers, seen from above. */
+const frontZ=(s:Shape)=>(x:number)=>read(s.front,abs(x))
+const rearZ=(s:Shape)=>(x:number)=>read(s.back,abs(x))
 const tailX=[0,.3,.5,.7]
 const tail=(x:number,y:number)=>{
   const rows:[number,number[]][]=[[.7,[1.655,1.648,1.634,1.613]],[.8,[1.657,1.648,1.635,1.614]],[.85,[1.64,1.634,1.62,1.6]],[.9,[1.622,1.613,1.597,1.573]],
@@ -159,12 +163,12 @@ function tread(f:Forge,x0:number,x1:number,y0:number,y1:number,z:(x:number)=>num
   }
   for(const x of [x0+.018,x1-.018])for(const y of [y0+.018,y1-.018])f.rod([x,y,z(x)+out*.014],[x,y,z(x)+out*.026],.009,black,.009,6)
 }
-function plates(){
-  const f=new Forge()
-  tread(f,-.51,-.275,.335,.462,frontZ,-1);tread(f,.275,.51,.335,.462,frontZ,-1)
-  tread(f,-.72,.72,.385,.468,rearZ,1)
+function plates(s:Shape){
+  const f=new Forge(),front=frontZ(s),z=s.nose-yugo.nose
+  tread(f,-.51,-.275,.335,.462,front,-1);tread(f,.275,.51,.335,.462,front,-1)
+  tread(f,-.72,.72,.385,.468,rearZ(s),1)
   // A skid plate from under the bumper back to the sump.
-  f.slab([[-1.785,.33],[-1.5,.185],[-1.5,.178],[-1.79,.322]],1.16,0,steel,14)
+  f.slab([[-1.785+z,.33],[-1.5+z,.185],[-1.5+z,.178],[-1.79+z,.322]],1.16,0,steel,14)
   return f.mesh('Bumper plates')
 }
 function bullBar(){
@@ -215,15 +219,35 @@ function print(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void){
   return new T.MeshStandardMaterial({map,alphaTest:.5,roughness:.38,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
 }
 /** Vinyl laid over the curve of the tailgate and its window. */
-function sticker(name:string,x:number,y:number,w:number,h:number,mat:T.MeshStandardMaterial):PartMesh{
-  const g=new T.PlaneGeometry(w,h,16,8),p=g.attributes.position
-  for(let i=0;i<p.count;i++){const a=p.getX(i)+x,b=p.getY(i)+y;p.setXYZ(i,a,b,tail(a,b)+.0055)}
+function sticker(name:string,x:number,y:number,w:number,h:number,mat:T.MeshStandardMaterial,s:Shape):PartMesh{
+  const g=new T.PlaneGeometry(w,h,16,8),p=g.attributes.position,stock=s===yugo
+  const down=stock?undefined:slope(s,y)
+  for(let i=0;i<p.count;i++){
+    const a=p.getX(i)+x,b=p.getY(i)
+    if(down){const [y,z,ny,nz]=down(a,b);p.setXYZ(i,a,y+.006*ny,z+.006*nz)}
+    else p.setXYZ(i,a,b+y,tail(a,b+y)+.0055)
+  }
   g.computeVertexNormals()
   const mesh=new T.Mesh(g,mat)
   mesh.name=name;mesh.receiveShadow=true
   return mesh
 }
-const fakeTaxi=()=>sticker('Sticker',0,.997,.5,.15,print(840,252,c=>{
+/** Follow the tail up or down from this height, so that a sloping window does not stretch the print. */
+function slope(s:Shape,from:number){
+  return (x:number,distance:number):[number,number,number,number]=>{
+    const step=.01*sign(distance||1)
+    let y=from,z=rear(s,x,y),left=abs(distance)
+    for(let i=0;i<80&&left>1e-5;i++){
+      const z2=rear(s,x,y+step),l=Math.hypot(step,z2-z),t=Math.min(1,left/l)
+      y+=step*t;z+=(z2-z)*t;left-=l*t
+    }
+    const dz=rear(s,x,y+.01)-rear(s,x,y-.01),l=Math.hypot(.02,dz)
+    return [y,z,-dz/l,.02/l]
+  }
+}
+/** Low on the rear window. */
+const onGlass=(s:Shape)=>s.backBase[1]+.36*(s.backTop[1]-s.backBase[1])
+const fakeTaxi=(s:Shape)=>sticker('Sticker',0,s===yugo?.997:onGlass(s),.5,.15,print(840,252,c=>{
   c.fillStyle='#fff';c.beginPath();c.roundRect(0,0,840,252,44);c.fill()
   c.fillStyle='#0c0d0e';c.beginPath();c.roundRect(11,11,818,230,36);c.fill()
   c.textAlign='center';c.textBaseline='alphabetic'
@@ -232,13 +256,13 @@ const fakeTaxi=()=>sticker('Sticker',0,.997,.5,.15,print(840,252,c=>{
   c.fillStyle='#ffc21c';c.beginPath();c.roundRect(410,38,392,140,16);c.fill()
   c.fillStyle='#0c0d0e';c.fillText('TAXI',606,158,350)
   for(let i=0;i<26;i++)for(let j=0;j<2;j++){c.fillStyle=(i+j)%2?'#ffc21c':'#0c0d0e';c.fillRect(34+i*29.7,190+j*17,29.7,17)}
-}))
-const plinBadge=()=>sticker('Plin sticker',.4,.797,.118,.118,print(256,256,c=>{
+}),s)
+const plinBadge=(s:Shape)=>sticker('Plin sticker',.4,s===yugo?.797:s.plate[1]+.02,.118,.118,print(256,256,c=>{
   c.fillStyle='#fff';c.beginPath();c.arc(128,128,127,0,TAU);c.fill()
   c.fillStyle='#0b6b3a';c.beginPath();c.arc(128,128,114,0,TAU);c.fill()
   c.fillStyle='#fff';c.textAlign='center';c.font='800 92px "Barlow Condensed","Arial Narrow",sans-serif';c.fillText('PLIN',128,146,190)
   c.font='700 32px "Barlow Condensed","Arial Narrow",sans-serif';c.fillText('AUTO-GAS',128,186,150)
-}))
+}),s)
 
 /** Something on a string or a spring, pushed about by the driving. */
 class Swing{
@@ -315,6 +339,30 @@ function knob(){
   return f.mesh('Short shifter',false)
 }
 
+/** Move a part that was drawn for the Yugo to its place on another car. */
+function at<M extends T.Object3D>(part:M,x:number,y:number,z:number){
+  part.position.x+=x;part.position.y+=y;part.position.z+=z
+  return part
+}
+/** Pull a wing to the end of the roof, or down to the edge of the boot. */
+function wing(part:PartMesh,s:Shape){
+  if(s===yugo)return part
+  const {lid,y,z}=perch(s)
+  part.geometry.scale(s.half/yugo.half,1,1)
+  // Under the feet of both wings the Yugo's roof is at 1.35, 1.12 behind the seat.
+  return at(part,0,y-1.353,z-(lid?1.30:1.20))
+}
+const pipes=(s:Shape):[number,number,number]=>{
+  if(s===yugo)return [0,0,0]
+  const [x,y]=s.exhaust??[-.45,.18]
+  return [x+.3225,Math.max(.13,y-.02)-.186,s.stern-1.785]
+}
+/** The parcel shelf, below the lower edge of the rear window. */
+function shelfOf(s:Shape){
+  const z=s.backBase[2]-(s.boot?.36:.30)
+  return {y:Math.min(s.belt+.02,top(s,0,z)-.17)-.817,z:z-1.27}
+}
+
 /** The parts from the shop, as they look on the car. Each is built the first time it is shown. */
 export class Kit{
   private fittings=new Map<string,Fitting>()
@@ -338,7 +386,7 @@ export class Kit{
     this.stockIndex=car.wheels.map(w=>{
       w.geometry=w.geometry.clone()
       const all=w.geometry.index as T.BufferAttribute,p=w.geometry.attributes.position,keep:number[]=[]
-      const inside=(i:number)=>Math.hypot(p.getY(i),p.getZ(i))<=bead
+      const inside=(i:number)=>Math.hypot(p.getY(i),p.getZ(i))<=car.shape.rim+(car.shape===yugo?0:.001)
       for(let i=0;i<all.count;i+=3){
         const t=[all.getX(i),all.getX(i+1),all.getX(i+2)]
         if(!t.every(inside))keep.push(...t)
@@ -379,27 +427,28 @@ export class Kit{
     f.set?.(on)
   }
   private make(id:string):Fitting{
+    const s=this.car.shape,shelf=s===yugo?{y:0,z:0}:shelfOf(s)
     switch(id){
-      case 'rims-star':return {wheel:this.copies(starRim)}
-      case 'rims-mesh':return {wheel:this.copies(meshRim)}
-      case 'rims-neon':return {wheel:this.copies(neonRim)}
-      case 'rims-spin':return {wheel:this.copies(spinnerRim)}
-      case 'tyres-rain':return {wheel:this.copies(stripe([0x3d9be8,.7,0]))}
-      case 'tyres-sport':return {wheel:this.copies(stripe([0xf4c419,.7,0]))}
-      case 'tyres-slick':return {wheel:this.copies(stripe([0xe0241c,.7,0],true))}
+      case 'rims-star':return {wheel:this.copies(()=>this.rim(starRim()))}
+      case 'rims-mesh':return {wheel:this.copies(()=>this.rim(meshRim()))}
+      case 'rims-neon':return {wheel:this.copies(()=>this.rim(neonRim()))}
+      case 'rims-spin':return {wheel:this.copies(()=>this.rim(spinnerRim()))}
+      case 'tyres-rain':return {wheel:this.copies(()=>stripe([0x3d9be8,.7,0],this.wall))}
+      case 'tyres-sport':return {wheel:this.copies(()=>stripe([0xf4c419,.7,0],this.wall))}
+      case 'tyres-slick':return {wheel:this.copies(()=>stripe([0xe0241c,.7,0],this.wall,true))}
       case 'gloves':return {set:on=>this.car.gloves(on)}
       case 'smokes':return {parts:[packet()],set:on=>this.car.smokes(on)}
       case 'shifter':{const k=knob();this.car.lever.add(k);return {parts:[k]}}
-      case 'exhaust':return {bolted:[tailpipes()]}
-      case 'nitro':return {parts:[bottle()]}
-      case 'nitro-fill':return {parts:[bottle(.72)]}
-      case 'plin':return {bolted:[plinBadge()]}
-      case 'fake-taxi':return {bolted:[fakeTaxi()]}
+      case 'exhaust':return {bolted:[at(tailpipes(),...pipes(s))]}
+      case 'nitro':return {parts:[at(bottle(),0,shelf.y,shelf.z)]}
+      case 'nitro-fill':return {parts:[at(bottle(.72),0,shelf.y,shelf.z)]}
+      case 'plin':return {bolted:[plinBadge(s)]}
+      case 'fake-taxi':return {bolted:[fakeTaxi(s)]}
       case 'wing-lip':return {set:on=>{for(const p of this.car.lip)p.visible=on}}
-      case 'wing-rally':return {bolted:[rallyWing()]}
-      case 'wing-gt':return {bolted:[gtWing()]}
-      case 'plates':return {bolted:[plates()]}
-      case 'bullbar':return {bolted:[bullBar()]}
+      case 'wing-rally':return {bolted:[wing(rallyWing(),s)]}
+      case 'wing-gt':return {bolted:[wing(gtWing(),s)]}
+      case 'plates':return {bolted:[plates(s)]}
+      case 'bullbar':return {bolted:[at(bullBar(),0,s===yugo?0:.02,s.nose-yugo.nose)]}
       case 'tree':return {parts:[this.hang([pine(0x1f8a3c,.034,.25)],0)]}
       case 'trees':return {parts:[this.hang([pine(0x1f8a3c,.03,.15,0,.006),pine(0xf2c22b,.052,.5,-.034,-.004),pine(0xd64a8f,.044,-.4,.034,-.01)],0)]}
       case 'dice':return {parts:[this.hang([dice()],.075)]}
@@ -410,6 +459,30 @@ export class Kit{
       case 'beacon':return this.beacon()
       default:return {}
     }
+  }
+  /** Blow a rim up to the size of these wheels and bring its face level with the tyre. */
+  private rim(mesh:PartMesh){
+    const s=this.car.shape
+    if(s===yugo)return mesh
+    const size=(s.rim+.004)/.1745
+    mesh.scale.set(1,size,size)
+    mesh.position.x=this.wall(.02)[1]-.0775
+    return mesh
+  }
+  private wall=(share:number):[number,number]=>{
+    const s=this.car.shape,r=s.rim+share*(s.radius-s.rim)
+    if(s===yugo)return [r,.0785]
+    // Read the bulge of the tyre off the wheel itself.
+    const p=this.car.wheels[0].geometry.attributes.position
+    let below=[0,0],above=[9,0]
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),q=Math.hypot(p.getY(i),p.getZ(i))
+      if(x<=0)continue
+      if(q<=r&&(q>below[0]+.002||q>below[0]-.002&&x>below[1]))below=[q,x]
+      if(q>=r&&(q<above[0]-.002||q<above[0]+.002&&x>above[1]))above=[q,x]
+    }
+    const t=above[0]>below[0]?(r-below[0])/(above[0]-below[0]):0
+    return [r,below[1]+(above[1]-below[1])*clamp(t,0,1)+.0022]
   }
   /** The first call builds the part. The others reuse its shape. */
   private copies(build:()=>PartMesh){
@@ -426,10 +499,11 @@ export class Kit{
   }
   private underglow():Fitting{
     const f=new Forge(),light:Look=[0xb43cff,.4,0,3.4]
-    for(const x of [-.69,.69])f.rod([x,.2,-.72],[x,.2,.72],.009,light,.009,8)
-    f.rod([-.5,.2,-1.5],[.5,.2,-1.5],.009,light,.009,8).rod([-.15,.205,1.5],[.5,.205,1.5],.009,light,.009,8)
-    const spill=wash('Underglow',3.5,5.6,`
-      vec2 q=abs(m)-vec2(.60,1.62);
+    const s=this.car.shape,side=s.half-.08,run=s.wheelbase/2-.355,y=.2-.6*s.lift,wide=2*(s.half-yugo.half),long=s.stern-s.nose-3.515
+    for(const x of [-side,side])f.rod([x,y,s.shift-run],[x,y,s.shift+run],.009,light,.009,8)
+    f.rod([-.5,y,s.nose+.285],[.5,y,s.nose+.285],.009,light,.009,8).rod([-.15,y+.005,s.stern-.23],[.5,y+.005,s.stern-.23],.009,light,.009,8)
+    const spill=wash('Underglow',3.5+wide,5.6+long,`
+      vec2 q=abs(m)-vec2(${(.60+wide/2).toFixed(3)},${(1.62+long/2).toFixed(3)});
       float d=length(max(q,0.))+min(max(q.x,q.y),0.);
       float edge=1.-smoothstep(.75,1.,max(abs(vUv.x),abs(vUv.y)));
       light=vec3(.50,.10,1.25)*power*edge*(d>0.?exp(-d*3.9):.55+.45*exp(d*3.));`,this.glow)
@@ -456,7 +530,8 @@ export class Kit{
     const dome=new T.Mesh(new T.LatheGeometry([[.056,.02],[.056,.07],[.051,.092],[.036,.107],[.0005,.112]].map(([r,y])=>new T.Vector2(r,y)),32),glass)
     dome.name='Beacon glass'
     base.add(dome)
-    base.position.set(-.33,1.379,-.03);base.rotation.z=.07
+    const s=this.car.shape,z=s===yugo?-.03:Math.max(-.03,s.screenTop[2]+.2)
+    base.position.set(-.33,s===yugo?1.379:top(s,-.33,z)+.012,z);base.rotation.z=.07
     const sweep=wash('Beacon sweep',17,17,`
       float r=length(m);
       float beam=pow(abs(dot(m/max(r,.01),vec2(cos(sweep),sin(sweep)))),26.);
@@ -489,7 +564,7 @@ export class Kit{
       g.position.y+=.012
     }
     if(this.blades.length&&this.has('rims-spin')){
-      const wheel=s.speed/.275
+      const wheel=s.speed/this.car.shape.radius
       // They are dragged along slowly and run on for a long time.
       this.spin=damp(this.spin,wheel,abs(wheel)>abs(this.spin)?1.15:.2,dt)
       for(const b of this.blades)b.mesh.rotation.x+=((this.spin-wheel)*b.side*dt)%TAU
@@ -508,7 +583,7 @@ export class Kit{
     for(const f of this.fittings.values())for(const m of [...f.parts??[],...f.bolted??[]])m.traverse(o=>{
       if(o instanceof T.Mesh){
         o.geometry.dispose()
-        for(const mat of [o.material].flat() as T.MeshStandardMaterial[]){mat.map?.dispose();mat.dispose()}
+        for(const mat of [o.material].flat() as T.MeshStandardMaterial[])if(!isShared(mat)){mat.map?.dispose();mat.dispose()}
       }
     })
   }

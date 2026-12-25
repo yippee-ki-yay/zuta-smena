@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import {separation} from '../yielding'
 import {dist,heading,clamp,random,onSeg,laneOffset,type XYZ,type Road} from '../geo'
 import {fleetDimensions} from '../fleet'
@@ -22,8 +23,8 @@ export interface Section extends XYZ {
 export type TramCar=Pick<Agent,'x'|'y'|'z'|'heading'|'speed'|'vx'|'vz'|'type'|'parked'>
 export type Driver=Pick<VehicleState,'x'|'y'|'z'|'heading'|'speed'|'vx'|'vz'>
 type Moving=Driver|TramCar|Section
-const widthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].width:'width' in v?v.width:1.57
-const lengthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].length:'length' in v?v.length:3.51
+const widthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].width:'width' in v?v.width:1.57+cab.wider
+const lengthOf=(v:Moving)=>'type' in v?fleetDimensions[v.type].length:'length' in v?v.length:3.51+cab.longer
 const spacing=(a:XYZ,b:XYZ)=>Math.hypot(a.x-b.x,a.z-b.z)
 const forecastTimes=[.28,.63,1.05,1.54,2.1,2.73]
 function overlap(a:Moving,b:Moving,pad:number){

@@ -41,7 +41,7 @@ export class ShiftStatus{
     el.innerHTML=`<button id="shiftBook" title="Earnings and repairs (M)" aria-label="Earnings and repairs">
         <span id="money" aria-label="Cash" aria-live="polite"><span class="assistive"></span><span class="lit"></span></span>
         <span class="car-gauges">
-        <span id="health" aria-label="Condition of the Yugo">${icon('mechanic',18,2.6)}<i></i><b></b></span>
+        <span id="health" aria-label="Condition of the car">${icon('mechanic',18,2.6)}<i></i><b></b></span>
         <span id="boostGauge" aria-label="Nitro" title="Accelerate with N · Refill at Žika’s shop">${icon('nitro',18,2.6)}<i></i><b></b></span>
         <span id="fuelGauge" aria-label="Fuel" title="Fuel · Fill up at a gas station">${dial()}${icon('fuel',13,2.6)}<b></b></span>
         </span>
@@ -66,7 +66,7 @@ export class ShiftStatus{
       <div class="check-stripe"></div>
       <div class="slip-head"><b>VOZI</b> BEOGRAD <span>BG • 045 • YU</span></div>
       <h1 id="shiftEnd">Shift over</h1>
-      <p>Your Yugo is totaled.</p>
+      <p>Your car is totaled.</p>
       <div class="slip-line"><span>Fares completed</span><b id="endCount"></b></div>
       <div class="slip-line"><span>Expenses</span><b id="endCosts"></b></div>
       <div class="slip-line"><span>Best gross</span><b id="endBest"></b></div>
@@ -93,7 +93,7 @@ export class ShiftStatus{
     this.slip=code
     const pay=b.canRebuild
     $('rebuild').hidden=!pay
-    $('rebuild').querySelector('span')!.textContent='Rebuild the Yugo · '+amount(rebuildPrice)
+    $('rebuild').querySelector('span')!.textContent='Rebuild the car · '+amount(rebuildPrice)
     $('newShift').classList.toggle('second',pay)
     $('newShift').querySelector('kbd')!.hidden=pay
     set('endMoneyLabel',pay?'Cash in hand':'Take-home pay')
@@ -160,7 +160,7 @@ export class ShiftStatus{
       gauge.style.setProperty('--life',String(b.condition))
       gauge.classList.toggle('low',b.condition<=24)
       gauge.style.setProperty('--status',b.condition>60?'#6fdc5c':b.condition>24?'#ffb02e':'#ff4a2e')
-      gauge.title='Yugo condition · '+Math.round(b.health*(1+b.perks.armour))+' / '+Math.round(b.capacity*(1+b.perks.armour))
+      gauge.title='Condition · '+Math.round(b.health*(1+b.perks.armour))+' / '+Math.round(b.capacity*(1+b.perks.armour))
     }
     this.cash+=Math.min(b.dinars-this.cash,dt*Math.max(700,(b.dinars-this.cash)*5))
     const cash=Math.round(this.cash)

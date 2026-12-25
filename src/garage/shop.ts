@@ -1,34 +1,39 @@
 import {icon} from '../icons'
 import type {Action} from '../input'
 import type {ShiftBook} from '../taxi/ledger'
-import {categories,items,itemOf,perkLabels,perksOf,pocket,refit,type Angle,type Category,type Item} from './catalogue'
+import {carOf,catalogue,categories,perkLabels,pocket,refit,type Angle,type Category,type Item} from './catalogue'
+import type {CarId} from '../cars/shape'
 import type {Refreshments} from './refreshments'
 import './shop.css'
 
 const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
 export interface ShopWindow{
-  /** Show the car with these parts on, seen from here. */
-  preview(fitted:readonly string[],angle:Angle,lamp:boolean):void
+  /** Show a car with these parts on, seen from here. */
+  preview(fitted:readonly string[],angle:Angle,lamp:boolean,car:CarId):void
+  /** Why the driver cannot change cars right now, or nothing. */
+  tied():string
   /** Something was bought, fitted or taken off. */
   changed(item:Item,what:'bought'|'fitted'|'removed'):void
   refused():void
   close():void
 }
 
-/** Kod Žike: parts, smells and drinks for the Yugo, paid with fares. */
+const lookup=new Map(catalogue.map(i=>[i.id,i]))
+const itemOf=(id:string)=>lookup.get(id)
+/** Kod Žike: cars, parts, smells and drinks, paid with fares. */
 export class Shop{
   readonly root=document.createElement('section')
-  private tab:Category='wheels'
-  private picked:Item=items[0]
+  private tab:Category='cars'
+  private picked:Item=catalogue[0]
   private list:HTMLElement
   private detail:HTMLElement
   constructor(private book:ShiftBook,private front:ShopWindow){
     this.root.id='shop';this.root.hidden=true
-    this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','Kod Žike, parts for the Yugo')
+    this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','Kod Žike, cars and parts')
     this.root.innerHTML=`<header>
-        <div class="shop-sign"><b>Kod Žike</b><span>Auto-delovi · radi dok ima svetla</span></div>
+        <div class="shop-sign"><b>Kod Žike</b><span>Delovi i auto-plac · dok ima svetla</span></div>
         <strong id="shopCash"></strong>
-        <button type="button" id="shopClose" aria-label="Close the shop" title="Back to the Yugo (J)">${icon('close',18,2.4)}</button>
+        <button type="button" id="shopClose" aria-label="Close the shop" title="Back to the street (J)">${icon('close',18,2.4)}</button>
       </header>
       <nav aria-label="Departments">${categories.map(c=>`<button type="button" data-tab="${c.id}" title="${c.local}">${c.name}</button>`).join('')}</nav>
       <div class="shop-list" role="listbox" aria-label="Parts"></div>
@@ -65,7 +70,7 @@ export class Shop{
     else return false
     return true
   }
-  private get shelf(){return items.filter(i=>i.category===this.tab)}
+  private get shelf(){return catalogue.filter(i=>i.category===this.tab)}
   private move(by:number){
     const shelf=this.shelf,i=shelf.indexOf(this.picked)
     this.pick(shelf[(i+by+shelf.length)%shelf.length])
@@ -87,13 +92,14 @@ export class Shop{
         const chip=document.createElement('i')
         chip.style.setProperty('--paint',i.colour);b.prepend(chip)
       }
-      b.querySelector('small')!.textContent=perkLabels(i).join(' · ')
+      b.querySelector('small')!.textContent=[i.class,...perkLabels(i)].filter(Boolean).join(' · ')
       b.onclick=()=>this.pick(i)
       b.ondblclick=()=>this.act()
       return b
     }))
     this.list.scrollTop=0
-    this.pick(item?.category===tab?item:this.shelf.find(i=>this.book.fitted.includes(i.id))??this.shelf[0])
+    // The first look at the yard is at the driver's own car.
+    this.pick(item?.category===tab&&item!==catalogue[0]?item:this.shelf.find(i=>i.car?i.car===this.book.car:this.book.fitted.includes(i.id))??this.shelf[0])
   }
   private pick(item:Item){
     this.picked=item
@@ -105,12 +111,18 @@ export class Shop{
   private show(){
     const i=this.picked
     // The big bottle stands in for the stock one once it is on board.
-    const asIs=i.supply||i.refill&&this.book.owns('nitro')
-    this.front.preview(asIs?this.book.fitted:refit(this.book.fitted,i.id,true),i.angle,i.id==='beacon')
+    const asIs=i.car||i.supply||i.refill&&this.book.owns('nitro')
+    this.front.preview(asIs?this.book.fitted:refit(this.book.fitted,i.id,true),i.angle,i.id==='beacon',i.car??this.book.car)
   }
   /** What the button does now: buy it, fit it, take it off, or nothing. */
   private get offer(){
     const b=this.book,i=this.picked,on=b.fitted.includes(i.id)
+    if(i.car){
+      if(i.car===b.car)return {label:'This is your car',can:false}
+      const tied=this.front.tied()
+      if(tied)return {label:tied,can:false}
+      return {label:b.swapPrice(i.car)<0?'Trade down · cash back':'Trade in and drive away',can:b.canSwap(i.car)}
+    }
     if(i.supply)return b.stock(i.id)>=pocket?{label:'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
     if(i.refill)return b.refillPrice?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
     if(i.colour&&b.owns(i.id))return {label:on?'Back to taxi yellow':'Paint it again',can:true}
@@ -121,38 +133,49 @@ export class Shop{
   private act(){
     const b=this.book,i=this.picked
     if(!this.offer.can){this.front.refused();return}
+    if(i.car){
+      b.swap(i.car)
+      this.front.changed(i,'bought')
+      this.refresh();this.show()
+      return
+    }
     const owned=b.owns(i.id),on=b.fitted.includes(i.id)
     if(owned){b.fit(i.id,!on);this.front.changed(i,on?'removed':'fitted')}
     else{b.buy(i.id);this.front.changed(i,'bought')}
     this.refresh()
     // Taking a part off should show the car without it.
-    if(on)this.front.preview(b.fitted,i.angle,false);else this.show()
+    if(on)this.front.preview(b.fitted,i.angle,false,b.car);else this.show()
   }
   refresh(){
     const b=this.book,i=this.picked
     this.root.querySelector('#shopCash')!.textContent=rsd(b.dinars)
     for(const row of this.list.querySelectorAll<HTMLElement>('.shop-item')){
       const item=itemOf(row.dataset.id!)!,tag=row.querySelector('em')!,n=b.stock(item.id)
-      const price=b.priceOf(item.id)
-      const state=item.supply||item.refill?'sale':b.fitted.includes(item.id)?'on':b.owns(item.id)?'owned':'sale'
+      const price=item.car?item.price:b.priceOf(item.id)
+      const state=item.car?item.car===b.car?'on':'sale':item.supply||item.refill?'sale':b.fitted.includes(item.id)?'on':b.owns(item.id)?'owned':'sale'
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
-      row.classList.toggle('dear',state==='sale'&&b.dinars<price)
-      tag.textContent=state==='on'?'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
+      row.classList.toggle('dear',state==='sale'&&b.dinars<(item.car?b.swapPrice(item.car):price))
+      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
     }
-    const {label,can}=this.offer,price=b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
+    const {label,can}=this.offer,price=i.car?i.car===b.car?0:b.swapPrice(i.car):b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.
     const rival=i.slot&&!b.fitted.includes(i.id)?b.fitted.map(itemOf).find(o=>o?.slot===i.slot):undefined
     this.detail.innerHTML=`<h2></h2><p></p><small></small><button type="button" class="shop-buy"><span></span><b></b></button>`
     this.detail.querySelector('h2')!.textContent=i.local
     this.detail.querySelector('p')!.textContent=i.about
     this.detail.querySelector('small')!.textContent=i.colour?rival?'Goes over the '+rival.name.toLowerCase().replace('danube','Danube')+'. You can have either back for free.':b.fitted.includes(i.id)?'':'You can go back to taxi yellow for free.':rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.owns(i.id)?'Fitted for good.':''
+    if(i.car){
+      const now=carOf(b.car)!
+      this.detail.querySelector('small')!.textContent=i.car===b.car?'Worth '+rsd(b.tradeIn)+' to Žika as it stands'+(b.damage?', dents and all.':'.')
+        :'Žika takes your '+now.name+' for '+rsd(b.tradeIn)+(b.fitted.length?'. Your parts move over.':'.')
+    }
     const buy=this.detail.querySelector<HTMLButtonElement>('.shop-buy')!
     buy.disabled=!can
-    buy.querySelector('span')!.textContent=!can&&sale&&short>0?'Earn '+rsd(short)+' more':label
-    buy.querySelector('b')!.textContent=sale&&price?rsd(price):''
+    buy.querySelector('span')!.textContent=!can&&sale&&short>0&&!(i.car&&this.front.tied())?'Earn '+rsd(short)+' more':label
+    buy.querySelector('b')!.textContent=sale&&price?price<0?'+'+rsd(-price):rsd(price):''
     buy.onclick=()=>this.act()
-    const p=perksOf(b.fitted)
+    const p=b.perks
     this.root.querySelector('footer')!.textContent=p.tips?'Your cab gets a big tip on about '+Math.round(p.tips*100)+' of 100 good rides.':'A big tip is 60% of the fare on top. A nicer cab gets more of them.'
   }
 }

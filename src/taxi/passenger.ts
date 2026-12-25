@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import * as T from 'three'
 import {clamp,delta,mix,type Roads} from '../geo'
 import type {VehicleState} from '../physics'
@@ -108,7 +109,10 @@ export class TaxiPassenger{
     this.frame.quaternion.identity()
   }
   private toCar(s:VehicleState,p:T.Vector3){
-    return p.clone().sub(this.sample.set(s.x,s.y,s.z)).applyQuaternion(this.inverse.copy(s.quaternion).invert())
+    const q=p.clone().sub(this.sample.set(s.x,s.y,s.z)).applyQuaternion(this.inverse.copy(s.quaternion).invert())
+    // The cabin sits a little ahead of the middle of a longer car.
+    q.z+=cab.shift
+    return q
   }
   private streetFloor=(x:number,z:number)=>{
     const p=this.frame.position
@@ -149,14 +153,14 @@ export class TaxiPassenger{
     this.post=0
     if(r.stage==='boarding'){
       this.pickup.copy(outsideCab(this.toCar(s,this.wait)))
-      this.route=new CabPath(this.pickup,new V(1.287,0,.682))
+      this.route=new CabPath(this.pickup,new V(1.287+cab.door,0,.682+cab.hinge))
       this.approach=Math.max(0,this.route.length-2.31)
       this.pending=this.approach/1.991
       this.pickupYaw=this.face+s.heading
       this.lastPoint.copy(this.pickup)
     }else if(r.stage==='leaving'){
       const away=this.toCar(s,this.curb(r,s,true))
-      this.lastPoint.set(1.287,0,.682)
+      this.lastPoint.set(1.287+cab.door,0,.682+cab.hinge)
       this.route=new CabPath(this.lastPoint,away)
       const along=s.heading-r.heading
       const destination=new V(-sin(along)*9,0,-cos(along)*9).add(away)
@@ -167,12 +171,13 @@ export class TaxiPassenger{
     // Step aside for a cab that pulls up on the waiting mark itself.
     if(hypot(this.wait.x-s.x,this.wait.z-s.z)<7||this.avoided){
       const relative=this.toCar(s,this.preferred)
-      if(Math.abs(relative.x)<1.34&&relative.z>-2.49&&relative.z<2.37){
+      if(Math.abs(relative.x)<1.34+cab.wider/2&&relative.z>-2.49+cab.nose&&relative.z<2.37+cab.tail){
         const local=this.toCar(s,this.wait)
         const side=local.x<0?-1:1
-        relative.x=side*1.379
+        relative.x=side*(1.379+cab.wider/2)
         this.avoided=true
       }else this.avoided=false
+      relative.z-=cab.shift
       const target=relative.applyQuaternion(s.quaternion).add(this.sample.set(s.x,s.y,s.z))
       const distance=hypot(target.x-this.wait.x,target.z-this.wait.z)
       this.wait.lerp(target,clamp(2.616*dt/Math.max(.001,distance)))
@@ -241,7 +246,8 @@ export class TaxiPassenger{
     this.shadow(x,y,z,1-ease(1.863,2.461,t))
     this.door=swing(t)
     this.detail.belt.visible=t>3.439
-    this.exitOrigin.set(s.x,s.y,s.z)
+    this.exitOrigin.set(0,0,-cab.shift).applyQuaternion(s.quaternion)
+    this.exitOrigin.x+=s.x;this.exitOrigin.y+=s.y;this.exitOrigin.z+=s.z
     this.exitRotation.copy(s.quaternion)
     this.lastHeading=s.heading
   }

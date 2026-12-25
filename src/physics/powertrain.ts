@@ -70,6 +70,10 @@ export class Powertrain {
   tune(setup: Readonly<Setup>) {
     this.setup = setup
   }
+  /** Revs for each metre a second in this gear. */
+  private revs(gear: Gear) {
+    return RPM_FACTOR * RATIO[Math.max(0, gear)] * this.setup.gearing
+  }
   /** Seconds the driver needs for a gear change. */
   private get shiftTime() {
     return SHIFT_DURATION * this.setup.shift
@@ -80,6 +84,7 @@ export class Powertrain {
   rpm = IDLE
   boost = 0
   private metering = 1
+  private easing = 1
   brake = 0
   digitalBrake = false
   holding = true
@@ -100,7 +105,7 @@ export class Powertrain {
     this.clutch = 0
     this.stalled = false
     this.stalledFor = 0
-    this.rpm = clamp(Math.abs(speed) * RPM_FACTOR * RATIO[Math.max(0, this.gear)], IDLE, 6300)
+    this.rpm = clamp(Math.abs(speed) * this.revs(this.gear), IDLE, 6300)
     this.pedal =
       this.throttleTarget =
       this.brake =
@@ -128,7 +133,7 @@ export class Powertrain {
     if (target === this.gear) return ''
     if (this.transmission === 'clutch' && pedal < 0.65 && this.clutch < 0.65) return 'Hold Shift to use the clutch'
     if ((target < 0 && speed > 0.85) || (target > 0 && speed < -0.85)) return 'Stop before reversing direction'
-    if (target !== 0 && Math.abs(speed) * RPM_FACTOR * RATIO[Math.max(0, target)] > 6500)
+    if (target !== 0 && Math.abs(speed) * this.revs(target) > 6500)
       return 'Too fast for that gear'
     this.gear = target
     this.cutNitro()
@@ -190,7 +195,7 @@ export class Powertrain {
         gas = 0
       } else if (gas > 0 && this.gear < 0) this.changeDirection(1)
       if (!this.shifting && this.gear > 0) {
-        const geared = v * RPM_FACTOR * RATIO[this.gear]
+        const geared = v * this.revs(this.gear)
         if (this.gear < 4 && geared > 3400 + 2380 * gas && gas > 0.1) {
           this.gear = (this.gear + 1) as Gear
           this.clutch = 1
@@ -221,7 +226,7 @@ export class Powertrain {
     this.matching = Math.max(0, this.matching - DT)
     this.throttleTarget = this.stalled ? 0 : gas
     if (this.matching > 0) {
-      const rpm = v * RPM_FACTOR * RATIO[Math.max(0, this.gear)]
+      const rpm = v * this.revs(this.gear)
       const error = rpm - this.rpm
       const blip = clamp((error - 80) / 950) * 0.94
       if (this.shiftLeft > 0.09) this.throttleTarget = blip
@@ -264,7 +269,7 @@ export class Powertrain {
    */
   drive(left: Tyre, right: Tyre) {
     const index = Math.max(0, this.gear)
-    const lever = Math.sign(this.gear) * RATIO[index]
+    const lever = Math.sign(this.gear) * RATIO[index] * this.setup.gearing
     const ratio = lever * RPM_FACTOR * 0.5
     // Gearbox losses oppose the flow of power in either direction.
     const output = lever / (2 * RADIUS)
@@ -290,7 +295,12 @@ export class Powertrain {
       this.metering += (allowance - this.metering) * SLIP_RESPONSE
       shot = this.boost * SHOT_NM[index] * gas * clamp((6750 - this.rpm) / 600) * this.metering
     }
-    const engine = engineTorque(this.rpm) * this.setup.torque * gas + shot + governor - pumping * (1 - reserve)
+    // Modern electronics trim the engine rather than let a front tyre spin.
+    if (this.setup.traction) {
+      const allowance = clamp((0.15 - Math.max(left.slipRatio, right.slipRatio)) / 0.09, 0.3)
+      this.easing += (allowance - this.easing) * SLIP_RESPONSE
+    } else this.easing = 1
+    const engine = engineTorque(this.rpm) * this.setup.torque * this.easing * gas + shot + governor - pumping * (1 - reserve)
     const rpmPerNm = (DT * 30) / (Math.PI * 0.125)
     const free = this.stalled ? 0 : this.rpm + engine * rpmPerNm
     // The kit adds clamp load in proportion to the extra torque. The

@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import * as T from 'three'
 import {clamp,mix} from '../geo'
 import {ease,PassengerRig,radians,sides,V} from './passenger-rig'
@@ -112,7 +113,8 @@ export class PassengerPose{
     const release=ease(1.157,1.358,t),clear=ease(1.307,1.587,t)
     const knob=inside?new V(-.158,.596,.642):
       new V(.059-.308*clear,.808+.049*release,.963+.247*release)
-    knob.applyQuaternion(yaw).add(new V(.73,0,-.648))
+    if(!inside){knob.y+=cab.raise;knob.z+=cab.grip}
+    knob.applyQuaternion(yaw).add(new V(.73+cab.door,0,-.648+cab.hinge))
     const unit=inside?new V(.522,-.71,-.436):new V(-.781,-.601,-.211)
     if(!inside)unit.lerp(new V(.31,-.83,.25),release)
     unit.normalize().applyQuaternion(yaw)
@@ -136,6 +138,9 @@ export class PassengerPose{
       [2.008,.911,.715,.217],[2.242,.639,.589,.142],[2.485,.454,.551,.104],
       [2.728,.409,.538,.113],[2.971,.419,.537,.106],[3.298,.347,.537,.122]
     ])
+    // Clear of a wider door until they swing in over the sill.
+    p.x+=cab.door*ease(.75,1.25,p.x)
+    p.z+=(cab.hinge+Math.max(0,cab.grip)*.5)*ease(.75,1.25,p.x)
     this.hips.lerp(p,f)
     const orient=curve(t,[
       [.78,-.278,1.184,-.036],[1.025,-.318,1.032,-.068],[1.326,-.253,.537,-.069],

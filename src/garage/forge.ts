@@ -20,6 +20,8 @@ shared.onBeforeCompile=p=>{
     .replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
     .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*vFinish.z;')
 }
+/** The next car's parts still need it. */
+export const isShared=(mat:T.Material)=>mat===shared
 export type PartMesh=T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
 const colour=new T.Color()
 

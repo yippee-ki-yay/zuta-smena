@@ -52,8 +52,10 @@ export class Exhaust {
   private jet = glow(flare)
   private wash = new T.Mesh(new T.PlaneGeometry(1.54,1.82).rotateX(-Math.PI/2),glow(spill))
   private phase = 0
-  constructor(car: T.Group) {
-    this.root.position.set(-.322,.184,1.688)
+  /** The ground under the car is measured from the middle of the axles. */
+  middle = 0
+  constructor(car: T.Group, private pipe: readonly [number,number,number] = [-.322,.184,1.688]) {
+    this.root.position.set(...pipe)
     this.root.name = 'Exhaust plume'
     const geometry = new T.PlaneGeometry(.226,1).translate(0,.5,0).rotateX(Math.PI/2)
     for (let i=0;i<2;i++) {
@@ -65,6 +67,11 @@ export class Exhaust {
     this.wash.renderOrder=4
     this.root.visible=this.wash.visible=false
     car.add(this.root,this.wash)
+  }
+  dispose() {
+    this.root.removeFromParent();this.wash.removeFromParent()
+    this.wash.geometry.dispose();this.wash.material.dispose();this.jet.dispose()
+    ;(this.root.children[0] as T.Mesh).geometry.dispose()
   }
   update(s:YugoState,ground:T.Object3D) {
     const pressure = s.boost ?? 0
@@ -78,7 +85,7 @@ export class Exhaust {
     this.jet.uniforms.flow.value=power*(s.night?.84:1.45)
     if(this.wash.visible) {
       this.wash.quaternion.copy(ground.quaternion)
-      this.wash.position.set(-.322,.012,1.87).applyQuaternion(ground.quaternion).add(ground.position)
+      this.wash.position.set(this.pipe[0],.012,this.pipe[2]+.182-this.middle).applyQuaternion(ground.quaternion).add(ground.position)
       this.wash.material.uniforms.flow.value=power*(s.night?.37:.12)
     }
   }

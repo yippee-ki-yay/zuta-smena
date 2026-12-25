@@ -316,6 +316,15 @@ export class Driver {
     this.smoke = new Exhale(figure)
     this.lever.rotation.set(fore(1), 0, bank(1))
   }
+  /** Take hold of the controls of another car. They are in the same places. */
+  refit(lever: T.Object3D, tuner: T.Object3D, level: T.Object3D, controls: Switchgear) {
+    level.rotation.copy(this.level.rotation)
+    lever.rotation.copy(this.lever.rotation)
+    this.lever = lever
+    this.tuner = tuner
+    this.level = level
+    this.controls = controls
+  }
   /** Brown paper for the better brand. */
   smokes(fine: boolean) {
     this.cigarette.paper(fine)

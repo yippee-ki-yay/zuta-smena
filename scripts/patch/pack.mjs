@@ -9,8 +9,9 @@ import {encodeFleet,decodeFleet} from '../../src/fleet-pack.ts'
 // payload exactly reconstructs its input before exposing the release.
 export function pack(out){
   const skies=readdirSync(join(out,'textures')).filter(a=>a.endsWith('.hdr'))
+  const cars=readdirSync(join(out,'cars')).filter(a=>a.endsWith('.glb'))
   let saved=0
-  for(const rel of ['yugo/yugo45.glb',...skies.map(a=>'textures/'+a)]){
+  for(const rel of ['yugo/yugo45.glb',...cars.map(a=>'cars/'+a),...skies.map(a=>'textures/'+a)]){
     const file=join(out,rel),data=readFileSync(file)
     const archive=gzipSync(data,{level:9})
     assert.ok(gunzipSync(archive).equals(data))

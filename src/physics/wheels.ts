@@ -3,10 +3,10 @@ import type { Contacts } from './contacts'
 import {
   clamp, DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, HALF_TRACK, MASS, Powertrain, RADIUS,
 } from './powertrain'
-import { Steering, steeringLock } from './steering'
+import { lockFor, Steering, steeringLock } from './steering'
 import { DisplayPose } from './pose'
 import { Tyre } from './tyre'
-import { stock, type DriveInput, type Ground, type Setup, type Surface, type VehicleState } from './types'
+import { stock, type Chassis, type DriveInput, type Ground, type Setup, type Surface, type VehicleState } from './types'
 
 const UP = new Vector3(0, 1, 0)
 const GRIP = { road: 0.92, paving: 0.82, grass: 0.54, water: 0.31 }
@@ -24,8 +24,8 @@ class Wheel {
   readonly velocity = new Vector3()
   readonly forward = new Vector3()
   readonly right = new Vector3()
-  readonly x: number
-  readonly z: number
+  x: number
+  z: number
   readonly front: boolean
   readonly load: number
   travel = 0
@@ -76,6 +76,17 @@ export class RunningGear {
     this.setup = setup
     this.power.tune(setup)
     this.steering.gain = setup.steer
+  }
+
+  /** Move the axles and the wheels on them. */
+  fit(chassis: Readonly<Chassis>) {
+    const { halfBase, halfTrack } = chassis
+    this.wheels.forEach((w, i) => {
+      w.x = i % 2 === 0 ? -halfTrack : halfTrack
+      w.z = w.front ? -halfBase : halfBase
+    })
+    this.steering.base = 2 * halfBase
+    this.steering.reach = lockFor(2 * halfBase)
   }
 
   /**
@@ -223,8 +234,9 @@ export class RunningGear {
     }
     // A proportioning valve limits rear drum pressure as the weight
     // moves onto the front axle. The handbrake bypasses the valve.
-    const frontBrake = WEIGHT * .392 * power.brake
-    const rearBrake = WEIGHT * Math.min(.114 * power.brake, .041 + .043 * power.brake)
+    const { brakes } = this.setup
+    const frontBrake = WEIGHT * .392 * power.brake * brakes
+    const rearBrake = WEIGHT * Math.min(.114 * power.brake, .041 + .043 * power.brake) * brakes
     for (let i = 0; i < 4; i++) {
       const w = wheels[i]
       state.wheelLoad[i] = w.normalForce
@@ -356,7 +368,7 @@ export class RunningGear {
     const velocity = w.velocity.copy(w.contact).sub(this.centre).cross(this.omega).negate().add(this.velocity)
     // The inner front wheel turns a little more sharply than the outer one.
     const delta = w.front ? Math.atan2(Math.sin(this.steering.angle),
-      Math.cos(this.steering.angle) - w.x * Math.sin(this.steering.angle) / (2 * HALF_BASE)) : 0
+      Math.cos(this.steering.angle) - w.x * Math.sin(this.steering.angle) / this.steering.base) : 0
     w.forward.copy(forward).multiplyScalar(Math.cos(delta)).addScaledVector(right, Math.sin(delta))
     w.right.crossVectors(w.forward, normal).normalize()
     w.forward.crossVectors(normal, w.right)

@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import {BICYCLE,SCOOTER} from '../traffic/kinds'
 import * as T from 'three'
 import dimensions from '../../scripts/fleet/dimensions.json'
@@ -53,7 +54,7 @@ export class RoadLights{
     this.toCab.value.makeRotationFromQuaternion(s.quaternion).setPosition(s.x,s.y,s.z).invert()
     let n=0
     if(lamps||s.braking||s.gear<0){
-      const p=this.rear.set(0,.58,1.752).applyQuaternion(s.quaternion)
+      const p=this.rear.set(0,.58,1.752+cab.behind).applyQuaternion(s.quaternion)
       const f=this.direction.set(0,0,1).applyQuaternion(s.quaternion)
       if(lamps||s.braking){
         src[n].set(s.x+p.x,s.y+p.y,s.z+p.z,s.braking?-5.6:-.94)

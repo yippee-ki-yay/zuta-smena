@@ -3,8 +3,9 @@ import * as T from 'three'
 // The street probe omits the player car to prevent feedback. Integrate the
 // nearby taxi sign, tail lamps and registration bulbs in the existing draws.
 // Dimensions and light positions correspond to the mouldings in yugo*.py.
-const roof = `
-  if(vAutoP.y>1.31&&vAutoP.z<1.23&&vAutoN.y>.5){
+const roof = (rise='0.') => `
+  float signY=vAutoP.y-${rise};
+  if(signY>1.31&&vAutoP.z<1.23&&vAutoN.y>.5){
     vec2 offset=vAutoP.xz-vec2(0.,.262);
     vec2 clearance=max(abs(offset)-vec2(.255,.075),vec2(0.));
     float gap=dot(clearance,clearance);
@@ -19,7 +20,7 @@ const roof = `
     vec2 side=sign(offset);
     vec2 reach=(abs(offset)-vec2(.28,.072))/max(-ray.xz*side,vec2(.0001));
     float t=max(reach.x,reach.y);
-    vec3 hit=vAutoP+ray*t-vec3(0.,1.51,.262);
+    vec3 hit=vec3(vAutoP.x,signY,vAutoP.z)+ray*t-vec3(0.,1.51,.262);
     vec3 edge=abs(hit)-vec3(.277,.066,.073);
     float blur=.015+.064*min(1.,max(t,0.));
     float footprint=1.-smoothstep(-blur,blur,max(edge.y,reach.y>reach.x?edge.x:edge.z));
@@ -60,9 +61,9 @@ function brightness(lamp?:T.MeshStandardMaterial){
   return { get value(){return lamp?.emissiveIntensity??0} }
 }
 
-export function illuminateRoof(mat:T.MeshStandardMaterial,sign?:T.MeshStandardMaterial){
+export function illuminateRoof(mat:T.MeshStandardMaterial,sign?:T.MeshStandardMaterial,rise?:string){
   const prepare=mat.onBeforeCompile
-  mat.customProgramCacheKey=()=> 'taxi roof diffuser'
+  mat.customProgramCacheKey=()=> 'taxi roof diffuser'+(rise??'')
   mat.onBeforeCompile=(s,r)=>{
     prepare.call(mat,s,r)
     s.uniforms.uSignLight=brightness(sign)
@@ -71,18 +72,18 @@ export function illuminateRoof(mat:T.MeshStandardMaterial,sign?:T.MeshStandardMa
       vCoachEye=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix);
     `)
     s.fragmentShader='varying vec3 vCoachEye; uniform float uSignLight;\n'+
-      s.fragmentShader.replace('#include <opaque_fragment>',roof+'\n#include <opaque_fragment>')
+      s.fragmentShader.replace('#include <opaque_fragment>',roof(rise)+'\n#include <opaque_fragment>')
   }
 }
 
-export function illuminateBumper(mat:T.MeshStandardMaterial,head?:T.MeshStandardMaterial,tail?:T.MeshStandardMaterial){
+export function illuminateBumper(mat:T.MeshStandardMaterial,head?:T.MeshStandardMaterial,tail?:T.MeshStandardMaterial,own?:string){
   const prepare=mat.onBeforeCompile
-  mat.customProgramCacheKey=()=> 'taxi rear lights'
+  mat.customProgramCacheKey=()=> 'taxi rear lights'+(own??'')
   mat.onBeforeCompile=(s,r)=>{
     prepare.call(mat,s,r)
     s.uniforms.uHeadLight=brightness(head)
     s.uniforms.uTailLight=brightness(tail)
     s.fragmentShader='uniform float uHeadLight,uTailLight;\n'+
-      s.fragmentShader.replace('#include <opaque_fragment>',bumper+'\n#include <opaque_fragment>')
+      s.fragmentShader.replace('#include <opaque_fragment>',(own??bumper)+'\n#include <opaque_fragment>')
   }
 }

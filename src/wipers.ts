@@ -1,45 +1,40 @@
 import * as T from 'three'
+import {yugo,type Shape,type Sweep} from './cars/shape'
 
 // The wiper axes live on the rake of each window. The rubber follows the
 // curved glass, so preserve each vertex's clearance from the glass as it moves.
 class Blade {
   private initial:T.BufferAttribute
   private normals:T.BufferAttribute
-  private direction:number
   private rotation=new T.Quaternion()
   private axis:T.Vector3
-  private cos:number
-  private sin:number
+  private hand:number
   private normal=new T.Vector3()
-  constructor(private mesh:T.Mesh,back:boolean){
+  constructor(private mesh:T.Mesh,private path:Path){
     this.initial=mesh.geometry.getAttribute('position').clone() as T.BufferAttribute
     this.normals=mesh.geometry.getAttribute('normal').clone() as T.BufferAttribute
     mesh.userData.motionVertices=true
-    this.direction=back?1:-1
-    this.cos=back?.756:.708
-    this.sin=Math.sqrt(1-this.cos**2)
-    this.axis=new T.Vector3(0,this.sin,this.cos*this.direction)
+    this.axis=new T.Vector3(0,path.ny,path.nz)
+    // Seen from outside a stroke turns one way at the front and the other behind.
+    this.hand=path.nz*path.ay-path.ny*path.az
     mesh.frustumCulled=false
   }
-  set(angle:number){
-    const s=this.direction
-    const c=Math.cos(angle),t=Math.sin(angle)*s
+  /** `stroke` runs from 0 at rest to 1 at the far end. */
+  set(stroke:number){
+    const {ay,az,ny,nz,height,turn}=this.path,angle=stroke*turn
+    const c=Math.cos(angle),t=Math.sin(angle)*this.hand
     const origin=this.mesh.position
-    const cs=this.cos,sn=this.sin
-    const bow=s>0?.041:.061
     const start=this.initial,attr=this.mesh.geometry.getAttribute('position')
     const normals=this.mesh.geometry.getAttribute('normal')
     const k=this.normal
     this.rotation.setFromAxisAngle(this.axis,angle)
     for(let i=0;i<start.count;i++){
       const x=start.getX(i),y=start.getY(i),z=start.getZ(i)
-      const v=cs*y-s*sn*z
+      const v=ay*y+az*z
       const u=x*c-v*t,w=v*c+x*t
-      const shape0=(origin.x+x)/Math.max(.54,.72-v*.16)
-      const shape1=(origin.x+u)/Math.max(.54,.72-w*.16)
-      const deflection=bow*(shape0**2-shape1**2)
+      const deflection=height(origin.x+u,w)-height(origin.x+x,v)
       k.set(x,y,z).applyQuaternion(this.rotation)
-      attr.setXYZ(i,k.x,k.y+sn*deflection,k.z+s*cs*deflection)
+      attr.setXYZ(i,k.x,k.y+ny*deflection,k.z+nz*deflection)
       k.fromBufferAttribute(this.normals,i).applyQuaternion(this.rotation)
       normals.setXYZ(i,k.x,k.y,k.z)
     }
@@ -47,21 +42,41 @@ class Blade {
     normals.needsUpdate=true
   }
 }
+/** Up the glass and out of it, the height of the pane over its plane, and what the rubber clears. */
+interface Path{
+  ay:number;az:number;ny:number;nz:number
+  height(x:number,v:number):number
+  turn:number;near:number;far:number;beside:number
+}
+const bowed=(bow:number)=>(x:number,v:number)=>-bow*(x/Math.max(.54,.72-v*.16))**2
+const zastava=[false,false,true].map((back):Path=>{
+  const ay=back?.756:.708,ny=Math.sqrt(1-ay*ay)
+  return {ay,az:back?-ny:ny,ny,nz:back?ay:-ay,height:bowed(back?.041:.061),
+    turn:back?2.18:1.549,near:.093,far:back?.55:.421,beside:.088}
+})
+const pathOf=(s:Sweep):Path=>({ay:s.along[1],az:s.along[2],ny:s.normal[1],nz:s.normal[2],
+  height:(x,v)=>{
+    const [a,b,c,d,e,f]=s.fit,q=x*x
+    return a+v*(b+c*v)+q*(d+e*v+f*q)
+  },turn:s.turn,near:s.reach[0],far:s.reach[1],beside:.107})
 
 const sweep=1.54
-function drops(anchors:T.Vector3[],sash:{value:number},door=false){
+function drops(anchors:T.Vector3[],paths:Path[],sash:{value:number},door:boolean,own:boolean){
+  const slide=own?'vPane.x>9.5&&vPane.x<11.&&vPane.y<sash':'p.z>.303&&p.y>sash'
   const mat=new T.ShaderMaterial({
     uniforms:{
       cycle:{value:0},previous:{value:5},time:{value:0},pivot:{value:anchors},sash,
       light:{value:1},spray:{value:0},speed:{value:0},sideDoor:{value:+door},
+      glass:{value:paths.map(a=>new T.Vector2(a.ay,a.az))},arc:{value:paths.map(a=>new T.Vector4(a.near,a.far,a.turn,a.beside))},
       skyLight:{value:null as T.Texture|null},layoutSky:{value:new T.Vector3()},
       solar:{value:new T.Vector3()},irradiance:{value:new T.Color()}
     },
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`
       varying vec3 p,n,eye,upward,across,glassN;
+      varying vec2 vPane;
       void main(){
-        p=position;n=normal;
+        p=position;n=normal;vPane=uv;
         eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
         vec3 along=abs(n.x)>.66?vec3(0.,0.,1.):vec3(1.,0.,0.);
         vec3 vertical=normalize(cross(n,along));
@@ -73,6 +88,9 @@ function drops(anchors:T.Vector3[],sash:{value:number},door=false){
     `,
     fragmentShader:`
       varying vec3 p,n,eye,upward,across,glassN;
+      varying vec2 vPane;
+      uniform vec2 glass[3];
+      uniform vec4 arc[3];
       uniform vec3 pivot[3],solar,irradiance,layoutSky;
       uniform sampler2D skyLight;
       uniform float cycle,previous,time,light,spray,speed,sideDoor,sash;
@@ -86,11 +104,11 @@ function drops(anchors:T.Vector3[],sash:{value:number},door=false){
         v+=dot(v,v.yzx+33.33);
         return fract((v.xxy+v.yzz)*v.zyx);
       }
-      float clearAge(vec3 delta,float s){
-        vec2 a=vec2(s*delta.x,dot(delta.yz,s>0.?vec2(.756,-.655):vec2(.708,.706)));
+      float clearAge(vec3 delta,float s,vec2 up,vec4 arc){
+        vec2 a=vec2(s*delta.x,dot(delta.yz,up));
         float r=length(a);
-        if(r<.093||r>(s>0.?.55:.421))return 2.;
-        float q=(atan(a.y,a.x)-asin(min(.99,.088/r)))/(s>0.?2.18:1.549);
+        if(r<arc.x||r>arc.y)return 2.;
+        float q=(atan(a.y,a.x)-asin(min(.99,arc.w/r)))/arc.z;
         if(q<-.04||q>1.01)return 2.;
         float peak=acos(clamp(1.-2.*q,-1.,1.))*.159154943;
         // During the pause between sweeps, keep ageing the same cleared arc.
@@ -142,7 +160,7 @@ function drops(anchors:T.Vector3[],sash:{value:number},door=false){
         return vec4(clamp(vec2(x,y*3.)/width,vec2(-1.),vec2(1.)),amount,amount*.49);
       }
       void main(){
-        if(sideDoor>.5&&p.z>.303&&p.y>sash)discard;
+        if(sideDoor>.5&&${slide})discard;
         float age=2.,wind=0.;
         vec2 pane;
         if(abs(n.x)>.66){
@@ -151,12 +169,12 @@ function drops(anchors:T.Vector3[],sash:{value:number},door=false){
             if(vDriverPane.y>0.)pane.y+=driverTravel;
           #endif
           wind=speed*.67;
-        }else if(p.z<0.){
-          age=min(clearAge(p-pivot[0],-1.),clearAge(p-pivot[1],-1.));
-          pane=vec2(p.x,dot(p.yz,vec2(.708,.706)));
+        }else if(p.z<.6){
+          age=min(clearAge(p-pivot[0],-1.,glass[0],arc[0]),clearAge(p-pivot[1],-1.,glass[1],arc[1]));
+          pane=vec2(p.x,dot(p.yz,glass[0]));
         }else{
-          age=clearAge(p-pivot[2],1.);
-          pane=vec2(p.x,dot(p.yz,vec2(.756,-.655)));
+          age=clearAge(p-pivot[2],1.,glass[2],arc[2]);
+          pane=vec2(p.x,dot(p.yz,glass[2]));
         }
         vec4 drop=beads(pane,71.,age);
         vec4 fine=beads(pane+1.7,138.,age);
@@ -218,11 +236,18 @@ export class RainGlass {
   get phase(){return this.cycle}
   private time=0
   private level=0
-  constructor(glass:T.Mesh,window:T.Mesh,arms:T.Mesh[],sash:{value:number}){
-    this.blades=arms.map((m,i)=>new Blade(m,i===2))
+  constructor(glass:T.Mesh,window:T.Mesh,arms:T.Mesh[],sash:{value:number},shape:Shape=yugo){
+    const own=shape!==yugo,paths=own?shape.wipers.map(pathOf):[...zastava]
+    this.blades=arms.map((m,i)=>new Blade(m,paths[i]))
     const anchors=arms.map(m=>m.position.clone())
+    if(arms.length<3){
+      // A boot has no wiper on the glass above it. The drops still run down that pane.
+      const [,y0,z0]=shape.backBase,[,y1,z1]=shape.backTop,l=Math.hypot(y1-y0,z1-z0)
+      paths.push({...paths[0],ay:(y1-y0)/l,az:(z1-z0)/l,near:1,far:0})
+      anchors.push(new T.Vector3())
+    }
     this.deposits=[glass,window].map((pane,i)=>{
-      const layer=new T.Mesh(pane.geometry,drops(anchors,sash,!!i))
+      const layer=new T.Mesh(pane.geometry,drops(anchors,paths,sash,!!i,own))
       layer.name='Raindrops'
       layer.renderOrder=9
       layer.visible=false
@@ -253,9 +278,7 @@ export class RainGlass {
     }
     if(moving||this.cycle>0&&this.cycle<sweep){
       const k=.5-.5*Math.cos(Math.PI*2*Math.min(this.cycle/sweep,1))
-      this.blades[0].set(k*1.549)
-      this.blades[1].set(k*1.549)
-      this.blades[2].set(k*2.18)
+      for(const blade of this.blades)blade.set(k)
     }
     for(const layer of this.deposits){
       const u=layer.material.uniforms

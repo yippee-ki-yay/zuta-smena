@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {coat,vehicleLayer} from './surface'
 import {illuminateBumper,illuminateRoof} from './coachwork-light'
+import * as own from '../cars/finish'
+import {yugo,type Shape} from '../cars/shape'
 
 const wheel=`
   // Tyres and pressed steel rims share each wheel geometry.
@@ -146,9 +148,38 @@ function dressDriver(mat:T.MeshStandardMaterial){
 }
 type Part = T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
 
+/** Blend the transmitted view once. The reflected specular component
+ * is already weighted by the dielectric Fresnel term in the BRDF. */
+function laminate(mat:T.MeshStandardMaterial){
+  const prepare=mat.onBeforeCompile
+  mat.onBeforeCompile=(s,r)=>{
+    prepare.call(mat,s,r)
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      // Account for both air/glass interfaces and the longer optical
+      // path through the pane when viewed at a grazing angle.
+      float cosIn=saturate(dot(normalize(vViewPosition),normal));
+      float f=.042+.958*pow(1.-cosIn,5.);
+      float cosOut=sqrt(1.-(1.-cosIn*cosIn)/2.31);
+      float transmission=pow(1.-diffuseColor.a,1./cosOut)*(1.-f)/(1.+f);
+      diffuseColor.a=1.-transmission;
+      // A smoked film reflects more at normal incidence while the
+      // same Fresnel limit applies at grazing angles.
+      float reflectance=mix(2.,2.44+1.68*tint,gl_FrontFacing?1.:0.);
+      float interfaces=mix(reflectance,2.,f)/(1.+f);
+      outgoingLight+=totalSpecular*(interfaces/diffuseColor.a-1.);
+      outgoingLight-=totalDiffuse*(.88*tint);
+      #include <opaque_fragment>
+    `)
+  }
+}
+
 /** Retain the original glTF lacquer (KHR_materials_clearcoat), baked cavity
  * shading and colour-change support. No additional draws or split meshes. */
-export function dressCoachwork(parts:Iterable<Part>){
+export function dressCoachwork(parts:Iterable<Part>,shape:Shape=yugo){
+  // The bought cars have lamps, rims and panes of their own.
+  const other=shape!==yugo
+  const fit=other?{declare:own.declare,uniforms:own.dimensions(shape)}:{}
+  const shelter=other?own.exposure:exposure
   const body=Array.from(parts)
   const material=(name:string)=>body.find(part=>part.name===name)?.material
   const visited=new Set<T.Material>()
@@ -158,7 +189,7 @@ export function dressCoachwork(parts:Iterable<Part>){
     visited.add(mat)
     const hinged=mesh.name.startsWith('Door')
     const name=mesh.name.replace(/^Door/,'')
-    const coord=hinged?'vAutoP+=vec3(.730,.605,-.648);':''
+    const coord=other?hinged?own.hinged:own.place:hinged?'vAutoP+=vec3(.730,.605,-.648);':''
     if(name==='Lacquer'){
       mat.metalness=.064;mat.roughness=.285
       if(mat instanceof T.MeshPhysicalMaterial){
@@ -166,37 +197,22 @@ export function dressCoachwork(parts:Iterable<Part>){
         mat.clearcoatRoughness=.106
         mat.ior=1.514
       }
-      if(!hinged)illuminateRoof(mat,material('TaxiLamp'))
-      coat(mat,'lacquer',{wet:true,finish:paint,coord,exposure})
+      if(!hinged)illuminateRoof(mat,material('TaxiLamp'),other?'uBody.w':undefined)
+      coat(mat,'lacquer',{wet:true,finish:other?own.paint:paint,coord,exposure:shelter,...fit})
     }else if(name==='Glass'){
       mat.metalness=0
       mat.roughness=.099
       mat.opacity=.281
       mat.color.setHex(0x263847)
-      // Blend the transmitted view once. The reflected specular component
-      // is already weighted by the dielectric Fresnel term in the BRDF.
-      const prepare=mat.onBeforeCompile
-      mat.onBeforeCompile=(s,r)=>{
-        prepare.call(mat,s,r)
-        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-          // Account for both air/glass interfaces and the longer optical
-          // path through the pane when viewed at a grazing angle.
-          float cosIn=saturate(dot(normalize(vViewPosition),normal));
-          float f=.042+.958*pow(1.-cosIn,5.);
-          float cosOut=sqrt(1.-(1.-cosIn*cosIn)/2.31);
-          float transmission=pow(1.-diffuseColor.a,1./cosOut)*(1.-f)/(1.+f);
-          diffuseColor.a=1.-transmission;
-          // A smoked film reflects more at normal incidence while the
-          // same Fresnel limit applies at grazing angles.
-          float reflectance=mix(2.,2.44+1.68*tint,gl_FrontFacing?1.:0.);
-          float interfaces=mix(reflectance,2.,f)/(1.+f);
-          outgoingLight+=totalSpecular*(interfaces/diffuseColor.a-1.);
-          outgoingLight-=totalDiffuse*(.88*tint);
-          #include <opaque_fragment>
-        `)
-      }
+      laminate(mat)
       mat.customProgramCacheKey=()=>hinged?'opening glass':'fixed glass'
-      coat(mat,'glass',{coord,finish:glass})
+      coat(mat,'glass',{coord,finish:other?own.glass:glass,...fit})
+    }else if(name==='Lens'){
+      // Clear covers over the lamps.
+      Object.assign(mat,{metalness:0,roughness:.07,opacity:.13,transparent:true,depthWrite:false})
+      mat.color.setHex(0x8e9ba4)
+      laminate(mat)
+      coat(mat,'lens',{wet:true,finish:own.cover})
     }else if(name==='Chrome'||name==='Mirrors'){
       mat.metalness=name==='Chrome'?.845:.97
       mat.roughness=name==='Chrome'?.241:.096
@@ -204,19 +220,20 @@ export function dressCoachwork(parts:Iterable<Part>){
     }else if(name==='Rubber'||name.startsWith('Wiper')){
       mat.roughness=.642
       mat.metalness=.018
-      if(mesh.name==='Rubber')illuminateBumper(mat,material('Headlamps'),material('Stop'))
-      coat(mat,'rubber',{wet:true,coord,exposure:name==='Rubber'?exposure:undefined})
+      if(mesh.name==='Rubber')illuminateBumper(mat,material('Headlamps'),material('Stop'),other?own.bumper:undefined)
+      coat(mat,'rubber',{wet:true,coord,exposure:name==='Rubber'?shelter:undefined,...fit})
     }else if(name.startsWith('Wheel')){
       coat(mat,'rubber',{
-        wet:true,finish:wheel,
-        selector:`length(vAutoP.yz)<.176?${vehicleLayer('metal')}:uVehicleGrade`
+        wet:true,finish:other?own.wheel:wheel,
+        selector:other?own.wheelSelector(vehicleLayer('metal')):`length(vAutoP.yz)<.176?${vehicleLayer('metal')}:uVehicleGrade`,
+        ...fit
       })
     }else if(['Headlamps','Stop','Reverse','SignalL','SignalR'].includes(name)){
       mat.roughness=.203
       mat.metalness=.036
-      coat(mat,'prism',{wet:true,finish:name==='Headlamps'?headlights:rear})
+      coat(mat,'prism',{wet:true,finish:other?name==='Headlamps'?own.headlights:own.rear:name==='Headlamps'?headlights:rear})
     }else if(name==='TaxiLamp'){
-      coat(mat,'frosted',{wet:true,finish:diffuser})
+      coat(mat,'frosted',{wet:true,finish:other?own.diffuser:diffuser,...fit})
     }else if(name==='Driver'){
       dressDriver(mat)
     }else if(name==='Key'){

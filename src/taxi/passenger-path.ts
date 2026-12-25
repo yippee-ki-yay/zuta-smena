@@ -1,14 +1,17 @@
+import {cab} from '../cars/shape'
 import {clamp} from '../geo'
 import * as T from 'three'
 
 const V=T.Vector3
-const front=-2.244,back=2.239,side=1.183
+// A little clear of the bumpers and doors of the car, in cabin metres.
+const box=()=>({front:-2.244+cab.nose,back:2.239+cab.tail,side:1.183+cab.wider/2})
 const {abs,hypot}=Math
 const distance=(a:T.Vector3,b:T.Vector3)=>hypot(a.x-b.x,a.z-b.z)
 
-// Intersect a segment with the expanded body of the Yugo in its local frame.
+// Intersect a segment with the expanded body of the car in its local frame.
 // A path may follow one of the boundary lines but cannot cross the interior.
 function blocked(a:T.Vector3,b:T.Vector3){
+  const {front,back,side}=box()
   let u=0,v=1
   for(const [k,low,high] of [['x',-side+.01,side-.01],['z',front+.01,back-.01]] as const){
     const d=b[k]-a[k]
@@ -25,6 +28,7 @@ function blocked(a:T.Vector3,b:T.Vector3){
 }
 
 export function outsideCab(q:T.Vector3){
+  const {front,back,side}=box()
   if(abs(q.x)>=side||q.z<=front||q.z>=back)return q
   const d=side-abs(q.x)
   if(q.z-front<d)q.z=front
@@ -39,6 +43,7 @@ export class CabPath{
   private points:T.Vector3[]=[]
   length=0
   constructor(from:T.Vector3,to:T.Vector3){
+    const {front,back,side}=box()
     const p=[outsideCab(from.clone()),outsideCab(to.clone()),
       new V(side,0,back),new V(side,0,front),new V(-side,0,back),new V(-side,0,front)]
     const cost=[0,Infinity,Infinity,Infinity,Infinity,Infinity]

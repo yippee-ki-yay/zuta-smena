@@ -1,3 +1,4 @@
+import {cab} from '../cars/shape'
 import * as T from 'three'
 import {clamp,delta,mix,type Roads} from '../geo'
 import type {VehicleState} from '../physics'
@@ -12,8 +13,8 @@ import {Fabric} from '../people/model'
 import {outfitMaterial} from '../people/surfaces'
 
 const {sin,cos,atan2,hypot,PI}=Math
-const destination=new V(1.21,0,.069)
-const contact=new V(.67,1.126,-.094)
+const destination=()=>new V(1.21+cab.door,0,.069)
+const contact=()=>new V(.67+cab.door*.6,1.126,-.094)
 const rotate=(a:number,b:number,t:number)=>a+delta(a,b)*t
 const backAt=1.631
 
@@ -146,7 +147,7 @@ export class KeyExchange{
     const origin=this.car.root.position
     const q=this.car.root.quaternion
     const p=this.home.clone().sub(origin).applyQuaternion(this.inverse.copy(q).invert())
-    if(Math.abs(p.x)<1.336&&p.z>-2.487&&p.z<2.366)p.x=(p.x<0?-1:1)*1.384
+    if(Math.abs(p.x)<1.336+cab.wider/2&&p.z>-2.487+cab.nose&&p.z<2.366+cab.tail)p.x=(p.x<0?-1:1)*(1.384+cab.wider/2)
     p.applyQuaternion(q).add(origin)
     p.y=this.roads.ground(p.x,p.z,s.y).y
     return p
@@ -172,7 +173,7 @@ export class KeyExchange{
     this.frame.quaternion.copy(this.car.root.quaternion)
     this.inverse.copy(this.frame.quaternion).invert()
     const start=outsideCab(this.wait.clone().sub(this.frame.position).applyQuaternion(this.inverse))
-    this.route=new CabPath(start,destination)
+    this.route=new CabPath(start,destination())
     this.approach=clamp(this.route.length/1.671+.124,.832,3.946)
     this.retreat=clamp(this.route.length/1.77+.216,1.04,3.629)
     this.initYaw=this.face+s.heading
@@ -209,10 +210,10 @@ export class KeyExchange{
     const p=this.rig!.grip(1,this.grip)
     p.y-=.028
     const steady=this.time<0?0:ease(.316,.779,t)
-    p.lerp(contact,steady)
+    p.lerp(contact(),steady)
     const release=ease(1.141,1.517,t)
     if(transfer>0){
-      const hand=this.passenger?.grip(this.sample)??this.sample.set(.463,.851,-.261).lerp(contact,this.extending)
+      const hand=this.passenger?.grip(this.sample)??this.sample.set(.463,.851,-.261).lerp(contact(),this.extending)
       // Dušan takes the bottom of the ring, then lowers it to his lap.
       hand.y+=mix(.035,-.029,ease(1.384,1.859,t))
       p.lerp(hand,transfer*ease(1.103,1.271,t))

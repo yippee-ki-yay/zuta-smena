@@ -1,14 +1,15 @@
+import type {CarId} from '../cars/shape'
 import type {Setup} from '../physics/types'
 
 // Everything Žika sells. Prices are weighed against a fare of roughly 650
 // RSD: the bits for the mirror pay for themselves in a few rides, the big
 // parts take an evening. A part stays with the driver through a wreck and
 // into the next shift. The cash does not, so it is there to be spent.
-export type Category='wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'drinks'
+export type Category='cars'|'wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'drinks'
 /** Parts that go in the same place. Only one of them is on the car at a time. */
 export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'|'paint'
 /** Where the showroom camera stands to look at a part. */
-export type Angle='wheel'|'rear'|'front'|'roof'|'side'|'mirror'|'dash'|'lever'|'shelf'|'seats'|'hands'
+export type Angle='car'|'wheel'|'rear'|'front'|'roof'|'side'|'mirror'|'dash'|'lever'|'shelf'|'seats'|'hands'
 
 export interface Perks{
   /** Chance of a big tip on a decent ride, 0 to 1. */
@@ -39,6 +40,14 @@ export interface Perks{
   tank:number
   /** RSD off a litre. */
   cheaper:number
+  /** What only another car changes: air resistance, gearing and brakes against 1. */
+  drag:number
+  gearing:number
+  brakes:number
+  /** An engine that keeps the front tyres from spinning. */
+  traction:number
+  /** Share a rider pays on top for a better car. */
+  fare:number
 }
 export interface Item{
   id:string
@@ -59,10 +68,14 @@ export interface Item{
   refill?:boolean
   /** A respray in this colour. */
   colour?:string
+  /** A whole car, for the one the driver has now and the difference. */
+  car?:CarId
+  class?:string
 }
 export type Supply='rakija'|'coffee'|'treat'
 
 export const categories:readonly {id:Category;name:string;local:string}[]=[
+  {id:'cars',name:'Cars',local:'Auto-plac'},
   {id:'wheels',name:'Wheels',local:'Točkovi i trap'},
   {id:'engine',name:'Engine',local:'Motor i gorivo'},
   {id:'body',name:'Body',local:'Limarija'},
@@ -72,7 +85,7 @@ export const categories:readonly {id:Category;name:string;local:string}[]=[
   {id:'drinks',name:'Kafana',local:'Za poneti'}
 ]
 
-/** The colour the Yugo came in, and goes back to for free. */
+/** The colour the taxi came in, and goes back to for free. */
 export const taxiYellow='#ffbd16'
 /** The colour of the car with these parts on. */
 export const colourOf=(fitted:readonly string[])=>fitted.map(id=>itemOf(id)?.colour).find(Boolean)??taxiYellow
@@ -121,7 +134,7 @@ export const items:readonly Item[]=[
   {id:'wing-rally',category:'body',slot:'spoiler',angle:'rear',name:'Rally wing',local:'Reli krilo',price:1700,perks:{downforce:.65,tips:.03},
     about:'Two uprights and a proper blade. Steadier the faster you go.'},
   {id:'wing-gt',category:'body',slot:'spoiler',angle:'rear',name:'GT wing',local:'Daska za peglanje',price:3200,perks:{downforce:1.1,tips:.06},
-    about:'Wide enough to iron on. Presses the Yugo into the road at speed.'},
+    about:'Wide enough to iron on. Presses the car into the road at speed.'},
   {id:'plates',category:'body',slot:'bumper',angle:'front',name:'Steel bumper plates',local:'Ojačani branici',price:1800,perks:{armour:.25},
     about:'Tread plate, bolted on front and back. A quarter more body to lose.'},
   {id:'bullbar',category:'body',slot:'bumper',angle:'front',name:'Bull bar',local:'Kengur branik',price:3600,perks:{armour:.5},
@@ -138,7 +151,7 @@ export const items:readonly Item[]=[
   {id:'paint-olive',category:'paint',slot:'paint',angle:'side',name:'Olive',local:'Maslinasta',price:1000,colour:'#48624a',
     about:'There was half a barrel left over. Do not ask from where.'},
   {id:'paint-graphite',category:'paint',slot:'paint',angle:'side',name:'Graphite',local:'Grafit',price:1400,colour:'#30353c',
-    about:'For the driver who wants a black limousine and has a Yugo.'},
+    about:'For the driver who wants a black limousine and has a taxi.'},
 
   {id:'tree',category:'cabin',slot:'tree',angle:'mirror',name:'Little pine',local:'Jelkica, bor',price:180,perks:{tips:.06},
     about:'Hangs from the mirror. The cab smells of a forest, and only of a forest.'},
@@ -163,7 +176,7 @@ export const items:readonly Item[]=[
     about:'Does nothing at all. The meter is real, though.'},
 
   {id:'rakija',category:'drinks',supply:'rakija',angle:'side',name:'Šljivovica',local:'Domaća, od strica',price:150,
-    about:'Plum brandy from somebody’s uncle. The Yugo goes 10% faster for a minute.'},
+    about:'Plum brandy from somebody’s uncle. The car goes 10% faster for a minute.'},
   {id:'coffee',category:'drinks',supply:'coffee',angle:'side',name:'Turkish coffee',local:'Domaća kafa',price:90,
     about:'Strong enough to stand a spoon in. Steering is 8% sharper for a minute and a half.'},
   {id:'treat',category:'drinks',supply:'treat',angle:'side',name:'Ratluk for the rider',local:'Ratluk i voda',price:60,
@@ -172,14 +185,47 @@ export const items:readonly Item[]=[
 const byId=new Map(items.map(i=>[i.id,i]))
 export const itemOf=(id:string)=>byId.get(id)
 
+// The yard behind the shop. Žika takes the driver's car for part of the
+// price, so each step up costs about as much as the last one did.
+export const cars:readonly (Item&{car:CarId})[]=[
+  {id:'car-yugo',car:'yugo',category:'cars',angle:'car',class:'Classic',name:'Yugo 45',local:'Zastava Yugo 45',price:2500,
+    about:'The one it all started with. Nobody has ever stolen one twice.'},
+  {id:'car-octavia',car:'octavia',category:'cars',angle:'car',class:'Classic',name:'Škoda Octavia',local:'Škoda Oktavija, prva serija',price:6500,
+    perks:{fare:.05,tips:.02,torque:.25,gearing:.96,drag:.92,grip:.04,brakes:1.08,antiRoll:1.15,armour:.1,tank:18},
+    about:'Half the rank at the bus station drives one. 480,000 km, first owner, so he says.'},
+  {id:'car-cactus',car:'cactus',category:'cars',angle:'car',class:'City',name:'Citroën C4 Cactus',local:'Citroën C4 Cactus',price:8500,
+    perks:{fare:.08,tips:.04,torque:.35,gearing:.94,drag:.94,grip:.05,brakes:1.12,rough:.3,spring:.85,armour:.35,tank:13,traction:1},
+    about:'Air cushions on the doors, for Belgrade parking. Rides over tram tracks like a sofa.'},
+  {id:'car-p408',car:'p408',category:'cars',angle:'car',class:'City',name:'Peugeot 408',local:'Peugeot 408 fastback',price:12000,
+    perks:{fare:.13,tips:.06,torque:.6,gearing:.9,drag:.84,grip:.09,steer:.03,brakes:1.17,shift:.7,antiRoll:1.25,armour:.2,tank:20,traction:1},
+    about:'Claws in front, claws behind. Riders ask if it is electric. Say yes.'},
+  {id:'car-rav4',car:'rav4',category:'cars',angle:'car',class:'Comfort',name:'Toyota RAV4',local:'Toyota RAV4 hibrid',price:18000,
+    perks:{fare:.2,tips:.08,torque:.7,gearing:.9,drag:.96,grip:.08,wet:.7,brakes:1.17,rough:.5,shift:.5,antiRoll:1.2,armour:.5,tank:23,traction:1},
+    about:'Kerbs, cobbles, Karaburma after rain. It does not notice any of them.'},
+  {id:'car-giulia',car:'giulia',category:'cars',angle:'car',class:'Comfort',name:'Alfa Romeo Giulia',local:'Alfa Romeo Giulia',price:22000,
+    perks:{fare:.22,tips:.1,torque:1.15,gearing:.85,drag:.8,grip:.17,steer:.08,brakes:1.28,shift:.45,antiRoll:1.6,armour:.25,tank:26,traction:1},
+    about:'You will take the long way round Kalemegdan just to hear it. The rider pays by the metre.'},
+  {id:'car-a6',car:'a6',category:'cars',angle:'car',class:'Premium',name:'Audi A6',local:'Audi A6',price:32000,
+    perks:{fare:.33,tips:.16,torque:1.1,gearing:.83,drag:.76,grip:.15,wet:.75,brakes:1.28,shift:.4,antiRoll:1.45,armour:.35,tank:41,traction:1},
+    about:'Government plates used to be on it. Do not look in the glovebox.'},
+  {id:'car-eclass',car:'eclass',category:'cars',angle:'car',class:'Premium',name:'Mercedes-Benz E-Class',local:'Mercedes E-klasa',price:36000,
+    perks:{fare:.4,tips:.2,torque:1.05,gearing:.83,drag:.74,grip:.14,rolling:.85,brakes:1.28,shift:.4,antiRoll:1.35,armour:.45,tank:34,traction:1},
+    about:'The taxi every other taxi wants to be. Riders sit in the back and lower their voices.'}
+]
+export const carOf=(id:string)=>cars.find(c=>c.car===id)
+/** Everything on the shelves, for the shop window. */
+export const catalogue:readonly Item[]=[...cars,...items]
+/** What Žika gives for a car, in perfect condition. */
+export const tradeShare=.6
 
-const multiplied=['wet','rolling','shift','antiRoll','spring'] as const
+
+const multiplied=['wet','rolling','shift','antiRoll','spring','drag','gearing','brakes'] as const
 /** Nobody tips on every ride. */
 export const bestChance=.9
-export function perksOf(fitted:readonly string[]):Perks{
-  const sum:Perks={tips:0,grip:1,wet:1,rolling:1,steer:1,shift:1,torque:1,downforce:0,antiRoll:1,spring:1,rough:0,lift:0,armour:0,nitro:0,tank:0,cheaper:0}
-  for(const id of fitted){
-    const p=itemOf(id)?.perks
+export function perksOf(fitted:readonly string[],car='yugo'):Perks{
+  const sum:Perks={tips:0,grip:1,wet:1,rolling:1,steer:1,shift:1,torque:1,downforce:0,antiRoll:1,spring:1,rough:0,lift:0,armour:0,nitro:0,tank:0,cheaper:0,
+    drag:1,gearing:1,brakes:1,traction:0,fare:0}
+  for(const p of [carOf(car)?.perks,...fitted.map(id=>itemOf(id)?.perks)]){
     if(!p)continue
     for(const [k,v] of Object.entries(p) as [keyof Perks,number][]){
       if((multiplied as readonly string[]).includes(k))sum[k]*=v
@@ -201,8 +247,9 @@ export function setupOf(p:Perks,rakija=false,coffee=false):Setup{
   return {grip:p.grip,wet:p.wet,rolling:p.rolling,steer:p.steer+(coffee?.08:0),shift:p.shift,
     // A tenth more speed against the air needs a third more power. Share it
     // between a keener engine and a slipperier car.
-    torque:p.torque*(rakija?1.25:1),drag:rakija?.82:1,
-    downforce:p.downforce,antiRoll:p.antiRoll,spring:p.spring,rough:p.rough}
+    torque:p.torque*(rakija?1.25:1),drag:p.drag*(rakija?.82:1),
+    downforce:p.downforce,antiRoll:p.antiRoll,spring:p.spring,rough:Math.min(.8,p.rough),
+    gearing:p.gearing,brakes:p.brakes,traction:p.traction}
 }
 
 const pct=(n:number)=>Math.round(n*100)+'%'
@@ -211,6 +258,11 @@ export function perkLabels(item:Item):string[]{
   if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride'}[item.supply]]
   if(item.refill)return ['Fills the bottle','40 RSD a second']
   if(item.colour)return ['Full respray']
+  if(item.car){
+    const p=item.perks
+    if(!p)return ['Where everyone starts']
+    return ['+'+pct(p.fare!)+' fares','+'+pct(p.tips!)+' tips','+'+pct(p.torque!)+' pull']
+  }
   const p=item.perks??{},out:string[]=[]
   if(p.tips)out.push('+'+pct(p.tips)+' tip chance')
   if(p.grip)out.push('+'+pct(p.grip)+' grip')

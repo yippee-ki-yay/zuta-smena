@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, MASS } from './powertrain'
-import type { Collider, Impact, Nearby, ObjectId } from './types'
+import type { Chassis, Collider, Impact, Nearby, ObjectId } from './types'
 
 const UP = new Vector3(0, 1, 0)
 const ZERO = new Vector3()
@@ -109,23 +109,26 @@ interface Proxy {
   spin: number
 }
 
-function createChassis(world: RAPIER.World) {
-  const body = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setAngularDamping(0.14),
-  )
+export const yugoChassis: Readonly<Chassis> = {
+  halfBase: HALF_BASE, halfTrack: 0.66, front: -1.763, back: 1.727, half: 0.77, belt: 0.8, roof: 1.39, roofFront: -0.27, roofBack: 1.08,
+}
+
+function createHull(world: RAPIER.World, body: RAPIER.RigidBody, com: Vector3, c: Readonly<Chassis>) {
   // Rounded lower body and a narrower greenhouse, all in local model space.
   const vertices: number[] = []
   for (const s of [-1, 1]) {
-    for (const z of [-1.703, 1.667]) {
-      vertices.push(s * 0.697, 0.22, z, s * 0.7, 0.67, z)
+    for (const z of [c.front + 0.06, c.back - 0.06]) {
+      vertices.push(s * (c.half - 0.073), 0.22, z, s * (c.half - 0.07), 0.67, z)
     }
-    vertices.push(s * 0.71, 0.8, -0.84, s * 0.71, 0.8, 1.56)
-    vertices.push(s * 0.585, 1.33, -0.27, s * 0.585, 1.33, 1.08)
+    vertices.push(s * (c.half - 0.06), c.belt, c.roofFront - 0.57, s * (c.half - 0.06), c.belt, Math.min(c.back - 0.167, c.roofBack + 0.48))
+    vertices.push(s * (c.half - 0.185), c.roof - 0.06, c.roofFront, s * (c.half - 0.185), c.roof - 0.06, c.roofBack)
   }
+  // Every car handles with the weight of the first one, spread over its own length and width.
+  const long = (c.halfBase / HALF_BASE) ** 2, wide = (c.halfTrack / 0.66) ** 2
   const shape = RAPIER.ColliderDesc.roundConvexHull(new Float32Array(vertices), 0.06)!
-    .setMassProperties(MASS, COM, { x: 710, y: 815, z: 205 }, new Quaternion())
+    .setMassProperties(MASS, com, { x: 710 * long, y: 815 * long, z: 205 * wide }, new Quaternion())
     .setFriction(0.36).setRestitution(0.13).setCollisionGroups(PLAYER_GROUP)
-  return { body, hull: world.createCollider(shape, body) }
+  return world.createCollider(shape, body)
 }
 
 /**
@@ -141,7 +144,8 @@ export class Contacts {
   private payload = 0
   private readonly inertia = new Vector3()
   private readonly seat = new Vector3()
-  private readonly hull: RAPIER.Collider
+  private hull: RAPIER.Collider
+  private readonly com = COM.clone()
   private readonly floor: RAPIER.Collider
   private readonly proxies = new Map<ObjectId, Proxy>()
   private readonly handles = new Map<number, Proxy>()
@@ -163,14 +167,25 @@ export class Contacts {
     this.world.timestep = DT
     this.world.maxCcdSubsteps = 3
     this.world.numSolverIterations = 6
-    const { body, hull } = createChassis(this.world)
-    this.body = body
-    this.hull = hull
+    this.body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setAngularDamping(0.14),
+    )
+    this.hull = createHull(this.world, this.body, this.com, yugoChassis)
     // Usually clear of the sprung body. Supports the sump, sills or roof
     // when the car bottoms out, rolls on its side or overturns.
     this.floor = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(3, 0.12, 3).setFriction(0.71).setCollisionGroups(CITY_GROUP),
     )
+  }
+
+  /** Put another body on the car. Follow with a reset: it may be bigger than the gap it stands in. */
+  fit(chassis: Readonly<Chassis>) {
+    this.world.removeCollider(this.hull, true)
+    this.com.set(0, COM.y, chassis.halfBase * (1 - 2 * FRONT_WEIGHT))
+    this.hull = createHull(this.world, this.body, this.com, chassis)
+    const kg = this.payload
+    this.payload = -1
+    this.setPassenger(kg, 0)
   }
 
   get mass() {
@@ -192,7 +207,7 @@ export class Contacts {
     this.body.setAdditionalMassProperties(kg, this.seat, this.inertia, IDENTITY, true)
     this.body.recomputeMassPropertiesFromColliders()
     if (kg > 0) this.centre.copy(this.body.localCom())
-    else this.centre.copy(COM)
+    else this.centre.copy(this.com)
   }
 
   reset(x: number, y: number, z: number, orientation: Quaternion, speed: number) {

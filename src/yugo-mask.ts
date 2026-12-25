@@ -88,8 +88,8 @@ export class PlateMask {
   private speed=0
   private drag=0
   private spring=0
-  constructor(root:T.Group){
-    this.mesh.position.set(.246,.609,1.6546)
+  constructor(root:T.Group,screw:readonly [number,number,number]=[.246,.609,1.6546]){
+    this.mesh.position.set(...screw)
     this.mesh.name='Hanging mask'
     this.mesh.userData.motionVertices=true
     this.mesh.receiveShadow=this.mesh.castShadow=true

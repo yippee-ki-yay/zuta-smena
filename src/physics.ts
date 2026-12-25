@@ -3,9 +3,10 @@ import { Quaternion } from 'three'
 import { Contacts } from './physics/contacts'
 import { DT } from './physics/powertrain'
 import { RunningGear } from './physics/wheels'
-import type { DriveInput, Ground, Nearby, VehicleState, Gear, Transmission, Setup } from './physics/types'
+import type { DriveInput, Ground, Nearby, VehicleState, Gear, Transmission, Setup, Chassis } from './physics/types'
 
 export type {
+  Chassis,
   Collider,
   DriveInput,
   Ground,
@@ -104,6 +105,12 @@ export class Physics {
   /** Fit the running gear with other parts. Takes effect on the next tick. */
   tune(setup: Readonly<Setup>) {
     this.car.tune(setup)
+  }
+
+  /** Another car around the same driver. Follow with a reset. */
+  fit(chassis: Readonly<Chassis>) {
+    this.contacts.fit(chassis)
+    this.car.fit(chassis)
   }
 
   get mass() {

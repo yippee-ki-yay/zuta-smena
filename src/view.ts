@@ -12,6 +12,7 @@ import type {Yugo} from './yugo'
 import {cabinGain,DriverInertia} from './driver/inertia'
 import {shotRange,shotRise} from './taxi/wreck'
 import type {Stage} from './garage/showroom'
+import {cab} from './cars/shape'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
@@ -418,8 +419,8 @@ export class View {
       const shot=this.shot
       const spin=shot?shot.yaw+shot.turn*shot.progress:this.yaw+this.orbit+motion.slip
       const sin=Math.sin(spin),cos=Math.cos(spin)
-      const range=(shot?shotRange(shot.progress):5.95+this.boost*.31+motion.fov*.255+motion.z*4.4)*(1+clamp(.9-cam.aspect)*.39)
-      const lookY=1.05+motion.y*1.2
+      const range=(shot?shotRange(shot.progress):5.95+Math.max(0,cab.longer)*.55+this.boost*.31+motion.fov*.255+motion.z*4.4)*(1+clamp(.9-cam.aspect)*.39)
+      const lookY=1.05+cab.taller*.6+motion.y*1.2
       const lag=motion.x*3.5
       this.focal.set(s.x+lag*cos,s.y+lookY,s.z+lag*sin)
       const horizontal=new T.Vector3(-sin,0,cos)
@@ -457,7 +458,7 @@ export class View {
       l.intensity=this.beamOn?(this.highBeam?5360:1590):0
       l.distance=this.highBeam?96:54
       l.shadow.needsUpdate=this.beamOn&&this.quality>0
-      l.position.set(.575*side,.58,-1.76).applyQuaternion(s.quaternion).add(car.root.position)
+      l.position.set(car.shape.head.x*side,car.shape.head.y,car.shape.head.z).applyQuaternion(s.quaternion).add(car.root.position)
       l.target.position.set(side*(this.highBeam?.97:1.74),this.highBeam?.48:-.85,-20).applyQuaternion(s.quaternion).add(car.root.position)
     }
     this.pipeline.surfaces.beamHigh.value=Number(this.highBeam)

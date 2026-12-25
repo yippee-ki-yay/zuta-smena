@@ -14,6 +14,9 @@ export function steeringLock(speed: number) {
   return 0.029 + (PARK_LOCK - 0.029) / (1 + 0.0177 * speed * speed * blend)
 }
 
+/** A longer car needs more lock to get round the same corner. */
+export const lockFor = (wheelbase: number) => (wheelbase / (2 * HALF_BASE)) ** 0.75
+
 /**
  * The steering column is driven at 120 Hz. The first part of a key press is
  * for positioning within a lane. A continuous press reaches the stop in
@@ -24,6 +27,9 @@ export class Steering {
   angle = 0
   /** Lock and quickness of the rack, against the stock car. */
   gain = 1
+  /** More lock for a longer wheelbase, and the wheelbase itself. */
+  reach = 1
+  base = 2 * HALF_BASE
   private axis = 0
   private jolt = 0
   private push = 0
@@ -41,19 +47,20 @@ export class Steering {
     // The driver works against the wheel as it was before a knock.
     this.angle -= this.jolt
     const speed = Math.abs(forward)
-    const lock = Math.min(PARK_LOCK, steeringLock(Math.hypot(forward, side)) * this.gain)
+    const stop = PARK_LOCK * this.reach
+    const lock = Math.min(stop, steeringLock(Math.hypot(forward, side)) * this.gain * this.reach)
     const command = clamp(input.steer, -1, 1)
     // The centre of mass naturally moves sideways in a tight turn. Only
     // offer opposite lock if the back contact patches are also sliding.
-    const frontSide = side + yaw * (1 - FRONT_WEIGHT) * 2 * HALF_BASE
-    const rearSide = side - yaw * FRONT_WEIGHT * 2 * HALF_BASE
+    const frontSide = side + yaw * (1 - FRONT_WEIGHT) * this.base
+    const rearSide = side - yaw * FRONT_WEIGHT * this.base
     const reference = Math.max(forward, 4)
     const sliding = Math.atan2(side, reference)
     const caster = Math.atan2(frontSide, reference)
     const rear = Math.atan2(rearSide, reference)
     const skid = Math.min(Math.abs(sliding), rear * Math.sign(side))
     const slipping = clamp((forward - 3) / 3) * clamp((skid - 0.055) / 0.1)
-    const catchAngle = command * sliding > 0 ? slipping * Math.min(PARK_LOCK, Math.abs(caster)) : 0
+    const catchAngle = command * sliding > 0 ? slipping * Math.min(stop, Math.abs(caster)) : 0
     const fast = clamp((speed - 1) / 14)
     // Reverse across centre faster than winding on in the same direction.
     if (input.digitalSteer) {
@@ -69,7 +76,7 @@ export class Steering {
     const catchUp = 0.275 * Math.max(0, yaw * sign)
     const trail = Math.sign(caster) * Math.min(Math.abs(caster), Math.max(0, Math.abs(sliding) - catchUp))
     const following = slipping * (command * sliding > 0 ? 1 : 0.83 * (1 - Math.abs(shaped)))
-    const target = clamp(shaped * lock + trail * following, -PARK_LOCK, PARK_LOCK)
+    const target = clamp(shaped * lock + trail * following, -stop, stop)
     const unwind = target * this.angle <= 0 || Math.abs(target) < Math.abs(this.angle)
     // Keys have no travel of their own, so the driver's hands move faster
     // for them than they follow a stick that is already being eased over.
@@ -86,7 +93,7 @@ export class Steering {
     this.push *= Math.exp(-DT * 9)
     this.jolt += (this.push - this.jolt) * (1 - Math.exp(-DT * 45))
     if (Math.abs(this.push) + Math.abs(this.jolt) < 1e-5) this.push = this.jolt = 0
-    const turned = clamp(this.angle + this.jolt, -PARK_LOCK, PARK_LOCK)
+    const turned = clamp(this.angle + this.jolt, -stop, stop)
     this.jolt = turned - this.angle
     this.angle = turned
   }

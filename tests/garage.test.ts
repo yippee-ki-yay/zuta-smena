@@ -4,7 +4,7 @@ import type {City} from '../src/city'
 import {driverFor} from '../src/traffic/drivers'
 import type {Fleet} from '../src/fleet'
 import {random} from '../src/geo'
-import {bestChance,categories,colourOf,coffeeSeconds,items,itemOf,perkLabels,perksOf,pocket,rakijaSeconds,refit,setupOf,taxiYellow,treatChance} from '../src/garage/catalogue'
+import {bestChance,catalogue,categories,colourOf,coffeeSeconds,items,itemOf,perkLabels,perksOf,pocket,rakijaSeconds,refit,setupOf,taxiYellow,treatChance} from '../src/garage/catalogue'
 import {stageFor} from '../src/garage/showroom'
 import {Refreshments} from '../src/garage/refreshments'
 import type {VehicleState} from '../src/physics'
@@ -24,14 +24,14 @@ const rich=(cash=100000)=>{
 
 test('every item has a shelf, a price, a label and one name, and the cheapest is within reach of a first fare',()=>{
   assert.equal(new Set(items.map(i=>i.id)).size,items.length)
-  for(const c of categories)assert.ok(items.some(i=>i.category===c.id),c.id)
+  for(const c of categories)assert.ok(catalogue.some(i=>i.category===c.id),c.id)
   for(const i of items){
     assert.ok(i.price>0&&i.price%10===0&&i.about&&i.local,i.id)
     assert.ok(perkLabels(i).every(Boolean)&&perkLabels(i).length,i.id)
     assert.ok(!(i.supply&&i.slot),i.id)
   }
   assert.ok(items.filter(i=>i.category==='cabin').some(i=>i.price<=250&&i.perks?.tips))
-  // The lamp is the dearest thing in the shop.
+  // The lamp is the dearest thing in the shop, apart from the cars.
   assert.equal(items.reduce((a,b)=>b.price>a.price?b:a).id,'beacon')
 })
 

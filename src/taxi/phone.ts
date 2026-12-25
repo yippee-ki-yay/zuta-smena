@@ -197,7 +197,7 @@ export class DashboardPhone{
       this.decline.hidden=t.active||t.stage==='off'||t.wrecked
       this.accept.title=t.prompt+' (Enter)'
       this.accept.setAttribute('aria-label',t.prompt+(t.stage==='offer'?' ride':''))
-      this.details.textContent=t.wrecked?'Shift over · Yugo out of service':[t.stage,t.fare.name,t.fare.pickup.title,t.fare.drop.title,t.message].join(' · ')
+      this.details.textContent=t.wrecked?'Shift over · taxi out of service':[t.stage,t.fare.name,t.fare.pickup.title,t.fare.drop.title,t.message].join(' · ')
     }
   }
   dispose(){

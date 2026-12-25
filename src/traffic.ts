@@ -1,3 +1,4 @@
+import {cab} from './cars/shape'
 import {type XZ,type XYZ, type Travel, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
 import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
 import {Junctions,closing,obstacleGap,type Pedestrian} from './yielding'
@@ -540,7 +541,7 @@ function initialize(id:number,type:number,rng:()=>number):Agent{
 function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   if(Math.abs(p.y-b.y)>2.65)return false
   const dx=b.x-p.x,dz=b.z-p.z,c=Math.cos(p.heading),s=Math.sin(p.heading)
-  const l='type'in b?length(b.type):3.5,w='type'in b?width(b.type):1.56
+  const l='type'in b?length(b.type):3.5+cab.longer,w='type'in b?width(b.type):1.56+cab.wider
   const a=Math.abs(Math.cos(b.heading-p.heading)),q=Math.abs(Math.sin(b.heading-p.heading))
   return Math.abs(dx*c+dz*s)<(width(p.type)+a*w+q*l)*.5+.26&&Math.abs(dx*s-dz*c)<(length(p.type)+a*l+q*w)*.5+extra
 }
@@ -551,7 +552,7 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
   const c=Math.cos(a.heading),s=Math.sin(a.heading)
   const along=s*dx-c*dz,lat=c*dx+s*dz
   if(along<.05)return speed
-  const l=('type'in b?length(b.type):3.5)/2,w=('type'in b?width(b.type):1.56)/2
+  const l=('type'in b?length(b.type):3.5+cab.longer)/2,w=('type'in b?width(b.type):1.56+cab.wider)/2
   const parallel=Math.cos(a.heading-b.heading),cross=Math.abs(Math.sin(a.heading-b.heading))
   if(parallel<-.7&&Math.abs(lat)>1.02)return speed
   const gap=along-l*Math.abs(parallel)-w*cross-length(a.type)*.5
