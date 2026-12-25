@@ -78,6 +78,11 @@ keeps trees and walkers off the track, `track.ts` lays ballast, rails and wires,
 `bridges.ts` builds the structures. `tests/rail.test.ts` checks headroom, houses
 and streets beside the bank, and drives all four carriageways below the bridges.
 
+East of the station the line stays low: 82.4 m at the end of the bank, about five
+metres clear over Jurija Gagarina, then under one percent up to the 89.1 m of
+Novi železnički most (`src/spans/rail.ts`). The bank itself is the baked site
+`jgs-nasip`. Panoramax views of 2025 show the low viaduct; levels are estimates.
+
 Sources: OpenStreetMap for tracks, sidings, bridge ends, the foot tunnel and the
 tunnel mouth; Panoramax street pictures for the bridges at Omladinskih brigada
 (March 2026) and Tošin bunar (May 2024, February 2025); Novosti, 10 December

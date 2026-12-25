@@ -52,7 +52,7 @@ export const rows:Row[]=[
   {street:/^(Dr Ivana Ribara|Evropska|Japanska|Egipatska)/,kinds:[LINDEN,BROAD],h:11,gap:10,off:3.2},
   // Screens of poplar and pine shelter the bloks from the motorway.
   {street:/^(Bulevar Arsenija Čarnojevića|Autoput|Bulevar heroja sa Košara|Nikole Dobrovića)/,kinds:[POPLAR,POPLAR,PINE,POPLAR,BROAD],h:17,gap:8,off:8},
-  {street:/^(Savski nasip|Ušće)/,kinds:[POPLAR,WILLOW,BROAD],h:17,gap:12,off:3.4}
+  {street:/^(Savski nasip|Ušće)/,kinds:[POPLAR,BROAD],h:17,gap:12,off:3.4}
 ]
 const plainRows:Row[]=[
   {street:/./,kinds:[LINDEN],h:11.5,gap:11,off:3},{street:/./,kinds:[BROAD],h:12,gap:13,off:3.2},
@@ -178,7 +178,8 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
     // Walls across a tile seam are not known here, so groves stop short of it.
     if(x<ox+edge||x>ox+512-edge||z<oz+edge||z>oz+512-edge)return false
     const broad=species===POPLAR&&rng()<.35?1.6:1,w=h*breadth[species]*broad*mix(.88,1.14,rng())
-    if(!free(x,z,h,kerb,Math.max(wall,w*.4),gap,verge))return false
+    // A willow hangs to the ground, so its whole crown stays off the lanes.
+    if(!free(x,z,h,species===WILLOW?w*.5+.6:kerb,Math.max(wall,w*.4),gap,verge))return false
     add(x,z,species,h,w);return true
   }
 

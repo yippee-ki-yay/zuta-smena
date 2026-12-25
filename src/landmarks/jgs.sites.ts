@@ -68,7 +68,7 @@ for(let i=1;i<batter.length;i++)for(const k of [1,2]){
   station((a[0]+b[0])/2,(a[k]+b[k])/2,Math.hypot(dx,dz)+.08,.43,3.4,Math.atan2(dz,dx))
 }
 station(111.563,-14.285,2,56.96,7.4)
-station(645.6,-18.817,2.27,12.17,13.6)
+station(645.6,-18.817,2.27,12.17,7.2)
 const wash=align(-3569.423,719.917,Math.PI+.057)
 for(let i=-2;i<=2;i++)wash(i*5.415,0,.231,9.953,3.38)
 jgsBoxes.push([-3551.22,709.79,.1,2.13,.524,5.71])
@@ -129,7 +129,7 @@ for(let i=0;i<64;i++){
   const fraction=.54+.21*Math.cos(i*7.64)
   const v=-2.24-drop+fraction*13.39
   const h=6.375+Math.sin(i*7.29)*1.67
-  const top=8.031+Math.max(0,(u-117)*.0101)
+  const top=8.031-Math.max(0,(u-117)*.002)
   const y=top-(top+2.82)*fraction-.49
   jgsTrees.push([-3364+u*c-v*s,336+u*s+v*c,h,Math.max(.24,y)])
 }
