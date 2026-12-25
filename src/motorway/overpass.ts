@@ -1,4 +1,4 @@
-import {mix,type Roads} from '../geo'
+import {d2Seg,mix,type Roads} from '../geo'
 import type {Lamp} from '../lighting'
 import {type Builder,type P,sub,cross} from '../mesh'
 import type {AddCollider} from '../spans/sections'
@@ -51,8 +51,8 @@ function railing(b:Builder,u:number,half:number,y:(v:number)=>number,top:number)
   // Pickets read as one dark comb from either side.
   for(let v=-half;v<half;v+=.19)for(const o of [-1,1])face(b,[q(v,.28),q(v+.045,.28),q(v+.045,1.09),q(v,1.09)],o>0?ALONG:flip(ALONG),0x55524c)
 }
-function planters(b:Builder,u:number,half:number,y:(v:number)=>number){
-  for(let v=-half+3;v<half-3;v+=2.55){
+function planters(b:Builder,u:number,[v0,v1]:[number,number],y:(v:number)=>number){
+  for(let v=v0+3;v<v1-3;v+=2.55){
     const h=y(v)+.14
     block(b,u,v,h+.28,.85,.56,2.42,0x8b8373,3,.7)
     // Low juniper that spills over the rim.
@@ -97,7 +97,16 @@ function carry(c:Crossing,roads:Roads,b:Builder,fine:Builder,lamps:Lamp[],add:Ad
     const v=k*half,w=k*(half+5)
     for(const [a,e] of [[u0,first],[last,u1]])face(b,[at(a,v,y(v)+.14),at(e,v,y(v)+.14),at(e,w,land(e,w)+.12),at(a,w,land(a,w)+.12)],UP,0xbdb8ac,2,1,[a,0,e,5])
   }
-  planters(b,first-.62,half,y);planters(b,last+.62,half,y)
+  // Kerb stones and planters stop where a road at the end of the deck widens.
+  const clear=(u:number):[number,number]=>{
+    const free=(v:number)=>{
+      const {x,z}=place(u,v)
+      return ![...roads.grid.at(x,z)].some(s=>!s.elevated&&d2Seg(s,x,z)<(s.road.width/2+.9)**2)
+    }
+    const end=(k:number)=>{let v=k*half;while(k*v>12&&!free(v))v-=k*.5;return v}
+    return [end(-1),end(1)]
+  }
+  planters(b,first-.62,clear(first-.62),y);planters(b,last+.62,clear(last+.62),y)
   if(inner){
     const [a,e]=inner,wide=e-a>4
     strip(a,e,.16,UP,wide?0x66753f:0x8d8478,wide?0:2)
@@ -190,9 +199,10 @@ function carry(c:Crossing,roads:Roads,b:Builder,fine:Builder,lamps:Lamp[],add:Ad
   }
   // Cars stay between the planters and off the reserve.
   const stop=(u:number,id:string,t:number)=>{
-    for(let v=-half;v<half-.01;v+=11){
-      const p=at(u,v,y(v)),q=at(u,v+11,y(v+11)),lo=Math.min(p[1],q[1])-.1
-      add({kind:'wall',id:'over'+c.name+id+v,x1:p[0],z1:p[2],x2:q[0],z2:q[2],y:lo,height:Math.max(p[1],q[1])+.85-lo,thickness:t})
+    const [v0,v1]=clear(u),n=Math.ceil((v1-v0)/11),step=(v1-v0)/n
+    for(let i=0;i<n;i++){
+      const v=v0+i*step,p=at(u,v,y(v)),q=at(u,v+step,y(v+step)),lo=Math.min(p[1],q[1])-.1
+      add({kind:'wall',id:'over'+c.name+id+i,x1:p[0],z1:p[2],x2:q[0],z2:q[2],y:lo,height:Math.max(p[1],q[1])+.85-lo,thickness:t})
     }
   }
   stop(first-.62,'a',.85);stop(last+.62,'b',.85)

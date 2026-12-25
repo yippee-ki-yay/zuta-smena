@@ -250,7 +250,7 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
   for(const k of [-1,1] as const){
     const median=k<0&&s.road.one,w=k>0?outer:left
     const edge=half*k,side=(half+w)*k
-    const off=edge+k*(concrete?.304:.417)
+    const off=edge+k*(concrete&&!solid?.304:.417)
     let index=0
     const blocks=(section:Section,at:number,length:number,thickness:number,h:number)=>{
       // One flat-bottomed collider hangs below the high end of a rising piece.

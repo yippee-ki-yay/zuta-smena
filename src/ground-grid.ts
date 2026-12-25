@@ -7,14 +7,24 @@ import {levelled,nearRailway} from './rail/ground'
 /** A 32 m square with a bank that only the finest grid can follow. */
 export const sharp=(land:Heights,x:number,z:number)=>
   steep(x,z,32)||brankovaSteep(x,z,32)||!!land.relief?.steep(x,z)
-/** A square that the railway embankment or its cutting reaches. */
-export function banked(land:Heights,x:number,z:number,size=32){
-  if(!nearRailway(x,z,size))return false
-  for(let i=0;i<=8;i++)for(let j=0;j<=8;j++){
-    const u=x+i*size/8,v=z+j*size/8
-    if(Math.abs(land.at(u,v,2)-land.at(u,v,1))>.02)return true
+const known=new WeakMap<Heights,Map<number,boolean>>()
+/** Whether the railway embankment or its cutting reaches the 32 m square at a
+ * point. Kept, since every triangle of a verge asks. */
+export function banked(land:Heights,x:number,z:number){
+  if(!nearRailway(x,z,32))return false
+  let list=known.get(land)
+  if(!list)known.set(land,list=new Map())
+  const i=Math.floor(x/32),j=Math.floor(z/32),key=i*4096+j
+  let found=list.get(key)
+  if(found===undefined){
+    found=false
+    for(let k=0;k<81&&!found;k++){
+      const u=i*32+k%9*4,v=j*32+Math.floor(k/9)*4
+      found=Math.abs(land.at(u,v,2)-land.at(u,v,1))>.02
+    }
+    list.set(key,found)
   }
-  return false
+  return found
 }
 /** Spacing of the ground mesh in the 32 m square at x, z. The terrain worker
  * and everything laid flat on the road have to agree on it. */

@@ -3,6 +3,7 @@ import {Heights, TILE, read, type RawSurface, type RawBuilding} from './geo'
 import {transferBatch} from './mesh'
 import {architecture} from './architecture'
 import {passages} from './passages'
+import {canopyOutlines} from './novi/stairwells'
 import {terrain} from './terrain'
 import {partitionCity, type CityCell} from './render/city-cells'
 
@@ -26,7 +27,7 @@ worker.onmessage=async({data})=>{
     const ox=TILE*tx,oz=TILE*tz
     const [s,b]=await Promise.all([read<RawSurface>(base+'map/s/'+key+'.bg'),read<RawBuilding[]>(base+'map/b/'+key+'.bg')])
     // Branko’s masonry pier has an OSM building outline but ends below the deck.
-    const bodies=passages(key,b.filter(v=>v[0]!==824633146))
+    const bodies=passages(key,b.filter(v=>v[0]!==824633146&&!canopyOutlines.has(v[0])))
     const buildings=architecture(ox,oz,land,bodies,remove)
     const ground=terrain(ox,oz,land,s,bodies,data.wear)
     const cells={

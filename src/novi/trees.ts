@@ -7,6 +7,7 @@ import {noviClear} from '../landmarks/novi.sites'
 import {noviEastView} from '../landmarks/novi-east.sites'
 import {taxiParkingReserved} from '../taxi/stops'
 import {isMouth} from '../spans/portals'
+import {isWell} from './stairwells'
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
 import {SPACING,isMotorway,median} from '../motorway/furniture'
 import type {Block,City} from '../city'
@@ -158,7 +159,7 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
       }else if((x-w.x)**2+(z-w.z)**2<(w.kind==='box'?Math.max(w.width,w.length)*.5+.9:w.radius+1.1)**2)return false
     }
     // The longer lists of special places come last.
-    if(isReserved(x,z)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
+    if(isReserved(x,z)||isWell(x,z,3.2)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
     return true
   }
   const add=(x:number,z:number,species:number,h:number,w:number,hueAt=rng(),turn=rng()*6.283,sink=0)=>{

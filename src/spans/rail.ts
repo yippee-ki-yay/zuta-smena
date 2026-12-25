@@ -71,7 +71,10 @@ export function newRail(roads:Roads){
     const q=new SpanModel(roads,x,z,u,v,[],'Approach',()=>89.1)
     q.body=b;q.detail=f
     q.slab(-1,q.length+1,5.94,2.26,0x8b918f)
-    for(let d=0;d<q.length;d+=58)q.pier(d,7.7,2.86,-2.22)
+    // Above Jurija Gagarina, which it crosses at a flat angle, the line stands
+    // on pairs of square piers. Those that would stand in a lane are left out.
+    if(path===via[0]&&i<3)for(let d=0;d<q.length;d+=25)for(const k of [-3.9,3.9])q.pier(d,1.6,1.6,-2.22,0x8f8a7f,false,k)
+    else for(let d=0;d<q.length;d+=58)q.pier(d,7.7,2.86,-2.22)
     for(const k of [-1,1]){
       q.rail(f,0,q.length,k*2.2,.089,.145,0x534b43)
       q.rail(f,0,q.length,k*4.76,6.11,.051,0x516163)

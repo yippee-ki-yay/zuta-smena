@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import {Buckets,closestT,d2Seg,inside,laneOffset,onSeg,type Segment} from '../src/geo'
 import {cuts} from '../src/spans/profiles'
 import {level} from '../src/spans/decks'
+import {overpasses} from '../src/motorway/overpass'
 import {Builder} from '../src/mesh'
 import {TramNetwork} from '../src/trams/network'
 import {roads} from './roads'
@@ -44,9 +45,13 @@ test('no lane is cut by the side of another deck or by the ground',()=>{
 
 interface Wall {id:string;x1:number;z1:number;x2:number;z2:number;y:number;height:number;thickness:number}
 const walls=new Buckets<Wall>(16)
-for(const s of decks)level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),c=>{
-  if(c.kind==='wall')walls.insert(c as Wall,c.x1,c.z1,c.x2,c.z2,2)
-})
+const wall=(c:{kind:string})=>{
+  const w=c as unknown as Wall
+  if(c.kind==='wall')walls.insert(w,w.x1,w.z1,w.x2,w.z2,2)
+}
+for(const s of decks)level(s,roads,new Builder(),new Builder(),new Builder(),new Builder(),wall)
+// The bridges over the motorway have one body for both carriageways.
+for(let ox=-6144;ox<-1024;ox+=512)for(let oz=-2560;oz<1024;oz+=512)overpasses(ox,oz,roads,new Builder(),new Builder(),[],wall)
 const near=(x:number,z:number,y:number,r:number)=>walls.at(x,z).some(w=>{
   if(w.y>y+1.3||w.y+w.height<y+.35)return false
   const dx=w.x2-w.x1,dz=w.z2-w.z1,t=Math.max(0,Math.min(1,((x-w.x1)*dx+(z-w.z1)*dz)/(dx*dx+dz*dz||1)))

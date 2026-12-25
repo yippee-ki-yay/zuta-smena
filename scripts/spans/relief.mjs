@@ -4,7 +4,7 @@
 import {closestT,d2Seg,mix,clamp,Buckets} from '../../src/geo.ts'
 import {extents} from '../../src/spans/decks.ts'
 import {across} from '../../src/spans/underpass.ts'
-import {across as offAxis} from '../../src/motorway/cut.ts'
+import {across as offAxis,along as onAxis} from '../../src/motorway/cut.ts'
 import {underDeck} from '../../src/motorway/crossings.ts'
 import {RELIEF_STEP as STEP,RELIEF_CELL as CELL,RELIEF_UNIT as UNIT} from '../../src/spans/levels.ts'
 
@@ -94,10 +94,22 @@ export function carve(roads,decks,streets){
       y=Math.min(y,deck-.02-.32*Math.min(1,Math.max(0,(end-.4)/3.6)))
     }
     // The bank below a boulevard over the motorway ends at its abutment.
-    if(Math.abs(offAxis(x,z))<24.5&&underDeck(x,z,4))y=Math.min(y,base)
+    if(underDeck(x,z,4)&&Math.abs(offAxis(x,z))<(onAxis(x,z)>3800?19:onAxis(x,z)>2700?22.5:24.5))y=Math.min(y,base)
     return y-base
   }
   const n=CELL/STEP+1,memo=new Map()
+  // The ground meets the end of a deck exactly. Between samples it bends with
+  // the map, so where a bank starts right there, shift the four around it.
+  const ends=new Map(decks.flatMap(s=>[[s.a,s.ya],[s.b,s.yb]]).filter(([n])=>anchored(n)&&!grounded(n.x,n.z)))
+  for(const [p,y] of ends){
+    const i=Math.floor(p.x/STEP),j=Math.floor(p.z/STEP),u=p.x/STEP-i,v=p.z/STEP-j
+    const at=[[i,j,(1-u)*(1-v)],[i+1,j,u*(1-v)],[i,j+1,(1-u)*v],[i+1,j+1,u*v]]
+    const d=at.map(([gx,gz])=>delta(gx*STEP,gz*STEP))
+    const off=y-land.at(p.x,p.z)-d.reduce((n,e,k)=>n+e*at[k][2],0)
+    if(Math.abs(off)<.03||Math.abs(off)>.6)continue
+    const share=at.reduce((n,q)=>n+q[2]**2,0)
+    at.forEach(([gx,gz,w],k)=>memo.set(gx+'_'+gz,Math.round((d[k]+off*w/share)/UNIT)))
+  }
   const out={cells:[],data:[]}
   let low=0,high=0
   for(const key of [...cells].sort()){
