@@ -46,3 +46,10 @@ export function underDeck(x:number,z:number,margin=1){
   const u=along(x,z)
   return crossings.some(c=>u>c.edge[0]-margin&&u<c.edge[1]+margin)||pipes.some(p=>Math.abs(u-p.u)<2.2+margin&&Math.abs(v)<p.v)
 }
+/** The lawns inside the two rings at the Arena, which are bare grass. */
+export const inOval=(x:number,z:number)=>{
+  const v=across(x,z)
+  if(v<-62||v>62)return false
+  const u=along(x,z)
+  return u>895&&u<995||u>1295&&u<1390
+}

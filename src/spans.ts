@@ -7,6 +7,7 @@ import {ada} from './spans/ada'
 import {branko,gazela,savski} from './spans/sava'
 import {pancevo} from './spans/danube'
 import {oldRail,newRail} from './spans/rail'
+import {motorwaySigns} from './motorway/signs'
 
 /** Main river spans stay visible outside the streaming radius of road tiles. */
 export function addSpans(scene:T.Scene,roads:Roads,palette:Palette){
@@ -18,4 +19,5 @@ export function addSpans(scene:T.Scene,roads:Roads,palette:Palette){
     m.mount(scene,palette)
   }
   boards?.mount(scene,palette)
+  if(boards)motorwaySigns(scene,roads,palette)
 }

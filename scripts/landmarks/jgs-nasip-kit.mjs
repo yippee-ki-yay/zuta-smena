@@ -26,7 +26,9 @@ const rows=[
   [661.4,-27.27,-15.32],
   [674.778,-29.8523,-17.9723]
 ]
-const top=x=>5.6*Math.max(0,Math.min(1,(x-117)/(669-117)))
+// Almost level: the line passes low over Jurija Gagarina and climbs to the
+// bridge only after it, in src/spans/rail.ts.
+const top=x=>-1.1*Math.max(0,Math.min(1,(x-117)/(669-117)))
 const bank=0x798755,stone=0x969792,rust=0x715447
 const mix=(a,b,t)=>a+(b-a)*t
 
@@ -159,8 +161,8 @@ export function approach(m,x,z,west){
     }else{
       // The final short span clears the first pier of the game’s
       // existing Novi železnički most model and its elevated footings.
-      m.box(stone,645.6,-3.287,-18.817,2.273,16.866,12.173,'d')
-      m.box(0x9a9f99,647.11,2.367,-18.817,2.8,1.809,10.622)
+      m.box(stone,645.6,-6.49,-18.817,2.273,10.46,12.173,'d')
+      m.box(0x9a9f99,647.11,-4.04,-18.817,2.8,1.809,10.622)
       signal(m,620,-10.262,-1)
     }
   })

@@ -420,7 +420,7 @@ for(const s of decks){
 }
 const streets=pieces.filter(p=>!p.s.elevated).map(p=>{
   const a=onSeg(p.s,p.t0),b=onSeg(p.s,p.t1)
-  return {ax:a.x,az:a.z,bx:b.x,bz:b.z,ya:h[p.a],yb:h[p.b],da:h[p.a]-X0[p.a],db:h[p.b]-X0[p.b],hw:p.s.road.width/2}
+  return {ax:a.x,az:a.z,bx:b.x,bz:b.z,ya:h[p.a],yb:h[p.b],da:h[p.a]-vars[p.a].base,db:h[p.b]-vars[p.b].base,hw:p.s.road.width/2}
 })
 const relief=carve(roads,decks,streets,rails)
 const rides={}

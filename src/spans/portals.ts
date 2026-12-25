@@ -1,4 +1,5 @@
 import mouths from './mouths.json'
+import {isWell} from '../novi/stairwells'
 
 // Pure data module shared with terrain workers. Keep lookup independent of the
 // main thread's full road graph. Each row describes a short open trench.
@@ -15,6 +16,7 @@ for(const row of mouths){
   }
 }
 export function isMouth(px:number,pz:number){
+  if(isWell(px,pz))return true
   const local=cells.get(key(px,pz))
   if(!local)return false
   for(const [x,z,u,v,w] of local){

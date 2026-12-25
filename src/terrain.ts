@@ -277,7 +277,7 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
 function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
   // Subdivide long edges so islands follow the same smooth surface as the wheel probes.
   let d=(a[0]-b[0])**2+(a[2]-b[2])**2,e=(b[0]-c[0])**2+(b[2]-c[2])**2,f=(c[0]-a[0])**2+(c[2]-a[2])**2
-  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),rail=!bank&&nearRailway(cx,cz,0)&&banked(heights,cx-8,cz-8,16),fine=!bank&&(rail||!!heights.relief?.uneven(cx-1,cz-1,true))
+  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),rail=!bank&&nearRailway(cx,cz,0)&&banked(heights,cx,cz),fine=!bank&&(rail||!!heights.relief?.uneven(cx-1,cz-1,true))
   if(depth<(bank?18:fine?14:10)&&Math.max(d,e,f)>(edge?2:bank?3:fine?12:121)){
     if(e>d&&e>f){const v=a;a=b;b=c;c=v}
     else if(f>d){const v=c;c=b;b=a;a=v}
@@ -288,10 +288,10 @@ function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
 }
 /** One triangle of ground, parted at the walls and edges of the railway bank. */
 function carved(a:P,b:P,c:P,type:number,heights:Heights,m:Builder){
-  const y=(p:[number,number],side:number):P=>[p[0],heights.at(p[0],p[1],side)+CURB,p[1]]
-  carve([[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]],(x,z)=>heights.at(x,z,1),(p,q,r,side)=>{
+  const lift=([x,y,z]:P):P=>[x,y+CURB,z]
+  carve([a,b,c],(x,z,side)=>heights.at(x,z,side),(p,q,r,side)=>{
     const k=m.size
-    m.tri(y(p,side),y(q,side),y(r,side),0xffffff,type,UP)
+    m.tri(lift(p),lift(q),lift(r),0xffffff,type,UP)
     for(let i=0;i<3;i++)sides.set(k+i,side)
   })
 }

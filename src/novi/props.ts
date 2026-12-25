@@ -380,7 +380,7 @@ export function furnish(site:Site,out:Loose){
         const street=roads.snap(x+nx*22,z+nz*22,46,undefined,true)
         if(l>8.4&&top>13&&open(8)&&open(16)&&street&&chance<.45&&painted.length<3&&!painted.some(p=>Math.hypot(p.x-x,p.z-z)<120)&&
           // Not where a tree would hide it from everyone.
-          ![4,9,14,19].some(d=>[...site.walls.within(x+nx*d,z+nz*d,6)].some(c=>c.kind==='pole'&&String(c.id).startsWith('tree')&&Math.hypot(c.x-x-nx*d,c.z-z-nz*d)<l*.45))){
+          ![4,9,14,19].some(d=>[...site.walls.within(x+nx*d,z+nz*d,6)].some(c=>c.kind==='pole'&&/^(novi-|city-)?tree/.test(String(c.id))&&Math.hypot(c.x-x-nx*d,c.z-z-nz*d)<l*.45))){
           const W=Math.min(l-.7,(top-1)/1.6),H=W*1.6,low=Math.min(top-H-.3,5.2)
           f.picture([W/2,low,-.09],[-W/2,low,-.09],H,murals[(Math.abs(Math.round(x))+painted.length)%4])
           painted.push({x,z});tally('murals',1,x,z);continue

@@ -1,4 +1,4 @@
-import type {Roads} from '../geo'
+import {mix,type Roads} from '../geo'
 import {SpanModel,stick,tracks} from './model'
 
 export function oldRail(roads:Roads){
@@ -66,18 +66,28 @@ export function newRail(roads:Roads){
   // Follow the actual curving approaches, simplifying only short OSM chords.
   const via=[[[-2783,680],[-2693,710],[-2351,803],[-2243,843],[-2147,893],[-2073,945],[-2039,973]],
     [[-1665,1328],[-1521,1466],[-1480,1500],[-1420,1549],[-1362,1580],[-1294,1602],[-1197,1631]]]
-  for(const path of via)for(let i=1;i<path.length;i++){
-    const [x,z]=path[i-1],[u,v]=path[i]
-    const q=new SpanModel(roads,x,z,u,v,[],'Approach',()=>89.1)
-    q.body=b;q.detail=f
-    q.slab(-1,q.length+1,5.94,2.26,0x8b918f)
-    for(let d=0;d<q.length;d+=58)q.pier(d,7.7,2.86,-2.22)
-    for(const k of [-1,1]){
-      q.rail(f,0,q.length,k*2.2,.089,.145,0x534b43)
-      q.rail(f,0,q.length,k*4.76,6.11,.051,0x516163)
-      for(let d=0;d<q.length;d+=38){
-        q.box(f,d,k*4.83,3.41,.17,7,.17,0x5d635f)
-        q.box(f,d,k*3.72,6.13,2.28,.13,.18,0x656c68)
+  for(const path of via){
+    let from=0
+    const total=path===via[0]?path.reduce((n,p,i)=>i?n+Math.hypot(p[0]-path[i-1][0],p[1]-path[i-1][1]):0,0):0
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[u,v]=path[i],start=from
+      from+=Math.hypot(u-x,v-z)
+      // From the station the line passes about five metres over Jurija Gagarina
+      // and climbs at under one percent to the bridge.
+      const q=new SpanModel(roads,x,z,u,v,[],'Approach',d=>total?mix(82.4,89.1,Math.min(1,Math.max(0,(start+d)/total))):89.1)
+      q.body=b;q.detail=f
+      q.slab(-1,q.length+1,5.94,2.26,0x8b918f)
+      // Above Jurija Gagarina, which it crosses at a flat angle, the line stands
+      // on pairs of square piers. Those that would stand in a lane are left out.
+      if(path===via[0]&&i<3)for(let d=0;d<q.length;d+=25)for(const k of [-3.9,3.9])q.pier(d,1.6,1.6,-2.22,0x8f8a7f,false,k)
+      else for(let d=0;d<q.length;d+=58)q.pier(d,7.7,2.86,-2.22)
+      for(const k of [-1,1]){
+        q.rail(f,0,q.length,k*2.2,.089,.145,0x534b43)
+        q.rail(f,0,q.length,k*4.76,6.11,.051,0x516163)
+        for(let d=0;d<q.length;d+=38){
+          q.box(f,d,k*4.83,3.41,.17,7,.17,0x5d635f)
+          q.box(f,d,k*3.72,6.13,2.28,.13,.18,0x656c68)
+        }
       }
     }
   }
