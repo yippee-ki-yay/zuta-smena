@@ -13,14 +13,18 @@ const narodna=[
   {name:'Kum na saslušanju',url:'./audio/radio/folk/kum.mp3'},
   {name:'Svadba pod istragom',url:'./audio/radio/folk/svadba.mp3'},
   {name:'Crna limuzina',url:'./audio/radio/folk/limuzina.mp3'},
-  {name:'Povratak u varoš',url:'./audio/radio/folk/povratak.mp3'}
+  {name:'Povratak u varoš',url:'./audio/radio/folk/povratak.mp3'},
+  {name:'Zlatni zub',url:'./audio/radio/folk/zlatni-zub.mp3'},
+  {name:'Harmonikaš ćuti',url:'./audio/radio/folk/harmonikas.mp3'}
 ]
 const turbo=[
   {name:'Dok grad spava',url:'./audio/radio/turbo/dzip.mp3'},
   {name:'Nedostupan',url:'./audio/radio/turbo/nedostupan.mp3'},
   {name:'Kraljica splava',url:'./audio/radio/turbo/kraljica.mp3'},
   {name:'Lažno ime',url:'./audio/radio/turbo/lazno-ime.mp3'},
-  {name:'Razglednica s mora',url:'./audio/radio/turbo/razglednica.mp3'}
+  {name:'Razglednica s mora',url:'./audio/radio/turbo/razglednica.mp3'},
+  {name:'Tetovaža',url:'./audio/radio/turbo/tetovaza.mp3'},
+  {name:'Sve na crveno',url:'./audio/radio/turbo/crveno.mp3'}
 ]
 const rap=[
   {name:'Između blokova',url:'./audio/radio/rap/blokovi.mp3'},
@@ -28,7 +32,9 @@ const rap=[
   {name:'Čist posao',url:'./audio/radio/rap/cist-posao.mp3'},
   // Its own title, Noćna vožnja, is already on the cassette.
   {name:'Treća smena',url:'./audio/radio/rap/nocna-voznja.mp3'},
-  {name:'Dva brata',url:'./audio/radio/rap/dva-brata.mp3'}
+  {name:'Dva brata',url:'./audio/radio/rap/dva-brata.mp3'},
+  {name:'Baka sa prozora',url:'./audio/radio/rap/baka.mp3'},
+  {name:'Po propisima',url:'./audio/radio/rap/propisi.mp3'}
 ]
 type Track=typeof tape[number]
 /** Bands served with the game, and how each reads in the panel and on the dashboard. */

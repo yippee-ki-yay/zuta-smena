@@ -147,7 +147,7 @@ The radio is on when a shift starts, tuned to **Turbo**. Press **V** to open it.
 | [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
 | [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
 
-The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries five sung folk songs, and Turbo and Rap have five songs each. Those fifteen have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you start driving.
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries seven sung folk songs, and Turbo and Rap have seven songs each. Those twenty-one have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you start driving.
 
 ## Night traffic
 

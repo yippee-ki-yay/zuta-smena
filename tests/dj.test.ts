@@ -13,7 +13,7 @@ const songs:Record<Hosted,string[]>={
 }
 
 test('every song, greeting and piece of banter has a recorded clip',()=>{
-  assert.deepEqual(bands.map(b=>songs[b].length),[8,5,5])
+  assert.deepEqual(bands.map(b=>songs[b].length),[10,7,7])
   for(const band of bands){
     const p=new Presenter()
     p.opening(band,songs[band][0],false)
