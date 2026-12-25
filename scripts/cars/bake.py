@@ -3,7 +3,7 @@ from core import *
 from mathutils import geometry
 from mathutils.bvhtree import BVHTree
 
-CLEAR = {'DoorGlass', 'Glass', 'Lens', 'Mirrors', 'DoorMirrors', 'Headlamps', 'TaxiLamp', 'Reverse', 'Stop', 'Dials', 'SignalL', 'SignalR'}
+CLEAR = {'DoorGlass', 'Glass', 'Lens', 'Mirrors', 'DoorMirrors', 'Headlamps', 'TaxiLamp', 'Reverse', 'Stop', 'Dials', 'Ambient', 'SignalL', 'SignalR'}
 INDOORS = {'Cabin', 'Seatcloth', 'DoorCabin', 'Gearstick', 'Tuning', 'Volume', 'Steering', 'HornPad', 'Dipper', 'Hazard',
            'Handbrake', 'Stalk', 'Key'}
 OUTDOORS = {'Lacquer', 'DoorLacquer', 'Rubber', 'DoorRubber', 'Chrome', 'DoorChrome', 'WheelFR'}
@@ -33,7 +33,7 @@ def occlude(parts):
                 n = geometry.normal([part.verts[k] for k in f])
                 for k in f:
                     normals[k] += n
-        strength = .74 if indoor else .62
+        strength = .62
         cache = {}
         for k, (pos, n) in enumerate(zip(part.verts, normals)):
             n = part.normals[k] or n
@@ -43,7 +43,8 @@ def occlude(parts):
             key = tuple(round(v*600) for v in (*pos, *n))
             if key not in cache:
                 q = n.to_track_quat('Z', 'Y')
-                start = pos+n*.0015
+                # Tape, badges and gaps lie on the paint and must not shade it.
+                start = pos+n*(.0070 if part.name.endswith('Lacquer') else .0015)
                 hit = 0
                 for v in disk:
                     r = tree.ray_cast(start, q@v, reach)
@@ -51,6 +52,6 @@ def occlude(parts):
                         hit += (1.-r[3]/reach)**1.5
                 f = 1.-strength*hit/samples
                 if indoor:
-                    f *= min(1., .56+max(0., pos.y-.324)*.80)
+                    f *= min(1., .62+max(0., pos.y-.324)*.95)
                 cache[key] = f
             part.colors[k] = tuple(c*cache[key] for c in part.colors[k])

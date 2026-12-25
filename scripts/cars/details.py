@@ -129,8 +129,11 @@ class Ends:
         """Red cover standing a little proud, with a black gasket round it."""
         sh = self.shell
         if dark:
-            self.panel(sh.trim, self.stern, inset(poly, -.005), '0b0b0d', .0008, .002, pair)
-        self.panel(part or sh.stop, self.stern, poly, color, lift, rim, pair, rimcolor=shade(color, .5))
+            with sh.trim.made_of(PIANO):
+                self.panel(sh.trim, self.stern, inset(poly, -.006), '0b0b0d', .0022, .006, pair, step=.03)
+        self.panel(part or sh.stop, self.stern, poly, color, lift, rim, pair, rimcolor=shade(color, .5), step=.03)
+        # The clear cover stands over the guides and catches the sky.
+        self.panel(sh.lens, self.stern, inset(poly, .003), 'dfe8ec', lift+.0072, .006, pair, step=.035)
 
     def exhaust(self, x, y, w, h, z=None, look='c9cacb', pair=True, side=None):
         """A trim tip let into the lower edge of the bumper."""

@@ -66,7 +66,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | C | Switch between the driver's seat and chase view |
 | Shift + C | See the driver while stopped. Drag to look around him. Press C or move off to return. |
 | Mouse drag, Z, B, Y | Hold a mouse button and drag to look around, recenter, look back or glance down at the console. A plain click presses what is under the pointer and never moves the view. |
-| 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. |
+| 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. **E** reaches the higher gears of the other cars. |
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
 | Space | Handbrake |
 | Backspace | Skip an offer or cancel an active ride |
@@ -120,18 +120,22 @@ On Patch, a signed-in player's shift is also saved to their Patch account and fo
 
 Žika takes the car you drive as part of the price: 60% of what it costs new, less up to half of that for damage. The parts move over to the next car. Trading down pays the difference back. A car bought after the save is lost by starting over. Cars cannot be changed with a rider on board.
 
-| Car | Class | Price in RSD | Fares | Tip chance | 0–100 km/h | Top speed |
-| --- | --- | --- | --- | --- | --- | --- |
-| Yugo 45 | Classic | 2,500 | | | 17 s | 142 km/h |
-| Škoda Octavia, first series | Classic | 6,500 | +5% | +2% | 14 s | 161 km/h |
-| Citroën C4 Cactus | City | 8,500 | +8% | +4% | 13 s | 164 km/h |
-| Peugeot 408 | City | 12,000 | +13% | +6% | 11 s | 178 km/h |
-| Toyota RAV4 | Comfort | 18,000 | +20% | +8% | 10 s | 177 km/h |
-| Alfa Romeo Giulia | Comfort | 22,000 | +22% | +10% | 9 s | 190 km/h |
-| Audi A6 | Premium | 32,000 | +33% | +16% | 9 s | 194 km/h |
-| Mercedes-Benz E-Class | Premium | 36,000 | +40% | +20% | 9 s | 194 km/h |
+| Car | Class | Price in RSD | Fares | Tip chance | 0–100 km/h | Top speed | Gears |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Yugo 45 | Classic | 2,500 | | | 17 s | 142 km/h | 4 |
+| Škoda Octavia, first series | Classic | 6,500 | +5% | +2% | 14 s | 157 km/h | 5 |
+| Citroën C4 Cactus | City | 8,500 | +8% | +4% | 13 s | 160 km/h | 5 |
+| Peugeot 408 | City | 12,000 | +13% | +6% | 11 s | 182 km/h | 8 |
+| Toyota RAV4 | Comfort | 18,000 | +20% | +8% | 10 s | 180 km/h | 6 |
+| Alfa Romeo Giulia | Comfort | 22,000 | +22% | +10% | 9 s | 197 km/h | 8 |
+| Audi A6 | Premium | 32,000 | +33% | +16% | 9 s | 199 km/h | 7 |
+| Mercedes-Benz E-Class | Premium | 36,000 | +40% | +20% | 9 s | 198 km/h | 9 |
 
-The bigger cars also brake harder, hold more fuel and take more damage. The RAV4 and the Cactus shrug off kerbs and potholes. `scripts/cars` models all seven in Blender, and `src/cars` fits them to the game.
+The bigger cars also brake harder, hold more fuel and take more damage. The RAV4 and the Cactus shrug off kerbs and potholes. Each has its own cabin: a cloth and plastic dash with round clocks in the Octavia, leather straps and a travel trunk in the Cactus, two deep tubes and red hide in the Giulia, two touch screens and grey oak in the A6, and one wide screen over walnut and quilted leather in the E-Class. The instruments, displays, seats and steering wheels are different in every car.
+
+Every car has its own gearbox too, from the Yugo's four gears to nine in the E-Class. In automatic, the cars from the yard change up early when the driver eases off and drop a gear or two when the pedal goes down. In manual, keys **1** to **4** pick the lower gears and **E** and **Q** reach the rest.
+
+`scripts/cars` models all seven in Blender, with the cabins in `interiors.py`, and `src/cars` fits them to the game and draws their displays.
 
 ## Narodna radio
 
@@ -199,7 +203,7 @@ On a phone or tablet the game first says that it plays best on a computer, once 
 
 **W** and **S** build pedal pressure gradually. Keyboard and touch braking include a threshold assist. With a standard gamepad, use the left stick, right and left triggers, D-pad up and down to shift, and the bottom face button for the handbrake. Full trigger pressure can lock the wheels. Supported controllers can vibrate on a shift, skid, bump or impact. Switching to the keyboard or enabling reduced motion turns that feedback off.
 
-The gearbox starts in automatic. Hold **S** to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
+The gearbox starts in automatic. Hold **S** to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The Yugo's four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
 
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 

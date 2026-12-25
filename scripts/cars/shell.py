@@ -69,21 +69,33 @@ class Shell:
             for i in creases:
                 for off in (-.016, 0, .016):
                     out.append([(s, c._sample(c.lines[i][0], s)+off) for s in c.lattice(s0, s1)])
+            for line, k in c.strakes:
+                a, b, _ = k['fade']
+                for off in (-1.6*k['down'], -.5*k['down'], 0, .5*k['up'], 1.6*k['up']):
+                    out.append([(s, line(c._sample(c.pz, s))+off) for s in c.lattice(s0, s1, .04) if a < c._sample(c.pz, s) < b])
+            out = [run for run in out if len(run) > 1]
             return out
+        def bends(q):
+            """Corners a fold makes in the upright edge between two pieces, so that both have the same."""
+            z, ys = c._sample(c.pz, q), []
+            for line, k in c.strakes:
+                if k['fade'][0] < z < k['fade'][1]:
+                    ys += [line(z)+off for off in (-1.6*k['down'], -.5*k['down'], 0, .5*k['up'], 1.6*k['up'])]
+            return [y for y in sorted(ys) if c.low(q)+.02 < y < c.top(q)-.02]
         # Nose, from arch to arch, with the holes for lamps and grilles.
         self.nose = c.S(z0)
         n = self.nose
         front = [(-s, y) for s, y in reversed(self.edge_top(0, n))]+self.edge_top(0, n)[1:]
         low = [(-s, y) for s, y in reversed(self.edge_low(0, n))]+self.edge_low(0, n)[1:]
         self.front_holes, self.rear_holes = self.holes(spec['front']), self.holes(spec['rear'], True)
-        patch(self.paint, c.side, low+front[::-1], self.front_holes, .055, self.side_tone, rim=.035,
+        patch(self.paint, c.side, low+[(n, y) for y in bends(n)]+front[::-1]+[(-n, y) for y in reversed(bends(n))], self.front_holes, .055, self.side_tone, rim=.035,
               rims='h', rimcolor='1a1a1c')
         t0, t1 = c.S(z1), 2*c.L-c.S(z1)
         def tail(edge):
             half = edge(t0, c.L)
             return half+[(2*c.L-s, y) for s, y in reversed(half[:-1])]
         self.tail = t0
-        patch(self.paint, c.side, tail(self.edge_low)+tail(self.edge_top)[::-1], self.rear_holes, .055,
+        patch(self.paint, c.side, tail(self.edge_low)+[(2*c.L-t0, y) for y in bends(t0)]+tail(self.edge_top)[::-1]+[(t0, y) for y in reversed(bends(t0))], self.rear_holes, .055,
               self.side_tone, rim=.03, rims='h', rimcolor='1a1a1c')
         yd = self.yd = lambda s: c.low(s)+spec.get('rocker', .085)
         sa, sb = c.S(c.A), c.S(c.B)
@@ -92,7 +104,7 @@ class Shell:
             fender = self.on_skin(fa[1:])
             fender += self.edge_low(c.S(fa[-1][0]), sa)[1:]
             fender += [(sa, c.top(sa))]+self.edge_top(n, sa)[::-1][1:]
-            fender += [(n, c.low(n)), (c.S(fa[0][0]), c.low(n))]
+            fender += [(n, y) for y in reversed(bends(n))]+[(n, c.low(n)), (c.S(fa[0][0]), c.low(n))]
             patch(self.paint, c.side, tidy(fender), (), .06, self.side_tone, side=side, lines=lines(n, sa))
             low = self.edge_low(sa, sb)
             shelf = [(s, yd(s)) for s, _ in low]
@@ -103,7 +115,7 @@ class Shell:
             self.door(False)
             ra = self.arch(c.wb)
             quarter = self.edge_low(sb, c.S(ra[0][0]))+self.on_skin(ra[1:])
-            quarter += [(t0, c.low(t0))]+self.edge_top(sb, t0)[::-1]+[(sb, c.low(sb))]
+            quarter += [(t0, c.low(t0))]+[(t0, y) for y in bends(t0)]+self.edge_top(sb, t0)[::-1]+[(sb, c.low(sb))]
             patch(self.paint, c.side, tidy(quarter), (), .06, self.side_tone, side=side, lines=lines(sb, t0))
             self.wheel_house(side, 0)
             self.wheel_house(side, c.wb)
@@ -178,9 +190,12 @@ class Shell:
                                  (s*.30, c.r-c.lift-.05, z+.14)], .022, '262628')
                 tube(self.trim, [(s*(c.track-.14), c.r-c.lift, z+.03), (s*.52, c.r-c.lift+.33, z+.03)], .034, '151517')
 
-    def seam(self, path, side=1, surf=None, w=.0052, col=GAP, lift=.0004):
-        bead(self.trim, surf or self.car.side, path, w, .0008, col, side, lift=lift,
-             profile=[(-1, 0), (0, 1), (1, 0)])
+    def seam(self, path, side=1, surf=None, w=.0046, col=GAP, lift=.0003, lip=False):
+        """A gap between two panels. It stands far enough off the skin to clear the flats of the mesh."""
+        surf = surf or self.car.side
+        if lip:
+            bead(self.paint, surf, path, w*3.1, .0014, shade(WHITE, .96), side, lift=lift, profile=[(-1, 0), (-.36, 1), (.36, 1), (1, 0)])
+        bead(self.trim, surf, path, w, .0005, col, side, lift=lift+.0024, profile=[(-1, 0), (0, 1), (1, 0)])
 
     def shuts(self, side):
         """Gaps round both doors, the bumpers and the fuel flap."""
@@ -188,7 +203,7 @@ class Shell:
         sa, sb = c.S(c.A), c.S(c.B)
         self.door(side > 0)
         for s in (sa+.003, sb-.003):
-            self.seam(densify([(s, self.yd(s)), (s, c.top(s))], .05, False), side)
+            self.seam(densify([(s, self.yd(s)), (s, c.top(s))], .02, False), side)
         self.seam([(s, self.yd(s)+.002) for s in c.lattice(sa+.003, sb-.003)], side)
         self.door(False)
         # The rear door follows the wheel arch down to the sill.
@@ -202,7 +217,7 @@ class Shell:
         path += [(c.wb-r*cos(t), c.r+r*sin(t)) for t in steps(10, t0-.05, .32)]
         ze, ye = path[-1]
         path += [(ze-.02, mix(ye, self.yd(c.S(ze)), .5)), (ze-.045, self.yd(c.S(ze))+.012), (ze-.075, self.yd(c.S(ze))+.002)]
-        self.seam(self.on_skin(spline(path, 3)), side)
+        self.seam(densify(self.on_skin(spline(path, 3)), .025, False), side)
         self.seam([(s, self.yd(s)+.002) for s in c.lattice(sb, c.S(ze-.075))], side)
         # Wing to bumper joints.
         for line in spec.get('bumper_seams', []):
@@ -266,7 +281,7 @@ class Shell:
         zs = steps(24, cut.get('from', right[0][1]+.10), right[-1][1]-.03)
         for side in (-1, 1):
             line = [(c.hood.edge(z)[1]-inset_*smooth(zs[0]-.02, zs[0]+.2, z)-cut.get('taper', 0.)*smooth(zs[0]+.4, zs[-1], z), z) for z in zs]
-            bead(self.trim, c.hood, line, .005, .0008, GAP, side, lift=.0004, profile=[(-1, 0), (0, 1), (1, 0)])
+            self.seam(line, side, c.hood)
         # Boot lid, or the narrow deck of a hatchback.
         s0 = c.S(knots[-1][0][0])
         rimline = [c.road(c.rim(s)) for s, _ in self.edge_top(s0, c.L)]
@@ -291,7 +306,7 @@ class Shell:
             zs = steps(12, right[0][1]+.02, right[-1][1]-.10)
             for side in (-1, 1):
                 line = [(c.deck.edge(z)[1]-lid['in'], z) for z in zs]
-                bead(self.trim, c.deck, line, .005, .0008, GAP, side, lift=.0004, profile=[(-1, 0), (0, 1), (1, 0)])
+                self.seam(line, side, c.deck)
 
     # --- glasshouse ---
     def dlo(self):
@@ -343,7 +358,8 @@ class Shell:
                 hole = [pane[i] for i in own if i in pane]
                 dark = clip(dlo, 1, 0, B) if own[0] == 2 else clip(dlo, -1, 0, -B)
                 patch(self.paint, c.pane, poly, [inset(dark, .0006)], .07, WHITE, side=side)
-                patch(self.trim, c.pane, dark, hole, .07, GLOSS, .0008, .02, BLACK, side)
+                with self.trim.made_of(PIANO):
+                    patch(self.trim, c.pane, dark, hole, .07, GLOSS, .0008, .02, BLACK, side)
                 for i in own:
                     if i in pane:
                         self.window(i, pane[i], side)
@@ -443,7 +459,8 @@ class Shell:
             clear = soften(inset(hole, pad[0]), .05, 6, .5)
             if name == 'front':
                 clear = soften(quad(.07, k0-.05, .90, .885, .05), .05, 5, .5)
-            patch(self.trim, c.upper, hole, [clear], .06, GLOSS, -.0015)
+            with self.trim.made_of(PIANO):
+                patch(self.trim, c.upper, hole, [clear], .06, GLOSS, -.0015)
             patch(self.trim, c.upper, hole, [clear], .07, '141416', -.008, back=True)
             xs, ys = [p[0] for p in clear], [p[1] for p in clear]
             x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)

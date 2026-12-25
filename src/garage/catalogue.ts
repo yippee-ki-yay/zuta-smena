@@ -43,6 +43,8 @@ export interface Perks{
   /** What only another car changes: air resistance, gearing and brakes against 1. */
   drag:number
   gearing:number
+  /** Forward gears. The Yugo has four, and another car names what it has on top. */
+  gears:number
   brakes:number
   /** An engine that keeps the front tyres from spinning. */
   traction:number
@@ -193,28 +195,30 @@ export const cars:readonly (Item&{car:CarId})[]=[
   {id:'car-yugo',car:'yugo',category:'cars',angle:'car',class:'Classic',name:'Yugo 45',local:'Zastava Yugo 45',price:2500,
     about:'The one it all started with. Nobody has ever stolen one twice.'},
   {id:'car-octavia',car:'octavia',category:'cars',angle:'car',class:'Classic',name:'Škoda Octavia',local:'Škoda Oktavija, prva serija',price:6500,
-    perks:{fare:.05,tips:.02,torque:.25,gearing:.96,drag:.92,grip:.04,brakes:1.08,antiRoll:1.15,armour:.1,tank:18},
+    perks:{fare:.05,tips:.02,torque:.25,gearing:.96,gears:1,drag:.92,grip:.04,brakes:1.08,antiRoll:1.15,armour:.1,tank:18},
     about:'Half the rank at the bus station drives one. 480,000 km, first owner, so he says.'},
   {id:'car-cactus',car:'cactus',category:'cars',angle:'car',class:'City',name:'Citroën C4 Cactus',local:'Citroën C4 Cactus',price:8500,
-    perks:{fare:.08,tips:.04,torque:.35,gearing:.94,drag:.94,grip:.05,brakes:1.12,rough:.3,spring:.85,armour:.35,tank:13,traction:1},
+    perks:{fare:.08,tips:.04,torque:.35,gearing:.94,gears:1,drag:.94,grip:.05,brakes:1.12,rough:.3,spring:.85,armour:.35,tank:13,traction:1},
     about:'Air cushions on the doors, for Belgrade parking. Rides over tram tracks like a sofa.'},
   {id:'car-p408',car:'p408',category:'cars',angle:'car',class:'City',name:'Peugeot 408',local:'Peugeot 408 fastback',price:12000,
-    perks:{fare:.13,tips:.06,torque:.6,gearing:.9,drag:.84,grip:.09,steer:.03,brakes:1.17,shift:.7,antiRoll:1.25,armour:.2,tank:20,traction:1},
+    perks:{fare:.13,tips:.06,torque:.6,gearing:.9,gears:4,drag:.84,grip:.09,steer:.03,brakes:1.17,shift:.7,antiRoll:1.25,armour:.2,tank:20,traction:1},
     about:'Claws in front, claws behind. Riders ask if it is electric. Say yes.'},
   {id:'car-rav4',car:'rav4',category:'cars',angle:'car',class:'Comfort',name:'Toyota RAV4',local:'Toyota RAV4 hibrid',price:18000,
-    perks:{fare:.2,tips:.08,torque:.7,gearing:.9,drag:.96,grip:.08,wet:.7,brakes:1.17,rough:.5,shift:.5,antiRoll:1.2,armour:.5,tank:23,traction:1},
+    perks:{fare:.2,tips:.08,torque:.7,gearing:.9,gears:2,drag:.96,grip:.08,wet:.7,brakes:1.17,rough:.5,shift:.5,antiRoll:1.2,armour:.5,tank:23,traction:1},
     about:'Kerbs, cobbles, Karaburma after rain. It does not notice any of them.'},
   {id:'car-giulia',car:'giulia',category:'cars',angle:'car',class:'Comfort',name:'Alfa Romeo Giulia',local:'Alfa Romeo Giulia',price:22000,
-    perks:{fare:.22,tips:.1,torque:1.15,gearing:.85,drag:.8,grip:.17,steer:.08,brakes:1.28,shift:.45,antiRoll:1.6,armour:.25,tank:26,traction:1},
+    perks:{fare:.22,tips:.1,torque:1.15,gearing:.85,gears:4,drag:.86,grip:.17,steer:.08,brakes:1.28,shift:.45,antiRoll:1.6,armour:.25,tank:26,traction:1},
     about:'You will take the long way round Kalemegdan just to hear it. The rider pays by the metre.'},
   {id:'car-a6',car:'a6',category:'cars',angle:'car',class:'Premium',name:'Audi A6',local:'Audi A6',price:32000,
-    perks:{fare:.33,tips:.16,torque:1.1,gearing:.83,drag:.76,grip:.15,wet:.75,brakes:1.28,shift:.4,antiRoll:1.45,armour:.35,tank:41,traction:1},
+    perks:{fare:.33,tips:.16,torque:1.1,gearing:.83,gears:3,drag:.85,grip:.15,wet:.75,brakes:1.28,shift:.4,antiRoll:1.45,armour:.35,tank:41,traction:1},
     about:'Government plates used to be on it. Do not look in the glovebox.'},
   {id:'car-eclass',car:'eclass',category:'cars',angle:'car',class:'Premium',name:'Mercedes-Benz E-Class',local:'Mercedes E-klasa',price:36000,
-    perks:{fare:.4,tips:.2,torque:1.05,gearing:.83,drag:.74,grip:.14,rolling:.85,brakes:1.28,shift:.4,antiRoll:1.35,armour:.45,tank:34,traction:1},
+    perks:{fare:.4,tips:.2,torque:1.05,gearing:.83,gears:5,drag:.88,grip:.14,rolling:.85,brakes:1.28,shift:.4,antiRoll:1.35,armour:.45,tank:34,traction:1},
     about:'The taxi every other taxi wants to be. Riders sit in the back and lower their voices.'}
 ]
 export const carOf=(id:string)=>cars.find(c=>c.car===id)
+/** Forward gears of a car. */
+export const gearsOf=(id:string)=>4+(carOf(id)?.perks?.gears??0)
 /** Everything on the shelves, for the shop window. */
 export const catalogue:readonly Item[]=[...cars,...items]
 /** What Žika gives for a car, in perfect condition. */
@@ -226,7 +230,7 @@ const multiplied=['wet','rolling','shift','antiRoll','spring','drag','gearing','
 export const bestChance=.9
 export function perksOf(fitted:readonly string[],car='yugo'):Perks{
   const sum:Perks={tips:0,grip:1,wet:1,rolling:1,steer:1,shift:1,torque:1,downforce:0,antiRoll:1,spring:1,rough:0,lift:0,armour:0,nitro:0,tank:0,cheaper:0,
-    drag:1,gearing:1,brakes:1,traction:0,fare:0}
+    drag:1,gearing:1,gears:4,brakes:1,traction:0,fare:0}
   for(const p of [carOf(car)?.perks,...fitted.map(id=>itemOf(id)?.perks)]){
     if(!p)continue
     for(const [k,v] of Object.entries(p) as [keyof Perks,number][]){
@@ -251,7 +255,7 @@ export function setupOf(p:Perks,rakija=false,coffee=false):Setup{
     // between a keener engine and a slipperier car.
     torque:p.torque*(rakija?1.25:1),drag:p.drag*(rakija?.82:1),
     downforce:p.downforce,antiRoll:p.antiRoll,spring:p.spring,rough:Math.min(.8,p.rough),
-    gearing:p.gearing,brakes:p.brakes,traction:p.traction}
+    gearing:p.gearing,gears:p.gears,brakes:p.brakes,traction:p.traction}
 }
 
 const pct=(n:number)=>Math.round(n*100)+'%'
@@ -263,7 +267,7 @@ export function perkLabels(item:Item):string[]{
   if(item.car){
     const p=item.perks
     if(!p)return ['Where everyone starts']
-    return ['+'+pct(p.fare!)+' fares','+'+pct(p.tips!)+' tips','+'+pct(p.torque!)+' pull']
+    return ['+'+pct(p.fare!)+' fares','+'+pct(p.tips!)+' tips','+'+pct(p.torque!)+' pull',gearsOf(item.car)+' gears']
   }
   const p=item.perks??{},out:string[]=[]
   if(p.tips)out.push('+'+pct(p.tips)+' tip chance')

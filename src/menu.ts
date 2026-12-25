@@ -22,7 +22,7 @@ const driving=[
  ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Settings','Esc','P']
 ]
 const extraKeys=[
- ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
+ ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Higher gears','E'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
  ['Šljivovica, coffee','5','6'],['Ratluk for the rider','7'],['Blue light','8'],
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
  ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']

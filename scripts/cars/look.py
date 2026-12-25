@@ -5,6 +5,9 @@ from mathutils import Vector
 from core import xyz, rgb
 
 
+CLOCK_X = -.345
+
+
 def stills(car, name, folder, views=None):
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_EEVEE'
@@ -72,6 +75,7 @@ def stills(car, name, folder, views=None):
         'wheel': ((1.9, .52, car.fa-.75), (.8, .30, car.fa), 34), 'glance': ((-.344, 1.105, .232), (-1.0, .95, -.45), 60),
         'deck': ((1.25, 1.75, car.L*0+mid+3.1), (.25, .95, mid+1.9), 40), 'door': ((2.2, 1.3, 1.6), (.7, .7, -.1), 50),
         'back': ((0, 1.25, -.35), (0, .75, 1.4), 80),
+        'dash': ((.05, 1.12, .28), (.06, .70, -.55), 78), 'rider': ((.30, 1.15, 1.05), (-.05, .78, -.4), 80), 'clocks': ((CLOCK_X, .93, .05), (CLOCK_X, .765, -.42), 46),
     }
     for key in views or ['front', 'rear', 'side']:
         eye, aim, fov = shots[key]

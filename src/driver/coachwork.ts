@@ -216,12 +216,12 @@ export function dressCoachwork(parts:Iterable<Part>,shape:Shape=yugo){
     }else if(name==='Chrome'||name==='Mirrors'){
       mat.metalness=name==='Chrome'?.845:.97
       mat.roughness=name==='Chrome'?.241:.096
-      coat(mat,'chrome',{wet:true})
+      coat(mat,'chrome',{wet:true,...other&&{coord,finish:own.satin,...fit}})
     }else if(name==='Rubber'||name.startsWith('Wiper')){
       mat.roughness=.642
       mat.metalness=.018
       if(mesh.name==='Rubber')illuminateBumper(mat,material('Headlamps'),material('Stop'),other?own.bumper:undefined)
-      coat(mat,'rubber',{wet:true,coord,exposure:name==='Rubber'?shelter:undefined,...fit})
+      coat(mat,'rubber',{wet:true,coord,exposure:name==='Rubber'?shelter:undefined,...other&&{finish:own.seals},...fit})
     }else if(name.startsWith('Wheel')){
       coat(mat,'rubber',{
         wet:true,finish:other?own.wheel:wheel,
@@ -242,7 +242,7 @@ export function dressCoachwork(parts:Iterable<Part>,shape:Shape=yugo){
         finish:`metalnessFactor=diffuseColor.g<.15?.018:.79;
           roughnessFactor=(diffuseColor.g<.15?.54:.282)+coatVariation;`
       })
-    }else if(['ArrowL','ArrowR','Speed','Tach','Dials'].includes(name)){
+    }else if(['ArrowL','ArrowR','Speed','Tach','Dials','Ambient'].includes(name)){
       coat(mat,'lens')
     }else if(!['Cabin','Seatcloth','Knees','Gearstick','Steering','HornPad'].includes(name)){
       coat(mat,'vinyl')

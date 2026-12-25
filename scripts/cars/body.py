@@ -22,6 +22,7 @@ class Car:
         self._plan(spec['plan'])
         self.lines = [self._line(l) for l in spec['lines']]
         self.sculpt = g('sculpt')
+        self.strakes = [(Table(k['y']), k) for k in g('strakes', [])]
         self._cache = {}
         self.side = Surface(self.skin, self.outward)
         self.shelf, self.lean, self.bulge = Table(spec['shelf']), spec['lean'], spec['bulge']
@@ -167,7 +168,22 @@ class Car:
         d = .5*f(y)+.25*(f(y-.008)+f(y+.008))
         if self.sculpt:
             d += self.sculpt(self, s, y)
+        if self.strakes:
+            d -= self.pressed(s, y)
         return d
+
+    def pressed(self, s, y):
+        """Folds along the flank: sharp at the line, and gone again a hand further."""
+        z, out = self._sample(self.pz, s), 0.
+        for line, k in self.strakes:
+            a, b, run = k['fade']
+            if not a < z < b:
+                continue
+            q = y-line(z)
+            width = k['up'] if q > 0 else k['down']
+            if abs(q) < width*5:
+                out += k['depth']*smooth(a, a+run, z)*smooth(b, b-run, z)*math.exp(-sqrt(q*q+6e-5)/width)
+        return out
 
     def skin(self, s, y):
         x, z, nx, nz = self.plan(s)

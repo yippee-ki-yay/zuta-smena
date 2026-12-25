@@ -43,6 +43,12 @@ export interface Shape{
   /** A separate boot, and not a tailgate. */
   boot:boolean
   wipers:readonly Sweep[]
+  /** Instruments: the panel, two dials (x, y, radius) in it and the display between them. The Yugo has its own. */
+  cluster?:{look:string;at:readonly number[];size:readonly number[];dials:readonly (readonly number[])[];middle:readonly number[];needle:string}
+  /** Displays elsewhere on the dash. */
+  screens?:readonly {kind:string;at:readonly number[];size:readonly number[];tilt:number;yaw:number}[]
+  /** Colour of the light along the dash and the doors. */
+  ambient?:string|null
 }
 
 /** The Zastava, whose own fittings are written into the game. */

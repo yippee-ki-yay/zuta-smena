@@ -3,9 +3,10 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import * as T from 'three'
 import {cab,chassisOf,measure,perch,rear,shapeOf,top,yugo} from '../src/cars/shape'
-import {cars,perksOf,setupOf,tradeShare} from '../src/garage/catalogue'
+import {cars,gearsOf,perksOf,setupOf,tradeShare} from '../src/garage/catalogue'
 import {stageFor} from '../src/garage/showroom'
 import {createPhysics} from '../src/physics'
+import type {Gear} from '../src/physics/types'
 import {CabTalk} from '../src/taxi/banter'
 import {merge} from '../src/taxi/cloud'
 import {durability,ShiftBook} from '../src/taxi/ledger'
@@ -30,13 +31,17 @@ test('the yard goes from classics to premium cars, each dearer and better paid t
 
 test('every car has its own model with each part the game moves or lights',()=>{
   const needed='Lacquer Rubber Cabin Chrome Glass Mirrors Lens Stop Reverse Headlamps SignalL SignalR TaxiLamp Wiper0 Wiper1 WheelFL WheelFR WheelRL WheelRR DoorLacquer DoorCabin DoorChrome DoorRubber DoorGlass DoorMirrors Seatcloth Dials Gearstick Tuning Volume Steering HornPad Speed Tach'.split(' ')
+  const dashes=new Set<string>()
   for(const c of bought){
     const file=readFileSync('public/cars/'+c.car+'.glb'),size=file.readUInt32LE(12)
     const names=new Set(JSON.parse(file.toString('utf8',20,20+size)).nodes.map((n:{name:string})=>n.name))
     for(const part of needed)assert.ok(names.has(part),c.car+' '+part)
-    assert.ok(file.length<2.2e6,c.car)
+    assert.ok(file.length<3.2e6,c.car)
     const s=shapeOf(c.car)
     assert.equal(s.id,c.car)
+    // No two cars share a dashboard.
+    assert.ok(s.cluster&&s.screens?.length&&!dashes.has(s.cluster.look),c.car+' instruments')
+    dashes.add(s.cluster.look)
     assert.ok(s.nose<yugo.nose&&s.stern>yugo.stern&&s.half>yugo.half&&s.wheelbase>yugo.wheelbase,c.car)
     // Roof, tail and spoiler follow the body that was modelled.
     assert.ok(Math.abs(top(s,0,.3)-s.roof)<.06,c.car)
@@ -112,6 +117,37 @@ test('every car stands level, and the dearer ones pull harder, stop shorter and 
     if(id!=='eclass')assert.ok(top>last.top&&hundred<last.hundred&&stop<last.stop,id)
     assert.ok(top<200&&hundred>7,id)
     last={top,hundred,stop}
+  }
+})
+
+test('each car has its own gearbox, nine gears in the Mercedes, and shifts it without hunting',async t=>{
+  assert.deepEqual(cars.map(c=>gearsOf(c.car)),[4,5,5,8,6,8,7,9])
+  const flat=()=>({y:0,surface:'road' as const}),pedals={throttle:0,brake:0,steer:0,handbrake:false}
+  for(const id of ['yugo','octavia','rav4','eclass']){
+    const p=await createPhysics(flat,()=>[]),n=gearsOf(id)
+    t.after(()=>p.dispose())
+    p.fit(chassisOf(shapeOf(id)));p.tune(setupOf(perksOf([],id)))
+    // The driver can reach every gear, and none that is not there.
+    p.reset(0,0,0,0,150/3.6)
+    p.setTransmission('manual')
+    assert.equal(p.shift(n as Gear,0),'',id)
+    assert.equal(p.state.gear===n||p.shift(n as Gear,0)==='',true,id)
+    if(n<9)assert.match(p.shift(n+1 as Gear,0),new RegExp(n+' gears'),id)
+    p.setTransmission('auto')
+    // A key tapped to stay near 60 does not send the box up and down.
+    p.reset(0,0,0,0)
+    let shifts=0,last=1
+    for(let i=0;i<60*40;i++){
+      p.step(1/60,{...pedals,digitalPedals:true,throttle:p.state.speed<(i%60<30?58:62)/3.6?1:0})
+      if(p.state.gear!==last){last=p.state.gear;if(i>60*20)shifts++}
+    }
+    assert.ok(shifts<=2,id+' hunts between gears')
+    // Another car's box may have fewer gears than the one it was in.
+    p.reset(0,0,0,0,160/3.6)
+    p.tune(setupOf(perksOf([])))
+    assert.ok(p.state.gear>=1)
+    p.step(1/60,pedals)
+    assert.ok(p.state.gear<=4,id)
   }
 })
 

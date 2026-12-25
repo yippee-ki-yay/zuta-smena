@@ -5,6 +5,7 @@ metres, with the driver, steering wheel and pedals exactly where the Yugo has
 them. That way the arms, the phone, the passengers and the camera fit each car.
 """
 import math
+from contextlib import contextmanager
 from functools import lru_cache
 from math import pi, sin, cos, sqrt
 
@@ -16,6 +17,9 @@ X, Y, Z = (Vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
 ZERO = Vector((0, 0, 0))
 WHITE, RUBBER, BLACK, GAP = 'ffffff', '212126', '111216', '0d0c0e'
 STEEL, SILVER, SHADOW, GLOSS = 'b3b4ae', 'e1e1da', '0c0c0e', '0b0c0f'
+# What a surface is made of, where one mesh has several. src/cars/finish.ts
+# and src/driver/interior.ts read the number back from the first UV component.
+PLAIN, PIANO, METAL, LEATHER, FABRIC, WOOD, PERFORATED, SUEDE = range(8)
 
 
 @lru_cache(None)
@@ -140,9 +144,18 @@ class Part:
         self.name, self.metal, self.rough, self.base, self.pivot = name, metal, rough, base, Vector(pivot)
         self.verts, self.colors, self.normals, self.uvs = [], [], [], []
         self.faces, self.smooth = [], []
+        self.finish = PLAIN
         pieces[name] = self
 
-    def vertex(self, p, col, normal=None, uv=(0., 0.)):
+    @contextmanager
+    def made_of(self, finish):
+        old, self.finish = self.finish, finish
+        yield self
+        self.finish = old
+
+    def vertex(self, p, col, normal=None, uv=None):
+        if uv is None:
+            uv = (self.finish/8, 0.)
         self.verts.append(Vector(p))
         self.colors.append(rgb(col) if isinstance(col, str) else col)
         self.normals.append(normal)
@@ -573,7 +586,7 @@ def patch(part, surf, outer, holes=(), step=.06, color=WHITE, lift=0., rim=0., r
         places.append(p)
         normals.append(n)
         ids.append(part.vertex(p, color(v.x, v.y) if callable(color) else color, None if flatten else n,
-                               uv(v.x, v.y) if uv else (0., 0.)))
+                               uv(v.x, v.y) if uv else None))
     for f in faces:
         cx, cy = sum(verts[i].x for i in f)/3, sum(verts[i].y for i in f)/3
         if not inside(loops[0], cx, cy) or any(inside(h, cx, cy) for h in loops[1:]):

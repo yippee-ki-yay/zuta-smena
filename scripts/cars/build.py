@@ -18,6 +18,7 @@ from core import *
 from body import Car
 from shell import Shell
 from details import Ends, star
+from trim import dress
 from wheels import wheel
 from models import MODELS
 
@@ -41,13 +42,14 @@ shell.sign()
 shell.vinyl()
 if 'extra' in spec:
     spec['extra'](ends)
+dress(ends)
 badge = spec['rim'].get('badge')
 if badge:
     from models import rim_badge
     spec['rim']['badge'] = rim_badge(badge)
 road = wheel(car, spec)
 if not bare:
-    from cabin import furnish
+    from interiors import furnish
     furnish(shell, spec['cabin'])
 
 for name, part in pieces.items():

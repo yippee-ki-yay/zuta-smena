@@ -53,7 +53,7 @@ export type Nearby = (x: number, z: number, radius: number) => readonly Collider
 
 /** Pedals in [0,1], steering in [-1,1] with positive to the right. */
 export type Transmission = 'auto' | 'manual' | 'clutch'
-export type Gear = -1 | 0 | 1 | 2 | 3 | 4
+export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 export interface DriveInput {
   /** Keys and touch buttons can only request zero or full input. */
   digitalSteer?: boolean
@@ -89,13 +89,15 @@ export interface Setup {
   rough: number
   /** Overall gearing. A taller one trades pull for revs. */
   gearing: number
+  /** Forward gears in the box, 4 to 9. */
+  gears: number
   /** Pressure the brakes can put on the discs. */
   brakes: number
   /** An engine that backs off when a front tyre spins, 0 or 1. */
   traction: number
 }
 export const stock: Readonly<Setup> = {
-  grip: 1, wet: 1, rolling: 1, steer: 1, shift: 1, torque: 1, drag: 1, downforce: 0, antiRoll: 1, spring: 1, rough: 0, gearing: 1, brakes: 1, traction: 0,
+  grip: 1, wet: 1, rolling: 1, steer: 1, shift: 1, torque: 1, drag: 1, downforce: 0, antiRoll: 1, spring: 1, rough: 0, gearing: 1, gears: 4, brakes: 1, traction: 0,
 }
 
 /** The outline of a car, in metres from the middle of its axles at road level. */

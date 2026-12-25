@@ -15,8 +15,10 @@ import {Driver} from './driver'
 import {DriverWindow} from './driver/driver-window'
 import {RainGlass} from './wipers'
 import {Kit} from './garage/kit'
+import {gearsOf} from './garage/catalogue'
 import {ownLip} from './cars/lip'
 import {shapeOf,yugo,type Shape} from './cars/shape'
+import {Cluster,dialEnd,lookOf,Screens} from './cars/cluster'
 import {lockFor} from './physics/steering'
 import {gloves} from './driver/anatomy'
 import { roadShadow } from './fleet-shadow'
@@ -147,7 +149,7 @@ function cutLip(part: Part): Part {
 }
 
 const doorParts = ['DoorLacquer','DoorCabin','DoorChrome','DoorRubber','DoorGlass','DoorMirrors']
-const unshaded = ['Seatcloth','Glass','Cabin','DoorGlass','DoorCabin','Steering','Speed','Tach','Dials','Mirrors','Lens']
+const unshaded = ['Seatcloth','Glass','Cabin','DoorGlass','DoorCabin','Steering','Speed','Tach','Dials','Mirrors','Lens','Ambient']
 
 /** One car around the driver: its model, the shaders on it and the parts fitted to it. */
 class Body {
@@ -161,7 +163,8 @@ class Body {
   readonly cracks: Windscreen
   readonly mask: PlateMask
   readonly switches: Switchgear
-  readonly instruments: Instruments
+  readonly instruments: Instruments | Cluster
+  readonly screens?: Screens
   readonly exhaust: Exhaust
   readonly contact: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   readonly mirrors: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>[]
@@ -213,14 +216,16 @@ class Body {
     this.lcd.position.set(0, .462, -.3666)
     this.lcd.name = 'Radio dial'
     root.add(this.lcd)
-    this.instruments = new Instruments(root)
+    this.instruments = stock ? new Instruments(root) : new Cluster(root, shape)
+    if (!stock) this.screens = new Screens(root, shape)
     this.part('Stop').material.emissive.setHex(0xff1004)
     this.part('Headlamps').material.emissive.setHex(stock ? 0xffe6b1 : 0xeef3ff)
     this.part('Reverse').material.emissive.setHex(0xfff5e7)
-    this.part('Dials').material.emissive.setHex(0xffb66b)
+    this.part('Dials').material.emissive.setHex(stock ? 0xffb66b : lookOf(shape).keys)
+    if (shape.ambient) this.parts.get('Ambient')?.material.emissive.set('#' + shape.ambient)
     for (const needle of [this.part('Speed'), this.part('Tach')]) {
-      needle.material.emissive.setHex(0xff3615)
-      needle.material.emissiveIntensity = .31
+      needle.material.emissive.set(stock ? 0xff3615 : '#' + shape.cluster!.needle)
+      needle.material.emissiveIntensity = stock ? .31 : .8
     }
     const windows = this.part('Glass').material
     windows.transparent = true
@@ -321,6 +326,7 @@ class Body {
       mesh.material.dispose()
     }
     this.instruments.dispose()
+    this.screens?.dispose()
     this.mask.dispose()
     this.exhaust.dispose()
     this.driverWindow.dispose()
@@ -350,6 +356,8 @@ export class Yugo {
   private readonly lamp = new ConsoleLamp()
   private readonly trim = cabinTrim()
   private readonly receiver: THREE.CanvasTexture
+  /** Station and place on the scale. */
+  private heard:[string,number] = ['',0]
   private readonly driver: Part
   private readonly knees: Part
   private readonly rearView: {
@@ -413,8 +421,9 @@ export class Yugo {
       twin?.geometry.dispose()
     }
     this.body = new Body(model, shape, this.lamp, this.trim, this.receiver, this.rearView.target.texture)
+    this.body.screens?.radio(...this.heard)
     this.rack = lockFor(shape.wheelbase)
-    this.arms.refit(this.part('Gearstick'), this.part('Tuning'), this.part('Volume'), this.switches)
+    this.arms.refit(this.part('Gearstick'), this.part('Tuning'), this.part('Volume'), this.switches, gearsOf(shape.id))
     this.kit = this.outfit()
     this.root.add(model)
     old.root.removeFromParent()
@@ -472,6 +481,8 @@ export class Yugo {
       ctx.fillRect(3+Math.round(tuning*367),34,5,14)
     }
     this.receiver.needsUpdate=true
+    this.heard=[label,tuning]
+    this.body.screens?.radio(label,tuning)
   }
 
   update(s: YugoState): void {
@@ -508,14 +519,16 @@ export class Yugo {
     horn.quaternion.copy(wheel.quaternion)
     horn.position.copy(wheel.position).addScaledVector(column,-.0056*this.arms.hornTravel)
     body.instruments.update(s)
-    this.part('Speed').rotation.z = 2.30 - 4.60 * clamp(Math.abs(s.speed) * 3.6 / 160, 0, 1)
+    this.part('Speed').rotation.z = 2.30 - 4.60 * clamp(Math.abs(s.speed) * 3.6 / dialEnd(shape.id), 0, 1)
     this.part('Tach').rotation.z = 2.30 - 4.60 * clamp(s.rpm / 7000, 0, 1)
     this.part('Stop').material.emissiveIntensity = s.braking ? 1.8 : s.lights ? .33 : .015
     this.part('Reverse').material.emissiveIntensity = s.reverse ? 1.6 : 0
     // The newer cars keep their running lights on through the day.
     const idle = shape === yugo || shape.id === 'octavia' ? .02 : .85
     this.part('Headlamps').material.emissiveIntensity = s.flashDark ? .02 : s.highBeam ? 11.7 : s.lights ? 4.05 : idle
-    this.part('Dials').material.emissiveIntensity = s.lights ? .69 : .07
+    this.part('Dials').material.emissiveIntensity = s.lights ? .69 : shape === yugo ? .07 : .22
+    const glow = body.parts.get('Ambient')
+    if (glow) glow.material.emissiveIntensity = s.lights ? 1.5 : .28
   }
 
   /**

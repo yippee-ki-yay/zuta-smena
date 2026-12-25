@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { coat, vehicleLayer } from './surface'
 import { yugo, type Shape } from '../cars/shape'
+import * as own from '../cars/finish'
 
 // Positions stay in vehicle space on the door and in part-local space
 // for the steering wheel and the shifter. Colour and relief both move
@@ -53,13 +54,16 @@ const patina = `
       vec3 fur=mix(vec3(.60,.33,.115),vec3(.34,.135,.035),heart);
       diffuseColor.rgb=mix(fur,vec3(.018,.012,.009),ring)*(1.+trim.b*.9);
     }
+    #ifndef OWN
     float piping=smoothstep(.89,.98,sin(vAutoP.x*129.4+.008*sin(vAutoP.y*212.)));
     diffuseColor.rgb*=vec3(.875,.905,.949)*(1.+trim.g*.94-.062*piping);
     diffuseColor.rgb+=vec3(.009,.008,.006)*abs(vAutoN.y);
     fabric=1.;
+    #endif
   #elif TRIM == 3
     diffuseColor.rgb*=.98+.87*trim.b;
     fabric=1.;
+  #elif defined(OWN)
   #elif TRIM == 1
     diffuseColor.rgb*=.983+trim.r*.53;
   #else
@@ -68,9 +72,14 @@ const patina = `
     fabric=max(fabric,smoothstep(uCloth.x,uCloth.x+.08,abs(vAutoP.x))*(1.-smoothstep(.79,.91,vAutoP.y)));
     diffuseColor.rgb*=vec3(.973,.986,1.)*(.998+mix(trim.r*.4,trim.b*.69,fabric));
   #endif
+  #ifdef OWN
+    ${own.upholstery}
+  #endif
 `
 const relief = `
-  #if TRIM == 0
+  #ifdef OWN
+    ${own.lustre}
+  #elif TRIM == 0
     roughnessFactor=clamp(mix(.656,.92,fabric)+coatVariation,.42,1.);
   #elif TRIM == 1
     // The worn rim and shifter are polished where fingers touch them.
@@ -120,12 +129,13 @@ export function cabinTrim() {
   return texture
 }
 export function dressCabin(model: T.Group, light: ConsoleLamp, texture: T.Texture, car: Shape = yugo) {
+  const other = car !== yugo
   const cloth = { value: car === yugo ? new T.Vector2(0.58, 1.18) : new T.Vector2(car.wide - 0.12, car.roof - 0.2) }
   const hinge = { value: new T.Vector3(...car.hinge) }
   model.traverse(obj => {
     if (!(obj instanceof T.Mesh) || finish[obj.name] === undefined) return
     const mat = obj.material as T.MeshStandardMaterial & { defines: Record<string, number | string> }
-    mat.defines = { ...mat.defines, TRIM: finish[obj.name] }
+    mat.defines = { ...mat.defines, TRIM: finish[obj.name], ...(other && { OWN: 1 }) }
     mat.onBeforeCompile = program => {
       if (finish[obj.name] <= 1) light.illuminate(program)
       program.uniforms.uCabinGrain = { value: texture }
@@ -140,10 +150,10 @@ ${patina}`
         )
     }
     coat(mat, 'vinyl', {
-      coord: obj.name === 'DoorCabin' ? 'vAutoP+=uHinge;' : '',
-      declare: 'uniform vec3 uHinge;\n',
+      coord: (obj.name === 'DoorCabin' ? 'vAutoP+=uHinge;' : '') + (other ? own.place : ''),
+      declare: 'uniform vec3 uHinge;\n' + (other ? 'varying vec2 vPane;\n' : ''),
       uniforms: { uHinge: hinge },
-      selector: `fabric>.50?${vehicleLayer('seat')}:uVehicleGrade`,
+      selector: other ? own.lustreGrade(vehicleLayer('seat'), vehicleLayer('metal')) : `fabric>.50?${vehicleLayer('seat')}:uVehicleGrade`,
       finish: relief,
     })
   })

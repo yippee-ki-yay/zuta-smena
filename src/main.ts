@@ -45,7 +45,7 @@ import {PumpPanel,type PumpOffer} from './fuel/panel'
 import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
 import {burnRate,reserveLitres} from './fuel/tank'
-import {bestChance,carOf,setupOf} from './garage/catalogue'
+import {bestChance,carOf,gearsOf,setupOf} from './garage/catalogue'
 import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
@@ -490,7 +490,7 @@ async function run(){
         const i=(modes.indexOf(prefs.transmission)+1)%3
         edit('transmission',modes[i]);note(modeNames[i]);break
       }
-      case 'upshift':case 'downshift':selectGear(clamp(state.gear+(action==='upshift'?1:-1),-1,4) as Gear);break
+      case 'upshift':case 'downshift':selectGear(clamp(state.gear+(action==='upshift'?1:-1),-1,gearsOf(taxi.book.car)) as Gear);break
       case 'restartTap':{
         if(taxi.book.dry){note(dryNote());break}
         if(state.stalled){

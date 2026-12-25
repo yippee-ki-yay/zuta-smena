@@ -1,5 +1,6 @@
 """The seven cars in the dealer's yard. Road measurements in metres."""
 from core import *
+from trim import folds
 
 
 def flat(v):
@@ -63,6 +64,7 @@ def eclass_rear(e):
 
 
 ECLASS = {
+    'fit': dict(joint=.565, sensors=([(.30, .478), (.66, .500)], [(.34, .480), (.70, .500)]), tow=((.40, .478), (.52, .480)), skirt='chrome', roof=(.70, .09, .10), split=[(.815, .925, .0125)], bonnet=None),
     'id': 'eclass', 'lift': .055, 'front_axle': -1.27, 'wheelbase': 2.939, 'track': .800, 'tyre': (.335, .240, .243),
     'door': (-.70, .468), 'arch': .366, 'registration': '213-EK',
     'plan': [(0, -.845), (.36, -.815), (.64, -.715), (.80, -.545), (.880, -.28), (.912, .10), (.924, .7), (.926, 1.5),
@@ -109,8 +111,9 @@ ECLASS = {
     'rear': [], 'nose': eclass_front, 'stern': eclass_rear,
     'rim': {'style': 'twin5', 'face': .80, 'metal': 'c9cbcd', 'badge': 'star'},
     'exhaust': None,
-    'cabin': dict(top='1f2023', mid='5b4a3b', low='1c1c1f', wood='2c211a', cloth='6a5644', cloth2='735e4a', card='2a2623', insert='6a5644',
-                  stitch='a08a70', trimline='cfd1d2', screen='wide', vents='round', cowl='wide', badge=('star', .024), glow='ffb070'),
+    'cabin': dict(gears=9, top='2b2623', mid='7d4e30', low='1f1b19', inlay='6e4326', inlay_is=WOOD, cloth='8a5735', cloth2='96613c', card='3a2c23', insert='8a5735',
+                  carpet='1c1816', stitch='e0c39a', trimline='d3d5d6', seat=LEATHER, centre=PERFORATED, pattern='diamond', fine=1.9, welt='2b2623', speaker='metal', rear_screen=True,
+                  pedals='steel', rim='1d1b1a', spokes='242220', badge=('star', .024), needle='ffd9a0', ambient='6fa8ff', stick='6e4326', brake='7d4e30', stack='6e4326', stack_is=WOOD),
 }
 
 
@@ -231,6 +234,7 @@ def blisters(front=.013, rear=.013, y=.80, tall=.10):
 
 
 A6 = {
+    'fit': dict(joint=.590, sensors=([(.66, .500)], [(.34, .490), (.70, .510)]), tow=((.60, .245), (.52, .490)), skirt='chrome', roof=(.70, .09, .10), split=[(.825, .940, .0125)]),
     'id': 'a6', 'lift': .05, 'front_axle': -1.25, 'wheelbase': 2.924, 'track': .815, 'tyre': (.342, .245, .250),
     'door': (-.70, .468), 'arch': .372, 'registration': '620-AU', 'sculpt': blisters(),
     'plan': [(0, -.92), (.42, -.897), (.68, -.80), (.83, -.615), (.900, -.34), (.930, .05), (.940, .7), (.943, 1.5),
@@ -263,8 +267,9 @@ A6 = {
               pair([(.690, .310), (.85, .330), (.930, .405), (.915, .490), (.72, .445)], .030, 5)],
     'rear': [], 'nose': a6_front, 'stern': a6_rear,
     'rim': {'style': 'ten', 'face': .80, 'metal': 'c4c6c9', 'badge': 'rings', 'well': '191a1c'},
-    'cabin': dict(top='1d1e20', mid='232427', low='161618', accent='0d0e10', cloth='2a2b2e', cloth2='35363a', card='232427', insert='34353a', wood='77797c',
-                  stitch='8b8d92', trimline='c9cccf', screen='haptic', vents='slim', cowl='wide', badge=('rings', .017), glow='ff3b30', wheel='three'),
+    'cabin': dict(gears=7, top='2a2b2f', mid='b7ab97', low='232427', inlay='8a8379', inlay_is=WOOD, cloth='c4b8a4', cloth2='cfc4b1', card='3a3b3f', insert='c4b8a4', arm='34353a',
+                  carpet='1d1e20', stitch='6d6559', trimline='cdd0d3', seat=LEATHER, centre=PERFORATED, pattern='pleats', ribs=6, fine=1.35, welt='4a4a4c', speaker='metal', rear_screen=True,
+                  pedals='steel', rim='1c1d1f', spokes='26272a', badge=('rings', .017), needle='ff3a2c', ambient='ffe2c4', brake='2a2b2f', stack='0c0d0f', stack_is=PIANO),
 }
 
 
@@ -329,6 +334,7 @@ def rav4_extra(e):
 
 
 RAV4 = {
+    'fit': dict(joint=.640, lid=.74, sensors=([(.60, .600)], [(.34, .470), (.72, .450)]), tow=((.55, .470), None), roof=(.60, .10, .20), flaps=True, split=[(.93, 1.09, .0125)]),
     'id': 'rav4', 'clad': True, 'lift': .215, 'front_axle': -1.135, 'wheelbase': 2.690, 'track': .800, 'tyre': (.352, .225, .229), 'hatch': True,
     'door': (-.665, .468), 'arch': .388, 'arch_square': 2.7, 'registration': '419-RV', 'rocker': .10,
     'plan': [(0, -.925), (.42, -.902), (.68, -.815), (.83, -.62), (.895, -.34), (.918, .05), (.924, .7), (.925, 1.5),
@@ -361,8 +367,9 @@ RAV4 = {
               pair([(.725, .455), (.87, .470), (.885, .580), (.735, .575)], .022)],
     'rear': [], 'nose': rav4_front, 'stern': rav4_rear, 'extra': rav4_extra,
     'rim': {'style': 'rugged', 'face': .80, 'metal': 'bfc1c4', 'badge': 'toyota'},
-    'cabin': dict(top='202123', mid='2b2c2f', low='19191b', accent='8c8f93', cloth='303236', cloth2='3b3e43', card='26272a', insert='3a3c41',
-                  stitch='7f868f', trimline='a9adb1', screen='float', vents='box', cowl='hood', badge=('toyota', .038), glow='5fc3ff', wheel='two'),
+    'cabin': dict(gears=6, top='2f3134', mid='5b6066', low='2a2c2f', inlay='a6a9ac', inlay_is=METAL, cloth='4a4e54', cloth2='666b72', card='3d4045', insert='666b72',
+                  stitch='f07a34', trimline='a9adb0', seat=LEATHER, centre=FABRIC, pattern='flutes', ribs=4, rim='202124', spokes='2a2b2e', badge=('toyota', .044),
+                  needle='ff7a2e', ambient='58b7ff', gaiter='26272a', cap='f07a34'),
 }
 
 
@@ -411,6 +418,7 @@ def giulia_rear(e):
 
 
 GIULIA = {
+    'fit': dict(joint=.545, sensors=([(.30, .520), (.66, .520)], [(.34, .470), (.70, .490)]), tow=((.30, .420), (.52, .470)), skirt='black', split=[(.785, .955, .0125)]),
     'id': 'giulia', 'lift': .040, 'front_axle': -1.27, 'wheelbase': 2.820, 'track': .800, 'tyre': (.330, .235, .240),
     'door': (-.70, .455), 'arch': .358, 'registration': '952-AR', 'sculpt': blisters(.012, .020, .78, .12),
     'plan': [(0, -.815), (.30, -.797), (.58, -.708), (.775, -.525), (.870, -.27), (.910, .08), (.920, .7), (.918, 1.5),
@@ -444,8 +452,9 @@ GIULIA = {
               middle([(.44, .232), (.40, .312)], .024)],
     'rear': [], 'nose': giulia_front, 'stern': giulia_rear,
     'rim': {'style': 'dial', 'face': .80, 'metal': 'b4b7ba', 'badge': 'alfa', 'calliper': 'b0161c'},
-    'cabin': dict(top='1c1c1e', mid='7a2f24', low='171719', accent='9da1a5', cloth='7c3427', cloth2='8a3d2e', card='1f1f21', insert='7c3427',
-                  stitch='d0b8a8', trimline='b9bdc1', screen='dash', vents='round', cowl='twin', badge=('alfa', .023), glow='ff4a38', wheel='three', boss='round'),
+    'cabin': dict(gears=8, top='242427', mid='96301f', low='1c1c1e', inlay='a4a8ab', inlay_is=METAL, cloth='9c3222', cloth2='a83a28', card='29292b', insert='9c3222',
+                  stitch='ecdcca', thread='d23c28', trimline='c0c3c6', seat=LEATHER, centre=PERFORATED, pattern='flutes', ribs=7, fine=1.25, speaker='metal', pedals='steel',
+                  rim='1b1b1d', rim2='96301f', spokes='202022', badge=('alfa', .023), needle='ff3b2a', ambient='ff3a24', cap='96301f'),
 }
 
 
@@ -503,6 +512,7 @@ def p408_rear(e):
 
 
 P408 = {
+    'fit': dict(joint=.565, lid=.74, sensors=([(.66, .600)], [(.34, .460), (.70, .460)]), tow=(None, None), roof=(.68, .09, .12), split=[(.845, .940, .0135)]),
     'id': 'p408', 'clad': True, 'lift': .095, 'front_axle': -1.15, 'wheelbase': 2.787, 'track': .795, 'tyre': (.350, .215, .241), 'hatch': True,
     'door': (-.67, .465), 'arch': .380, 'registration': '408-PG', 'sculpt': blisters(.010, .014, .82, .10),
     'plan': [(0, -.930), (.42, -.908), (.68, -.815), (.825, -.625), (.890, -.34), (.914, .05), (.921, .7), (.923, 1.5),
@@ -534,8 +544,9 @@ P408 = {
               middle([(.46, .250), (.42, .352)], .024)],
     'rear': [], 'nose': p408_front, 'stern': p408_rear, 'extra': lambda e: cladding(e, .042, .050),
     'rim': {'style': 'facets', 'face': .80, 'metal': 'c2c5c8', 'badge': 'peugeot', 'count': 5},
-    'cabin': dict(top='1f2023', mid='2a2b2f', low='18181a', accent='4c5056', cloth='2f3137', cloth2='3c4048', card='25262a', insert='454952',
-                  stitch='7ed0a8', trimline='9ea3a8', screen='icockpit', vents='slim', cowl='wide', badge=('peugeot', .040), glow='63e0b4', wheel='two'),
+    'cabin': dict(gears=8, top='2c2e32', mid='555a62', low='2a2c30', inlay='8d939a', inlay_is=METAL, cloth='464a51', cloth2='727a85', card='3c3f45', insert='727a85',
+                  stitch='76e8b2', trimline='b0b5ba', seat=LEATHER, centre=SUEDE, pattern='pleats', ribs=4, rim='1e1f22', spokes='26282b', badge=('peugeot', .040),
+                  needle='76e8b2', ambient='4fe3a6'),
 }
 
 
@@ -607,6 +618,7 @@ def octavia_extra(e):
 
 
 OCTAVIA = {
+    'fit': dict(joint=.530, lid=.50, sensors=((), ()), tow=((.42, .400), (.60, .400)), fin=False, flaps=True),
     'id': 'octavia', 'lift': .055, 'front_axle': -1.12, 'wheelbase': 2.512, 'track': .745, 'tyre': (.312, .195, .197), 'hatch': True,
     'door': (-.655, .462), 'arch': .342, 'registration': '045-TX', 'rocker': .080,
     'plan': [(0, -.900), (.38, -.884), (.62, -.805), (.765, -.630), (.828, -.35), (.850, .05), (.860, .7), (.8635, 1.4),
@@ -639,8 +651,9 @@ OCTAVIA = {
               middle([(.50, .238), (.46, .340)], .026), pair([(.615, .245), (.775, .255), (.765, .342), (.605, .342)], .024)],
     'rear': [], 'nose': octavia_front, 'stern': octavia_rear, 'extra': octavia_extra,
     'rim': {'style': 'cover', 'face': .78, 'metal': 'b9bcbe', 'badge': 'skoda', 'bolts': 0},
-    'cabin': dict(top='2c2d30', mid='47484c', low='232326', accent='3a3b3e', cloth='45484e', cloth2='565a62', card='3b3c40', insert='565a62',
-                  stitch='70747c', trimline='8d9094', screen='small', vents='box', cowl='hood', badge=('skoda', .021), glow='7ddf6a', wheel='two', flat=False),
+    'cabin': dict(top='3a3c40', mid='b4a994', low='4a4742', inlay='55585c', inlay_is=PLAIN, soft=PLAIN, cloth='5f6166', cloth2='84878c', card='b4a994', insert='6f7277',
+                  stitch='9a9180', trimline='9da0a3', seat=FABRIC, pattern='flutes', ribs=6, rim='26272a', rim_is=PLAIN, spokes='303135', badge=('skoda', .022), flat=False,
+                  needle='ff5a2a', stack='303236', knob='303236'),
 }
 
 
@@ -728,6 +741,7 @@ def cactus_extra(e):
 
 
 CACTUS = {
+    'fit': dict(joint=.590, lid=.70, sensors=((), [(.30, .420)]), tow=(None, None), roof=(.66, .09, .12), split=[(.795, .965, .0175)]),
     'id': 'cactus', 'clad': True, 'lift': .110, 'front_axle': -1.12, 'wheelbase': 2.595, 'track': .750, 'tyre': (.322, .205, .216), 'hatch': True,
     'door': (-.66, .462), 'arch': .352, 'registration': '404-CT', 'rocker': .085,
     'plan': [(0, -.840), (.40, -.818), (.65, -.722), (.785, -.535), (.840, -.27), (.856, .08), (.862, .7), (.8635, 1.4),
@@ -759,9 +773,17 @@ CACTUS = {
               pair([(.505, .815), (.66, .808), (.82, .814), (.955, .846), (.945, .885), (.80, .868), (.52, .870)], .014, 5)],
     'rear': [], 'nose': cactus_front, 'stern': cactus_rear, 'extra': cactus_extra,
     'rim': {'style': 'facets', 'face': .80, 'metal': 'b8bbbe', 'badge': 'citroen', 'count': 6, 'turn': -.06},
-    'cabin': dict(top='2f2b2a', mid='4a4442', low='201e1e', accent='7b5647', cloth='6b655f', cloth2='857d74', card='3a3533', insert='7b5647',
-                  stitch='c9b7a2', trimline='a39e98', screen='small', vents='box', cowl='wide', badge=('citroen', .036), glow='ffa04a', wheel='two', seat_w=.53),
+    'cabin': dict(top='4a4340', mid='c2b49f', low='3b3633', inlay='6b625a', inlay_is=PLAIN, cloth='9d9080', cloth2='b7a994', strap='8f4a26', card='5b524c', insert='c2b49f',
+                  stitch='f1e6d2', trimline='b7b2aa', seat=FABRIC, pattern='sofa', ribs=2, rim='2c2826', spokes='3a3431', badge=('citroen', .036), seat_w=.53,
+                  needle='ffffff', gaiter='8f4a26', cap='8f4a26', stack='3b3633'),
 }
+
+# Pressed lines down the flanks: (depth, reach above, reach below) of the shoulder and of the sill.
+for car, shoulder, sill, run in [
+        (OCTAVIA, (.006, .050, .016), (.004, .030, .030), (.10, 2.9)), (P408, (.012, .040, .034), (.012, .026, .050), (.10, 3.25)),
+        (RAV4, (.012, .045, .030), (.012, .030, .050), (.05, 3.1)), (GIULIA, (.009, .060, .022), (.010, .024, .055), (.15, 3.2)),
+        (A6, (.012, .050, .020), (.009, .026, .050), (.05, 3.35)), (ECLASS, (.010, .055, .020), (.009, .028, .050), (.15, 3.3))]:
+    car['strakes'] = folds(car['lines'], shoulder, sill, run, .012)
 
 MODELS = {m['id']: m for m in [OCTAVIA, CACTUS, P408, RAV4, GIULIA, A6, ECLASS]}
 

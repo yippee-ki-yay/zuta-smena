@@ -27,8 +27,13 @@ const sweep = (t: number) => {
   const k = 1 / (1 - a)
   return t < a ? (t * t * k) / (2 * a) : t > 1 - a ? 1 - ((1 - t) ** 2 * k) / (2 * a) : (t - a * 0.5) * k
 }
-const bank = (g: number) => (g === 0 ? 0 : g === -1 ? -0.32 : g < 3 ? 0.21 : -0.045)
-const fore = (g: number) => (g === 0 ? 0 : g === 1 || g === 3 ? -0.265 : 0.25)
+// Where the lever stands in a gear. Up to six gears share the gates of an H.
+// With more than that it only picks reverse, neutral or drive.
+const bank = (g: number, gears = 4) =>
+  g === 0 || gears > 6 ? 0 : g === -1 ? (gears === 6 ? 0.4 : -0.32) : g < 3 ? 0.21 : g < 5 ? -0.045 : -0.28
+const fore = (g: number, gears = 4) =>
+  gears > 6 ? (g < 0 ? -0.2 : g === 0 ? -0.06 : 0.16)
+  : g === 0 ? 0 : g === 1 || g === 3 || g === 5 || (g < 0 && gears === 6) ? -0.265 : 0.25
 
 export type RadioGesture = 'power' | 'tune' | 'volume'
 type Action = RadioGesture | 'shift'
@@ -258,6 +263,8 @@ export class Driver {
     return this.lastAngle
   }
   private gear = 1
+  /** Forward gears of the car. */
+  private gears = 4
   private current?: Target
   private next?: Target
   private elapsed = 0
@@ -317,10 +324,12 @@ export class Driver {
     this.lever.rotation.set(fore(1), 0, bank(1))
   }
   /** Take hold of the controls of another car. They are in the same places. */
-  refit(lever: T.Object3D, tuner: T.Object3D, level: T.Object3D, controls: Switchgear) {
+  refit(lever: T.Object3D, tuner: T.Object3D, level: T.Object3D, controls: Switchgear, gears: number) {
+    this.gears = gears
+    this.current = this.next = undefined
     level.rotation.copy(this.level.rotation)
-    lever.rotation.copy(this.lever.rotation)
     this.lever = lever
+    this.lever.rotation.set(fore(this.gear, gears), 0, bank(this.gear, gears))
     this.tuner = tuner
     this.level = level
     this.controls = controls
@@ -440,7 +449,7 @@ export class Driver {
     this.current = this.next = undefined
     this.gear = gear
     this.elapsed = this.lastAngle = this.push = this.held = this.relaxed = 0
-    this.lever.rotation.set(fore(gear), 0, bank(gear))
+    this.lever.rotation.set(fore(gear, this.gears), 0, bank(gear, this.gears))
     this.glance.yaw = this.glance.pitch = 0
     this.flush()
   }
@@ -453,7 +462,8 @@ export class Driver {
     const e = this.controls
     const gear = s.gear ?? 1
     if (gear !== this.gear) {
-      this.request('shift', gear)
+      // An automatic with many gears changes them by itself, with the hand on the wheel.
+      if (this.gears < 7 || Math.sign(gear) !== Math.sign(this.gear)) this.request('shift', gear)
       this.gear = gear
     }
     // Spring-centering towards neutral can run slightly faster than the driver's hands.
@@ -591,8 +601,8 @@ export class Driver {
         reach = blend(t, 0, 0.315) * (1 - blend(t, 0.593, 0.926))
         grip = blend(t, 0.219, 0.315) * (1 - blend(t, 0.53, 0.676))
         const r = this.lever.rotation
-        r.x = this.oldX * (1 - blend(t, 0.292, 0.378)) + fore(value) * blend(t, 0.394, 0.507)
-        r.z = lerp(this.oldZ, bank(value), blend(t, 0.351, 0.442))
+        r.x = this.oldX * (1 - blend(t, 0.292, 0.378)) + fore(value, this.gears) * blend(t, 0.394, 0.507)
+        r.z = lerp(this.oldZ, bank(value, this.gears), blend(t, 0.351, 0.442))
         this.goal.set(0, 0.13, 0.041).applyQuaternion(this.lever.quaternion).add(this.lever.position)
         this.goal.y += 0.007
         this.rotation.setFromAxisAngle(z, 1.28 - 0.19 * r.x)

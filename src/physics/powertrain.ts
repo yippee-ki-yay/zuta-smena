@@ -13,16 +13,28 @@ export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x)
 
 // Zastava Yugo 45, FIA form A-5244 §§603, 605. The zeroth ratio is reverse.
 // https://historicdb.fia.com/car/zastava-yugo-45
-const RATIO = [52 / 14, 43 / 12, 38 / 17, 57 / 39, 61 / 59].map(g => (g * 64) / 17)
+const FINAL = 64 / 17
+const FOUR = [52 / 14, 43 / 12, 38 / 17, 57 / 39, 61 / 59].map(g => g * FINAL)
+// Gearboxes of the cars from Žika's yard, by the number of gears. A shorter
+// first and taller last gears, with smaller steps between them.
+const BOXES: Record<number, readonly number[]> = {
+  4: FOUR,
+  5: [3.7, 3.6, 2.12, 1.46, 1.1, 0.87].map(g => g * FINAL),
+  6: [3.7, 3.75, 2.3, 1.6, 1.21, 0.97, 0.79].map(g => g * FINAL),
+  7: [3.7, 3.9, 2.55, 1.82, 1.38, 1.09, 0.88, 0.72].map(g => g * FINAL),
+  8: [3.8, 4.2, 2.8, 2.02, 1.54, 1.23, 1, 0.82, 0.67].map(g => g * FINAL),
+  9: [3.9, 4.6, 3.1, 2.26, 1.73, 1.38, 1.13, 0.93, 0.77, 0.64].map(g => g * FINAL),
+}
 // Aggregate drivetrain losses tuned against the stock car's acceleration.
 const EFFICIENCY = [0.83, 0.855, 0.857, 0.866, 0.87]
+const efficiency = (gear: number) => EFFICIENCY[Math.min(gear, 4)]
 const RPM_FACTOR = 30 / (Math.PI * RADIUS)
 const IDLE = 880
 const SHIFT_DURATION = 0.39
 // Extra crank torque by gear. Keep the short first gear near the grip
 // limit and save the full shot for an overtake in the taller ratios.
 // Each stage is 30% above the first kit this taxi carried.
-const SHOT_NM = [0, 49.4, 88.4, 104, 104]
+const shotNm = (ratio: number) => (ratio > 3 * FINAL ? 49.4 : ratio > 1.95 * FINAL ? 88.4 : 104)
 const VALVE_RESPONSE = 1 - Math.exp(-DT / 0.08)
 const SLIP_RESPONSE = 1 - Math.exp(-DT / 0.04)
 
@@ -55,11 +67,7 @@ function engineTorque(rpm: number) {
   return 0
 }
 
-function speedGear(speed: number): Gear {
-  return speed < -0.1 ? -1 : speed < 10 ? 1 : speed < 16 ? 2 : speed < 25 ? 3 : 4
-}
-
-/** The driver shifts the period four-speed gearbox and slips the clutch at launch. */
+/** The driver shifts the gearbox, the Yugo's period four-speed or a newer one, and slips the clutch at launch. */
 export class Powertrain {
   gear: Gear = 1
   transmission: Transmission = 'auto'
@@ -67,12 +75,45 @@ export class Powertrain {
   stalled = false
   private stalledFor = 0
   private setup: Readonly<Setup> = stock
+  private box: readonly number[] = FOUR
+  /** Acceleration, smoothed over the last quarter of a second, in m/s². */
+  private gain = 0
+  private lastSpeed = 0
+  /** How hard the driver has been pressing on of late, 0 to 1. It rises
+   * faster than it falls, so taps on a key do not send a modern box up and
+   * down between two gears. */
+  private demand = 0
   tune(setup: Readonly<Setup>) {
     this.setup = setup
+    this.box = BOXES[setup.gears] ?? FOUR
+    if (this.gear > this.top) this.gear = this.top
+  }
+  private get top() {
+    return (this.box.length - 1) as Gear
+  }
+  /** The gear to be in at this speed. */
+  private speedGear(speed: number): Gear {
+    if (speed < -0.1) return -1
+    if (this.box === FOUR) return speed < 10 ? 1 : speed < 16 ? 2 : speed < 25 ? 3 : 4
+    let gear = 1
+    while (gear < this.top && speed * this.revs(gear as Gear) > 4300) gear++
+    return gear as Gear
+  }
+  /** Newtons at the wheels that full throttle gives in a gear. */
+  private force(gear: Gear, speed: number) {
+    const rpm = Math.max(1200, speed * this.revs(gear))
+    return (engineTorque(rpm) * this.setup.torque * this.box[gear] * this.setup.gearing * efficiency(gear)) / RADIUS
+  }
+  /** Whether the next gear still pulls the car along. Without this a close
+   * gearbox would hunt between two gears near its top speed. */
+  private pulls(speed: number, gas: number) {
+    if (this.box === FOUR || gas < 0.6) return true
+    const lost = this.force(this.gear, speed) - this.force((this.gear + 1) as Gear, speed)
+    return lost * gas < this.gain * MASS
   }
   /** Revs for each metre a second in this gear. */
   private revs(gear: Gear) {
-    return RPM_FACTOR * RATIO[Math.max(0, gear)] * this.setup.gearing
+    return RPM_FACTOR * this.box[Math.max(0, gear)] * this.setup.gearing
   }
   /** Seconds the driver needs for a gear change. */
   private get shiftTime() {
@@ -101,7 +142,7 @@ export class Powertrain {
   reset(speed: number) {
     this.cutNitro()
     this.digitalBrake = false
-    this.gear = this.transmission === 'clutch' && Math.abs(speed) < 0.1 ? 0 : speedGear(speed)
+    this.gear = this.transmission === 'clutch' && Math.abs(speed) < 0.1 ? 0 : this.speedGear(speed)
     this.clutch = 0
     this.stalled = false
     this.stalledFor = 0
@@ -114,13 +155,15 @@ export class Powertrain {
       this.reverseWait =
       this.accelerator =
         0
+    this.demand = this.gain = 0
+    this.lastSpeed = Math.abs(speed)
     this.holding = Math.abs(speed) < 0.1
   }
 
   mode(next: Transmission, speed: number) {
     this.cutNitro()
     this.transmission = next
-    this.gear = next === 'clutch' && Math.abs(speed) < 1.2 ? 0 : speedGear(speed)
+    this.gear = next === 'clutch' && Math.abs(speed) < 1.2 ? 0 : this.speedGear(speed)
     this.stalled = false
     this.stalledFor = 0
     this.rpm = Math.max(this.rpm, IDLE)
@@ -131,6 +174,7 @@ export class Powertrain {
   select(target: Gear, speed: number, pedal: number): string {
     if (this.transmission === 'auto') return 'Switch to manual with G'
     if (target === this.gear) return ''
+    if (target > this.top) return `This gearbox has ${this.top} gears`
     if (this.transmission === 'clutch' && pedal < 0.65 && this.clutch < 0.65) return 'Hold Shift to use the clutch'
     if ((target < 0 && speed > 0.85) || (target > 0 && speed < -0.85)) return 'Stop before reversing direction'
     if (target !== 0 && Math.abs(speed) * this.revs(target) > 6500)
@@ -181,6 +225,8 @@ export class Powertrain {
     let gas = clamp(input.throttle)
     let brake = clamp(input.brake)
     this.shiftLeft = Math.max(0, this.shiftLeft - DT)
+    if (!this.shifting && this.matching <= 0) this.gain += ((v - this.lastSpeed) / DT - this.gain) * 0.033
+    this.lastSpeed = v
     if (auto) {
       if (brake > 0) gas = 0
       const reverse = brake > 0 && !input.brakeOnly && !input.handbrake
@@ -196,12 +242,20 @@ export class Powertrain {
       } else if (gas > 0 && this.gear < 0) this.changeDirection(1)
       if (!this.shifting && this.gear > 0) {
         const geared = v * this.revs(this.gear)
-        if (this.gear < 4 && geared > 3400 + 2380 * gas && gas > 0.1) {
+        const modern = this.box !== FOUR
+        this.demand += ((gas - this.demand) * DT) / (gas > this.demand ? 0.4 : 1.6)
+        const ask = modern ? this.demand : gas
+        // With gears to spare, the revs stay low until the driver asks for
+        // more, and lifting off changes up. The smaller steps leave room to
+        // drop a gear sooner.
+        const up = modern ? 2300 + 3480 * ask : 3400 + 2380 * ask
+        const kick = modern && this.gear > 1 && v * this.revs((this.gear - 1) as Gear) < 1850 + 2900 * ask
+        if (this.gear < this.top && geared > up && (modern ? !brake : gas > 0.1) && (geared > 6050 || this.pulls(v, gas))) {
           this.gear = (this.gear + 1) as Gear
           this.clutch = 1
           this.shiftLeft = this.shiftTime
           this.matching = this.shiftLeft + 0.32
-        } else if (this.gear > 1 && geared < 1350 + 1300 * gas) {
+        } else if (this.gear > 1 && (geared < 1350 + 1300 * ask || kick)) {
           this.gear = (this.gear - 1) as Gear
           this.clutch = 1
           this.shiftLeft = this.shiftTime * 0.75
@@ -269,12 +323,12 @@ export class Powertrain {
    */
   drive(left: Tyre, right: Tyre) {
     const index = Math.max(0, this.gear)
-    const lever = Math.sign(this.gear) * RATIO[index] * this.setup.gearing
+    const lever = Math.sign(this.gear) * this.box[index] * this.setup.gearing
     const ratio = lever * RPM_FACTOR * 0.5
     // Gearbox losses oppose the flow of power in either direction.
     const output = lever / (2 * RADIUS)
-    const drive = output * EFFICIENCY[index],
-      coast = output / EFFICIENCY[index]
+    const drive = output * efficiency(index),
+      coast = output / efficiency(index)
     const assist = this.transmission !== 'clutch'
     const contact = this.gear === 0 ? 0 : 1 - this.clutch
     const shaft = (left.tread + right.tread) * ratio
@@ -293,7 +347,7 @@ export class Powertrain {
     if (this.boost) {
       const allowance = clamp((0.17 - Math.max(left.slipRatio, right.slipRatio)) / 0.08)
       this.metering += (allowance - this.metering) * SLIP_RESPONSE
-      shot = this.boost * SHOT_NM[index] * gas * clamp((6750 - this.rpm) / 600) * this.metering
+      shot = this.boost * shotNm(this.box[index]) * gas * clamp((6750 - this.rpm) / 600) * this.metering
     }
     // Modern electronics trim the engine rather than let a front tyre spin.
     if (this.setup.traction) {
