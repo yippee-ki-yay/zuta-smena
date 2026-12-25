@@ -282,6 +282,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.19.0 raises the gray streets around Medaković to the detail of the city: Medaković I, II and III, Konjarnik, Braće Jerković and TC Stadion with its football ground on the roof. A dotted white line on the map marks them. They are free to drive and have no fares.
+
 Version 0.18.3 gives riders about 15% more time. That covers ordinary, rush and story rides and those with an added stop. Mila's opening ride goes from 50 to 58 seconds. The time to reach a waiting rider is unchanged.
 
 Version 0.18.2 keeps the taxi out of the stonework of Brankov most. The walkways of the river bridges hold a car and have a solid outer rail, and walls close the gaps beside the bridge at Zeleni venac and in Crnogorska, where a car could get stuck for good.
@@ -323,7 +325,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.18.3 npm run build:patch
+PCH_VERSION=0.19.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
