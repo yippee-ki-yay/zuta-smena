@@ -4,6 +4,7 @@ import {cuts} from './profiles'
 import {follows} from './levels'
 import {bank,banks} from './autokomanda'
 import {overpass} from './brankova'
+import {overpass as boulevard} from '../motorway/crossings'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {tunnel} from './tunnels'
 
@@ -33,13 +34,21 @@ export function extents(s:Segment){
   return {left:s.road.one?inner:right,right}
 }
 const paint={ada:0xadb3b3,branko:0x53738b,gazela:0xb95231,pancevo:0x587871,pupin:0xc2b7a4,ostruz:0x807d76,local:0xa59f97}
+/** A flat box girder, as on most local bridges of the city: thin side slabs
+ * reach out over it, and its columns carry it without a crosshead. */
+const girder=(half:number)=>half>3?half*.62:half*.8
+/** Round columns with posters stand under the ovals at the Arena and under
+ * Bulevar heroja sa Košara, rectangular ones under the motorway. */
+const round=(s:Segment)=>s.road.idx===8||s.road.name===''&&(s.road.idx===4||s.road.idx===5)&&s.a.x<-2000
+const POSTERS=[0xc23b32,0xe6e1d6,0x2f5c9c,0xe8c24a,0xd9d5cb]
 function supports(s:Segment,roads:Roads,p:Section,b:Builder,add:AddCollider,half:number){
-  run(s,42,d=>{
-    const q=p(d,0,-1.04)
+  const drum=round(s),off=drum?[...half>4?[-2.4,2.4]:[0]]:[0]
+  for(const r of off)run(s,drum?18:s.road.idx>=10?28:36,d=>{
+    const q=p(d,r,-1.04)
     const base=roads.isWater(q[0],q[2])?68:roads.land.at(q[0],q[2])-.65
     const h=q[1]-base
     if(h<2.8)return
-    const w=Math.min(4.45,half*.96)
+    const w=drum?half>4?1.1:1.3:Math.min(3.1,half*.8),thick=drum?w:1.2
     for(const other of roads.grid.at(q[0],q[2])){
       if(other===s)continue
       const t=closestT(other,q[0],q[2])
@@ -47,11 +56,22 @@ function supports(s:Segment,roads:Roads,p:Section,b:Builder,add:AddCollider,half
       const y=roads.height(other,t)
       if(y>base-.7&&y<q[1]-.37)return
     }
-    b.box(q[0],q[1]-.51,q[2],1.82*half,1.05,2.42,0xb7b3a9,s.angle,3,true,.47)
-    b.box(q[0],q[1]-h/2,q[2],w,h,1.86,0xb9b5ad,s.angle,3,true,.67)
-    b.box(q[0],base+.81,q[2],w+.51,1.65,2.34,0x938b83,s.angle,3)
-    add({kind:'box',id:'pier'+s.road.id+'_'+s.i+'_'+d,x:q[0],y:base,z:q[2],width:w,length:1.86,height:h,heading:s.angle})
-  },21)
+    const id='pier'+s.road.id+'_'+s.i+'_'+Math.round(d)+'_'+r
+    if(drum){
+      b.tube([q[0],base,q[2]],[q[0],q[1],q[2]],w/2,0xb0aca2,14,w/2,3,.7)
+      // Posters pasted round the column up to a man's reach.
+      for(let i=0;i<7;i++){
+        const a=i*Math.PI*2/7,c=a+.86,g=w/2+.02,y=base+1.4+(i*37%5)*.09,t=y+1.35
+        const x=(a:number)=>q[0]+Math.cos(a)*g,z=(a:number)=>q[2]+Math.sin(a)*g
+        const m=(a+c)/2,e=w/2+.055,mx=q[0]+Math.cos(m)*e,mz=q[2]+Math.sin(m)*e,col=POSTERS[Math.abs(i*3+Math.round(q[0]))%5]
+        b.quad([x(c),y,z(c)],[x(c),t,z(c)],[mx,t,mz],[mx,y,mz],col);b.quad([mx,y,mz],[mx,t,mz],[x(a),t,z(a)],[x(a),y,z(a)],col)
+      }
+      add({kind:'pole',id,x:q[0],y:base,z:q[2],radius:w/2,height:h})
+      return
+    }
+    b.box(q[0],q[1]-h/2,q[2],w,h,thick,0xb9b5ad,s.angle,3,true,.67)
+    add({kind:'box',id,x:q[0],y:base,z:q[2],width:w,length:thick,height:h,heading:s.angle})
+  },drum?9:18)
 }
 function fence(s:Segment,p:Section,b:Builder,side:number,kind:Span){
   const l=s.length
@@ -105,6 +125,11 @@ function divider(s:Segment,roads:Roads,p:Section):Section{
 function skirt(s:Segment,p:Section,m:Builder,r:number,kind:Span,depth:number){
   const l=s.length,k=Math.sign(r)
   const c=paint[kind]
+  if(kind==='local'){
+    // A flat, upright edge. The girder below stands well back from it.
+    wall(m,p,r,-.42,.135,0,l,0xc4bfb3,0,0,.8)
+    return
+  }
   wall(m,p,r,-.55,.135,0,l,0xb4b0a8,0,0,.52)
   m.quad(p(0,r-k*.56,-depth),p(0,r,-.55),p(l,r,-.55),p(l,r-k*.56,-depth),c,0,undefined,.48)
   wall(m,p,r-k*.39,-depth-.08,-depth+.08,0,l,c)
@@ -180,6 +205,11 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
 export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,light:Builder,add:AddCollider){
   if(s.road.tunnel||cuts.has(s)){tunnel(s,r,m,rail,skin,light,add);return}
   const familyName=family(s),local=familyName==='local',half=s.road.width/2,l=s.length,p=frame(s)
+  if(boulevard.has(s.road.id)){
+    // Only the lanes. src/motorway/overpass.ts builds the bridge around them.
+    m.quad(p(-.09,half,.013),p(l+.09,half,.013),p(l+.09,-half,.013),p(-.09,-half,.013),0xffffff,4,[half,-.09,-half,l+.09])
+    return
+  }
   const depth=local?1.09:1.44
   const {left,right:outer}=extents(s),kerbed=overpass.has(s.road.id)
   const sides={[-1]:edges(s,r,p,-1,left),1:edges(s,r,p,1,outer)}
@@ -195,7 +225,15 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
     const a=reach(-1,d+1e-4),b=reach(1,d+1e-4),c=reach(-1,e-1e-4),f=reach(1,e-1e-4)
     const d0=i===1?d-.09:d,e0=i===stops.length-1?e+.09:e
     m.quad(p(d0,b,.013),p(e0,f,.013),p(e0,c,.013),p(d0,a,.013),0xffffff,4,[b,d0,a,e0])
-    m.quad(p(d,a+.4,-depth),p(e,c+.4,-depth),p(e,f-.4,-depth),p(d,b-.4,-depth),0x736f69,0,undefined,1,[0,1,0])
+    if(!local){m.quad(p(d,a+.4,-depth),p(e,c+.4,-depth),p(e,f-.4,-depth),p(d,b-.4,-depth),0x736f69,0,undefined,1,[0,1,0]);continue}
+    const g=girder(half)
+    m.quad(p(d,a,-.42),p(e,c,-.42),p(e,f,-.42),p(d,b,-.42),0x7d7770)
+    m.quad(p(d,-g,-depth),p(e,-g,-depth),p(e,g,-depth),p(d,g,-depth),0x837b72,3)
+    for(const k of [-1,1]){
+      const u=k*g,v=k*Math.min(half,g+.35)
+      if(k>0)m.quad(p(d,u,-depth),p(e,u,-depth),p(e,v,-.42),p(d,v,-.42),0xa7a39a,3,undefined,.75)
+      else m.quad(p(d,v,-.42),p(e,v,-.42),p(e,u,-depth),p(d,u,-depth),0xa7a39a,3,undefined,.75)
+    }
   }
   if(banks.has(s))bank(s,r,p,m,add,-half-left,half+outer)
   else if(local)supports(s,r,p,m,add,half)
@@ -205,7 +243,10 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
     return y-r.land.at(x,z)<2
   }))
   const branko=familyName==='branko',gazela=familyName==='gazela',pancevo=familyName==='pancevo'
-  const concrete=branko||familyName==='ada'||familyName==='pupin'||pancevo
+  // The motorway's viaducts and Bulevar heroja sa Košara have concrete
+  // parapets with one steel tube above.
+  const solid=local&&s.road.idx>=8&&s.road.idx!==9&&s.road.idx!==11
+  const concrete=solid||branko||familyName==='ada'||familyName==='pupin'||pancevo
   for(const k of [-1,1] as const){
     const median=k<0&&s.road.one,w=k>0?outer:left
     const edge=half*k,side=(half+w)*k
@@ -258,7 +299,11 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
       else if(kerbed)parapet(piece,f,m,off,'branko')
       else guardrail(piece,f,rail,off,familyName)
       // A pair of close decks needs one rail on each, not a walkway fence too.
-      if((!median||local)&&Math.min(q.u,q.v)>.7)fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName)
+      if(solid){
+        const col=s.road.idx===10?s.a.x>-2300?0xc0663b:0xb4b8b8:0x9aa0a2
+        rail.tube(f(0,off+k*.05,1.16),f(length,off+k*.05,1.16),.065,col,6)
+        run(piece,2,d=>rail.box(...f(d,off+k*.05,1),.07,.36,.07,col,s.angle))
+      }else if((!median||local)&&Math.min(q.u,q.v)>.7)fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName)
       if(!median&&(familyName==='ada'||familyName==='pupin'||pancevo)){
         rail.tube(f(0,off,1.057),f(length,off,1.057),.053,0x888783,6)
         run(piece,2.96,d=>rail.tube(f(d,off,.8),f(d,off,1.063),.035,0x888783,4))

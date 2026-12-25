@@ -15,6 +15,7 @@ import {cuts} from '../../src/spans/profiles.ts'
 import {family} from '../../src/spans/decks.ts'
 import {late} from '../../src/spans/levels.ts'
 import {ada,buildPath,viaduct} from '../../src/trams/network.ts'
+import {along as forth,across} from '../../src/motorway/cut.ts'
 import {carve,settled,grounded,plateau} from './relief.mjs'
 
 const bg=name=>gunzipSync(readFileSync('public/map/'+name))
@@ -121,6 +122,11 @@ for(const p of pieces){
   const steep=Math.abs(X0[p.b]-X0[p.a])/l
   const max=deck?(p.s.road.idx>=10?.05:p.s.road.width<5.5?.078:.066):Math.max(p.s.road.idx<4?.11:.08,steep)
   for(const k of [1,-1])hinge(40*Math.min(1,l/5),-max*10,'grade',[p.b,10*k/l],[p.a,-10*k/l])
+}
+// The two oval junctions over the motorway in Novi Beograd are level rings.
+for(const p of pieces){
+  const r=p.s.road,u=forth(p.s.a.x,p.s.a.z)
+  if(p.s.elevated&&r.idx===4&&r.width>9&&Math.abs(across(p.s.a.x,p.s.a.z))<62&&(u>895&&u<995||u>1295&&u<1390))eq(3,0,[p.a,1],[p.b,-1])
 }
 // Vertical curves. Decks bend gently; streets keep the bends of the map.
 const ends=new Map()

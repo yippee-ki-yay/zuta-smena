@@ -12,7 +12,8 @@ import {portals,isMouth} from './spans/portals'
 import {onBank} from './spans/underpass'
 import {onBrankovaBank} from './spans/brankova'
 import {gridStep,sharp} from './ground-grid'
-import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds} from './novi/ground'
+import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds,trenches} from './novi/ground'
+import {stopBeside,wellHoles,wellPaving} from './novi/stairwells'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
@@ -129,10 +130,12 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     ctx.strokeStyle=type===1?'#ffab00':type===3?'#c0e100':novi&&type===0?ASPHALT:'#fff900'
     path(ctx,line,false);ctx.stroke()
   }
+  if(novi)trenches(ctx,ox,oz)
   playgrounds(ctx,ox,oz)
   hramGround(ctx,ox,oz)
   fortGround(ctx,ox,oz)
   shoulders(ctx,fast,ASPHALT)
+  wellPaving(ctx,ox,oz)
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.
   for(const edge of edges){
     path(ctx,edge,false)
@@ -162,6 +165,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     const h=((((i+.5)*scale)|0)*res+(((j+.5)*scale)|0))*4
     samples[i*TILE+j]=bytes[h+2]>205?3:bytes[h+1]<90?4:bytes[h]>143?1:bytes[h+1]<208?5:2
   }
+  wellHoles(ctx,ox,oz,samples)
   const occupied=new Set<number>()
   const addTree=(x:number,z:number,size:number,forced=false)=>{
     const u=Math.floor(x-ox),v=Math.floor(z-oz)
@@ -176,7 +180,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   }
   const rng=random(ox*13521+oz+1282)
   for(const [type,u,v,extra] of data[4]){
-    const x=ox+u*.1,z=oz+v*.1
+    const [x,z]=stopBeside(ox+u*.1,oz+v*.1)
     if(isMouth(x,z))continue
     if(type===1)addTree(x,z,clamp(+extra||7+rng()*6.5,4.2,22),true)
     else props.street.push({kind:type,x,z,label:extra})

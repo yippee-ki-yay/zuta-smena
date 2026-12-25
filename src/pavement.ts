@@ -11,6 +11,8 @@ import {addBatch, type Palette} from './materials'
 import type {Collider} from './physics'
 import type {Lamp} from './lighting'
 import {furnish} from './motorway/furniture'
+import {glazing,stairwells} from './novi/stairwell-mesh'
+import {overpasses} from './motorway/overpass'
 import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
 export function lightPhase(t:number,axis:number) {
@@ -140,14 +142,17 @@ export class Pavement{
       marks(s,roads,marksMesh)
       furnish(s,roads,fast,lamps,collide)
     }
+    overpasses(ox,oz,roads,fast,rail,lamps,collide)
     for(const hole of roads.potholes?.within(ox+256,oz+256,257)??[])if(inside(hole))drawPothole(marksMesh,hole,roads)
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
     if(ox===512&&(oz===1536||oz===2048))retaining(roads,ox,oz,bridge,rail,collide)
     if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)
+    const glass=stairwells(roads,ox,oz,bridge,rail,lamps,collide)
     pierColliders(roads,ox,oz,collide)
     addBatch(this.fine,marksMesh.finish(),mat.markings)
     addBatch(parent,fast.finish(),mat.streets,true)
     addBatch(parent,bridge.finish(),mat.streets,true)
+    if(glass.size)addBatch(parent,glass.finish(),glazing(),false,false)
     if(skin.size)addBatch(parent,skin.finish(),lining(mat),true)
     if(light.size)addBatch(parent,light.finish(),lens(mat),false,false)
     addBatch(this.fine,rail.finish(),mat.streets,true)

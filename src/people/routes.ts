@@ -1,6 +1,7 @@
 import {apron} from '../apron'
 import {customGarden} from '../landmarks/streets'
 import {plazaBeds} from '../gardens'
+import {underDeck} from '../motorway/crossings'
 import type { Block, City } from '../city'
 import { Buckets, clamp, d2Seg, delta, onSeg, tileAt, type Segment, type XZ } from '../geo'
 import type { Collider } from '../physics'
@@ -55,7 +56,7 @@ export class Routes {
     if(!tile)return false
     const cover=tile.sample(x,z)
     if(cover===3||cover===4||(!cross&&!allowGrass&&cover!==1))return false
-    if(apron(x,z,.28)||plazaBeds(x,z)||customGarden(x,z)||Math.hypot(x-498.74,z-835.63)<22.4)return false
+    if(underDeck(x,z)||apron(x,z,.28)||plazaBeds(x,z)||customGarden(x,z)||Math.hypot(x-498.74,z-835.63)<22.4)return false
     const roads=this.city.roads
     if(!cross){
       for(const s of roads.grid.at(x,z)){

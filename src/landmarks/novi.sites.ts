@@ -1,3 +1,4 @@
+import {underDeck} from '../motorway/crossings'
 import * as THREE from 'three'
 import {site,type Landmark} from './runtime'
 import {noviWestBoxes,noviWestClear} from './novi-west.sites'
@@ -114,7 +115,7 @@ const usceAngle=32.86*Math.PI/180,uc=Math.cos(usceAngle),us=Math.sin(usceAngle)
 const savaAngle=32.82*Math.PI/180,sc=Math.cos(savaAngle),ss=Math.sin(savaAngle)
 const hotelAngle=32.66*Math.PI/180,hc=Math.cos(hotelAngle),hs=Math.sin(hotelAngle)
 export function noviClear(x:number,z:number) {
-  if(west65Clear(x,z)||noviWestClear(x,z)||noviEastClear(x,z))return true
+  if(underDeck(x,z)||west65Clear(x,z)||noviWestClear(x,z)||noviEastClear(x,z))return true
   if(Math.abs(x+3054.4)<171&&Math.abs(z+458.6)<171){
     const u=Math.abs(ac*(x+3054.4)+as*(z+458.6))
     const v=-as*(x+3054.4)+ac*(z+458.6)

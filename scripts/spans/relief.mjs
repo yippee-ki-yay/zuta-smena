@@ -4,6 +4,8 @@
 import {closestT,d2Seg,mix,clamp,Buckets} from '../../src/geo.ts'
 import {extents} from '../../src/spans/decks.ts'
 import {across} from '../../src/spans/underpass.ts'
+import {across as offAxis} from '../../src/motorway/cut.ts'
+import {underDeck} from '../../src/motorway/crossings.ts'
 import {RELIEF_STEP as STEP,RELIEF_CELL as CELL,RELIEF_UNIT as UNIT} from '../../src/spans/levels.ts'
 
 const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
@@ -91,6 +93,8 @@ export function carve(roads,decks,streets){
       const end=Math.min(anchored(s.a)?run:9,anchored(s.b)?s.length-run:9)
       y=Math.min(y,deck-.02-.32*Math.min(1,Math.max(0,(end-.4)/3.6)))
     }
+    // The bank below a boulevard over the motorway ends at its abutment.
+    if(Math.abs(offAxis(x,z))<24.5&&underDeck(x,z,4))y=Math.min(y,base)
     return y-base
   }
   const n=CELL/STEP+1,memo=new Map()

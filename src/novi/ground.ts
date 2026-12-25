@@ -1,5 +1,7 @@
 import {bloksIn,noviEast} from './bloks'
 import courts from './courts.json'
+import {crossings} from '../motorway/crossings'
+import {place} from '../motorway/cut'
 import {random,rings,type RawBuilding} from '../geo'
 
 // The land between the buildings of Novi Beograd. The survey only tags a
@@ -85,5 +87,17 @@ export function playgrounds(ctx:Ctx,ox:number,oz:number){
     outline(ctx,ring,ox,oz)
     ctx.fillStyle=COURT[kind];ctx.fill()
     if(kind===3){ctx.strokeStyle=TRACK;ctx.lineWidth=.5;ctx.stroke()}
+  }
+}
+/** Grass on the banks below the bridges over the motorway: the mapped walks
+ * there run on the decks. */
+export function trenches(ctx:OffscreenCanvasRenderingContext2D,ox:number,oz:number){
+  ctx.fillStyle=LAWN
+  for(const c of crossings)for(const k of [-1,1]){
+    const ring=[[c.edge[0]-2,16.6],[c.edge[1]+2,16.6],[c.edge[1]+2,31],[c.edge[0]-2,31]].map(([u,v])=>place(u,k*v))
+    if(ring.every(p=>p.x<ox-40||p.z<oz-40||p.x>ox+552||p.z>oz+552))continue
+    ctx.beginPath()
+    for(const p of ring)ctx.lineTo(p.x-ox,p.z-oz)
+    ctx.fill()
   }
 }
