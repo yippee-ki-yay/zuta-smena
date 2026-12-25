@@ -4,7 +4,7 @@ import {clamp} from '../geo'
 
 type Twist='hello'|'music'|'cake'|'snooze'|'deadline'|'wave'|'quiet'|'off'
 export interface Signals {
-  radio?:boolean; horn?:boolean; collecting?:boolean; stuck?:boolean; retort?:boolean
+  radio?:boolean; horn?:boolean; collecting?:boolean; stuck?:boolean; retort?:boolean; rain?:boolean; night?:boolean
 }
 /** Arriving early means with this share of the ride's time used, or less. */
 export const early=.9

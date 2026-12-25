@@ -4,7 +4,7 @@ import type {VehicleState} from '../physics'
 import words from './dialogue.json'
 import type {Line,Clip,Voice} from '../audio/voices'
 import {CleanPass} from './clean-pass'
-import {CabTalk} from './banter'
+import {CabTalk,characterOf} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
@@ -60,6 +60,9 @@ function position(roads:Roads,p:TaxiStop){
 export function approach(roads:Roads,s:Position,stop:TaxiStop){
   return routeBetween(roads,s,goal(stop))||routeBetween(roads,s,goal(stop,false))
 }
+const felt=(i:{speed:number,energy:number})=>i.speed>1.4&&i.energy>.002
+/** Above this a knock is a proper crash, with a dent to swear about. */
+const bent=.12
 // An unhurried drive that stops at the lights. The wait at the pickup is based on it.
 function timeFor(route:Route){
   let seconds=0,last=0
@@ -195,6 +198,7 @@ export class TaxiShift{
   private captions:{text:string,time:number,driver:boolean}[]=[]
   private readonly talk:CabTalk
   private detours=0
+  private praised=0
   charge=0
   tip=0
   readonly passes=new CleanPass()
@@ -311,12 +315,19 @@ export class TaxiShift{
     if(!next)return
     this.message=next.text;this.messageFor=next.time;this.driverSpeaking=next.driver
   }
-  private react(dt:number,s:VehicleState,signals:Signals,hit:boolean){
-    const riding=this.stage==='riding'&&!this.collecting
+  private react(dt:number,s:VehicleState,signals:Signals){
+    const {stage}=this,riding=stage==='riding'&&!this.collecting
+    const metal=s.impacts.filter(i=>!i.wheel&&felt(i)),passed=this.passes.tips>this.praised
+    this.praised=this.passes.tips
     const wrongTurn=this.rides.detours!==this.detours
     this.detours=this.rides.detours
     const said=this.talk.update(dt,s.speed,{
-      riding,hit,wrongTurn,urgent:this.fare.urgent,
+      riding,wrongTurn,passed,urgent:this.fare.urgent,
+      alone:(stage==='off'||stage==='offer'||stage==='pickup')&&Math.abs(s.speed)>3,
+      hit:metal.length>0,crash:metal.some(i=>i.energy>bent),
+      // A rider with a cake or a nap has something to say about bumps already.
+      hole:s.impacts.some(i=>i.wheel)&&!(this.story.active&&(this.story.name==='cake'||this.story.name==='snooze')),
+      rain:!!signals.rain,night:!!signals.night,
       busy:this.messageFor>0||!!this.voice()?.talking||this.locked||this.collecting,
       calm:this.story.settled&&!this.via&&!(this.fare.via&&!this.asked)&&this.approachDistance>130,
       retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.remaining<20
@@ -456,7 +467,7 @@ export class TaxiShift{
     this.sound('close')
     this.nearDist=dist(s,drop)
     this.guide(s,drop)
-    this.talk.start()
+    this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
     this.say(intro?'intro':urgent?'late':'greeting',4.5,intro?undefined:drop)
     if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
@@ -540,14 +551,14 @@ export class TaxiShift{
     else this.elapsed+=dt
     this.messageFor=Math.max(0,this.messageFor-dt)
     // Turn the caption over with the recording. The timer covers muted voices.
-    const speaker=this.captions.length?this.voice()?.riderTalking:undefined
-    if(speaker===false&&this.voice()?.talking&&!this.driverSpeaking)this.nextCaption()
-    else if(speaker===true&&!this.driverSpeaking)this.messageFor=Math.max(this.messageFor,.1)
+    const actor=this.captions.length?this.voice():undefined,speaker=actor?.speaker
+    if(speaker&&(speaker==='driver')!==this.driverSpeaking)this.nextCaption()
+    else if(actor?.talking)this.messageFor=Math.max(this.messageFor,.1)
     else if(!this.messageFor)this.nextCaption()
     if(this.walkout&&this.stage==='riding'){this.letOut(s);return}
     const {stage,fare:a}=this
-    const hit=s.impacts.some(i=>i.speed>1.4&&i.energy>.002)
-    this.react(dt,s,signals,hit)
+    const hit=s.impacts.some(felt)
+    this.react(dt,s,signals)
     if(stage==='offer')return
     if(stage==='receipt'){
       if(this.elapsed>=9)this.offer(s)

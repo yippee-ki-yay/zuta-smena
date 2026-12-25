@@ -4,7 +4,8 @@
 
 With no names every missing clip is made; naming clips (f2-hurry, d-idiot, or a line such as
 hurry for all four passengers) records them again; --mix only repeats the mix. Words are in
-src/taxi/dialogue.json and destinations in stops-voice.json. Raw takes stay in .cache/cab-voices.
+src/taxi/dialogue.json, destinations in stops-voice.json, and src/taxi/topics.json lists the
+subjects that belong to one passenger only. Raw takes stay in .cache/cab-voices.
 """
 import concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
@@ -31,13 +32,24 @@ MOOD = {
     'curse': ' Swearing under the breath at the traffic, exasperated, spontaneous, comic timing.',
     'shout': ' Shouting out of the window at another driver, furious, comic timing.',
     'dry': ' Dry, shrugging, seen it all.',
+    'warm': ' Good-humoured and warm, a grin in the voice.',
+    'tale': ' Holding forth to a passenger with a grin, something he has told a hundred times, unhurried, natural pauses, comic timing.',
+    'gossip': ' Chatting to the taxi driver like an old friend, opinionated and animated, natural pauses, comic timing.',
 }
 MOODS = {
-    'angry': 'watch careful turn', 'scared': 'alive slower mama awake frosting', 'hurried': 'late hurry deadline missed keys',
-    'moan': 'prices roadworks kafana youth neighbour pension rough gone later', 'happy': 'hello wave smile tune made tiers thanks slept',
-    'sleepy': 'snooze', 'curse': 'd-damn', 'shout': 'd-idiot d-faster d-horn d-licence', 'dry': 'd-work d-traffic d-fastest d-order',
+    'angry': 'watch careful turn tank jam killus', 'scared': 'alive slower mama awake frosting bump teeth living', 'hurried': 'late hurry deadline missed keys',
+    'moan': 'prices roadworks kafana youth neighbour pension rough gone later rain weather', 'happy': 'hello wave smile tune made tiers thanks slept wow laugh',
+    'sleepy': 'snooze', 'curse': 'd-damn d-hole d-axle d-spoon d-paint d-where d-bumper d-parked',
+    'shout': 'd-idiot d-faster d-horn d-licence d-blow d-late d-over d-carpet',
+    'dry': 'd-work d-traffic d-fastest d-order d-garage d-oldhole d-who d-chopper d-shortcut d-card d-agree d-no d-heard d-mine d-god '
+           'd-horoscope d-burek d-dream d-draught d-cup d-bag d-goal d-tattoo d-catfish d-knee',
+    'warm': 'd-buff d-tough d-relax d-proud d-buckle d-notime d-fuckit d-bravo d-bangs d-viral d-ajvar d-biscuit d-married d-cousin d-baby d-lap d-plum',
+    'tale': 'd-money d-germany d-francuska d-yugo d-doctor d-wedding d-wisdom d-son d-lottery d-city d-gps d-famous d-parking d-diet d-bus '
+            'd-goodday d-tram d-scooter d-zika d-singer d-climate d-rain d-night',
 }
-mood = {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()}
+TOPICS = json.loads((ROOT / 'src/taxi/topics.json').read_text())
+owner = {talk[0]: who for who, talks in TOPICS.items() for talk in talks}
+mood = {line: MOOD['gossip'] for line in owner} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()}
 
 
 def script():
@@ -48,7 +60,7 @@ def script():
         if key.startswith('d-'):
             clips[key] = ('d', key, female)
             continue
-        for who in ('f', 'f2', 'm', 'm2'):
+        for who in [owner[key]] if key in owner else ('f', 'f2', 'm', 'm2'):
             clips[f'{who}-{key}'] = (who, key, male[0] if male and who[0] == 'm' else female)
     for place, text in places.items():
         for who in ('f', 'f2', 'm', 'm2'):
