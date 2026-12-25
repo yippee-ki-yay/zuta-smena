@@ -12,6 +12,7 @@ import type { Surface } from './physics'
 import type { Potholes } from './potholes'
 
 import {grid,inside} from './area'
+import {cobbles} from './city-things/lists'
 export {inside}
 export const TILE = 512, SEA = 71.3
 export const {west:XMIN,east:XMAX,north:ZMIN,south:ZMAX}=grid
@@ -217,7 +218,7 @@ export class Roads {
     }
     const [names,raw,flags]=data
     for(const [id,idx,bits,lanes,width,forward,limit,n,coords,profile,turns] of raw) {
-      const road:Road={id,idx,bits,lanes,width:width*.1,forward,limit,name:names[n],turns,one:!!(bits&1),bridge:!!(bits&2),tunnel:!!(bits&4),points:[],segments:[],length:0}
+      const road:Road={id,idx,bits:cobbles.has(id)?bits|16:bits,lanes,width:width*.1,forward,limit,name:names[n],turns,one:!!(bits&1),bridge:!!(bits&2),tunnel:!!(bits&4),points:[],segments:[],length:0}
       this.roads.push(road);this.byId.set(id,road)
       let prev:RoadNode|undefined
       // West of its fourth node the yard lane behind Cetinjska 15 is a path to
