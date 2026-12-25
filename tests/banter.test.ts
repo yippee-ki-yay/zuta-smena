@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {CabTalk,chats,heldUp,type Drive} from '../src/taxi/banter'
+import {CabTalk,characterOf,chats,heldUp,own,tales,type Character,type Drive} from '../src/taxi/banter'
 import words from '../src/taxi/dialogue.json'
 
-const calm:Drive={riding:true,calm:true,busy:false,urgent:false,hit:false,retort:false,horn:false,stuck:false,wrongTurn:false,late:false}
+const calm:Drive={riding:true,alone:false,calm:true,busy:false,urgent:false,hit:false,crash:false,hole:false,passed:false,rain:false,night:false,retort:false,horn:false,stuck:false,wrongTurn:false,late:false}
 const seeded=(n=7)=>()=>(n=n*16807%2147483647)/2147483647
 function drive(t:CabTalk,seconds:number,state:Partial<Drive>={},speed=9){
   const said:string[][]=[]
@@ -18,8 +18,8 @@ test('a long ride works through every subject at a relaxed pace, and the driver 
   const t=new CabTalk(seeded())
   t.start()
   assert.deepEqual(drive(t,12),[])
-  const said=drive(t,24*42)
-  assert.ok(said.length>=24&&said.length<=42,String(said.length))
+  const said=drive(t,40*30)
+  assert.ok(said.length>=38&&said.length<=54,String(said.length))
   assert.equal(new Set(said.slice(0,chats.length).map(l=>l[0])).size,chats.length)
   assert.ok(said.every(l=>!l[0].startsWith('d-')&&l.every(k=>k in words)))
   assert.ok(said.filter(l=>l[1]?.startsWith('d-')).length>said.length*.7)
@@ -27,17 +27,17 @@ test('a long ride works through every subject at a relaxed pace, and the driver 
 test('a crash gets an immediate reaction, but scraping a wall is not a monologue',()=>{
   const t=new CabTalk(seeded()),first=t.update(.05,9,{...calm,busy:true,hit:true})
   assert.equal(first?.urgent,true)
-  assert.ok(['watch','careful','alive'].includes(first!.lines[0]))
+  assert.match(first!.lines.join(),/^(watch|careful|alive|d-)/)
   assert.ok(drive(t,20,{hit:true,calm:false}).length<=4)
   const alone=new CabTalk(seeded()).update(.05,9,{...calm,riding:false,calm:false,hit:true})
-  assert.match(alone!.lines.join(),/^d-(damn|idiot)$/)
+  assert.match(alone!.lines.join(),/^d-[a-z]+$/)
 })
 test('the passenger comments on speed, a missed turn and the clock',()=>{
   const once=(state:Partial<Drive>,speed=9)=>drive(new CabTalk(seeded()),5,{calm:false,...state},speed)
-  assert.deepEqual(once({},25),[['slower']])
-  assert.deepEqual(once({},33),[['mama']])
-  assert.deepEqual(once({wrongTurn:true}),[['turn']])
-  assert.deepEqual(once({late:true}),[['hurry']])
+  assert.deepEqual(once({},25),[['slower','d-who']])
+  assert.deepEqual(once({},33),[['mama','d-relax']])
+  assert.deepEqual(once({wrongTurn:true}),[['turn','d-shortcut']])
+  assert.deepEqual(once({late:true}),[['hurry','d-chopper']])
   assert.deepEqual(once({urgent:true},25),[])
   assert.deepEqual(once({riding:false,late:true,wrongTurn:true},33),[])
 })
@@ -58,4 +58,51 @@ test('held up means a slow car right ahead, not a parked one or the next lane',(
   assert.equal(heldUp(cab,[car]),true)
   for(const other of [{z:8},{z:-30},{x:3.2},{parked:true},{heading:Math.PI},{speed:9},{y:6}])assert.equal(heldUp(cab,[{...car,...other}]),false)
   assert.equal(heldUp({...cab,speed:9},[car]),false)
+})
+test('each passenger has subjects nobody else brings up, and the driver gets a word in',()=>{
+  const casts=[0,1,4,5].map(id=>characterOf({id,female:id%4===0}))
+  assert.equal(new Set(casts).size,4)
+  for(const who of Object.keys(own) as Character[]){
+    const t=new CabTalk(seeded()),firsts=new Set<string>(),mine=new Set(own[who].map(l=>l[0])),lines:string[]=[]
+    for(let ride=0;ride<20;ride++){
+      t.start(who)
+      for(const l of drive(t,160)){firsts.add(l[0]);lines.push(...l)}
+    }
+    for(const l of mine)assert.ok(firsts.has(l),who+' never says '+l)
+    for(const other of Object.keys(own) as Character[])if(other!==who)for(const [l] of own[other])assert.ok(!firsts.has(l),who+' says '+l)
+    assert.ok(tales.every(([l])=>firsts.has(l)))
+    // Short answers may come back soon. A story or a subject may not.
+    const stories=new Set<string>([...mine,...tales.map(l=>l[0])])
+    lines.forEach((l,i)=>stories.has(l)&&assert.ok(!lines.slice(Math.max(0,i-10),i).includes(l),l+' twice in a row'))
+  }
+})
+test('a pothole gets a remark at once, but a cratered street does not get one per hole',()=>{
+  const t=new CabTalk(seeded())
+  assert.ok(t.update(.05,12,{...calm,hole:true})!.lines.length)
+  assert.ok(drive(t,60,{hole:true,calm:false}).length<=4)
+  assert.equal(new CabTalk(seeded()).update(.05,12,{...calm,busy:true,hole:true}),undefined)
+  assert.match(new CabTalk(seeded()).update(.05,12,{...calm,riding:false,alone:true,hole:true})!.lines.join(),/^d-[a-z]+$/)
+})
+test('a bad crash is not taken like a scrape',()=>{
+  const heard=(state:Partial<Drive>)=>new Set(Array.from({length:60},(_,i)=>new CabTalk(seeded(i+1)).update(.05,9,{...calm,...state})!.lines).flat())
+  const crash=heard({hit:true,crash:true}),scrape=heard({hit:true})
+  assert.ok(crash.has('killus')&&crash.has('d-bumper')&&!crash.has('careful'))
+  assert.ok(!scrape.has('killus')&&!scrape.has('d-bumper'))
+})
+test('the driver welcomes a passenger, brags about a clean pass, and talks to himself between fares',()=>{
+  const greeted=Array.from({length:40},(_,i)=>{
+    const t=new CabTalk(seeded(i+1));t.start('m',true)
+    return drive(t,3)
+  })
+  assert.ok(greeted.some(l=>!l.length)&&greeted.every(l=>!l.length||/^d-(buckle|notime)$/.test(l[0].join())))
+  assert.match(drive(new CabTalk(seeded()),1,{passed:true})[0].join(),/d-proud$/)
+  const alone=drive(new CabTalk(seeded()),900,{riding:false,alone:true,calm:false})
+  assert.ok(alone.length>=9&&alone.length<=17,String(alone.length))
+  assert.ok(alone.every(l=>l.length===1&&l[0].startsWith('d-')))
+})
+test('rain and night come up while they last, once',()=>{
+  const talk=(state:Partial<Drive>)=>{const t=new CabTalk(seeded());t.start('f');return drive(t,180,state).map(l=>l[0])}
+  assert.equal(talk({rain:true}).filter(l=>l==='rain').length,1)
+  assert.equal(talk({night:true}).filter(l=>l==='longshift').length,1)
+  assert.ok(!talk({}).some(l=>l==='rain'||l==='longshift'))
 })

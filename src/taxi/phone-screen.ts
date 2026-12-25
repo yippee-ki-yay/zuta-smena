@@ -19,16 +19,20 @@ function text(c:Ink,s:string,x:number,y:number,size:number,color:string,max=380,
   c.font=display?'800 '+size+'px "Barlow Condensed",sans-serif':'800 '+size+'px "Manrope Variable",sans-serif'
   c.fillText(s,x,y,max)
 }
+/** A remark in full, in smaller type when it takes more than two lines. */
 function split(c:Ink,s:string,y:number,size:number,col:string,max=358){
-  c.font='800 '+size+'px "Manrope Variable",sans-serif'
-  let a=''
-  for(const word of s.split(' ')){
-    if(c.measureText(a+' '+word).width>max&&a)break
-    a+=(a?' ':'')+word
+  for(const [px,rows] of [[size,2],[size*.84,3],[size*.69,4]]){
+    c.font='800 '+px+'px "Manrope Variable",sans-serif'
+    const lines=['']
+    for(const word of s.split(' ')){
+      const last=lines[lines.length-1],longer=last+(last?' ':'')+word
+      if(last&&c.measureText(longer).width>max)lines.push(word)
+      else lines[lines.length-1]=longer
+    }
+    if(lines.length>rows&&rows<4)continue
+    lines.forEach((row,i)=>text(c,row,27,y-(rows-2)*5+i*px*1.15,px,col,max))
+    return
   }
-  text(c,a,27,y,size,col,max)
-  const rest=s.slice(a.length).trim()
-  if(rest)text(c,rest,27,y+size*1.15,size,col,max)
 }
 function arrow(c:Ink,d:Maneuver['direction']){
   c.save()

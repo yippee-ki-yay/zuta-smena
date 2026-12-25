@@ -1,4 +1,5 @@
 import {clip,filter,gain,smooth} from './sources'
+import {characterOf} from '../taxi/banter'
 import type words from '../taxi/dialogue.json'
 
 export type Line=keyof typeof words
@@ -12,14 +13,14 @@ export interface Voice {
   readonly talking:boolean|undefined
   /** Whether it is the passenger who is talking, not the driver. */
   readonly riderTalking?:boolean|undefined
+  /** Whose recording is playing right now. */
+  readonly speaker?:'driver'|'rider'|undefined
 }
 type ClipData={buffer:AudioBuffer,level:Float32Array}
 type Play={driver:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
 const ofDriver=(line:Clip)=>line.startsWith('d-')
-// Two women and two men take turns as passengers. The driver is always the same man.
-const file=(person:Rider,line:Clip)=>ofDriver(line)?line:
-  (person.female?'f':'m')+(Math.floor(person.id/4)%2?'2-':'-')+line
+const file=(person:Rider,line:Clip)=>ofDriver(line)?line:characterOf(person)+'-'+line
 
 // Keep a short loudness contour from the decoded sound, so jaw motion
 // follows syllables and pauses even at unusually high or low frame rates.
@@ -92,6 +93,9 @@ export class PassengerVoices implements Voice{
   }
   get riderTalking(){
     return this.talking&&!(this.active??this.queue[0])?.driver
+  }
+  get speaker(){
+    if(this.active)return this.active.driver?'driver':'rider'
   }
   get mouth(){
     if(!this.enabled||!this.available)return

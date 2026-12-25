@@ -622,7 +622,7 @@ async function run(){
     if(nav.route&&taxi.stage!=='off')taxi.off()
     const stage=taxi.stage
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
-      stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort'})
+      stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort',rain:weather.rain>.1,night:view.time===2})
     if(taxi.stage==='receipt'&&stage!=='receipt'){
       if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
       // Say once that there is something to spend it on.
