@@ -36,9 +36,9 @@ On a dev server, browsers driven by scripts skip the start screen. `game.command
 
 1. Press **Enter** on **Start your shift**. It begins at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
-3. After she boards, you have 50 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
+3. After she boards, you have 58 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
-Later riders are in more of a hurry. Their time is about 60% of what a fast driver needs on an empty road, so you will have to run red lights and find shortcuts. A ride that even a flat-out Yugo could not make by breaking every rule gets that time plus a little for the traffic. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
+Later riders are in more of a hurry. Their time is about 70% of what a fast driver needs on an empty road, so you will have to run red lights and find shortcuts. A ride that even a flat-out Yugo could not make by breaking every rule gets that time plus about a third for the traffic. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
 
 The bottom strip shows the controls needed for the current drive. The Yugo starts in automatic.
 
@@ -282,6 +282,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.18.3 gives riders about 15% more time. That covers ordinary, rush and story rides and those with an added stop. Mila's opening ride goes from 50 to 58 seconds. The time to reach a waiting rider is unchanged.
+
 Version 0.18.2 keeps the taxi out of the stonework of Brankov most. The walkways of the river bridges hold a car and have a solid outer rail, and walls close the gaps beside the bridge at Zeleni venac and in Crnogorska, where a car could get stuck for good.
 
 Version 0.18.1 is the first public release. Its files are those of 0.18.0.
@@ -321,7 +323,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.18.2 npm run build:patch
+PCH_VERSION=0.18.3 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
