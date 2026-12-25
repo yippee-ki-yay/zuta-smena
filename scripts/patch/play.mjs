@@ -77,7 +77,7 @@ try{
   await page.locator('#rx-turbo').click()
   await radioTrack('Dok grad spava','turbo/dzip.mp3')
   await page.locator('#rx-prev').click()
-  await radioTrack('Razglednica s mora','turbo/razglednica.mp3')
+  await radioTrack('Sve na crveno','turbo/crveno.mp3')
   await page.locator('#rx-rap').click()
   await radioTrack('Između blokova','rap/blokovi.mp3')
   await shot('radio-rap')
