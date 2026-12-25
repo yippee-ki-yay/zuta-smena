@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {CabTalk,characterOf,chats,heldUp,own,tales,type Character,type Drive} from '../src/taxi/banter'
+import {CabTalk,characterOf,chats,heldUp,own,remarks,tales,type Character,type Drive} from '../src/taxi/banter'
 import words from '../src/taxi/dialogue.json'
 
 const calm:Drive={riding:true,alone:false,calm:true,busy:false,urgent:false,hit:false,crash:false,hole:false,passed:false,rain:false,night:false,retort:false,horn:false,stuck:false,wrongTurn:false,late:false}
@@ -27,17 +27,21 @@ test('a long ride works through every subject at a relaxed pace, and the driver 
 test('a crash gets an immediate reaction, but scraping a wall is not a monologue',()=>{
   const t=new CabTalk(seeded()),first=t.update(.05,9,{...calm,busy:true,hit:true})
   assert.equal(first?.urgent,true)
-  assert.match(first!.lines.join(),/^(watch|careful|alive|d-)/)
+  assert.ok([...remarks.hit,...remarks.dHit].includes(first!.lines[0]))
   assert.ok(drive(t,20,{hit:true,calm:false}).length<=4)
   const alone=new CabTalk(seeded()).update(.05,9,{...calm,riding:false,calm:false,hit:true})
   assert.match(alone!.lines.join(),/^d-[a-z]+$/)
 })
 test('the passenger comments on speed, a missed turn and the clock',()=>{
   const once=(state:Partial<Drive>,speed=9)=>drive(new CabTalk(seeded()),5,{calm:false,...state},speed)
-  assert.deepEqual(once({},25),[['slower','d-who']])
-  assert.deepEqual(once({},33),[['mama','d-relax']])
-  assert.deepEqual(once({wrongTurn:true}),[['turn','d-shortcut']])
-  assert.deepEqual(once({late:true}),[['hurry','d-chopper']])
+  const is=(said:string[][],rider:readonly string[],driver:readonly string[])=>
+    assert.ok(said.length===1&&rider.includes(said[0][0])&&(!said[0][1]||driver.includes(said[0][1])),JSON.stringify(said))
+  is(once({},25),remarks.fast,remarks.dFast)
+  is(once({},33),remarks.flying,remarks.dFast)
+  is(once({wrongTurn:true}),remarks.turn,remarks.dTurn)
+  const rides=Array.from({length:30},(_,i)=>drive(new CabTalk(seeded(i+1)),5,{calm:false,late:true})),spoke=rides.filter(l=>l.length)
+  for(const said of spoke)is(said,remarks.hurry,remarks.dHurry)
+  assert.ok(spoke.length>9&&spoke.length<27,'usually, but not on every late ride: '+spoke.length)
   assert.deepEqual(once({urgent:true},25),[])
   assert.deepEqual(once({riding:false,late:true,wrongTurn:true},33),[])
 })
@@ -105,4 +109,17 @@ test('rain and night come up while they last, once',()=>{
   assert.equal(talk({rain:true}).filter(l=>l==='rain').length,1)
   assert.equal(talk({night:true}).filter(l=>l==='longshift').length,1)
   assert.ok(!talk({}).some(l=>l==='rain'||l==='longshift'))
+})
+test('a fast driver hears a new complaint each time, and only now and then',()=>{
+  for(const [speed,list] of [[27,remarks.fast],[35,remarks.flying]] as const){
+    const t=new CabTalk(seeded()),said=drive(t,3600,{calm:false},speed).map(l=>l[0])
+    assert.ok(said.length>=20&&said.length<=33,said.length+' in an hour')
+    // The whole list goes round before any of it is heard again.
+    for(let i=0;i+list.length<=said.length;i+=list.length)assert.equal(new Set(said.slice(i,i+list.length)).size,list.length)
+    said.forEach((l,i)=>assert.ok(l!==said[i-1]&&(list as readonly string[]).includes(l)))
+  }
+})
+test('one passenger does not complain about every knock',()=>{
+  const said=drive(new CabTalk(seeded()),300,{hit:true,calm:false}).filter(l=>!l[0].startsWith('d-'))
+  assert.ok(said.length>4&&said.length<=13,String(said.length))
 })

@@ -199,6 +199,8 @@ export class TaxiShift{
   private readonly talk:CabTalk
   private detours=0
   private praised=0
+  /** What the passenger says on getting in, chosen in time to load it. */
+  private hello:Line='greeting'
   charge=0
   tip=0
   readonly passes=new CleanPass()
@@ -290,8 +292,7 @@ export class TaxiShift{
     return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?this.deserted?'Next fare':'Try again':this.stage==='off'?'Find fare':'Map'
   }
   get currentDuration(){return this.fare.duration-this.remaining}
-  private say(line:Line,time=5,place?:TaxiStop){
-    const urgent=['keys','change','now','watch','thanks','rough','pension'].includes(line)
+  private say(line:Line,time=5,place?:TaxiStop,urgent=['keys','change','now','pension'].includes(line)){
     const clips:Clip[]=[line]
     this.message=words[line][0]
     if(place){
@@ -418,7 +419,8 @@ export class TaxiShift{
     this.charge=this.tip=this.bakshish=0
     this.asked=this.viaDone=false
     const {intro,urgent,drop}=this.fare
-    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?['late',destinationLine(drop),'deadline']:['greeting',destinationLine(drop),'thanks'])
+    this.hello=intro?'intro':this.talk.line(urgent?'rush':'greeting')
+    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,destinationLine(drop),'deadline']:[this.hello,destinationLine(drop)])
     this.sound('accept')
     return true
   }
@@ -469,7 +471,7 @@ export class TaxiShift{
     this.guide(s,drop)
     this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
-    this.say(intro?'intro':urgent?'late':'greeting',4.5,intro?undefined:drop)
+    this.say(this.hello,4.5,intro?undefined:drop)
     if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
     if(via)this.viaAt=Math.min(10,Math.max(4.7,dist(s,via)/33))
   }
@@ -530,7 +532,7 @@ export class TaxiShift{
       this.story.arrive()
       this.enter('leaving')
       this.sound('open')
-      this.say(this.stars>3?'thanks':'rough',2.75)
+      this.say(this.stars<4?this.talk.line('rough'):this.fare.intro?'thanks':this.talk.line('thanks'),2.75,undefined,true)
     }
   }
   private endShift(){

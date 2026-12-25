@@ -37,13 +37,14 @@ MOOD = {
     'gossip': ' Chatting to the taxi driver like an old friend, opinionated and animated, natural pauses, comic timing.',
 }
 MOODS = {
-    'angry': 'watch careful turn tank jam killus', 'scared': 'alive slower mama awake frosting bump teeth living', 'hurried': 'late hurry deadline missed keys',
-    'moan': 'prices roadworks kafana youth neighbour pension rough gone later rain weather', 'happy': 'hello wave smile tune made tiers thanks slept wow laugh',
+    'angry': 'watch careful turn tank jam killus watch2 watch3 watch6 killus3 killus4 bump3 turn3 slower4 slower9', 'scared': 'slower2 slower3 slower5 slower6 slower8 mama2 mama3 mama4 mama5 mama6 watch4 watch5 killus2 bump2 bump5 alive slower mama awake frosting bump teeth living', 'hurried': 'late hurry deadline missed keys hurry2 hurry3 hurry6 late2 late3',
+    'moan': 'prices roadworks kafana youth neighbour pension rough gone later rain weather hurry4 hurry5 jam2 jam3 jam4 rough2 rough3 rough4 turn2',
+    'happy': 'thanks2 thanks3 thanks4 thanks5 greeting2 greeting3 greeting4 turn4 turn5 bump4 slower7 hello wave smile tune made tiers thanks slept wow laugh',
     'sleepy': 'snooze', 'curse': 'd-damn d-hole d-axle d-spoon d-paint d-where d-bumper d-parked',
     'shout': 'd-idiot d-faster d-horn d-licence d-blow d-late d-over d-carpet',
     'dry': 'd-work d-traffic d-fastest d-order d-garage d-oldhole d-who d-chopper d-shortcut d-card d-agree d-no d-heard d-mine d-god '
            'd-horoscope d-burek d-dream d-draught d-cup d-bag d-goal d-tattoo d-catfish d-knee',
-    'warm': 'd-buff d-tough d-relax d-proud d-buckle d-notime d-fuckit d-bravo d-bangs d-viral d-ajvar d-biscuit d-married d-cousin d-baby d-lap d-plum',
+    'warm': 'd-stroll d-tyres d-eyes d-slowing d-fallapart d-scenic d-awake d-piston d-earlier d-notrain d-buff d-tough d-relax d-proud d-buckle d-notime d-fuckit d-bravo d-bangs d-viral d-ajvar d-biscuit d-married d-cousin d-baby d-lap d-plum',
     'tale': 'd-money d-germany d-francuska d-yugo d-doctor d-wedding d-wisdom d-son d-lottery d-city d-gps d-famous d-parking d-diet d-bus '
             'd-goodday d-tram d-scooter d-zika d-singer d-climate d-rain d-night',
 }

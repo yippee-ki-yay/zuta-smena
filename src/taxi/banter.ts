@@ -25,12 +25,24 @@ export const tales:readonly Talk[]=[
 const alone:readonly Talk[]=[
   ['d-francuska'],['d-lottery'],['d-city'],['d-parking'],['d-bus'],['d-goodday'],['d-tram'],['d-scooter'],['d-wisdom'],['d-diet']
 ]
-const rushed:readonly Talk[]=[['hurry','d-chopper'],['fastest','d-fastest'],['pension','d-relax']]
+/** Remarks on the drive. Driving fast or into things comes round again and again, so
+ * these need the most variety. */
 const said={
-  hole:['bump','teeth','tank'],
-  hit:['watch','careful','alive'],
-  crash:['killus','living','alive'],
-  jam:['pension','hurry','jam'],
+  greeting:['greeting','greeting2','greeting3','greeting4'],
+  rush:['late','late2','late3'],
+  thanks:['thanks','thanks2','thanks3','thanks4','thanks5'],
+  rough:['rough','rough2','rough3','rough4'],
+  fast:['slower','slower2','slower3','slower4','slower5','slower6','slower7','slower8','slower9'],
+  flying:['mama','mama2','mama3','mama4','mama5','mama6'],
+  turn:['turn','turn2','turn3','turn4','turn5'],
+  hurry:['hurry','hurry2','hurry3','hurry4','hurry5','hurry6'],
+  hole:['bump','teeth','tank','bump2','bump3','bump4','bump5'],
+  hit:['watch','careful','alive','watch2','watch3','watch4','watch5','watch6'],
+  crash:['killus','living','killus2','killus3','killus4'],
+  jam:['pension','jam','jam2','jam3','jam4'],
+  dFast:['d-who','d-relax','d-stroll','d-tyres','d-eyes','d-slowing','d-fallapart'],
+  dTurn:['d-shortcut','d-scenic','d-awake'],
+  dHurry:['d-chopper','d-piston','d-earlier','d-notrain'],
   dHole:['d-hole','d-axle','d-garage','d-spoon','d-oldhole','d-germany'],
   dHit:['d-damn','d-buff','d-idiot','d-where','d-tough'],
   dCrash:['d-paint','d-bumper','d-damn','d-where','d-tough','d-buff'],
@@ -39,6 +51,9 @@ const said={
   dHonk:['d-faster','d-carpet','d-idiot','d-licence'],
   dHello:['d-buckle','d-notime']
 } satisfies Record<string,Talk>
+/** Only true from the seat of a Yugo. */
+const zastava=new Set<string>(['d-tough','d-yugo','d-goodday','d-zika','d-fallapart'])
+export const remarks:Readonly<Record<keyof typeof said,Talk>>=said
 
 export interface Drive{
   riding:boolean
@@ -94,6 +109,7 @@ export class CabTalk{
   private slow=0
   private clock=0
   private horn=false
+  private stock=true
   constructor(private random:()=>number=Math.random){this.solo=34+random()*22}
   /** A new passenger settles in before making conversation. The driver may welcome them first. */
   start(who?:Character,hello=false){
@@ -103,6 +119,12 @@ export class CabTalk{
     this.fast=this.slow=0
     this.rest.delete('late')
   }
+  /** The driver only brags about the Yugo while he has one. */
+  behind(car:string){
+    if(this.stock===(car==='yugo'))return
+    this.stock=!this.stock
+    this.packs.clear()
+  }
   private ready(kind:string,seconds:number){
     if((this.rest.get(kind)??-1)>this.clock)return false
     this.rest.set(kind,this.clock+seconds)
@@ -110,7 +132,7 @@ export class CabTalk{
   }
   private pack<T extends Line|Talk>(name:string,list:readonly T[]):{all:T[],fresh:T[]}{
     let all=this.packs.get(name) as T[]|undefined
-    if(!all?.length)this.packs.set(name,all=list.slice())
+    if(!all?.length)this.packs.set(name,all=list.filter(item=>this.stock||!(typeof item==='string'?[item]:item as Talk).some(line=>zastava.has(line))))
     return {all,fresh:all.filter(item=>!(typeof item==='string'?[item]:item as Talk).some(line=>this.recent.includes(line as Line)))}
   }
   /** Everything in a list comes up once before any of it comes up again. */
@@ -120,9 +142,10 @@ export class CabTalk{
     all.splice(all.indexOf(item),1)
     return item
   }
-  private line(kind:keyof typeof said):Line{return this.deal(kind,said[kind] as readonly Line[])}
+  /** One way of putting it, not used again until all the others have been. */
+  line(kind:keyof typeof said):Line{return this.deal(kind,said[kind] as readonly Line[])}
   private topic(d:Drive):Talk{
-    if(d.urgent)return this.deal('rushed',rushed)
+    if(d.urgent)return this.random()<.25?['fastest','d-fastest']:[this.line('hurry'),this.line('dHurry')]
     if(d.rain&&this.ready('rain',260))return ['rain','d-rain']
     if(d.night&&this.ready('night',420))return ['longshift','d-night']
     if(!this.who)return this.deal('chats',chats)
@@ -154,10 +177,12 @@ export class CabTalk{
     // The passenger objects, the driver curses or plays it down, or both.
     const both=(rider:keyof typeof said,driver:keyof typeof said,urgent=false)=>{
       if(!d.riding)return speak([this.line(driver)],urgent)
+      // A passenger who has just complained leaves the next few knocks to the driver.
+      if(!this.ready('grumble',24))return speak([this.line(driver)],urgent)
       const r=this.random()
       return speak(r<.6?[this.line(rider),this.line(driver)]:r<.8?[this.line(rider)]:[this.line(driver)],urgent)
     }
-    if((d.hit||d.crash)&&this.ready('hit',5))return d.crash?both('crash','dCrash',true):both('hit','dHit',true)
+    if((d.hit||d.crash)&&this.ready('hit',7))return d.crash?both('crash','dCrash',true):both('hit','dHit',true)
     if(d.busy)return
     // A pothole is over in a moment, so the remark cannot wait for a pause.
     if(d.hole&&this.ready('hole',15))return both('hole','dHole')
@@ -169,13 +194,17 @@ export class CabTalk{
         this.hello=false
         return speak([this.line('dHello')])
       }
-      if(d.wrongTurn&&this.ready('turn',40))return speak(['turn','d-shortcut'])
+      if(d.wrongTurn&&this.ready('turn',100))return speak([this.line('turn'),this.line('dTurn')])
       if(d.passed&&this.ready('passed',50))return speak(this.random()<.6?['wow','d-proud']:['d-proud'])
-      if(v>31&&this.ready('mama',45))return speak(['mama','d-relax'])
-      if(this.fast>1.6&&!d.urgent&&this.ready('slower',55))return speak(['slower','d-who'])
-      if(d.late&&this.ready('late',600))return speak(['hurry','d-chopper'])
+      // One remark about the speed covers a good while, however fast it gets.
+      const flying=v>31
+      if((flying||this.fast>1.6&&!d.urgent)&&this.ready('pace',110+this.random()*70)){
+        const remark=this.line(flying?'flying':'fast')
+        return speak(this.random()<.7?[remark,this.line('dFast')]:[remark])
+      }
+      if(d.late&&this.ready('late',600)&&this.random()<.6)return speak([this.line('hurry'),this.line('dHurry')])
     }
-    if(this.slow>7&&this.ready('stuck',38)){
+    if(this.slow>7&&this.ready('stuck',55)){
       this.slow=0
       return speak([this.line(d.riding&&this.random()<.45?'jam':'dJam')])
     }
