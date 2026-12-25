@@ -41,14 +41,38 @@ const mark=async name=>{
   return checkpoint
 }
 const frame=ms=>page.waitForTimeout(ms)
+// Fifty seconds are too few to wait out a red light, and every light on the
+// boulevard is green at once: 12.8 s of every 32 s, first 16 s into the
+// shift. The ride starts as they change, takes three of them flat out
+// before they go red, creeps up the through lane to the last one and
+// crosses it behind the queue on the next green.
+// Seconds on shift, speeds in m/s, metres along and to the right of the line.
+const env=(name,value)=>+(process.env[name]??value)
+const plan={
+  start:env('START',15.3),pickup:env('PICKUP',10.6),cruise:env('WISH',24),
+  curb:env('CURB',7.5),reach:env('REACH',22),
+  gates:[{from:env('FROM',225),d:env('GATE',346),at:env('AT',50.3),v:env('PACE',9),slow:env('SLOW',4)}],
+  side:[[0,0],[225,0],[250,env('SIDE',1.9)],[350,env('SIDE',1.9)],[385,0]]}
 await page.addInitScript(()=>{
   const pad={mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}
   Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]})
+  // Seconds on shift. The traffic lights run on the game's clock, which
+  // starts with the shift and counts frames the same way.
+  let then=0
+  window.shiftSeconds=0
+  const count=stamp=>{
+    const hud=document.querySelector('#hud'),splash=document.querySelector('#splash')
+    if(then&&hud&&!hud.hidden&&splash?.hidden)window.shiftSeconds+=Math.min(.065,Math.max(.0001,(stamp-then)*.001))
+    then=stamp
+    requestAnimationFrame(count)
+  }
+  requestAnimationFrame(count)
 })
+const shiftSeconds=()=>page.evaluate(()=>window.shiftSeconds)
 
 // Bulevar kralja Aleksandra towards the Assembly, in metres. Steering
 // corrects for the bend at the far end of the boulevard.
-function drive({cruise,headway}){
+function drive({cruise,gates,side,curb,reach}){
   const pad=navigator.getGamepads()[0],button=(i,n)=>{pad.buttons[i].value=+n;pad.buttons[i].pressed=!!n}
   const $=s=>document.querySelector(s)
   const phone=$('.vozi-phone'),ctx=phone.querySelector('canvas').getContext('2d')
@@ -92,7 +116,7 @@ function drive({cruise,headway}){
     const dt=then?clamp((stamp-then)*.001,0,.065):0
     then=stamp;time+=dt
     const stage=phone.dataset.state
-    if(stage!=='riding'||time>153){
+    if(stage!=='riding'||time>60){
       pad.axes[0]=0
       for(const i of [6,7,12,13])button(i,0)
       state.done=true
@@ -128,25 +152,36 @@ function drive({cruise,headway}){
     }
     const look=clamp(6.3+.55*speed,5,12)
     const aim=target(d+look)
+    const ahead=target(d+look+1),ux=ahead.x-aim.x,uz=ahead.z-aim.z,unit=Math.hypot(ux,uz)||1
+    const s0=d+look,j=Math.max(1,side.findIndex(k=>k[0]>s0)),[d0,m0]=side.at(j-1),[d1,m1]=side.at(j)
+    const shift=m0+(m1-m0)*clamp((s0-d0)/(d1-d0))
+    aim.x-=shift*uz/unit;aim.z+=shift*ux/unit
     const dh=Math.atan2(aim.x-x,z-aim.z)-h
     const u=clamp((Math.abs(speed)-1.8)/6)
     const lock=.029+.497/(1+.0177*speed*speed*u*u*(3-2*u))
     const steer=clamp(4.2*Math.sin(dh)/Math.max(look,Math.hypot(aim.x-x,aim.z-z))/lock,-.6,.6)
     pad.axes[0]=Math.sign(steer)*(.124+.876*Math.abs(steer))
-    // Leave room for a line of stopped vehicles at the two main sets
-    // of traffic lights, and give the queue time to pull away.
-    const lineAt=time<37?144:time<66+headway?298:Infinity
-    const room=Math.min(left-2,lineAt-d)
-    const wish=Math.min(cruise,left<75?6.5:left<130?8:Infinity,Math.sqrt(Math.max(0,room)*4.3))
+    // Never stand at a gate. Creep towards it, then fall in behind an
+    // imagined car that is timed to cross it at speed once the queue has
+    // pulled away.
+    const clock=window.shiftSeconds
+    let room=left-2,wish=Math.min(cruise,Math.sqrt(curb*curb+4.6*Math.max(0,left-reach)))
+    for(const g of gates){
+      if(clock>=g.at||d>=g.d||d<g.from)continue
+      const lead=g.d-g.v*(g.at-clock)-d
+      wish=Math.min(wish,lead>0?Math.sqrt(g.v*g.v+4.3*lead):g.slow)
+      room=Math.min(room,g.d-d)
+    }
+    wish=Math.min(wish,Math.sqrt(Math.max(0,room)*4.3))
     const error=wish-speed
     const brake=room<=1?.99:clamp(-.23*error-.03)
     const gas=brake>0?0:clamp(.108+.52*error)
     button(7,gas);button(6,brake)
     const gear=$('#gear').textContent
-    button(12,gear==='M1'&&speed>7)
-    button(13,gear==='M2'&&speed<3.5)
+    button(12,gear==='M1'&&speed>7||gear==='M2'&&speed>17)
+    button(13,gear==='M2'&&speed<3.5||gear==='M3'&&speed<11)
     if(time-last>.18){
-      log.push([time,d,x,z,h,confidence,speed,gear,steer,gas,brake,left,label].map(v=>typeof v==='number'?+v.toFixed(3):v))
+      log.push([time,d,x,z,h,confidence,speed,gear,steer,gas,brake,left,clock,label].map(v=>typeof v==='number'?+v.toFixed(3):v))
       last=time
     }
     requestAnimationFrame(step)
@@ -174,6 +209,8 @@ try{
   // automatic. It shifts for itself in manual instead.
   await page.keyboard.press('g')
   await page.waitForFunction(()=>document.querySelector('#gear').textContent.startsWith('M'))
+  // Picking Mila up takes about ten seconds from here.
+  while(await shiftSeconds()<plan.start-plan.pickup)await frame(50)
   await page.locator('#ride-yes').click()
   await waitStage('pickup')
   await frame(720)
@@ -188,7 +225,7 @@ try{
   await frame(800);await mark('03-boarding')
   await waitStage('riding')
   await page.keyboard.up('s')
-  const pilot=await page.evaluateHandle(drive,{cruise:+(process.env.WISH||10.5),headway:+(process.env.HEADWAY||0)})
+  const pilot=await page.evaluateHandle(drive,plan)
   let flashed=false,honk=false,shot=0,count=0,prior=-3,rainSince=0,shower=false
   while(now()<250000){
     const {rows,done}=await pilot.evaluate((p,n)=>({rows:p.log.slice(n),done:p.done}),count)
@@ -224,7 +261,13 @@ try{
   assert.ok(paid>=450)
   assert.equal(receipt.label,'+'+receipt.money)
   assert.ok(honk)
-  assert.ok(rainSince,'No automatic shower observed on the guest drive')
+  // The first shower starts 45 to 65 s into the shift and the ride is over
+  // after about 60 s, so the rain may only arrive once Mila has paid.
+  if(!rainSince){
+    await page.locator('#time.wet').waitFor({state:'attached',timeout:40000}).catch(()=>{})
+    if((await read()).rain){rainSince=now();await mark('09-shower')}
+  }
+  assert.ok(rainSince,'No automatic shower observed on the guest shift')
   assert.ok(records.some(r=>r[7]==='M2'))
   await page.reload({waitUntil:'domcontentloaded'})
   await page.locator('#splash').waitFor({state:'hidden'})
@@ -291,6 +334,6 @@ try{
   throw e
 }finally{
   save()
-  writeFileSync(out+'/controls.csv','seconds,metres,xEstimate,zEstimate,compass,confidence,speed,gear,steer,throttle,brake,left,status\n'+records.map(r=>r.join(',')).join('\n')+'\n')
+  writeFileSync(out+'/controls.csv','seconds,metres,xEstimate,zEstimate,compass,confidence,speed,gear,steer,throttle,brake,left,shiftSeconds,status\n'+records.map(r=>r.join(',')).join('\n')+'\n')
   await browser.close()
 }
