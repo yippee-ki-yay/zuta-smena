@@ -208,7 +208,7 @@ test('after a skipped offer and a reload, the next offer is not the rider just d
     c.resume(s)
     assert.equal(c.fare.id,3)
     // A new shift starts the count again.
-    b.restart()
+    b.restart(s)
     assert.equal(b.book.lastFare,0)
     assert.equal(JSON.parse(saved).lastFare,0)
   }finally{
@@ -264,7 +264,7 @@ test('damage persists between fares and through a return to the road. Paid repai
   assert.equal(t.wrecked,true)
   assert.equal(t.book.condition,0)
   assert.equal(t.book.repair(),false)
-  t.restart()
+  t.restart(car(shiftStart))
   assert.equal(t.book.best,gross)
   assert.equal(t.book.career,gross)
   assert.equal(t.book.dinars,0)
@@ -278,8 +278,56 @@ test('water ends the shift at once, even for an undamaged Yugo with a rider aboa
   assert.equal(t.book.condition,100)
   t.drown()
   assert.deepEqual([t.wrecked,t.active,t.target,t.book.condition,t.book.canRepair],[true,false,undefined,0,false])
-  t.restart()
+  t.restart(car(shiftStart))
   assert.deepEqual([t.wrecked,t.book.condition,t.fare.name],[false,100,'Mila'])
+})
+test('a life carries on the ride that the wreck broke off, and is spent',()=>{
+  const {t}=begin()
+  const p=board(t),b=t.book
+  pass(t,p,3)
+  t.update(.05,hit(p,.16))
+  b.dinars=b.gross=2500
+  assert.ok(b.buy('life'))
+  const before=[t.fare.id,t.remaining,t.budget,t.stars,t.elapsed,t.story.name,b.dinars]
+  t.drown()
+  assert.deepEqual([t.wrecked,b.canRevive,b.lives],[true,true,1])
+  const s=car(shiftStart)
+  t.relocated(s)
+  assert.ok(t.revive(s))
+  assert.deepEqual([t.fare.id,t.remaining,t.budget,t.stars,t.elapsed,t.story.name,b.dinars],before)
+  assert.deepEqual([t.stage,b.condition,b.dents.length,b.lives,t.target?.id],['riding',100,0,0,t.fare.drop.id])
+  finish(t)
+  assert.equal(b.rides,1)
+  t.drown()
+  assert.ok(!t.revive(s)&&t.wrecked,'one life, one wreck')
+})
+test('a life picks up from any stage: a rider getting in calls again, one who gave up is gone',()=>{
+  const s=car(shiftStart)
+  const wreck=(t:TaxiShift)=>{t.book.pantry={life:1};t.drown();assert.ok(t.revive(s))}
+  const a=begin().t
+  wreck(a)
+  assert.equal(a.stage,'offer')
+  a.accept(s)
+  pass(a,car(a.fare.pickup),.51)
+  assert.equal(a.stage,'boarding')
+  const id=a.fare.id
+  wreck(a)
+  assert.deepEqual([a.stage,a.fare.id],['pickup',id])
+  const b=begin().t,p=board(b)
+  pass(b,p,b.budget+.5)
+  assert.ok(b.walkout)
+  wreck(b)
+  assert.deepEqual([b.stage,b.walkout,b.book.missed],['offer',false,1])
+})
+test('starting over after the third ride goes back to the save, at its last stop',()=>{
+  const {t}=begin()
+  for(let i=1;i<=3;i++)t.book.credit(500,5,i<3?'dvor':'madera',i)
+  t.book.credit(500,5,'skupstina',4)
+  t.drown()
+  const stop=t.savedStop!
+  assert.equal(stop.id,'madera')
+  t.restart(car(stop))
+  assert.deepEqual([t.stage,t.book.rides,t.book.dinars,t.fare.intro],['offer',3,1500,false])
 })
 test('ledger survives denied storage access, old saves and malformed data',()=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')

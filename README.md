@@ -65,13 +65,15 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 
 </details>
 
-Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the car at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers two ways on. With 3,000 RSD in hand the car can be rebuilt, and the shift carries on with the rest of the cash. A new shift starts with the same car as new and no cash, and keeps career totals and reputation.
+Money, damage, dents, fuel, nitro, completed stops and personal records are saved in this browser when local storage is available. Reloading resumes at the last completed stop. Old shifts ending outside the current map resume on Bulevar kralja Aleksandra with the same earnings and condition. A taxi that leaves the map is put back on the road with its damage. Driving into the river writes off the car at once, however good its condition. When it is written off, the street turns gray and the camera pulls back before the end-of-shift slip. Press Enter to cut the scene short. The slip then offers the ways on. A life bought from Žika puts the car back on the same street with the ride, the cash and all parts as they were. Without one, 3,000 RSD in hand rebuilds the car, and the shift carries on with the rest of the cash. The last way is to start over.
+
+The game saves the shift once the third ride is paid. Starting over goes back to that save: its last stop, the cash, the car and the parts owned then, in sound condition with a full tank. Anything bought later is gone. A driver who is wrecked before the third ride starts again with Mila, a plain Yugo and an empty pocket. Career totals and reputation are always kept.
 
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
 
 ## Žika's shop
 
-Press **J** or the shop button to spend the shift's dinars. The car turns to show each part before you pay. Parts are kept through a wreck and a new shift, and can be taken off and put back for free. Two parts for the same place, such as two sets of rims, swap over.
+Press **J** or the shop button to spend the shift's dinars. The car turns to show each part before you pay. Parts stay through a rebuild or a life but not through starting over, which brings back only what was owned at the save. They can be taken off and put back for free. Two parts for the same place, such as two sets of rims, swap over.
 
 A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD. A stock Yugo never gets one. Each item below that mentions tips adds to the chance, up to 90%.
 
@@ -80,7 +82,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Cars | Seven cars to trade the Yugo for. See below |
 | Wheels | Four sets of flashy rims (+10% to +16% tips), rain, sport and semi-slick tyres, big suspension, lowered springs, racing gloves (+5% steering) |
 | Engine | Short shifter, sport exhaust, nitro refills, a ten-second nitro bottle, and a plin conversion: 28 more litres at 7 RSD in place of 15 |
-| Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%) |
+| Body | Three spoilers (the car comes without one), steel bumper plates (+25% strength), a bull bar (+50%), and an extra life for 2,000 RSD |
 | Paint | Six resprays: cream, white, red, Danube blue, olive and graphite. Taxi yellow is always free to go back to |
 | Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog and leopard seat covers, all for tips |
 | Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
@@ -90,7 +92,7 @@ On Patch, a signed-in player's shift is also saved to their Patch account and fo
 
 ### Cars
 
-Žika takes the car you drive as part of the price: 60% of what it costs new, less up to half of that for damage. The parts move over to the next car. Trading down pays the difference back. A car stays through a wreck and a new shift, and cannot be changed with a rider on board.
+Žika takes the car you drive as part of the price: 60% of what it costs new, less up to half of that for damage. The parts move over to the next car. Trading down pays the difference back. A car bought after the save is lost by starting over. Cars cannot be changed with a rider on board.
 
 | Car | Class | Price in RSD | Fares | Tip chance | 0–100 km/h | Top speed |
 | --- | --- | --- | --- | --- | --- | --- |

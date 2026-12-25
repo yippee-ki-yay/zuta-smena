@@ -73,7 +73,7 @@ test('the till takes the price once, and refuses a poor driver, a wreck and a fu
   assert.ok(!b.canBuy('dice'))
 })
 
-test('parts and supplies survive a reload, a wreck and a new shift, and bad saves are cleaned up',()=>{
+test('parts and supplies survive a reload but not starting over, and bad saves are cleaned up',()=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   let saved=''
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem:(_:string,s:string)=>saved=s,getItem:()=>saved}})
@@ -86,8 +86,8 @@ test('parts and supplies survive a reload, a wreck and a new shift, and bad save
     assert.deepEqual([again.parts,again.fitted.sort(),again.stock('rakija'),again.fuel,again.nitro],[b.parts,b.fitted.sort(),2,55,10])
     again.damage=again.capacity
     again.restart()
-    assert.deepEqual([again.dinars,again.fuel,again.nitro,again.stock('rakija')],[0,60,10,2])
-    assert.deepEqual(new ShiftBook().fitted.sort(),b.fitted)
+    for(const c of [again,new ShiftBook()])
+      assert.deepEqual([c.dinars,c.fuel,c.nitro,c.pantry,c.parts,c.fitted,c.totaled],[0,tankLitres,nitroCapacity,{},[],[],false])
     saved=JSON.stringify({...JSON.parse(saved),parts:['rims-star','rims-mesh','hovercraft',7,'rakija'],fitted:['rims-star','rims-mesh','beacon'],pantry:{rakija:-3,coffee:400,rims:2},fuel:55})
     const c=new ShiftBook()
     assert.deepEqual([c.parts,c.fitted,c.pantry],[['rims-star','rims-mesh'],['rims-mesh'],{coffee:pocket}])
@@ -104,10 +104,48 @@ test('parts and supplies survive a reload, a wreck and a new shift, and bad save
   }
 })
 
-test('a part bought on either device is owned on both',()=>{
-  const copy=(career:number,parts?:string[])=>({career,best:career,reputation:0,at:career,...parts?{parts}:{}})
-  assert.deepEqual(new Set(merge(copy(900,['dice','tree']),copy(400,['tree','plin'])).parts as string[]),new Set(['dice','tree','plin']))
-  assert.ok(!('parts' in merge(copy(900),copy(400))))
+test('parts lost by starting over do not come back from the account',()=>{
+  const b=rich()
+  b.buy('plin');b.career=900
+  const account=b.snapshot()
+  b.writeOff();b.restart()
+  const kept=merge({...b.snapshot(),at:account.at+1},account) as Record<string,unknown>
+  assert.deepEqual([kept.parts,kept.fitted],[[],[]])
+})
+
+test('the third ride saves the shift: starting over brings back what was owned then, and nothing since',()=>{
+  const b=new ShiftBook()
+  b.credit(1500,5,'dvor',1);b.credit(1500,5,'dvor',2)
+  assert.equal(b.checkpoint,undefined)
+  b.buy('rims-star');b.buy('coffee')
+  b.credit(1000,5,'madera',3)
+  const then=[3,2510,['rims-star'],['rims-star'],{coffee:1},'yugo','madera']
+  const now=()=>[b.rides,b.dinars,b.parts,b.fitted,b.pantry,b.car,b.lastStop]
+  assert.deepEqual(now(),then)
+  for(let round=0;round<2;round++){
+    b.credit(40000,5,'dvor',4)
+    b.buy('plin');b.buy('rims-neon');b.use('coffee');b.swap('octavia')
+    b.writeOff();b.restart()
+    assert.deepEqual(now(),then)
+    assert.deepEqual([b.totaled,b.fuel,b.nitro],[false,tankLitres,nitroCapacity])
+  }
+  assert.equal(b.career,84000)
+  const c=new ShiftBook()
+  assert.ok(c.read(b.snapshot())&&c.checkpoint)
+  c.checkpoint={...c.checkpoint!,dinars:9e9}
+  c.restart()
+  assert.deepEqual([c.rides,c.dinars,c.checkpoint],[0,0,undefined],'a broken save starts from nothing')
+})
+
+test('a life costs 2,000 and saves one wreck with everything on board',()=>{
+  const b=rich(4500)
+  assert.equal(itemOf('life')!.price,2000)
+  assert.ok(b.buy('rims-star')&&b.buy('life')&&!b.canRevive&&!b.revive())
+  b.writeOff()
+  assert.ok(b.canRevive&&b.revive())
+  assert.deepEqual([b.condition,b.dinars,b.fitted,b.lives],[100,1100,['rims-star'],0])
+  b.writeOff()
+  assert.ok(!b.canRevive&&!b.buy('life'),'too late to buy one')
 })
 
 test('plin holds more and costs less, and cannot be taken out again',()=>{
@@ -148,9 +186,8 @@ test('a respray changes only the colour, is paid for once, and taxi yellow is al
   assert.deepEqual([colourOf(b.fitted),b.dinars],[red,cash])
   assert.ok(b.buy('paint-white'))
   assert.deepEqual([colourOf(b.fitted),b.fitted.includes('paint-red'),b.owns('paint-red')],[itemOf('paint-white')!.colour,false,true])
-  // The colour outlasts a wreck and a new shift.
   b.damage=b.capacity;b.restart()
-  assert.equal(colourOf(b.fitted),itemOf('paint-white')!.colour)
+  assert.equal(colourOf(b.fitted),taxiYellow,'starting over is in the old yellow Yugo')
 })
 
 test('Žika refills the nitro for what was used, and it is never kept as a part',()=>{

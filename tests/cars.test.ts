@@ -60,7 +60,7 @@ test('a trade takes the old car for part of the price, and the parts move over',
   assert.ok(b.perks.fare===.05&&b.tankSize>new ShiftBook().tankSize)
 })
 
-test('trading down pays cash back, and the car is still there after a save, a wreck and a new shift',()=>{
+test('trading down pays cash back, and the car is there after a reload but not after starting over',()=>{
   const b=rich(40000)
   assert.ok(b.swap('eclass'))
   assert.ok(b.swap('cactus'))
@@ -79,7 +79,8 @@ test('trading down pays cash back, and the car is still there after a save, a wr
   b.damage=b.capacity
   assert.ok(b.totaled&&!b.canSwap('octavia'))
   b.restart()
-  assert.deepEqual([b.car,b.dinars,b.sold],['cactus',0,0])
+  assert.deepEqual([b.car,b.dinars,b.sold],['yugo',0,0])
+  assert.ok(b.swapPrice('cactus')>0);b.car='cactus'
   assert.equal((merge({...b.snapshot(),at:2},{...new ShiftBook().snapshot(),at:1}) as {car?:string}).car,'cactus')
 })
 

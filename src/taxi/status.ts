@@ -1,4 +1,5 @@
-import {rebuildPrice} from './ledger'
+import {rebuildPrice,savedRides} from './ledger'
+import {itemOf} from '../garage/catalogue'
 import {standingLine} from './reputation'
 import type {CloudSave} from './cloud'
 import {towPrice} from '../fuel/tank'
@@ -73,7 +74,7 @@ export class ShiftStatus{
       <div class="slip-line"><span>Reputation</span><b id="endRep"></b></div>
       <div class="slip-line end-pay"><span id="endMoneyLabel">Take-home pay</span><b id="endMoney"></b></div>
       <button id="rebuild">${icon('mechanic',19,2.5)} <span></span> <kbd>Enter</kbd></button>
-      <button id="newShift">${icon('undo',19,2.5)} Start a new shift <kbd>Enter</kbd></button>
+      <button id="newShift">${icon('undo',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <small id="endNote"></small>
       <button id="keepCareer" hidden>Keep this career on your Patch account</button>
       <small id="endAccount" hidden></small>
@@ -88,18 +89,23 @@ export class ShiftStatus{
   /** The slip's choices follow the cash in hand and who is signed in. */
   private choices(){
     const b=this.taxi.book,cloud=this.account
-    const code=[b.canRebuild,b.dinars,b.reputation,cloud?.state,cloud?.label].join()
+    const code=[b.canRebuild,b.lives,b.dinars,b.reputation,cloud?.state,cloud?.label].join()
     if(code===this.slip)return false
     this.slip=code
-    const pay=b.canRebuild
+    // A life beats a rebuild: it is paid for, and the ride goes on too.
+    const life=b.canRevive,pay=life||b.canRebuild,point=b.checkpoint
     $('rebuild').hidden=!pay
-    $('rebuild').querySelector('span')!.textContent='Rebuild the car · '+amount(rebuildPrice)
+    $('rebuild').querySelector('span')!.textContent=life?'Use a life · '+b.lives+' left':'Rebuild the car · '+amount(rebuildPrice)
+    $('newShift').querySelector('span')!.textContent=point?'Start again from the save':'Start a new shift'
     $('newShift').classList.toggle('second',pay)
     $('newShift').querySelector('kbd')!.hidden=pay
     set('endMoneyLabel',pay?'Cash in hand':'Take-home pay')
     set('endRep',b.tier.name+' · '+standingLine(b.reputation))
-    set('endNote',pay?'Rebuilding carries this shift on with the rest of your cash. A new shift starts with a fresh car and none of it. Your parts come along either way.'
-      :'A rebuild costs '+amount(rebuildPrice)+'. A new shift starts with a fresh car and no cash. You stay '+b.tier.name+(b.parts.length?' and keep your parts.':'.'))
+    const over=point?'Starting again takes you back to your save: '+point.rides+' rides, '+amount(point.dinars)+' and what you owned then.'
+      :'A new shift starts with a plain Yugo, no cash and nothing from Žika. The game saves after '+savedRides+' rides.'
+    set('endNote',(life?'A life puts you back on the same street with your ride, cash and parts. '
+      :pay?'Rebuilding keeps your parts and the rest of your cash. '
+      :'A rebuild costs '+amount(rebuildPrice)+'. A life from Žika costs '+amount(itemOf('life')!.price)+', bought before you need it. ')+over)
     $('keepCareer').hidden=cloud?.state!=='guest'
     const kept=cloud?.state==='saved'||cloud?.state==='offline'
     $('endAccount').hidden=!kept
@@ -116,7 +122,7 @@ export class ShiftStatus{
       set('endBest',amount(b.best));set('endMoney',amount(b.dinars))
       this.slip='';this.choices()
       this.receipt.hidden=false
-      $(b.canRebuild?'rebuild':'newShift').focus({preventScroll:true})
+      $(b.canRevive||b.canRebuild?'rebuild':'newShift').focus({preventScroll:true})
     }else if(t.wrecked&&!this.receipt.hidden)this.choices()
     else if(!t.wrecked&&!this.receipt.hidden){
       this.receipt.hidden=true

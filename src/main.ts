@@ -26,7 +26,7 @@ import {DashboardPhone} from './taxi/phone'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
 import {CloudSave,type PatchApi} from './taxi/cloud'
-import {rebuildPrice} from './taxi/ledger'
+import {rebuildPrice,savedRides} from './taxi/ledger'
 import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
@@ -271,7 +271,8 @@ async function run(){
     if(busy)return
     if(taxi.wrecked){
       if(wreck.playing){if(action==='accept')wreck.skip()}
-      // Enter takes the offer on the slip: the rebuild when the cash covers it.
+      // Enter takes the offer on the slip: a life, or the rebuild when the cash covers it.
+      else if(action==='accept'&&taxi.book.canRevive)void reviveTaxi()
       else if(action==='accept'&&taxi.book.canRebuild)void rebuildTaxi()
       else if(action==='accept'||action==='restartShift')void beginShift(true)
       return
@@ -461,12 +462,12 @@ async function run(){
   }
   async function beginShift(restart:boolean,retry=false){
     nav.clear()
-    const stop=first&&!restart&&taxi.book.rides?taxi.resumeStop:undefined
+    const stop=restart?taxi.savedStop:first&&taxi.book.rides?taxi.resumeStop:undefined
     const {x,z,h}=stop?{x:stop.x,z:stop.z,h:stop.heading}:shiftStart
     const ok=await go(x,z,h,true,undefined,true)
     if(!ok)return
     if(restart){
-      taxi.restart()
+      taxi.restart(state)
       fresh.clear();fitOut()
       wreck.clear()
       view.automaticLights=true
@@ -475,6 +476,8 @@ async function run(){
       view.mode=1;view.reset(true)
       radio.pause(false);audio.pause(false)
       hud.showHints()
+      // The car bought since the save is gone too. Stand the old one on its own wheels.
+      await handOver()
     }else if(first&&taxi.book.rides)taxi.resume(state)
     else{
       taxi.first()
@@ -491,6 +494,17 @@ async function run(){
     view.reset(true)
     radio.pause(false);audio.pause(false)
     audio.cue('bonus');note('Car rebuilt · −'+rsd(rebuildPrice))
+  }
+  // A life: the same car, sound again, on the same street with the same ride.
+  async function reviveTaxi(){
+    const p=lastSafe
+    if(!await go(p.x,p.z,p.h,false,p.y,false,true)||!taxi.revive(state))return
+    wreck.clear()
+    car.repair()
+    view.reset(true)
+    radio.pause(false);audio.pause(false)
+    const {lives}=taxi.book
+    audio.cue('bonus');note('Back on the road · '+(lives?lives+(lives>1?' lives':' life')+' left':'No lives left'))
   }
   async function go(x:number,z:number,h?:number,intro=false,y?:number,exact=false,keepRide=false){
     if(busy)return false
@@ -663,7 +677,8 @@ async function run(){
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort',rain:weather.rain>.1,night:view.time===2})
     if(taxi.stage==='receipt'&&stage!=='receipt'){
-      if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
+      if(taxi.book.rides===savedRides)hud.notify('Saved · Get rekt and you start again from here',3600)
+      else if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
       // Say once that there is something to spend it on.
       else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify('J opens Žika’s shop · Rims, jelkice, rakija',3600)
     }

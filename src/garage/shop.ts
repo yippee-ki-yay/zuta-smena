@@ -123,7 +123,7 @@ export class Shop{
       if(tied)return {label:tied,can:false}
       return {label:b.swapPrice(i.car)<0?'Trade down · cash back':'Trade in and drive away',can:b.canSwap(i.car)}
     }
-    if(i.supply)return b.stock(i.id)>=pocket?{label:'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
+    if(i.supply)return b.stock(i.id)>=pocket?{label:i.supply==='life'?'Even a cat has only nine':'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
     if(i.refill)return b.refillPrice?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
     if(i.colour&&b.owns(i.id))return {label:on?'Back to taxi yellow':'Paint it again',can:true}
     if(on)return i.permanent?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
@@ -156,7 +156,7 @@ export class Shop{
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
       row.classList.toggle('dear',state==='sale'&&b.dinars<(item.car?b.swapPrice(item.car):price))
-      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+' in the glovebox · ':'')+rsd(price)
+      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+(item.supply==='life'?' to spend · ':' in the glovebox · '):'')+rsd(price)
     }
     const {label,can}=this.offer,price=i.car?i.car===b.car?0:b.swapPrice(i.car):b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.

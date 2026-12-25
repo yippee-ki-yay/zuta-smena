@@ -14,7 +14,7 @@ export interface PatchApi{
     update(key:string,change:(now:unknown)=>unknown):Promise<unknown>
   }
 }
-type Copy={career:number;best:number;reputation:number;at:number;parts?:unknown}
+type Copy={career:number;best:number;reputation:number;at:number}
 const key='shift'
 const whole=(n:unknown):n is number=>Number.isSafeInteger(n)&&(n as number)>=0
 const usable=(p:unknown):p is Copy&Record<string,unknown>=>!!p&&typeof p==='object'&&
@@ -23,14 +23,13 @@ const usable=(p:unknown):p is Copy&Record<string,unknown>=>!!p&&typeof p==='obje
 export function ahead(a:Copy,b:Copy){
   return a.career!==b.career?a.career>b.career:(a.at||0)>(b.at||0)
 }
-/** The copy that is further along, with the best of both where it can only ever grow. */
+/** The copy that is further along, with the best of both where it can only ever grow.
+ * Parts are not among those: a driver who starts over loses them. */
 export function merge<T extends Copy>(mine:T,theirs:unknown):T{
   if(!usable(theirs))return mine
   const base=(ahead(theirs,mine)?theirs:mine) as T
   const reputation=Math.max(whole(mine.reputation)?mine.reputation:0,whole(theirs.reputation)?theirs.reputation:0)
-  // A part paid for on either device is in the garage on both.
-  const parts=[mine,theirs].flatMap(p=>Array.isArray(p.parts)?p.parts as unknown[]:[])
-  return {...base,...parts.length?{parts:[...new Set(parts)]}:{},reputation,best:Math.max(mine.best,theirs.best),career:Math.max(mine.career,theirs.career)}
+  return {...base,reputation,best:Math.max(mine.best,theirs.best),career:Math.max(mine.career,theirs.career)}
 }
 
 export type CloudState='none'|'guest'|'saved'|'offline'

@@ -225,11 +225,15 @@ export class TaxiShift{
   private handoff=-1
   /** Where a rider who has had enough gets out. */
   private exit?:KeyVisit
+  /** The ride a wreck broke off, for a driver with a life to spend. */
+  private cut?:{stage:'pickup'|'riding';elapsed:number;meter:number;clockWarn:boolean}
   private approachHint=''
   atCurb=false
   /** Time ran out with the rider aboard. They want to be let out here, and they are not paying. */
   walkout=false
   get resumeStop(){return stops.find(q=>q.id===this.book.lastStop)}
+  /** Where the shift was saved. */
+  get savedStop(){return stops.find(q=>q.id===this.book.checkpoint?.lastStop)}
   get collecting(){return this.stage==='riding'&&this.handoff>=0}
   get keys(){return !!this.via&&this.book.rides%2===1}
   get exchange():KeyVisit|undefined{
@@ -360,6 +364,7 @@ export class TaxiShift{
   }
   first(){
     this.rides.clear()
+    this.cut=undefined
     this.fare=first
     this.enter(this.book.totaled?'wrecked':'offer')
     this.serial=Math.max(1,this.book.rides)
@@ -368,6 +373,7 @@ export class TaxiShift{
   resume(s:Position){
     const last=this.resumeStop
     this.rides.clear()
+    this.cut=undefined
     // Carry on after the last rider dropped, whose number is ahead of the
     // ride count once an offer has been skipped.
     this.serial=Math.max(1,this.book.rides,this.book.lastFare)
@@ -376,14 +382,27 @@ export class TaxiShift{
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(job){this.fare=job;this.enter('offer');this.sound('request')}
   }
-  restart(){
+  /** Start over, from the save if there is one. Call once the car is there. */
+  restart(s:Position){
     this.book.restart()
-    this.first()
+    if(this.book.rides)this.resume(s)
+    else this.first()
   }
   /** Pay for the written-off car and carry on with the same shift. Call once the car is back on a road. */
   rebuild(s:Position){
     if(!this.book.rebuild())return false
     this.resume(s)
+    return true
+  }
+  /** Spend a life and carry on with the ride the wreck broke off. Call once the car is back on a road. */
+  revive(s:Position){
+    if(!this.book.revive())return false
+    const {cut}=this
+    if(!cut){this.resume(s);return true}
+    this.cut=undefined
+    this.enter(cut.stage)
+    this.elapsed=cut.elapsed;this.meter=cut.meter;this.clockWarn=cut.clockWarn
+    this.relocated(s)
     return true
   }
   /** The game put the taxi back on a road with the ride still running. */
@@ -543,6 +562,11 @@ export class TaxiShift{
   }
   private endShift(){
     this.rides.clear()
+    // A rider on the way through the door does it again. One who had given
+    // up on the driver does not come back.
+    const {stage,elapsed,meter,clockWarn}=this
+    const back=this.walkout||!this.active?undefined:stage==='pickup'||stage==='boarding'?'pickup':'riding'
+    this.cut=back&&{stage:back,elapsed:stage===back?elapsed:0,meter,clockWarn}
     this.enter('wrecked')
     this.sound('crash')
   }

@@ -595,7 +595,7 @@ export class Yugo {
     }
   }
 
-  /** The last hit finishes the body on every side. A new shift repairs it. */
+  /** The last hit finishes the body on every side. Any way on from there repairs it. */
   writeOff(): void {
     const { shape } = this, wide = shape.half / yugo.half, long = (shape.stern - shape.nose) / 3.515
     for (const [x, z] of [[-.7, -1.7], [.7, -1.7], [0, -1.74], [-.75, -.2], [.75, .5], [.5, 1.7]]) this.dent(x * wide, z * long, 1)

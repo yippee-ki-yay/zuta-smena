@@ -3,8 +3,8 @@ import type {Setup} from '../physics/types'
 
 // Everything Žika sells. Prices are weighed against a fare of roughly 650
 // RSD: the bits for the mirror pay for themselves in a few rides, the big
-// parts take an evening. A part stays with the driver through a wreck and
-// into the next shift. The cash does not, so it is there to be spent.
+// parts take an evening. A wreck takes back whatever was bought since the
+// save, unless the driver has a life to spend or the cash for a rebuild.
 export type Category='cars'|'wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'drinks'
 /** Parts that go in the same place. Only one of them is on the car at a time. */
 export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'|'paint'
@@ -63,7 +63,7 @@ export interface Item{
   /** Welded, plumbed or wired in. It is not coming off again. */
   permanent?:boolean
   /** A thing to use up, and not a part. */
-  supply?:Supply
+  supply?:Supply|'life'
   /** Fills the nitro bottle that is in the car. Sold by the second, so the price here is for an empty stock bottle. */
   refill?:boolean
   /** A respray in this colour. */
@@ -139,6 +139,8 @@ export const items:readonly Item[]=[
     about:'Tread plate, bolted on front and back. A quarter more body to lose.'},
   {id:'bullbar',category:'body',slot:'bumper',angle:'front',name:'Bull bar',local:'Kengur branik',price:3600,perks:{armour:.5},
     about:'For all the kangaroos on Slavija. Half as much body again.'},
+  {id:'life',category:'body',supply:'life',angle:'side',name:'Extra life',local:'Još jedan život',price:2000,
+    about:'For the day you get rekt. Žika beats the car straight and you drive on from the same street, with the rider, the cash and all your parts.'},
 
   {id:'paint-cream',category:'paint',slot:'paint',angle:'side',name:'Cream',local:'Krem',price:800,colour:'#f6dec3',
     about:'The colour of every Yugo that belonged to a schoolteacher.'},
@@ -255,7 +257,7 @@ export function setupOf(p:Perks,rakija=false,coffee=false):Setup{
 const pct=(n:number)=>Math.round(n*100)+'%'
 /** What a part does, in the few words that fit on its label. */
 export function perkLabels(item:Item):string[]{
-  if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride'}[item.supply]]
+  if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride',life:'Drive on after a wreck'}[item.supply]]
   if(item.refill)return ['Fills the bottle','40 RSD a second']
   if(item.colour)return ['Full respray']
   if(item.car){

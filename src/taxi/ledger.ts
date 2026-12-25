@@ -14,8 +14,12 @@ export const nitroCapacity = 6
 const refillRate = 40 // RSD per second
 /** A written-off Yugo put back on the road: about three times the dearest repair made in time, or four good fares. */
 export const rebuildPrice = 3000
+/** The shift is saved for good once this many rides are done. */
+export const savedRides = 3
 const record='zuta-smena.counter.v2'
 const fresh=()=>({rides:0,dinars:0,gross:0,stars:0,missed:0,damage:0,best:0,career:0})
+/** What the driver had when the shift was saved. Starting over goes back to it. */
+export type Checkpoint=Pick<ShiftBook,'rides'|'dinars'|'gross'|'stars'|'missed'|'sold'|'car'|'parts'|'fitted'|'pantry'|'lastStop'|'lastFare'>
 export class ShiftBook{
   rides=0
   dinars=0
@@ -37,12 +41,12 @@ export class ShiftBook{
   dents:[number,number,number][]=[]
   /** Standing with the dispatcher. Kept from shift to shift. */
   reputation=0
-  /** Parts bought from Žika, which of them are on the car, and what is in the glovebox. Kept from shift to shift. */
+  /** Parts bought from Žika, which of them are on the car, and what is in the glovebox, lives included. */
   parts:string[]=[]
   fitted:string[]=[]
   pantry:Record<string,number>={}
-  /** The car. It survives a wreck and a new shift, as the parts do. */
   car:CarId='yugo'
+  checkpoint?:Checkpoint
   /** Cash Žika paid back on cars this shift, on top of what the riders paid. */
   sold=0
   #perks:Perks=perksOf([])
@@ -81,6 +85,8 @@ export class ShiftBook{
     // rides of the shift they hold, at the same rate as a ride earns now.
     this.reputation=Number.isSafeInteger(p.reputation)&&p.reputation>=0?p.reputation:Math.max(0,p.stars-2*p.rides)
     this.at=Number.isFinite(p.at)&&p.at>0?p.at:0
+    const point=p.checkpoint
+    this.checkpoint=point&&[point.rides,point.dinars,point.gross].every(n=>Number.isSafeInteger(n)&&n>=0)?point:undefined
     return true
   }
   /** Everything a save holds, as plain data. */
@@ -262,11 +268,21 @@ export class ShiftBook{
     this.save(true)
     return true
   }
-  /** A new shift in a fresh car. Cash goes. The car and its parts stay. Standing stays, less a little for a car that was not rebuilt. */
+  get lives(){return this.stock('life')}
+  get canRevive(){return this.totaled&&this.lives>0}
+  /** Spend a life on a written-off car. Nothing else changes. */
+  revive(){
+    if(!this.canRevive)return false
+    this.damage=0;this.dents=[]
+    this.fuel=Math.max(this.fuel,slateLitres)
+    return this.use('life')
+  }
+  /** Start over in a sound car with a full tank: from the save if there is one, or else with the old Yugo and nothing bought. Standing stays, less a little for a car that was not rebuilt. */
   restart(){
     const {best,career}=this
     const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
-    Object.assign(this,fresh(),{best,career,reputation,sold:0,nitro:this.nitroSize,fuel:this.tankSize,lastStop:'',lastFare:0,dents:[]})
+    const from=(checkpoint?:Checkpoint)=>this.read({...fresh(),capacity:durability,...checkpoint,best,career,reputation,checkpoint})
+    if(!from(this.checkpoint))from()
     this.save(true)
   }
   credit(amount:number,stars:number,stop='',fare=0){
@@ -276,7 +292,12 @@ export class ShiftBook{
     this.dinars+=amount;this.gross+=amount;this.career+=amount
     this.best=Math.max(this.best,this.gross)
     this.reputation=adjust(this.reputation,earned(stars))
+    if(this.rides===savedRides)this.mark()
     this.save(true)
+  }
+  private mark(){
+    const {rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare}=this
+    this.checkpoint=structuredClone({rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare})
   }
   miss(){this.missed++;this.reputation=adjust(this.reputation,-missPenalty);this.save(true)}
   /** Lost outright, however good its condition was. */
