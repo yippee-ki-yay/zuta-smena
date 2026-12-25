@@ -6,6 +6,7 @@ import {angle,delta,dist} from '../src/geo'
 import type {VehicleState} from '../src/physics'
 import {stops,type TaxiStop} from '../src/taxi/stops'
 import {TaxiShift,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
+import {flatOut} from '../src/taxi/shortcut'
 import {PassengerStory,early,type Signals} from '../src/taxi/stories'
 import type {Clip,Voice} from '../src/audio/voices'
 import {ShiftBook} from '../src/taxi/ledger'
@@ -80,7 +81,7 @@ test('opening offer is Mila waiting at Madera, brake in the correct lane to open
 test('a clean opening fare pays 590 including a discrete honk after the request',()=>{
   const {t,spoken}=begin()
   const start=board(t)
-  assert.equal(t.remaining,100)
+  assert.equal(t.remaining,50)
   assert.deepEqual(spoken,[['intro']])
   pass(t,{...start,speed:6},7.5,{horn:true})
   assert.equal(t.story.active,true)
@@ -133,7 +134,7 @@ test('the second passenger cannot skip the keys, the clock only extends once and
   pass(t,s,10.1)
   assert.equal(t.target?.id,'skadarlija')
   assert.ok(t.fare.price>before+150)
-  assert.ok(t.budget>=seconds+25)
+  assert.ok(t.budget>=seconds+15)
   assert.deepEqual(spoken.at(-1),['keys','to-skadarlija'])
   pass(t,car(t.fare.drop),1.2)
   assert.equal(t.book.rides,1)
@@ -527,6 +528,8 @@ test('conversation captions follow the speaker and wait until a favour is settle
   const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
   const t=new TaxiShift(roads,undefined,()=>actor,()=>.01)
   t.first();board(t)
+  // With time to chat. A rider running late talks about that instead.
+  t.remaining=t.budget=100
   const p=t.fare.pickup
   pass(t,car(p),14)
   assert.equal(spoken.at(-1)![0],'hello')
@@ -580,14 +583,17 @@ test('a rider whose time runs out gets out where the taxi stops, without paying,
   t.accept(here);t.cancel()
   assert.equal(t.prompt,'Try again')
 })
-test('a ride leaves time for a fast driver and not for a slow one',()=>{
+test('a ride needs a reckless driver, and the stock Yugo can always just make it',()=>{
   let s=car(shiftStart),last:TaxiStop|undefined
   for(let id=2;id<32;id++){
     const job=makeFare(roads,s,id,last,id)!
     for(const leg of [job,job.detour]){
       if(!leg)continue
       const pace=leg.distance/leg.duration*3.6
-      assert.ok(pace>21&&pace<54,job.drop.id+' at '+pace.toFixed(1)+' km/h')
+      assert.ok(pace>34&&pace<110,job.drop.id+' at '+pace.toFixed(1)+' km/h')
+      const ends=leg===job.detour?[job.pickup,job.via!,job.drop]:[job.pickup,job.drop]
+      const least=ends.slice(1).reduce((n,p,i)=>n+flatOut(roads,ends[i],p)!,0)
+      assert.ok(leg.duration>=least,job.drop.id+' needs '+least.toFixed(0)+' s')
     }
     last=job.drop;s=car(last)
   }

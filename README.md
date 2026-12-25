@@ -25,9 +25,9 @@ Open [the local game](http://127.0.0.1:5173/). For the optimized local build, ru
 
 1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
-3. After she boards, you have 100 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
+3. After she boards, you have 50 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
-Later riders are in more of a hurry. Their time is what a fast driver needs on an empty road plus a quarter, and only an eighth on a rush ride, so stopping at every red light will usually lose the fare. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
+Later riders are in more of a hurry. Their time is about 60% of what a fast driver needs on an empty road, so you will have to run red lights and find shortcuts. A ride that even a flat-out Yugo could not make by breaking every rule gets that time plus a little for the traffic. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
 
 The bottom strip shows the controls needed for the current drive. The Yugo starts in automatic.
 

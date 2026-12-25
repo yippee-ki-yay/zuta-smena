@@ -1,4 +1,5 @@
 import {clamp,dist,inside,type Roads,type XZ} from '../geo'
+import {flatOut} from './shortcut'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
 import type {VehicleState} from '../physics'
 import words from './dialogue.json'
@@ -31,10 +32,9 @@ export const shiftStart={x:792.042,z:204.236,h:-.8755057}
 export const bakshishShare=.6
 export const bakshishFloor=150
 const at=(id:string)=>stops.find(p=>p.id===id)!
-// Mila's trip has room for a red light or two and a first try at a curb
-// stop. Later riders leave no time for either.
+// Mila's trip is easier. Flat out it takes about half its time.
 const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
-  price:450,distance:432,duration:100,urgent:false}
+  price:450,distance:432,duration:50,urgent:false}
 const women=['Jelena','Milica','Vesna','Anja','Mina','Nataša','Zorica','Teodora','Ivana','Sonja','Nina','Nevena']
 const men=['Milan','Dragan','Aleksa','Đorđe','Saša','Filip','Nemanja','Stefan','Vlada','Marko','Dušan','Luka']
 export const clock=(seconds:number)=>{
@@ -92,8 +92,14 @@ function briskTime(route:Route){
   }
   return seconds
 }
-/** The rider's patience: a fast drive, and a little over for the traffic. */
-const patience=(brisk:number,urgent:boolean)=>Math.round(brisk*(urgent?1.12:1.25)/5)*5
+/** The rider's patience: about five eighths of a fast drive that skips the lights. A ride
+ * that even the stock Yugo could not make by breaking every rule gets what that takes,
+ * and a little over for the traffic. */
+function patience(roads:Roads,brisk:number,urgent:boolean,...stops:Position[]){
+  let least=0
+  for(let i=1;i<stops.length;i++)least+=flatOut(roads,stops[i-1],stops[i])??0
+  return Math.round(Math.max(brisk*(urgent?.56:.625),least*(urgent?1.1:1.15))/5)*5
+}
 
 /** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */
 export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id,standing:Tier=tiers[0]):Fare|undefined{
@@ -135,7 +141,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     if(direct.distance>target*2.1){
       if(!fallback||direct.distance<fallback.distance){
         const price=fee(direct.distance)
-        const duration=patience(briskTime(direct),urgent)
+        const duration=patience(roads,briskTime(direct),urgent,from,position(roads,drop))
         fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
       }
       continue
@@ -167,12 +173,13 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
       }
     }
     const price=fee(distance,!!via)
-    const duration=patience(travel,urgent)
+    const end=position(roads,drop)
+    const duration=patience(roads,travel,urgent,from,...(via?[position(roads,via)]:[]),end)
     const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
     if(via){
       const original={distance:direct.distance,price:fee(direct.distance),
-        duration:patience(briskTime(direct),urgent)}
-      candidate.detour={distance,price,duration:Math.max(duration,original.duration+25)}
+        duration:patience(roads,briskTime(direct),urgent,from,end)}
+      candidate.detour={distance,price,duration:Math.max(duration,original.duration+15)}
       candidate.original=original
       Object.assign(candidate,original)
     }
