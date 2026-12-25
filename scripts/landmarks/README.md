@@ -75,6 +75,8 @@ node scripts/landmarks/streets-encode.mjs
 - [TC Piramida and Gandijeva storefronts in Novi Beograd](blok.md)
 - [SC 25. maj, its restaurant, swimming pools and parking in Dorćol](dorcol.md)
 - [Pionir, the ice rink, the seminary and the Karaburma tower](istok.md)
+- [BIGZ, Skyline, the Clinical Centre, Beograd Centar and the Ineks tower](sava-hills.md)
+- [Historic churches, palaces and museums from the old town to Topčider](old-town.md)
 - [Kalenić market](kalenic.md) and [the Nikola Tesla Museum in Vračar](vracar.md)
 - [Hotel Srbija in Voždovac](vozdovac.md) and the [Rajko Mitić stadium](marakana.md)
 

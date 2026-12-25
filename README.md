@@ -198,6 +198,18 @@ Press **M** between fares and search in Latin or Cyrillic, then set a route and 
 | Dorćol | Kralja Petra, Cara Dušana |
 | Novi Beograd | Jurija Gagarina, Šest kaplara, Mihajla Pupina, Novi Merkator, Bulevar umetnosti, Zorana Đinđića |
 
+## Quarters and the Sava waterfront
+
+East of the Sava each ordinary house takes its walls, roof and balconies from its neighbourhood, height and place in the street. Vračar has rendered blocks from the sixties and newer ones clad in stone, Senjak and Dedinje have villas behind garden walls, and Karaburma has self-built family houses. The choice hangs on the map number of the house, so it never changes. The [quarter notes](scripts/quarters.md) list the 15 families.
+
+Drive to Bulevar Vudroa Vilsona to see Beograd na vodi, with its towers, building sites and cranes. Linijski park, the Dorćol marina and the estate on Dunavski kej lie by the Danube. The [waterfront notes](scripts/landmarks/waterfront.md) describe both the towers and the baked models beside them. New landmarks include [Saborna crkva, the Patriarchate and Geozavod](scripts/landmarks/old-town.md), and [BIGZ, the Clinical Centre and the Prokop station](scripts/landmarks/sava-hills.md).
+
+## City trees and street furniture
+
+The streets of the old city have rows of planes, limes, maples and other trees, in pits, beds or mown strips. Streets seen in recent pictures follow them for species and side. The other rows follow a rule and are not observed. The [tree notes](scripts/trees.md) say which is which.
+
+Kiosks, bus shelters, parking plates, containers, bollards, street name blades and trolleybus wires follow photographs from 2023 to 2026. Setts and cobbles run across the streets that have them. Light pieces come off when the Yugo hits them. The [street notes](scripts/city-things.md) list what no dated picture confirms, such as the zone borders.
+
 ## Weather and driving area
 
 The [night tour](artifacts/Belgrade-tour.html) opens offline. Click a yellow dot or use the arrows to inspect 16 in-game views on the taxi map. The tour uses the same boundary, road data, taxi stops and landmark coordinates as the game. The [first-fare recording](artifacts/Zuta-Smena-night-rain.mp4) shows the weather changing from the driver's seat. Both are separate from the game download.
@@ -365,4 +377,4 @@ The development source of the boundary is `src/area.json`. To recompile after ad
 - [Generated art prompts](scripts/TEXTURES.md) and [texture files](public/textures/)
 - [Sound credits](public/audio/credits.txt), [synthetic Serbian voices](public/audio/voices.txt) and [original music](public/audio/tapes.txt)
 
-The title illustration and selected architecture, shop and foliage textures were made with built-in OpenAI image generation. The scene uses Three.js, Rapier, custom vehicle and crowd code, and baked geometry. Regenerating source assets is optional. Geodata preprocessing dependencies are listed in `scripts/requirements.txt`.
+The title illustration and selected architecture and shop textures were made with built-in OpenAI image generation. The scene uses Three.js, Rapier, custom vehicle and crowd code, and baked geometry. Regenerating source assets is optional. Geodata preprocessing dependencies are listed in `scripts/requirements.txt`.

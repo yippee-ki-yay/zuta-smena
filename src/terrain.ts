@@ -15,10 +15,14 @@ import {banked,gridStep,sharp} from './ground-grid'
 import {carve,nearRailway,sideOf} from './rail/ground'
 import {bankGround,bankSamples,onBank as onRailway} from './rail/surface'
 import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds,trenches} from './novi/ground'
+import {inTown,streetGround} from './city-things/ground'
+import {mow} from './city-trees/ground'
 import {stopBeside,wellHoles,wellPaving} from './novi/stairwells'
+import {plots,tended,worn} from './waterfront/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
+import {onFoot} from './motorway/cut'
 import {ROW,edgeStrip,fastEdges,shoulders,type FastEdge} from './motorway/edges'
 import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, Heights, clamp, mix, decode, random, type XZ } from './geo'
 
@@ -26,7 +30,8 @@ import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, He
 // cell seams. Coordinates are decimetres relative to the streamed tile.
 const medians=boulevards as Record<string,number[][][]>
 export interface SeedProp {kind:number; x:number; z:number; label:string|number}
-export interface ParkSeed extends XZ {size:number}
+/** `mapped` marks a tree the survey has at this very place. */
+export interface ParkSeed extends XZ {size:number;mapped?:boolean}
 export interface Walk {ax:number;az:number;bx:number;bz:number}
 export interface TerrainProps { trees:ParkSeed[]; street:SeedProp[]; walks:Walk[] }
 function path(ctx:OffscreenCanvasRenderingContext2D,shape:Shape,closed=true) {
@@ -66,7 +71,7 @@ function roadWear(ctx:OffscreenCanvasRenderingContext2D,paths:Float32Array){
 }
 
 // RGB control map (paving, contact occlusion, water/wear), generated once per block.
-function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,heights:Heights,wear?:Float32Array,fast:FastEdge[]=[]){
+function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,heights:Heights,wear?:Float32Array,fast:FastEdge[]=[],streets?:Float32Array,verges?:Float32Array){
   const q=new OffscreenCanvas(res,res),ctx=q.getContext('2d',{willReadFrequently:true})!
   const scale=res/TILE
   ctx.scale(scale,scale)
@@ -81,6 +86,12 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     ctx.strokeStyle='#f8f300'
     ctx.lineWidth=b[7]?16.6:8.9
     ctx.stroke()
+  }
+  // In the inner city the footway reaches from the kerb to the houses.
+  if(inTown(ctx,ox,oz)){
+    ctx.strokeStyle='#fff300';ctx.lineWidth=11
+    for(const edge of edges){path(ctx,edge,false);ctx.stroke()}
+    ctx.restore()
   }
   // Trg Nikole Pašića, Terazije and Bulevar have broad stone footways.
   // Fill gaps between kerb and shop aprons before restoring the mapped planting.
@@ -107,7 +118,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
       path(ctx,s);ctx.fill('evenodd')
     }
     // Before the parks, car parks and squares surveyed on top of them.
-    if(k===5)lawns(ctx,ox,oz)
+    if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape))}
   }
   ovalGround(ctx,ox,oz)
   aprons(ctx,ox,oz,buildings,shape=>path(ctx,shape))
@@ -137,6 +148,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   playgrounds(ctx,ox,oz)
   hramGround(ctx,ox,oz)
   fortGround(ctx,ox,oz)
+  worn(ctx,ox,oz)
   shoulders(ctx,fast,ASPHALT)
   wellPaving(ctx,ox,oz)
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.
@@ -151,6 +163,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     ctx.fillStyle='#fff600'
     path(ctx,[3780,3260,4400,3840,4860,3380,4200,2750]);ctx.fill()
   }
+  if(verges)mow(ctx,verges,data[4].filter(p=>p[0]===3).map(p=>[p[1]*.1,p[2]*.1]))
   for(const b of buildings){
     if(b[4]&8)continue
     if(pavedShops.has(b[0])){path(ctx,b[5]);ctx.strokeStyle='#fff400';ctx.lineWidth=19.2;ctx.stroke()}
@@ -177,16 +190,16 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     const p=samples[v*512+u]
     if(p===3||p===4||isMouth(x,z))return
     const key=Math.floor(u/5)*1024+Math.floor(v/5)
-    if(occupied.has(key))return
+    if(occupied.has(key)&&!forced)return
     if(!forced && (p===1 || ((x-460)**2+(z+172)**2<94**2) || ((x-498)**2+(z-836)**2<52**2)))return
     occupied.add(key)
-    props.trees.push({x,z,size})
+    props.trees.push(forced?{x,z,size,mapped:true}:{x,z,size})
   }
   const rng=random(ox*13521+oz+1282)
   for(const [type,u,v,extra] of data[4]){
     const [x,z]=stopBeside(ox+u*.1,oz+v*.1)
     if(isMouth(x,z))continue
-    if(type===1)addTree(x,z,clamp(+extra||7+rng()*6.5,4.2,22),true)
+    if(type===1)addTree(x,z,clamp(+extra||7+rng()*6.5,4.2,34),true)
     else props.street.push({kind:type,x,z,label:extra})
   }
   for(const [type,w,pts] of data[3]){
@@ -208,6 +221,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
       if(p!==5&&p!==2)continue
       if(rng()>(p===5?.65:.16))continue
       if(samples[offset+1]===4||samples[offset-1]===4||samples[offset+512]===4||samples[offset-512]===4)continue
+      if(tended(ox+x,oz+z))continue
       addTree(ox+x,oz+z,p===5?9+rng()*9:5+rng()*8)
     }
   }
@@ -242,6 +256,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     }
   }
   ctx.restore()
+  if(streets?.length)streetGround(ctx,streets,ox,oz)
   if(wear?.length)roadWear(ctx,wear)
   assemblyPad(ctx,areas,ox,oz,path)
   return {mask:q.transferToImageBitmap(),samples}
@@ -269,7 +284,7 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
 function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
   // Subdivide long edges so islands follow the same smooth surface as the wheel probes.
   let d=(a[0]-b[0])**2+(a[2]-b[2])**2,e=(b[0]-c[0])**2+(b[2]-c[2])**2,f=(c[0]-a[0])**2+(c[2]-a[2])**2
-  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),rail=!bank&&nearRailway(cx,cz,0)&&banked(heights,cx,cz),fine=!bank&&(rail||!!heights.relief?.uneven(cx-1,cz-1,true))
+  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),rail=!bank&&nearRailway(cx,cz,0)&&banked(heights,cx,cz),fine=!bank&&(rail||onFoot(cx,cz)||!!heights.relief?.uneven(cx-1,cz-1,true))
   if(depth<(bank?18:fine?14:10)&&Math.max(d,e,f)>(edge?2:bank?3:fine?12:121)){
     if(e>d&&e>f){const v=a;a=b;b=c;c=v}
     else if(f>d){const v=c;c=b;b=a;a=v}
@@ -305,7 +320,7 @@ function addLot(shape:Shape,ox:number,oz:number,heights:Heights,m:Builder){
 }
 // On a steep bank the asphalt below a verge would show through it, since the
 // two are cut into different triangles. Sink it wherever the verge covers it.
-function covered(ox:number,oz:number,parts:Shape[],tx:number,tz:number){
+function covered(ox:number,oz:number,step:number,parts:Shape[],tx:number,tz:number){
   const n=33,inside=new Uint8Array(n*n)
   for(const part of parts){
     const lines=rings(part)
@@ -318,13 +333,26 @@ function covered(ox:number,oz:number,parts:Shape[],tx:number,tz:number){
     }
   }
   return (i:number,j:number)=>{
-    // Every corner of the six triangles that meet here, in this square.
-    for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]){
-      const u=i+a,v=j+b
-      if(u>=0&&v>=0&&u<n&&v<n&&!inside[v*n+u])return false
+    // Every metre of the six triangles that meet here, in this square.
+    for(let a=-step;a<=step;a++)for(let b=-step;b<=step;b++){
+      const u=i*step+a,v=j*step+b
+      if(Math.abs(a-b)<=step&&u>=0&&v>=0&&u<n&&v<n&&!inside[v*n+u])return false
     }
     return true
   }
+}
+/** Asphalt within the kerbs, four half-metre cells to a metre. The mask of the
+ * ground paints whole squares and cannot tell a carriageway from a footway. */
+function tarmac(cut:Map<number,Shape[]>,islands:Shape[]){
+  const q=new OffscreenCanvas(TILE*2,TILE*2),ctx=q.getContext('2d',{willReadFrequently:true})!,out=new Uint8Array(TILE*TILE)
+  ctx.scale(2,2)
+  for(const i of cut.keys())ctx.fillRect(i%16*32,(i>>4)*32,32,32)
+  ctx.globalCompositeOperation='destination-out'
+  for(const shape of [...[...cut.values()].flat(),...islands]){path(ctx,shape);ctx.fill('evenodd')}
+  const bytes=ctx.getImageData(0,0,TILE*2,TILE*2).data
+  for(const i of cut.keys())for(let v=(i>>4)*64,z=v+64;v<z;v++)for(let u=i%16*64,x=u+64;u<x;u++)
+    if(bytes[(v*TILE*2+u)*4+3]>127)out[(v>>1)*TILE+(u>>1)]|=1<<(v&1)*2+(u&1)
+  return out
 }
 function square(ox:number,oz:number,step:number,type:number,heights:Heights,m:Builder,sunk?:(i:number,j:number)=>boolean){
   const n=32/step,rail=banked(heights,ox,oz)
@@ -359,11 +387,11 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
     }
   }
 }
-export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array){
+export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array){
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
   const {edges,fast}=fastEdges(bankCurbs(data[1],lakes),wear)
-  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast)
+  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges)
   sides.clear()
   const m=new Builder(),street=new Builder()
   const cut=new Map<number,Shape[]>()
@@ -372,7 +400,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
     const x=ox+(i%16)*32,z=oz+(i>>4)*32
     const parts=cut.get(i),step=gridStep(heights,x,z,!!parts)
     if(parts){
-      square(x,z,step,0,heights,m,sharp(heights,x,z)?covered(x,z,parts,ox,oz):undefined)
+      square(x,z,step,0,heights,m,sharp(heights,x,z)||banked(heights,x,z)?covered(x,z,step,parts,ox,oz):undefined)
       for(const s of parts)addLot(s,ox,oz,heights,m)
     }else square(x,z,step,1,heights,m)
   }
@@ -443,5 +471,5 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
     floor.norm[i+1]=Math.round(12*k)
     floor.norm[i+2]=Math.round(dz*k)
   }
-  return {floor,edge:street.finish(),water,mask,samples,props}
+  return {floor,edge:street.finish(),water,mask,samples,tarmac:tarmac(cut,islands?.[0]??[]),props}
 }

@@ -1,3 +1,4 @@
+import {oldCity} from './city-things/lists'
 import {woltPrint} from './delivery-print'
 import { random } from './geo'
 import { Builder, type P, type UV, UP, unit } from './mesh'
@@ -281,7 +282,7 @@ export class Sidewalk {
       case 'courier':courier(f,rng()<.46);break
       case 'bike':rack(f);cityBike(f,[0x566252,0xd18931,0xa35536,0x517385][Math.floor(rng()*4)]);break
       case 'parking':parking(f,Math.hypot(x,z)<920?0:Math.hypot(x,z)<1750?1:2);break
-      case 'cabinet':cabinet(f,rng()<.5?0x737f74:0x73766f);break
+      case 'cabinet':cabinet(f,rng()<.5?0x737f74:0x73766f);if(oldCity(x))f.label(0,.52,-.236,.44,.22,0,this.signs.tag(seed%8));break
       case 'repair':repairs(f);break
     }
     this.counts[prop]++
@@ -291,10 +292,11 @@ export class Sidewalk {
     const {site}=this
     if(x< -5300||x>1800||z< -2570||z>1740||!site.inside(x,z)||!site.paving(x,z))return
     const rng=random(seed)
-    const ticket=marked&&rng()<.52
+    // East of the Sava the signs of the parking zones have their own rows.
+    const own=oldCity(x),ticket=marked&&!own&&rng()<.52
     const prop=ticket?'parking':sizes[Math.floor(rng()*sizes.length)]
     const quota={cabinet:9,bike:5,courier:3,parking:5,repair:1}
-    if(this.counts[prop]>=quota[prop]||prop==='parking'&&!marked||prop==='repair'&&rng()>.38)return
+    if(this.counts[prop]>=quota[prop]||prop==='parking'&&(!marked||own)||prop==='repair'&&rng()>.38)return
     const yaw=prop==='parking'?heading-.993:prop==='courier'?heading+.53*(rng()-.5):heading
     const [w,d]=footprints[prop],y=site.ground(x,z)
     const c=Math.cos(yaw),s=Math.sin(yaw)

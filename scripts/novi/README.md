@@ -37,7 +37,7 @@ The match between a blok and its family comes from photographs of bloks 1-5, 7, 
 
 ## Trees
 
-`src/novi/trees-mesh.ts` holds seven crowns, a clipped hedge and a bush on one sheet, `public/textures/novi-leaves.webp`, which `node scripts/novi/leaves.mjs` draws. `src/novi/trees.ts` plants them. Each boulevard has its own row: old planes on Bulevar Mihajla Pupina, closed crowns on Nehruova, and only single trees on the wide verges of Jurija Gagarina and Milutina Milankovića. Groves stand inside the bloks, denser in the older ones, and keep 8.5 m from the larger roads. The rows follow April 2025 aerials and street photographs from 2015 to 2017. The city plan for Blok 70a names the species. Single trees off the mapped positions are invented.
+`src/novi/trees-mesh.ts` holds the crowns of both banks (see `scripts/trees.md` for the old city), a clipped hedge and a bush on one sheet, `public/textures/novi-leaves.webp`, which `node scripts/novi/leaves.mjs` draws. `src/novi/trees.ts` plants them. Each boulevard has its own row: old planes on Bulevar Mihajla Pupina, closed crowns on Nehruova, and only single trees on the wide verges of Jurija Gagarina and Milutina Milankovića. Groves stand inside the bloks, denser in the older ones, and keep 8.5 m from the larger roads. The rows follow April 2025 aerials and street photographs from 2015 to 2017. The city plan for Blok 70a names the species. Single trees off the mapped positions are invented.
 
 ## Small things
 

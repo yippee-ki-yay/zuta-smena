@@ -26,12 +26,6 @@ Second row left: dark forest green storefront of cozy cafe with gold lettering "
 Third row left: contemporary dark brown fashionable boutique with mannequin displays. Third row right: warm traditional bistro with an oxblood sign "KAFANA" and red checkered curtains.
 Bottom row left: old-fashioned bookstore full shelves behind glass, dark navy blue and gold text "KNJIGE". Bottom row right: modern black coffee shop with white type "KAFETERIJA" potted plants. No fake logos or non-Serbian text.
 
-## leaves.webp
-
-Use case: photorealistic-natural
-Asset type: alpha card for the branches of realistic 3D European street trees in a driving simulator. Genuine transparent PNG. 
-A clean isolated studio photograph of ONE fluffy dense asymmetrical horizontal cluster of countless small green deciduous leaves on thin plane-tree twigs, like a 2.5 metre branch from a mature London plane tree in Belgrade in late summer. Foliage fills the frame with a small transparent margin on all sides. It grows from the lower centre fanning to either side and upwards into small sprays. Hundreds of distinct little irregular green leaves, lifelike jagged uneven silhouette, airy organic gaps with transparent holes through the cluster around the edges, small dark woody twigs visible between leaves, believable dimensional structure. Most of the branch obscured by leaves. Light yellow-green fresh leaf tips at the top, natural forest-green midtones and cool deep shaded leaves underneath. Bright, diffused soft daylight very natural, no cast shadow. Entire leafy cluster in focus. No trunk, roots, ground plane, flowers, text, decorations, background, white outline or border. Transparent background everywhere between leaves.
-
 ## offices.webp
 
 Use case: photorealistic-natural
@@ -95,11 +89,9 @@ Asset type: photographic texture atlas for a realistic Belgrade architecture sim
 Top row from left to right: (1) double dark varnished walnut wood apartment doors with carved panels, ornate wrought-iron filigree security over smoked glass, old brass handle plates and a little matching transom at the top, in Stari Grad Belgrade; (2) slender turn-of-century dusky blue-green wooden double entrance door with narrow fluted glass inserts, brass handle and beautiful patina; (3) stately dark mahogany vintage Serbian single entrance door with raised panel trim, gold knocker and a small central wrought-iron window; (4) chipped old wood painted distressed moss green with horizontal slats and an old letterbox.
 Bottom row from left to right: (1) 1960s socialist housing estate entry door, faded blue steel mullions and ribbed frosted glass, a couple of tiny irregular torn paper notices, brass pull bar; (2) Belgrade 1980s apartment entrance in faded brown metal and wired glass with a small lobby visible in warm shade, vertical pull, stickers; (3) modern white PVC house door with obscure glass upper panel and plain lower panel; (4) elegant contemporary black anodized aluminum and tinted glazed door leading to a warm marble high-rise entry hallway with brushed stainless steel pull bar. Include realistic little edge wear, convincing recesses and contact shadows. Soft overcast daylight, sharp texture resolution, restrained realistic dark glazing. No people, no logos, no letters, no numbers, no readable text, no opaque watermark.
 
-## Vehicle and vegetation materials
+## Vehicle materials
 
 Regenerate the eight packed vehicle layers with `node scripts/driver/surfaces.mjs`. The 128 px array includes lacquer, vinyl, seat fabric, skin, metal, glass, lamp lenses and water. The first two channels store normal direction. The last two carry roughness variation and cavity or droplet data. The dashboard readouts use separate live textures.
-
-Regenerate `leaf_surface.webp` and `bark_surface.webp` with `node scripts/people/vegetation-surfaces.mjs`. This derives surface slopes and roughness from the local foliage and bark images. It works without a network connection.
 
 ## City material maps
 
@@ -127,3 +119,7 @@ Run `node scripts/render/city.mjs http://127.0.0.1:5173/ 1` against the local de
 ## Novi Beograd
 
 `novi1.webp` to `novi3.webp` and `novi-surfaces.webp` hold the facades of the bloks, computed by `scripts/novi/facades.mjs`. `novi-leaves.webp` holds leaves and bark, drawn by `scripts/novi/leaves.mjs`. No photograph is used. See [novi/README.md](novi/README.md).
+
+## Quarters east of the Sava
+
+`quarter1.webp` to `quarter4.webp` and `quarter-surfaces.webp` hold the facades of the old city, computed by `scripts/quarters/facades.mjs`. No photograph is used. See [quarters.md](quarters.md).

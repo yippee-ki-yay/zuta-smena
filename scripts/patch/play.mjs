@@ -135,7 +135,7 @@ try{
     await sleep(480)
     await shot('resumed')
   }
-  const primary=[...assets].filter(k=>/vehicles\.bin\.gz|narodna\/.*\.mp3|yugo45\.glb|hands\.yg|forearms\.webp|\.hdr(\.gz)?$|terrain\.bin|city-surfaces\.webp|surfaces\.bin\.gz|(?:asphalt|leaf|bark)_surface\.webp/.test(k))
+  const primary=[...assets].filter(k=>/vehicles\.bin\.gz|narodna\/.*\.mp3|yugo45\.glb|hands\.yg|forearms\.webp|\.hdr(\.gz)?$|terrain\.bin|(?:city|novi|quarter)-surfaces\.webp|novi-leaves\.webp|surfaces\.bin\.gz|asphalt_surface\.webp/.test(k))
   if(process.env.EXPECT_RELEASE)for(const path of primary)assert.ok(path.startsWith('/_patch/r/'+process.env.EXPECT_RELEASE+'/'),path)
   const report={ready,profiles,origins:[...requests],assets:primary,stage:await page.locator('.vozi-phone').getAttribute('data-state'),failures,consoleErrors}
   console.log(JSON.stringify(report))
@@ -144,7 +144,7 @@ try{
   assert.deepEqual([...requests],[url.origin])
   assert.ok(primary.some(p=>p.endsWith('yugo45.glb.gz')),'Expected the compressed Yugo')
   assert.equal(primary.filter(p=>p.endsWith('.hdr.gz')).length,2)
-  for(const f of ['fleet/vehicles.bin.gz','hands.yg','forearms.webp','city-surfaces.webp','leaf_surface.webp','bark_surface.webp','asphalt_surface.webp','surfaces.bin.gz']){
+  for(const f of ['fleet/vehicles.bin.gz','hands.yg','forearms.webp','city-surfaces.webp','novi-surfaces.webp','quarter-surfaces.webp','novi-leaves.webp','asphalt_surface.webp','surfaces.bin.gz']){
     assert.ok(primary.some(p=>p.endsWith(f)),f+' did not load')
   }
 } catch(e){

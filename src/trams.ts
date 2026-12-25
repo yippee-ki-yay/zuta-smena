@@ -18,11 +18,13 @@ export class Trams extends TramService {
   }
   trackAt=(x:number,z:number,buffer=1.6,y?:number)=>this.network.near(x,z,buffer,y)
   containsRail=(x:number,z:number,buffer=1.6,y?:number)=>this.trackAt(x,z,buffer,y)||this.network.onIsland(x,z,buffer)
+  /** Tram masts take their places before the street furniture, however the taxi got here. */
+  lay(){this.infrastructure.refresh()}
   prime(s:Driver,night:boolean){
     this.view.update(this.vehicles,s,night)
   }
   override update(dt:number,s:Driver,cars:TramCar[],clock:number,night=false){
-    this.infrastructure.refresh()
+    this.lay()
     super.update(dt,s,cars,clock)
     this.view.update(this.vehicles,s,night)
   }

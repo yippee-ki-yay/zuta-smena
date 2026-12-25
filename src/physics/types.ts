@@ -42,7 +42,7 @@ interface Movable {
 export type Collider = Obstacle &
   (
     | { kind: 'wall'; x1: number; z1: number; x2: number; z2: number; thickness?: number }
-    | (Movable & { kind: 'pole'; radius: number })
+    | (Movable & { kind: 'pole'; radius: number; /** Half width of the tree bed around it. */ bed?: number })
     | (Movable & { kind: 'box'; width: number; length: number; heading: number })
   )
 

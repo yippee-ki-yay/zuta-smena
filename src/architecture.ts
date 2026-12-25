@@ -11,8 +11,17 @@ import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
 import type {Collider} from './physics'
 import {span} from './passages'
-import {cladding,families,NOVI} from './novi/families'
+import {cladding,NOVI} from './novi/families'
 import {noviDetails} from './novi/facade-details'
+import {lookOf} from './quarters/looks'
+import {kits} from './quarters/families'
+import {quarterAt} from './quarters/rings'
+import {PARTY,Plots,rounded,STREET} from './quarters/plots'
+import {baysOf,cornerBalconies,quarterDetails} from './quarters/details'
+import {crown} from './quarters/roofs'
+import {garden} from './quarters/fences'
+import {scenery} from './waterfront/scenery'
+import {raise,streetLevel as podium} from './waterfront/towers'
 
 // Where the Terazije cut-and-cover tunnel crosses a building outline, keep
 // both street-level wings and leave an opening the full width of the bore.
@@ -271,7 +280,12 @@ function addRoof(m:Builder,points:P[],holes:number[],y:number,pitched:boolean,co
   }
   if(seed%5===0)m.box(p[0],p[1],p[2],.55,1.48,.67,0x987456)
 }
-export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false){
+// Heights which the map compiler derived from the number of floors.
+const derived=(floors:number,style:number,ht:number)=>{
+  const h=floors*(style<4||style===8||style===9?3.55:2.96)+(floors===1?.2:.85)
+  return [0,.12,.24].some(d=>Math.abs(ht-h-d)<.06)
+}
+export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false,plots=new Plots()){
   const shell=new Builder(),trimBatch=new Builder()
   const walls:Collider[]=[]
   const apartments:ApartmentFace[]=[]
@@ -285,13 +299,27 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
   const count=Math.ceil(plates.size/4)+blocks.reduce((n,b)=>n+(b[7]?b[7].length:0)+(addresses[b[0]]?.board?1:0),0)
   const sheet=new SignSheet(low?1:Math.max(1,Math.ceil(count/4)))
   for(const b of blocks){
-    const [id,floors,h,st,flags,poly,,shops,paint]=b
-    const actual=addresses[id],style=actual?.section??st,ht=actual?.height??h*.1
+    const body=podium(b),[id,levels,h,st,flags,poly,,,paint]=body,actual=addresses[id]
+    let shops=body[7],doorsteps=body[10]
     const ignore=omit.has(id)
     const outlines=rings(poly).map(r=>decode(r,ox,oz))
     const loops=ignore?streetLevel(id,outlines):outlines
-    const outer=loops[0]
+    let outer=loops[0]
     if(!outer||outer.length<3)continue
+    // East of the Sava the neighbourhood, the plot and the age decide.
+    let sides=body!==b||actual||ignore||b[9]||bridgeBases.has(id)||!quarterAt(outer[0].x,outer[0].z)?undefined:plots.sides(id,outer)
+    const look=sides&&lookOf({id,x:outer[0].x,z:outer[0].z,floors:levels,style:st,street:sides.includes(STREET),
+      corner:sides.some((v,i,a)=>v===STREET&&a[(i+1)%a.length]===STREET),area:Math.abs(outer.reduce((n,p,i)=>{const q=outer[(i+1)%outer.length];return n+p.x*q.z-q.x*p.z},0))/2})
+    const round=look?.corner?rounded(outer,sides!,look.corner):undefined
+    if(round){
+      outer=loops[0]=round.ring;sides=round.sides
+      if(shops)shops=shops.map(([e,at,...rest])=>[...round.move(e,at),...rest])
+      doorsteps=doorsteps?.map(([e,at,...rest])=>[...round.move(e,at),...rest])
+    }
+    const style=look?.style??actual?.section??st
+    const full=look&&derived(levels,st,h*.1)?levels*look.storey+.4:actual?.height??h*.1
+    // The top floor of a mansard is part of the roof.
+    const floors=levels-+(look?.roof==='mansard'),ht=full*floors/Math.max(1,levels)
     const elevations=outer.map(p=>land.at(p.x,p.z))
     const max=Math.max(...elevations),min=Math.min(...elevations)
     const floor=(flags&8)?71.6:(max+min)*.5+CURB
@@ -301,18 +329,20 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     const shopPodium=ignore&&id===497699393
     const base=shopPodium?0:cut??(b[9]?b[9]*.1:flags&4?ht-.48:0)
     const seed=Math.abs(id)%2147483647,rng=random(seed)
-    const pitched=actual?.roof??!!(flags&1)
-    const trimCol=colorScale(baseColors[style]||0xcccccc,style<4?.98:.94)
+    const pitched=!look&&(actual?.roof??!!(flags&1))
+    const trimCol=look?colorScale(look.tint,.97):colorScale(baseColors[style]||0xcccccc,style<4?.98:.94)
     const stripe=style===8?0x405467:style===9?0x9f9a91:trimCol
-    const tint=actual?.tint??colorFrom(paint,tints[seed%tints.length])
-    const holes:number[]=[],top:P[]=[]
+    const tint=actual?.tint??colorFrom(paint,look?.tint??tints[seed%tints.length])
+    if(look)look.tint=tint
+    const holes:number[]=[],top:P[]=[],story=ht/Math.max(1,floors)
     let maxL=0,preferred:Face|undefined
-    const clad=actual||paint||b[9]||ignore?undefined:cladding(outer[0].x,outer[0].z,floors,ht,style,seed)
+    const doors:XZ[]=[]
+    const clad=look||actual||paint||b[9]||ignore?undefined:cladding(outer[0].x,outer[0].z,floors,ht,style,seed)
     const lengths=clad?outer.map((p,i)=>{const q=outer[(i+1)%outer.length];return Math.hypot(q.x-p.x,q.z-p.z)}):[]
     const longest=Math.max(0,...lengths),main=outer[lengths.indexOf(longest)],mainEnd=outer[(lengths.indexOf(longest)+1)%outer.length]
     // The square towers of bloks 45 and 70 have two faces of windows and two
     // of brick with a white line at every floor.
-    const tower=!!clad&&families[clad.family].name==='band45'&&families[clad.end].name==='brickend'&&floors>7
+    const tower=!!clad&&kits[clad.family].name==='band45'&&kits[clad.end].name==='brickend'&&floors>7
     for(let r=0;r<loops.length;r++){
       const ring=loops[r]
       if(r>0)holes.push(top.length)
@@ -342,28 +372,31 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         if(l>maxL&&r===0){preferred=s;maxL=l}
         const bottom1=base?floor+base:land.at(a.x,a.z)-.4
         const bottom2=base?floor+base:land.at(v.x,v.z)-.4
-        const story=ht/Math.max(1,floors),bands=style===8||style===9||style===10
-        const usable=l>=(style===8?1.15:1.95)&&floors>0&&style<12
+        const bands=style===8||style===9||style===10
+        // A wall against a neighbour is blind, whatever the front is like.
+        const blind=!!look&&r===0&&sides![i]===PARTY,own=!!look&&(blind||look.skin>=0)
+        const bend=round&&r===0&&i>=round.arc&&i<round.arc+round.steps?i-round.arc:-1
+        const usable=blind||bend>=0||l>=(style===8?1.15:1.95)&&floors>0&&style<12
         const bays=actual?.bay??(style===11?6.4:style===10?7.9:style===8?8.5:style===9?7.8:9.1)
         // The gables of a slab are blind walls of brick or bare panels.
         const across=tower&&Math.abs((dx*(mainEnd.x-main.x)+dz*(mainEnd.z-main.z))/(l*longest))<.5
         const gable=!!clad&&r===0&&(across&&l<27||l>4&&l<17&&longest>l*2.4&&lengths[(i+1)%ring.length]+lengths[(i+ring.length-1)%ring.length]>longest)
-        const family=clad?gable?clad.end:clad.family:-1
-        const repeats=clad?Math.max(1,Math.round(l/3))/3:style===8?Math.max(.2,Math.round(l/bays*5)/5):style===11?Math.max(.5,Math.round(l/bays*2)/2):Math.max(.3333,Math.round(l/bays*3)/3)
-        const color=clad&&usable?clad.tint:usable?tint:style===8?0x7791a0:trimCol
-        const tags=!usable?15:clad?NOVI+family:1+style
+        const family=own?blind?look.party:look.skin:clad?gable?clad.end:clad.family:-1
+        const repeats=own?bend>=0?baysOf(round!.length,look)/3/round!.steps:blind?Math.max(1,Math.round(l/3))/3:baysOf(l,look)/3:clad?Math.max(1,Math.round(l/3))/3:style===8?Math.max(.2,Math.round(l/bays*5)/5):style===11?Math.max(.5,Math.round(l/bays*2)/2):Math.max(.3333,Math.round(l/bays*3)/3)
+        const color=own?blind?look.partyTint:tint:clad&&usable?clad.tint:usable?tint:style===8?0x7791a0:trimCol
+        const tags=!usable?15:clad||own?NOVI+family:1+style
         // Whole-tile offsets keep the same atlas sampling, while giving each
         // street face a stable room grid for the window lights at every LOD.
-        const key=usable?seed+i*337+r*8179:0
-        const start=key%127+(clad&&usable?key%3/3:0)
-        const phase=(key%71)+(!clad&&style>=4&&style!==10&&rng()<.5?.5:0)
+        const key=usable?seed+(bend>=0?round!.arc:i)*337+r*8179:0
+        const start=key%127+((clad||own)&&usable?key%3/3:0)+Math.max(0,bend)*repeats
+        const phase=own?32*look.soot:(key%71)+(!clad&&style>=4&&style!==10&&rng()<.5?.5:0)
         const tx=tags===15?l/6:repeats
         // Keep window rows level on sloping streets. Extra plinth is sunk into terrain.
         const baseY=Math.min(y-.01,floor+base)
         const active=!low&&r===0&&l>=1.1&&!base
-        const historic=style<4||actual?.cornice
-        const front=active&&shops?shops.filter(t=>t[0]===i).sort((a,b)=>a[1]-b[1]):undefined
-        const entries=active&&usable?b[10]?.filter(t=>t[0]===i):undefined
+        const historic=style<4&&!own||actual?.cornice,shade=own?1:bands?.67:.74
+        const front=active&&!blind&&shops?shops.filter(t=>t[0]===i).sort((a,b)=>a[1]-b[1]):undefined
+        const entries=active&&usable&&!blind?doorsteps?.filter(t=>t[0]===i):undefined
         const units=usable&&(front?.length||entries?.length)?frontagePlan(l,front??[],entries??[]):undefined
         const displays=units?.shops.map(({left,right,shop:[,,k,nm,trade]},j)=>{
           const a=pt(s,(left+right)*.5,0),bottom=land.at(a[0],a[2])+CURB
@@ -379,19 +412,24 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         if(units?.doors.length){
           const facade={shell,m:trimBatch,s,loops,openings,retail:!!displays?.length,sheet,land,
             seed:seed+i*73,style,floors,stone:trimCol,ceiling:Math.min(y,floor+story-.13)}
-          for(const door of units.doors)doorway(facade,door)
+          for(const door of units.doors){
+            doorway(facade,door)
+            const step=pt(s,door.at,0)
+            doors.push({x:step[0],z:step[2]})
+          }
         }
         if(openings.some(t=>t.depth)){
           openings.sort((a,b)=>a.left-b.left)
-          cutFront(shell,s,openings,{base:baseY,top:y,bottom1,bottom2,color,trim:colorScale(trimCol,.78),tags,uv,ao:bands?.67:.74})
+          cutFront(shell,s,openings,{base:baseY,top:y,bottom1,bottom2,color,trim:colorScale(trimCol,.78),tags,uv,ao:shade})
         }else{
-          shell.quad(pt(s,0,baseY),pt(s,0,y),pt(s,l,y),pt(s,l,baseY),color,tags,uv,bands?.67:.74)
-          if(!base)shell.quad(pt(s,0,bottom1),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,bottom2),colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
+          shell.quad(pt(s,0,baseY),pt(s,0,y),pt(s,l,y),pt(s,l,baseY),color,tags,uv,shade)
+          // Uphill the plinth ends at the wall, or the two would lie in one plane.
+          if(!base)shell.quad(pt(s,0,Math.min(bottom1,baseY-.01)),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,Math.min(bottom2,baseY-.01)),own?0x6d6860:colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
         }
         if(!active)continue
         if(id===295105653&&i===9&&r===0)gvozdara(trimBatch,s,l,floor,land)
         const special=!!actual||!!front?.length
-        if(l>3.6&&(floors>=3||pitched)) {
+        if(l>3.6&&!own&&(floors>=3||pitched||look)) {
           // Eaves, string courses, roof flashing and projecting bays contribute to the silhouette.
           trim(trimBatch,s,-.055,l+.055,y,.19,historic?.27:.15,stripe)
           if(historic&&l>5.5){
@@ -400,7 +438,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           }
         }
         if(!usable)continue
-        const residential=!actual&&!clad&&hasApartmentDetails(style,story,l/tx)
+        const residential=!actual&&!clad&&!own&&hasApartmentDetails(style,story,l/tx)
         let apartment:ApartmentFace|undefined
         if(residential){
           const gaps:[number,number][]=(displays??[]).map(b=>[b.left-.12,b.right+.12])
@@ -409,9 +447,11 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           apartments.push(apartment)
         }
         if(clad&&!gable){
-          noviDetails(trimBatch,s,families[family],NOVI+family,{floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
+          noviDetails(trimBatch,s,kits[family],NOVI+family,{floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
             shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[]},random(key))
         }
+        if(own&&!blind)quarterDetails(trimBatch,s,look,{floor,story,floors,bays:Math.round(tx*3),start,phase,base:Math.max(bottom1,bottom2)+.4,
+          shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[],street:sides![i]===STREET},random(key))
         if(units&&displays){
           for(const bay of displays){
             const market=automaticEntrance(s,bay,loops)
@@ -419,7 +459,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
             display(shell,trimBatch,s,bay,sheet,market)
             shopLights.push(shopLight(s,bay))
           }
-          if(!residential&&!clad&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)
+          if(!residential&&!clad&&!own&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)
         }
         if(bands&&l>2.5&&special){
           for(let f=1;f<floors;f++)trim(trimBatch,s,0,l,floor+f*story,.095,.068,stripe)
@@ -431,7 +471,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
             trim(trimBatch,s,pos-.058,pos+.058,(y+floor+story)/2,ht-story,style===8?.067:.18,stripe)
           }
         }
-        if(clad)continue
+        if(clad||own)continue
         if(l>6.7&&l<55&&floors>2&&((style===5||style===10||style===6)||(!bands&&style>=3&&rng()<.17))){
           const at=l*(rng()<.5?.5:.34),w=Math.min(l*.35,style===10?4.7:2.86)
           // The concrete and brick sheets already specify their loggias.
@@ -465,12 +505,20 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       const u=(s.len-w)/2,name=sheet.write(actual.board,8)
       trimBatch.quad(pt(s,u,y,.08),pt(s,u,y+h,.08),pt(s,u+w,y+h,.08),pt(s,u+w,y,.08),0xffffff,31,[name[2],name[1],name[0],name[3]])
     }
-    addRoof(shell,top,holes,y,pitched&&!low,colorScale(tiled[seed%tiled.length],1.04),concrete[seed%concrete.length],seed)
-    if(!low&&!pitched&&maxL>10&&ht>7&&seed%3>0){
+    raise(shell,trimBatch,id,floor,outer.flatMap(p=>[p.x,p.z]))
+    if(round&&floors>2){
+      const arc=round.ring.slice(round.arc,round.arc+round.steps+1)
+      cornerBalconies(trimBatch,arc.map(({x,z}):P=>[x,0,z]),arc.map(p=>[(p.x-round.centre.x)/look!.corner,0,(p.z-round.centre.z)/look!.corner]),{floor,story,floors,tint})
+    }
+    if(look?.garden&&!shops)walls.push(...garden(trimBatch,plots,land,{id,ring:outer,sides:sides!,look,doors,seed}))
+    if(look&&!holes.length)crown(shell,{ring:outer,sides:sides!,y,story,look,seed})
+    else addRoof(shell,top,holes,y,pitched&&!low,colorScale(tiled[seed%tiled.length],1.04),concrete[seed%concrete.length],seed)
+    if(!low&&!pitched&&(!look||look.roof==='flat')&&maxL>10&&ht>7&&seed%3>0){
       const x=outer.reduce((n,p)=>n+p.x,0)/outer.length,z=outer.reduce((n,p)=>n+p.z,0)/outer.length
       trimBatch.box(x,y+.61,z,3.2,1.36,2.9,0xbcb9b0,preferred?.angle||0)
       if(seed%5<2)trimBatch.tube([x,y,z],[x,y+4.8,z],.066,0x535153,4)
     }
   }
+  if(!low)scenery(shell,trimBatch,walls,ox,oz,land)
   return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.canvas.transferToImageBitmap()}
 }

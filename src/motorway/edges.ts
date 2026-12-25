@@ -1,5 +1,5 @@
 import {CURB,TILE,type Heights} from '../geo'
-import type {Builder,P} from '../mesh'
+import {UP,type Builder,type P} from '../mesh'
 import {isMouth} from '../spans/portals'
 
 // The edge of the motorway has no kerb and no footway. A strip of concrete
@@ -86,13 +86,13 @@ export function edgeStrip(fast:FastEdge[],ox:number,oz:number,heights:Heights,m:
     }
     // Keep the winding upward whichever way the outline runs.
     const flip=(e.bx-e.ax)*e.nz-(e.bz-e.az)*e.nx<0
-    const face=(a:P,b:P,c:P,d:P,col:number,kind:number,uv:[number,number,number,number])=>flip?m.quad(d,c,b,a,col,kind,[uv[2],uv[1],uv[0],uv[3]]):m.quad(a,b,c,d,col,kind,uv)
+    const face=(a:P,b:P,c:P,d:P,col:number,kind:number,uv:[number,number,number,number],n?:P)=>flip?m.quad(d,c,b,a,col,kind,[uv[2],uv[1],uv[0],uv[3]],1,n):m.quad(a,b,c,d,col,kind,uv,1,n)
     for(let i=0;i<n;i++){
       const t=i/n,u=(i+1)/n,d=l/n
       const x=ox+e.ax+(e.bx-e.ax)*(t+u)/2,z=oz+e.az+(e.bz-e.az)*(t+u)/2
       if(x<ox||z<oz||x>=ox+TILE||z>=oz+TILE||isMouth(x,z)){along+=d;continue}
-      const slope=e.shoulder?0x4b4b4a:0xb9b3a7
-      face(p(t,-.2,.006),p(t,.02,CURB+.02),p(u,.02,CURB+.02),p(u,-.2,.006),slope,e.shoulder?0:2,[along,0,along+d,.2])
+      // The lane runs on into the shoulder: the same asphalt, lit as if level.
+      face(p(t,-.2,.006),p(t,.02,CURB+.02),p(u,.02,CURB+.02),p(u,-.2,.006),e.shoulder?0xffffff:0xb9b3a7,e.shoulder?4:2,[along,0,along+d,.2],e.shoulder?UP:undefined)
       if(!e.shoulder)face(p(t,.02,CURB+.02),p(t,.62,CURB+.02),p(u,.62,CURB+.02),p(u,.02,CURB+.02),0xcfc8ba,2,[along,0,along+d,.6])
       along+=d
     }

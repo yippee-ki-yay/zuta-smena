@@ -87,12 +87,11 @@ https://polyhaven.com/a/kloppenheim_06_puresky
 https://polyhaven.com/a/clean_asphalt
 https://polyhaven.com/a/asphalt_04
 https://polyhaven.com/a/clay_roof_tiles_02
-https://polyhaven.com/a/bark_platanus
 https://polyhaven.com/a/leafy_grass
 https://polyhaven.com/a/concrete_pavement_02
 https://polyhaven.com/a/concrete_wall_004
 
-Architecture and tree texture sets include original images created with OpenAI
+Architecture texture sets include original images created with OpenAI
 image generation. The sources, model scripts and reference notes are included
 in the project. See ../audio/credits.txt for sound sources and ../audio/tapes.txt
 for the original Narodna and cassette instrumentals. Optional internet radio uses direct

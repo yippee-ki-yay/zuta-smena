@@ -5,17 +5,18 @@ import {roomHeader,surfaceHeader} from '../city-surfaces'
 import {lightPool} from './fountain'
 
 const facades=new Set(['vracar-tesla','skadarlija-bend','skadarlija-keys','skadarlija-pasic','skadarlija-pizza','skadarlija-hotel','skadarlija-pisci','skadarlija-dom','skadarlija-hats','waterfront-galerija','waterfront-galerijasava','waterfront-bristol','nemanjina-stari','nemanjina-jadran','madera','madera-maxi','madera-pandora','madera-vulkan','nemanjina-vlada','nemanjina-msp','nemanjina-railway','nemanjina-court','nemanjina-puk','nemanjina-office','nemanjina-labour','fort-patriarchate','hram-library','hram-parish','hram-north','hram-corner','slavija-sw-villa','slavija-sw-caribic','slavija-sw-stem','slavija-sw-bulevar','slavija-sw-futura','slavija-sw-deligradska','slavija-east-court','slavija-ne-corner','slavija-ne-sojat','slavija-ne-lab','slavija-nw-kings','slavija-nw-court','slavija-east-block','slavija-east-bank','slavija-east-maikhana','novi-siv','novi-arena','novi-sava','novi-blue','novi-hotel','savski-post','savski-hotel','savski-hospital','savski-station','posta','moskva','balkan','igumanov','royal-old','royal-new','muzej','pozoriste','albanija','bulevar-ceska','terazije-east-fond','terazije-east-kasina','terazije-east-sindikat'])
-const towers=new Set(['jgs-bbc','nbw-orao','slavija-ne-hilton','slavija-nw-bank','slavija-east-tower','slavija-east-garni','beogradjanka','usce1','usce2','genex','kula'])
+const towers=new Set(['shl-skyline','shl-kcs','shl-ineks','jgs-bbc','nbw-orao','slavija-ne-hilton','slavija-nw-bank','slavija-east-tower','slavija-east-garni','beogradjanka','usce1','usce2','genex','kula'])
 const monuments=new Set(['waterfront-regis','madera-park','fort-park','fort-victor','fort-sahat','hram-monuments','hram-terraces','slavija-ne-park','slavija-nw-plaza','savski-nemanja','savski-plaza','mihailo','terazije','slavija','sahat','royal-garden','royal-park','terazije-east-square'])
-const churches=new Set(['fort-cathedral','hram-chapel','sava','marko'])
+const churches=new Set(['old-sabor','old-nevski','old-vaznesenje','fort-cathedral','hram-chapel','sava','marko'])
 const pools=new Set(['slavija','royal-garden','royal-park','terazije-east-square','novi-siv-pool','novi-sava','waterfront-regis','dorcol-bazeni','tasmajdan'])
 // Swimming pools with lamps below the water, open in the evening.
 const lamplit=new Set(['tasmajdan'])
-const floodlit=/^(?:vasina-(?:courtyard|rektorat|pmf|lutrija|kolarac|etno|kino|realka|filoloski|pariska|rajiceva)|kolar-(?:centar|riunione|izvozna|evropa|zaduzbina|batinjol)|dusan-zitarski|pupin-mercator)$/
+const floodlit=/^(?:old-(?:patrijarsija|geozavod|pravda|biblioteka|francuska)|vasina-(?:courtyard|rektorat|pmf|lutrija|kolarac|etno|kino|realka|filoloski|pariska|rajiceva)|kolar-(?:centar|riunione|izvozna|evropa|zaduzbina|batinjol)|dusan-zitarski|pupin-mercator)$/
 function blockType(id:string){
   if(id==='west65-tower')return 9
   if(id==='west65-mall')return 10
   if(id==='west65-avenija')return 11
+  if(id==='shl-prokop')return 12
   if(id==='pupin-office')return 8
   if(id==='pupin-mercator')return 7
   if(id==='savski-nemanja')return 6
@@ -93,6 +94,9 @@ const header=`
         float blue=.066+.027*cos(side*.31)+.089*stripe;
         return vec3(.21,.503,1.)*blue*horizontal+spill*base;
       }
+      // The station hall is one bright room behind its green glass; the bluer
+      // windows of the office wings light one by one.
+      if(scheme==12.&&base.b<base.g*1.7)return vec3(1.,.79,.55)*(.3+.07*sin(u*.9))*horizontal*(1.-smoothstep(-2.,26.,y))+spill*base;
       // Separate warm and cool interiors from the dark glazing of empty floors.
       vec2 block=floor((modelWorld.xz-p.xz)*.001)*29.77;
       float wing=bay.z>0.?bay.z:pattern(vec2(floor(u/4.),level)+block);

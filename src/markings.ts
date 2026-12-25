@@ -8,7 +8,7 @@ export const transitLanes:Record<number,number>=transit
 export const yellow=0xffcd43
 const white=0xfbf8ea
 type Pair=[number,number]
-const alphabet:Record<string,Pair[][]>={
+export const alphabet:Record<string,Pair[][]>={
   B:[[[0,0],[0,1],[.69,1],[1,.93],[1,.62],[.72,.51],[0,.51]],[[.72,.51],[1,.412],[1,.08],[.66,0],[0,0]]],
   U:[[[0,1],[0,.084],[.243,0],[.749,0],[1,.081],[1,1]]],
   S:[[[1,.82],[1,.923],[.737,1],[.223,1],[0,.902],[0,.653],[.235,.561],[.81,.442],[1,.337],[1,.078],[.74,0],[.257,0],[0,.082],[0,.22]]],

@@ -40,6 +40,14 @@ export function motorwayCut(x:number,z:number,source:number){
   const u=along(x,z),y=floor(u)
   return y===undefined?source:Math.min(source,y+Math.max(0,Math.abs(v)-FLAT)/RUN)
 }
+/** Beside the foot of a bank, where a long triangle of verge would lie above
+ * the ground. */
+export function onFoot(x:number,z:number){
+  const v=Math.abs(across(x,z))-FLAT
+  if(v>7||v<-7)return false
+  const u=along(x,z)
+  return floors.some(f=>u>f[0][0]&&u<f.at(-1)![0])
+}
 /** Squares of the ground mesh that the foot of a bank passes through. */
 export function onCut(x:number,z:number,size:number){
   const cx=x+size/2,cz=z+size/2,r=size*.71

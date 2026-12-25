@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {plantNovi,rows} from '../src/novi/trees'
-import {build,names,HEDGE,LINDEN} from '../src/novi/trees-mesh'
+import {build,names,BUSH,GIANT,HEDGE,LINDEN} from '../src/novi/trees-mesh'
 import {within} from '../src/novi/bloks'
 import courts from '../src/novi/courts.json'
 import {Buckets,d2Seg,onSeg} from '../src/geo'
@@ -58,9 +58,12 @@ test('every listed boulevard is on the map',()=>{
 
 test('models stay within their triangle budget',()=>{
   names.forEach((name,kind)=>{
+    for(const level of [0,1,2])assert.ok(build(kind,level).col.every(v=>v>=0&&v<=255),name+' has a colour that overflows')
     const [near,middle,far]=[0,1,2].map(level=>build(kind,level).indices.length/3)
-    if(kind>=HEDGE){assert.ok(near<90&&middle<40,name);return}
-    assert.ok(near<=330&&middle<=140&&far<=30,`${name}: ${near} ${middle} ${far}`)
+    if(kind===HEDGE||kind===BUSH){assert.ok(near<90&&middle<40,name);return}
+    // There is only one of these in the city.
+    if(kind===GIANT){assert.ok(near<1500,`${name}: ${near}`);return}
+    assert.ok(near<=460&&middle<=140&&far<=32,`${name}: ${near} ${middle} ${far}`)
   })
   const b=build(LINDEN,0)
   assert.ok(b.pos.every(Number.isFinite)&&b.uv.every(v=>v>=0&&v<=1))

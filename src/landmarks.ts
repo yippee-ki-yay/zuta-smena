@@ -1,3 +1,5 @@
+import { savaHillsSites } from './landmarks/sava-hills.sites'
+import { oldTownSites } from './landmarks/old-town.sites'
 import { west65Sites } from './landmarks/west65.sites'
 import { noviEastSites } from './landmarks/novi-east.sites'
 import { noviWestSites } from './landmarks/novi-west.sites'
@@ -54,6 +56,8 @@ import { site, type Landmark } from './landmarks/runtime'
 export type { Landmark } from './landmarks/runtime'
 
 export const landmarks: Landmark[] = [
+  ...oldTownSites,
+  ...savaHillsSites,
   ...west65Sites,
   ...noviEastSites,
   ...noviWestSites,

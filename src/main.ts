@@ -511,7 +511,7 @@ async function run(){
       view.pipeline.reset(true)
       car.arms.reset(state.gear)
       parked=settled=true
-      grove.update(city,p.x,p.z);props.update(0,state)
+      grove.update(city,p.x,p.z);trams.lay();props.update(0,state)
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
       if(keepRide)taxi.relocated(state)
       effects.reset();wetTime=streetTimer=0

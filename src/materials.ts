@@ -3,7 +3,11 @@ import {RoadMirror,wetHeader} from './reflections'
 import {CityLighting,lampHeader} from './lighting'
 import {asphaltHeader,citySurfaces,coveredLighting,facadeArray,facadeNames,roomHeader,surfaceHeader} from './city-surfaces'
 import {potholeKind,potholeShader} from './potholes'
-import {families,NOVI} from './novi/families'
+import {NOVI} from './novi/families'
+import {axisOf,cellOf,kits,skins} from './quarters/families'
+import {hasSites} from './waterfront/ground'
+import {isWaterfrontFace,waterfrontHeaders,waterfrontShade} from './waterfront/facades'
+import {footwayShader,stoneHeader} from './city-things/surface'
 import type {Batch} from './mesh'
 import type {CityCell} from './render/city-cells'
 
@@ -18,8 +22,13 @@ function attributes(b:Batch){
   return g
 }
 export function geometry(b:Batch){
-  const g=attributes(b)
-  g.computeBoundingSphere()
+  // As computeBoundingSphere, without a call per corner. Tiles have many.
+  const g=attributes(b),p=b.pos,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+  for(let i=0;i<p.length;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i]}
+  const [x,y,z]=lo.map((v,k)=>p.length?(v+hi[k])*.5:0)
+  let far=0
+  for(let i=0;i<p.length;i+=3)far=Math.max(far,(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2)
+  g.boundingSphere=new T.Sphere(new T.Vector3(x,y,z),Math.sqrt(far))
   return g
 }
 // A block owns all its ranges for their entire lifetime. Share one GPU
@@ -236,16 +245,85 @@ const wallHeaders=roomHeader+`
 // Each flat in a Novi Beograd slab closes its own rollers. The sheet only
 // holds bare windows. The storey picks one of its two rows at random and the
 // blind over every opening gets its own height and colour, so a wall of two
-// hundred flats has no repeat.
-const list=(f:(v:typeof families[number])=>number)=>families.map(v=>f(v).toFixed(3)).join(',')
-const noviHeaders=`
-  const float noviSill[${families.length}]=float[](${list(f=>f.sill/3)});
-  const float noviHead[${families.length}]=float[](${list(f=>f.head/3)});
-  const float noviWindows[${families.length}]=float[](${list(f=>f.windows)});
-  vec3 noviPanel(int family,vec3 tint,out vec3 finish,out float glazing){
-    float k=float(family),storey=floor(tex.y*2.+.0001),v=clamp(tex.y*2.-storey,0.,1.);
+// hundred flats has no repeat. The quarters across the river use the same
+// sheets, and get the wear of an old street from the scan of a wall.
+const list=(values:number[])=>`float[](${values.map(v=>v.toFixed(3)).join(',')})`
+const kitHeaders=`
+  const float kitCell[${kits.length}]=${list(kits.map(cellOf))};
+  const float kitSill[${kits.length}]=${list(kits.map(f=>f.sill/3))};
+  const float kitHead[${kits.length}]=${list(kits.map(f=>f.head/3))};
+  const float kitWindows[${kits.length}]=${list(kits.map(f=>f.windows))};
+  const float skinRow[${skins.length}]=${list(skins.map(f=>f.row??-1))};
+  const float skinAxis[${skins.length}]=${list(skins.map(axisOf))};
+  const float skinBase[${skins.length}]=${list(skins.map(f=>f.base))};
+  const float skinSoot[${skins.length}]=${list(skins.map(f=>f.soot))};
+  const float skinLoss[${skins.length}]=${list(skins.map(f=>f.loss))};
+  const float skinRolls[${skins.length}]=${list(skins.map(f=>f.rolls))};
+  const float skinBars[${skins.length}]=${list(skins.map(f=>+!!f.bars))};
+  float cloudy(vec2 p){
+    vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
+    return mix(mix(roomSeed(i).x,roomSeed(i+vec2(1.,0.)).x,f.x),mix(roomSeed(i+vec2(0.,1.)).x,roomSeed(i+vec2(1.)).x,f.x),f.y);
+  }
+  // Weather on render: broad stains, streaks under the eaves, plaster gone
+  // from the foot of the wall, the finish of the ground floor and a few tags.
+  void weather(int skin,vec2 bay,float v,float cover,float open,inout vec3 paint,inout vec3 finish){
+    float block=floor(bay.y/64.),level=bay.y-64.*block,high=(level+v)*3.05,metre=fract(tex.x*3.)*skinAxis[skin];
+    vec2 wall=vec2(abs(worldN.z)>.69?worldP.x:worldP.z,worldP.y);
+    float blot=.62*cloudy(wall*vec2(.29,.35)+90.)+.38*cloudy(wall*vec2(1.1,1.3)+40.);
+    float run=mix(cloudy(vec2(wall.x*4.6,wall.y*.23)+300.),.5,smoothstep(.12,.5,fwidth(wall.x)));
+    float soot=skinSoot[skin]*(.35+.3*block),skinny=max(cover,.35*(1.-open));
+    paint*=mix(vec3(1.),vec3(.66,.63,.6),clamp(soot*(.75*smoothstep(.5,.92,run)*smoothstep(.2,.7,blot)+.6*smoothstep(.38,.75,blot)),0.,1.)*skinny);
+    // Splashes from the pavement darken the lowest metre.
+    paint*=1.-(.12+.16*soot)*(1.-smoothstep(.1,1.5,high))*skinny;
+    if(level>.5&&skinLoss[skin]<.3)return;
+    float grain=texture2D(stone,wall*.37).r*5.6,base=skinBase[skin];
+    if(level<.5){
+      if(base==1.){
+        // Horizontal joints of the rusticated ground floor.
+        float course=fract(v*8.),w=fwidth(v*8.),line=(1.-smoothstep(.05,.09+w,course))*(1.-smoothstep(.3,.8,w));
+        paint*=1.-.42*line*cover;
+        paint*=1.-.1*cover;
+      }else if(base==2.){
+        vec2 slab=vec2(metre/.62,v*7.),w=fwidth(slab),edge=min(fract(slab),1.-fract(slab));
+        float joint=1.-min(smoothstep(0.,.025+w.x,edge.x),smoothstep(0.,.04+w.y,edge.y));
+        vec3 stoneTone=mix(vec3(.2,.18,.155),vec3(.27,.245,.205),roomSeed(floor(slab)+bay).x)*(.75+.28*grain);
+        paint=mix(paint,stoneTone*(1.-.3*joint*(1.-smoothstep(.2,.7,w.x))),cover);
+      }
+      if(base>0.)paint=mix(paint,vec3(.115,.11,.104)*(.7+.35*grain),cover*(1.-smoothstep(.14,.146,v)));
+      if(skinBars[skin]>0.&&open>.5&&v<.9){
+        float bar=abs(fract(metre/.13)-.5),w=fwidth(metre/.13),rail=abs(fract(v*5.)-.5);
+        float iron=max(smoothstep(.36-w,.36+w,bar)*(1.-smoothstep(.4,1.2,w)),smoothstep(.465,.475,rail));
+        paint=mix(paint,vec3(.16,.165,.16),.92*iron);finish.z=mix(finish.z,.6,iron);
+      }
+    }
+    // Brick shows where the plaster has fallen, close to the ground first.
+    float loss=skinLoss[skin]*(.55+.25*block)*(1.-smoothstep(.1,3.4,high))+.1*skinLoss[skin];
+    float bare=cover*smoothstep(.93-.5*loss,.96-.5*loss,blot+.35*(grain-1.))*step(.02,loss);
+    if(bare>.01){
+      vec2 brick=vec2(wall.x*4.+.5*mod(floor(wall.y*13.),2.),wall.y*13.);
+      vec2 edge=min(fract(brick),1.-fract(brick));
+      float mortar=1.-min(smoothstep(.02,.07,edge.x),smoothstep(.05,.16,edge.y));
+      vec3 clay=mix(vec3(.25,.105,.062),vec3(.35,.165,.1),roomSeed(floor(brick)).x);
+      paint=mix(paint,mix(clay,vec3(.36,.33,.29),.8*mortar*(1.-smoothstep(.2,.6,fwidth(brick.y)))),bare);
+      finish.z=mix(finish.z,.95,bare);
+    }
+    // One bay in seven carries a tag. It is a drawing on the last sheet.
+    vec3 mark=roomSeed(bay+vec2(31.,float(skin)));
+    if(level<.5&&mark.x<.05+.045*block&&cover>.3){
+      vec2 at=vec2((metre-.25-mark.y*.5)/1.7,(high-.35-.5*mark.z)/1.35);
+      if(min(at.x,at.y)>.01&&max(at.x,at.y)<.99){
+        vec2 q=vec2(.5+(.8+.2*at.x)*.5,(.5+(.05+.43*at.y+(mark.z<.5?0.:.465))*.5)*.5);
+        vec2 dx=dFdx(wall)*.06,dy=dFdy(wall)*.06;
+        float ink=smoothstep(.4,.6,textureGrad(citySurface,vec3(q,23.),dx,dy).a);
+        paint=mix(paint,mark.y<.4?vec3(.03):textureGrad(facadeColor,vec3(q,14.),dx,dy).rgb*mix(vec3(.7),vec3(.8,1.6,1.9),mark.y),ink*.86);
+      }
+    }
+  }
+  vec3 kitPanel(int family,vec3 tint,out vec3 finish,out float glazing){
+    int skin=family-${kits.length-skins.length};
+    float k=kitCell[family],storey=floor(tex.y*2.+.0001),v=clamp(tex.y*2.-storey,0.,1.);
     vec2 bay=vec2(floor(tex.x*3.),storey);
-    float row=step(.5,roomSeed(bay+vec2(k*7.,3.)).y);
+    float row=skin<0||skinRow[skin]<0.?step(.5,roomSeed(bay+vec2(k*7.,3.)).y):skinRow[skin];
     vec2 at=vec2(fract(tex.x),(row+clamp(v,.004,.996))*.5);
     vec2 cell=vec2(mod(k,2.),1.-floor(mod(k,4.)*.5)),sheet=vec2(2.);
     vec2 q=(mix(vec2(.002),vec2(.998),at)+cell)/sheet,dx=dFdx(tex)/sheet,dy=dFdy(tex)/sheet;
@@ -255,11 +333,11 @@ const noviHeaders=`
     float open=smoothstep(.7,.93,relief.a),cover=1.-min(1.,2.*abs(relief.a-.5));
     glazing=open*(1.-smoothstep(.22,.42,finish.z));
     paint*=mix(vec3(1.),tint,cover);
-    if(open>.01&&noviHead[family]>0.){
-      float n=noviWindows[family],sill=noviSill[family],head=noviHead[family];
+    if(open>.01&&kitHead[family]>0.){
+      float n=kitWindows[family],sill=kitSill[family],head=kitHead[family];
       vec3 flat_=roomSeed(vec2(floor(tex.x*n),storey)+vec2(11.,k));
       vec3 home=roomSeed(vec2(floor(tex.x*3.),storey)+vec2(5.,k+29.));
-      float drop=flat_.x<.4?0.:flat_.x<.56?1.03:.12+.8*flat_.y;
+      float drop=flat_.x<(skin<0?.4:1.-.6*skinRolls[skin])?0.:flat_.x<.56?1.03:.12+.8*flat_.y;
       float edge=head-drop*(head-sill),w=max(fwidth(v),.0015);
       float shut=open*smoothstep(edge-w,edge+w,v)*step(.001,drop);
       if(shut>0.){
@@ -273,6 +351,7 @@ const noviHeaders=`
         glazing*=1.-shut;
       }
     }
+    if(skin>=0)weather(skin,bay,v,cover,open,paint,finish);
     return paint;
   }
 `
@@ -295,13 +374,16 @@ const wallShader=`
     vec2 cell=vec2(mod(i,2.),3.-floor(i/2.));
     patina=samplePanel(3.,tex,vec2(2.,4.),cell,sheet);
     totalEmissiveRadiance+=displayLight(patina,night*.65+.12,c);
-  }else if(c>=${NOVI}.&&c<${NOVI+families.length}.){
+  }else if(c>=${NOVI}.&&c<${NOVI+kits.length}.){
     // The vertex colour is the building tint times the shade at its foot.
-    float foot=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),glazing;
+    // Across the river the tints are darker than white, so there the colour
+    // is the tint alone and the weather above adds the shade.
+    float foot=c<${NOVI+kits.length-skins.length}.?max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)):1.,glazing;
     vec3 tint=diffuseColor.rgb/max(foot,.001);
     diffuseColor.rgb=vec3(foot);
-    patina=noviPanel(int(c)-${NOVI},tint,sheet,glazing);
+    patina=kitPanel(int(c)-${NOVI},tint,sheet,glazing);
     if(night>.01&&glazing>.01)totalEmissiveRadiance+=night*windowLight(3.,glazing,patina);
+  }else if(${isWaterfrontFace}){${waterfrontShade}
   }else if(c>=32.&&c<=55.){
     float i=mod(c-32.,8.);
     vec2 cell=vec2(mod(i,2.),3.-floor(i/2.));
@@ -362,16 +444,21 @@ const wallShader=`
   diffuseColor.rgb*=patina*(1.-damp*.21);
 `
 
-const groundHeaders=asphaltHeader+`
+const groundHeaders=asphaltHeader+stoneHeader+`
   uniform sampler2D grass,concrete,control;
   uniform vec2 origin;
+  uniform float bare;
 `
 const groundShader=`
   vec2 p=worldP.xz;
   surfaceUV=p;
   vec3 ctrl=texture2D(control,(p-origin)/512.0).rgb;
   if(ctrl.b>.48)discard;
-  if(c<.5){
+  // The nearest texel, unblended: it names the surface.
+  vec4 near=textureLod(control,(floor((p-origin)*2.)+.5)/1024.,0.);
+  float foot=max(length(dFdx(p)),length(dFdy(p)));
+  if(c<.5&&near.b>.447)diffuseColor.rgb*=stoneStreet(p,near.rgb,ctrl.b,ctrl.g,foot,rain,slope,roughnessFactor,film);
+  else if(c<.5){
     // Two tracks per surveyed lane are baked into the lower blue range.
     float tracks=smoothstep(.014,.36,ctrl.b);
     diffuseColor.rgb*=lanePaving(p,rain,seconds,tracks,slope,roughnessFactor,film)*mix(.46,1.,ctrl.g);
@@ -414,6 +501,19 @@ const groundShader=`
         cover=mix(cover,tar,lot);
         slope=mix(slope,bump,lot);roughnessFactor=mix(roughnessFactor,grit,lot);film=mix(film,water,lot);
       }
+    }
+    if(origin.x>-1100.){${footwayShader}}
+    if(bare>.5){
+      // Building plots by the rivers: dug earth, rubble and dusty haul roads.
+      float site=smoothstep(.385,.425,ctrl.b);
+      float grit=texture2D(cracked,p*.21).r,spread=texture2D(cracked,p*.017).g;
+      float haul=smoothstep(.55,.82,ctrl.r+.5*(spread-.2)+.3*(grit-.2));
+      vec3 soil=mix(vec3(.3,.215,.135),vec3(.5,.41,.29),haul)*(.52+1.5*grit+1.1*spread);
+      vec3 rough=finishAt(11.,p*.21);
+      cover=mix(cover,soil,site);
+      slope=mix(slope,rough.xy*(1.7-rain*.6),site);
+      roughnessFactor=mix(roughnessFactor,rough.z*(1.-rain*.46),site);
+      film=mix(film,rain*.42*(1.-haul),site);
     }
     diffuseColor.rgb*=cover*ctrl.g*mix(1.,.68,rain);
   }
@@ -528,9 +628,9 @@ export class Palette {
       cracked:{value:t.asphalt_04_diff},repairs:{value:t.asphalt_surface},citySurface:{value:t.citySurface}}
   }
   async load(onTexture?:(fraction:number)=>void){
-    const list=['leaves','novi-leaves','clay_roof_tiles_02_diff',
+    const list=['novi-leaves','clay_roof_tiles_02_diff',
       'concrete_wall_004_diff','clean_asphalt_diff','asphalt_04_diff','concrete_pavement_02_diff','leafy_grass_diff',
-      'bark_platanus_diff','leaf_surface','bark_surface','asphalt_surface','citySurface','facadeColor']
+      'asphalt_surface','citySurface','facadeColor']
     const loader=new T.TextureLoader()
     const loaded=()=>onTexture?.(1/(list.length-1+facadeNames.length))
     await Promise.all(list.map(async name=>{
@@ -542,9 +642,8 @@ export class Palette {
       else {
         const tex=await loader.loadAsync('./textures/'+name+'.webp')
         if(!name.endsWith('_surface'))tex.colorSpace=T.SRGBColorSpace
-        const leaves=name==='leaves'||name==='leaf_surface'
-        tex.anisotropy=leaves?2:8
-        if(!leaves)tex.wrapS=tex.wrapT=T.RepeatWrapping
+        tex.anisotropy=8
+        tex.wrapS=tex.wrapT=T.RepeatWrapping
         this.textures[name]=tex
       }
       loaded()
@@ -558,13 +657,13 @@ export class Palette {
   wall(sheet?:ImageBitmap){
     const t=this.textures,signs=sheet?texture(sheet,true):t.concrete_wall_004_diff
     const m=shader('building',{...this.common(),facadeColor:{value:t.facadeColor},
-      tiles:{value:t.clay_roof_tiles_02_diff},letters:{value:signs}},wallHeaders+noviHeaders,wallShader,false,true)
+      tiles:{value:t.clay_roof_tiles_02_diff},letters:{value:signs}},wallHeaders+kitHeaders+waterfrontHeaders,wallShader,false,true)
     m.userData.local=sheet?[signs]:[]
     return m
   }
   ground(x:number,z:number,canvas:ImageBitmap){
     const t=this.textures,mask=texture(canvas,false)
-    const m=shader('paving',{...this.common(),control:{value:mask},origin:{value:new T.Vector2(x,z)},grass:{value:t.leafy_grass_diff},
+    const m=shader('paving',{...this.common(),control:{value:mask},origin:{value:new T.Vector2(x,z)},bare:{value:hasSites(x,z)?1:0},grass:{value:t.leafy_grass_diff},
       concrete:{value:t.concrete_pavement_02_diff}},groundHeaders,groundShader,true)
     m.userData.local=[mask]
     return m

@@ -1,5 +1,6 @@
 import {apron} from '../apron'
 import {customGarden} from '../landmarks/streets'
+import {footway} from '../city-trees/rows'
 import {plazaBeds} from '../gardens'
 import {underDeck} from '../motorway/crossings'
 import type { Block, City } from '../city'
@@ -37,7 +38,8 @@ function hit(w:Collider,x:number,z:number,y:number,r:number){
     return (ax-dx*t)**2+(az-dz*t)**2<(r+(w.thickness||0)*.5)**2
   }
   const ox=x-w.x,oz=z-w.z
-  if(w.kind==='pole')return ox*ox+oz*oz<(w.radius+r)**2
+  // People walk round the bed of a tree, not only round its stem.
+  if(w.kind==='pole')return ox*ox+oz*oz<((w.bed??w.radius)+r)**2
   const a=Math.sin(w.heading),b=Math.cos(w.heading)
   return Math.abs(ox*b+oz*a)<w.width*.5+r&&Math.abs(ox*a-oz*b)<w.length*.5+r
 }
@@ -77,21 +79,24 @@ export class Routes {
   }
   /** Restrict long spans to the active district. Discard blocked parts at
    * intersections and around poles or street furniture. Runtime motion checks
-   * again with each person's actual lateral offset. */
-  private include(a:XZ,b:XZ,kind:PathKind){
+   * again with each person's actual lateral offset. A `spare` line only fills
+   * the gaps of an earlier one beside it. Returns whether a tree was in the way. */
+  private include(a:XZ,b:XZ,kind:PathKind,spare=false){
     const length=Math.hypot(b.x-a.x,b.z-a.z)
-    if(length<5.5)return
+    if(length<5.5)return false
     const dx=(b.x-a.x)/length,dz=(b.z-a.z)/length
     const center=(this.x-a.x)*dx+(this.z-a.z)*dz
     const reach2=204**2-((this.x-a.x)*dz-(this.z-a.z)*dx)**2
-    if(reach2<0)return
+    if(reach2<0)return false
     const reach=Math.sqrt(reach2),lo=Math.max(0,center-reach),hi=Math.min(length,center+reach)
-    if(hi-lo<5.5)return
+    if(hi-lo<5.5)return false
     const n=Math.ceil((hi-lo)/1.65),step=(hi-lo)/n
-    let start=-1
+    let start=-1,tree=false
     for(let j=0;j<=n+1;j++){
       const d=lo+j*step,x=a.x+dx*d,z=a.z+dz*d
       let valid=j<=n&&this.clear(x,z)
+      if(j<=n&&!valid)tree||=!!this.city.tiles.get(tileAt(x,z))?.walls.at(x,z).some(w=>w.kind==='pole'&&w.bed&&hit(w,x,z,w.y,.29))
+      if(valid&&spare)valid=!this.grid.at(x,z).some(p=>p.kind===kind&&Math.abs(p.dx*dx+p.dz*dz)>.89&&distance2(p,x,z)<1.15**2)
       if(valid&&kind==='sidewalk'){
         // A narrow traffic median has two kerbs but no longitudinal sidewalk.
         if(!this.clear(x-dz*1.05,z+dx*1.05)&&!this.clear(x+dz*1.05,z-dx*1.05))valid=false
@@ -106,6 +111,7 @@ export class Routes {
         start=-1
       }
     }
+    return tree
   }
   private crossings(s:Segment) {
     for(const n of [s.a,s.b]){
@@ -133,15 +139,29 @@ export class Routes {
     this.paths.length=0
     for(const b of this.blocks){
       if(Math.abs(b.ox+256-pos.x)>514||Math.abs(b.oz+256-pos.z)>514)continue
-      for(const w of b.props.walks)this.include({x:w.ax,z:w.az},{x:w.bx,z:w.bz},'footway')
+      for(const w of b.props.walks){
+        if(!this.include({x:w.ax,z:w.az},{x:w.bx,z:w.bz},'footway'))continue
+        // Past the trees that stand in the mapped line, on one side of them.
+        const l=Math.hypot(w.bx-w.ax,w.bz-w.az)||1,u=(w.bx-w.ax)/l*1.2,v=(w.bz-w.az)/l*1.2
+        for(const k of [1,-1]){
+          const n=this.paths.length
+          this.include({x:w.ax-v*k,z:w.az+u*k},{x:w.bx-v*k,z:w.bz+u*k},'footway')
+          if(this.paths.length>n)break
+        }
+      }
     }
     const segments=this.city.roads.grid.within(pos.x,pos.z,212)
     for(const s of segments){
       if(s.elevated||s.road.tunnel||s.road.bridge||s.road.idx>9)continue
       this.crossings(s)
       if(s.road.idx<1||s.length<6)continue
-      for(const off of [s.road.width*.5+1.35,-s.road.width*.5-1.35]){
-        this.include(onSeg(s,0,off),onSeg(s,1,off),'sidewalk')
+      for(const side of [1,-1]){
+        // Behind the mown strip or the beds of the trees, where there are any.
+        const lines=footway(this.city.roads,s,side)
+        lines.forEach((d,i)=>{
+          const off=side*(s.road.width*.5+d)
+          this.include(onSeg(s,0,off),onSeg(s,1,off),'sidewalk',i>0)
+        })
       }
     }
     return true
