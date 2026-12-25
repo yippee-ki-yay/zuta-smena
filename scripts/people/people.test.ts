@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { Buckets, type Segment } from '../../src/geo'
+import { Buckets, random, type Segment } from '../../src/geo'
 import type { City } from '../../src/city'
 import type { FleetCar } from '../../src/fleet'
 import { createPhysics, type Collider, type VehicleState } from '../../src/physics'
+import { InstancedMesh } from 'three'
 import { People } from '../../src/people'
+import { dodgeTime, stanceAt } from '../../src/people/dodge'
 import { Routes } from '../../src/people/routes'
 import { Ensemble, look, type Figure } from '../../src/people/ensemble'
 import { bodyMesh, crowdMesh, Bone, Fabric } from '../../src/people/model'
@@ -404,13 +406,15 @@ test('a flash makes walkers clear the crossing, wait on the kerb or ignore a tax
 
 const coast={throttle:0,brake:0,steer:0,handbrake:false}
 /** One person standing on the pavement ahead of a taxi that rolls straight at them. */
-async function runOver(speed:number,act:'horn'|'flash'|'none',hz=60,side=0){
+async function runOver(speed:number,act:'horn'|'flash'|'none',hz=60,side=0,reflexes=0,seed=1){
   const {city}=mock()
   Object.assign(city,{obstacles:()=>[]})
   const s0={x:300,y:100,z:87,vx:0,vz:0,heading:Math.PI,speed:0} as VehicleState
   const p=crowd(city,s0)
   p['walkers'].length=0
   p['refresh']=1e9
+  p.reflexes=reflexes
+  p['rng']=random(seed)
   const a=p['spawn'](p['routes'].paths[0],25,1,0,1.3)!
   a.idle=60;a.pause=90
   const taxi=await createPhysics(()=>({y:100,surface:'road'}),(x,z,r)=>{
@@ -462,6 +466,59 @@ test('a horn or a flash of the lights gets the same person out of the way in tim
     assert.ok(Math.abs(a.x-taxi.state.x)>1)
     p.dispose();taxi.dispose()
   }
+})
+
+test('some people leap or roll clear at the last moment, and some are hit',async()=>{
+  const seen={leap:0,roll:0,hit:0}
+  for(let seed=1;seed<=24;seed++){
+    const {p,a,taxi,run,result}=await runOver(9,'none',60,seed%3*.4-.4,.55,seed)
+    let kind:'leap'|'roll'|undefined
+    for(let i=0;i<45;i++){run(1/15);if(a.dodge)kind=a.dodge.roll?'roll':'leap'}
+    if(result().struck)seen.hit++
+    else{
+      assert.ok(kind,'nobody is missed by chance')
+      seen[kind]++
+      assert.ok(Math.abs(a.x-taxi.state.x)>1.1)
+      run(12)
+      assert.ok(!a.dodge&&!a.fall&&!a.astray&&p['routes'].clear(a.x,a.z,false,.2),'back on the pavement')
+    }
+    p.dispose();taxi.dispose()
+  }
+  assert.ok(seen.leap>1&&seen.roll>1&&seen.hit>5&&seen.hit<18,JSON.stringify(seen))
+})
+
+test('nobody dives away from a taxi that crawls or passes by',async()=>{
+  for(const [speed,side] of [[2.4,0],[9,2.6]]){
+    const {p,a,run}=await runOver(speed,'none',60,side,1)
+    let dodged=false
+    for(let i=0;i<60;i++){run(1/15);dodged||=!!a.dodge}
+    assert.ok(!dodged,`${speed} m/s, ${side} m to the side`)
+    p.dispose()
+  }
+})
+
+test('a dodge starts and ends standing, and the body stays on the ground',()=>{
+  const e=new Ensemble()
+  for(const roll of [false,true])for(const female of [false,true]){
+    let seed=1
+    while(look(seed).female!==female)seed++
+    const a={x:0,y:100,z:0,heading:0,phase:0,pace:0,headTurn:0,alarm:0,lean:0,slope:0,appearance:look(seed),
+      dodge:{roll,age:0,dx:0,dz:-1,speed:0}} as Figure
+    let last=0
+    for(let t=0;t<=dodgeTime(roll);t+=1/60){
+      a.dodge!.age=t
+      const {reach}=stanceAt(roll,t)
+      assert.ok(reach>=last-1e-9&&reach-last<.14,'moves steadily');last=reach
+      e.draw([a],t,{x:3,z:3})
+      const mesh=e.root.children.find((m):m is InstancedMesh=>m instanceof InstancedMesh&&m.count===1&&!!m.geometry.getAttribute('rig'))!
+      const y=mesh.instanceMatrix.array[13],top=mesh.instanceMatrix.array[5]
+      assert.ok(Number.isFinite(y)&&y>99&&y<102.5&&Number.isFinite(top))
+      if(t===0)assert.ok(Math.abs(y-100)<.03,'starts on the ground: '+y)
+    }
+    const end=stanceAt(roll,dodgeTime(roll)-1e-6)
+    assert.ok(Math.abs(Math.sin(end.pitch))<.001&&Math.abs(end.thigh)<.001&&end.lift<.001)
+  }
+  e.dispose()
 })
 
 test('a slow nudge moves people aside without knocking them over',async()=>{

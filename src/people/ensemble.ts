@@ -1,7 +1,8 @@
 import * as T from 'three'
-import { clamp, random, type XYZ } from '../geo'
+import { clamp, mix, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
 import type { Thrown } from '../traffic/tumble'
+import { blend, stanceAt, type Dodge } from './dodge'
 import { InstanceBounds } from '../render/instance-bounds'
 import { DeliveryGear } from './delivery-gear'
 import type { Food } from './takeaway'
@@ -28,6 +29,8 @@ export interface Figure extends XYZ {
   delivery?:Ride
   /** On the ground, or on the way there or back. */
   fall?:Thrown
+  /** Leaping or rolling clear of a car. */
+  dodge?:Dodge
   /** Hands, speech and phone. Absent for riders and studio poses. */
   activity?:Activity
   shopLight?:number
@@ -227,8 +230,53 @@ function walkerPose(a:Figure,clock:number){
   }
 }
 
+const usual=matrices.map(()=>new T.Matrix4())
+// The parts of the body that can touch the ground: bone, point and thickness.
+const touching:[Bone,number,number,number,number][]=[
+  [Bone.Head,0,1.67,0,.12],[Bone.Chest,0,1.42,.02,.13],[Bone.Hips,0,.95,.02,.14],
+  [Bone.LThigh,-.085,knee,0,.06],[Bone.RThigh,.085,knee,0,.06],
+  [Bone.LFoot,-.085,0,.05,0],[Bone.RFoot,.085,0,.05,0],[Bone.LFoot,-.085,0,-.17,0],[Bone.RFoot,.085,0,-.17,0]
+]
+/** Where a dodge puts the figure, from its feet: turned over, raised and shifted along its heading. */
+const placed={pitch:0,rise:0,shift:0}
+function dodgePose(a:Figure,d:Dodge,clock:number){
+  const w=blend(d)
+  walkerPose(a,clock)
+  for(let i=0;i<usual.length;i++)usual[i].copy(matrices[i])
+  const s=stanceAt(d.roll,d.age),female=a.appearance.female
+  bone(Bone.Hips,0,hips,0,0,hips,0,s.bend*.3,0,0)
+  joint(Bone.Chest,Bone.Hips,0,1.086,0,s.bend,0,0)
+  // The chin goes down to the chest in a roll and stays up in a leap.
+  joint(Bone.Head,Bone.Chest,0,1.518,-.014,s.bend*(d.roll?1.35:.4)-.04,0,0)
+  for(const side of [-1,1]){
+    const k=side<0?Bone.LThigh:Bone.RThigh,x=side*(female?.088:.082)
+    const thigh=s.thigh+side*s.split,shin=s.shin+side*s.split*.6
+    joint(k,Bone.Hips,x,hips,0,thigh,0,side*.05)
+    joint(k+1,k,x,knee,0,shin,0,side*.03)
+    // Flat on the ground, or pointing along the shin in the air.
+    joint(k+2,k+1,x,ankle,0,mix(-s.pitch,shin-.5,clamp(s.lift*5+(d.roll?Math.sin(clamp(s.pitch/-twoPi)*Math.PI):0))),0,0)
+    const arm=side<0?Bone.LBicep:Bone.RBicep,ax=side*(female?.205:.221)
+    joint(arm,Bone.Chest,ax*.868,1.414,0,s.arm+side*s.split*.4,0,side*s.out)
+    joint(arm+1,arm,ax,1.12,.014,s.fore+side*s.split*.4,0,side*s.out*.7)
+  }
+  for(let i=0;i<usual.length;i++){
+    const e=matrices[i].elements,u=usual[i].elements
+    for(let j=0;j<16;j++)e[j]=mix(u[j],e[j],w)
+  }
+  placed.pitch=s.pitch
+  const sin=Math.sin(s.pitch),cos=Math.cos(s.pitch)
+  let low=Infinity
+  for(const [b,x,y,z,r] of touching){
+    point.set(x,y,z).applyMatrix4(matrices[b])
+    low=Math.min(low,point.y*cos-point.z*sin-r)
+  }
+  placed.rise=s.lift-low
+  placed.shift=hips*sin
+}
+
 function pose(a:Figure,clock:number,data:Float32Array,row:number,motion:Motion,frame:number){
   if(a.delivery||a.fall)riderPose(matrices,a,clock)
+  else if(a.dodge)dodgePose(a,a.dodge,clock)
   else walkerPose(a,clock)
   let n=row*width*4
   for(const m of matrices){
@@ -685,11 +733,17 @@ export class Ensemble {
       mesh.geometry.getAttribute('actor').setXY(slot,n,a.shopLight??0)
       t.position.set(a.x,a.y,a.z)
       t.rotation.set(a.delivery?.pitch??a.fall?.pitch??0,-a.heading,a.delivery?.roll??0,'YXZ')
+      if(a.dodge&&!a.fall){
+        t.rotation.x=placed.pitch
+        t.position.x+=placed.shift*look.scale*Math.sin(a.heading)
+        t.position.y+=placed.rise*look.scale
+        t.position.z-=placed.shift*look.scale*Math.cos(a.heading)
+      }
       t.scale.set(look.scale*look.width,look.scale,look.scale)
       t.updateMatrix()
       mesh.setMatrixAt(slot,t.matrix)
       if(a.delivery)this.gear!.add(a.delivery,t.matrix,matrices,motion.id,d)
-      else if(d<98**2&&!a.fall){
+      else if(d<98**2&&!a.fall&&!a.dodge){
         const close=1-smooth(24**2,35**2,d)
         t.scale.set(.96,1,1.09)
         t.rotation.x=a.slope

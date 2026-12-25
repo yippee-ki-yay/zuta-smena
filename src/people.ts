@@ -12,12 +12,15 @@ import type { MovingShape } from './yielding'
 import { Riders, follow } from './people/rider'
 import { Spill } from './people/takeaway'
 import { fling, knock, softMass, sprawl } from './traffic/tumble'
+import { dodgeReach, dodgeTime, stanceAt } from './people/dodge'
 import { Routes, along, offset, onPath, type Path } from './people/routes'
 
 interface Walker extends Figure {
   id:string
   /** Seconds left to act on the taxi's horn or lights. */
   warned:number
+  /** Seconds before the taxi can startle them again. */
+  nerve:number
   /** Making their own way back to the pavement after a fall. */
   astray:boolean
   shopping?:ShoppingTrip
@@ -30,7 +33,7 @@ interface Walker extends Figure {
 interface Car extends XZ {
   y:number; dx:number; dz:number; vx:number; vz:number
   width:number; length:number
-  /** Nobody expects the taxi. They only step aside when it honks or flashes. */
+  /** Nobody expects the taxi. They step aside when it honks or flashes. Without that, some leap clear at the last moment. */
   taxi:boolean
 }
 // Allow space for a short walk around a stopped car's bumper, while keeping
@@ -73,6 +76,8 @@ export class People {
   private spill=new Spill()
   root=this.ensemble.root
   density=1
+  /** Share of people who get themselves out of the taxi's way without a warning. */
+  reflexes=.55
   private routes:Routes
   private walkers:Walker[]=[]
   private markets:MarketDoors[]=[]
@@ -158,7 +163,7 @@ export class People {
     const idling=p.kind!=='zebra'&&rng()<(phone?.26:.116)
     const idle=friend?friend.idle:idling?3+rng()*19:0
     const a:Walker={
-      id:'walker-'+this.serial++,warned:0,astray:false,
+      id:'walker-'+this.serial++,warned:0,nerve:0,astray:false,
       x,y,z,p,dir,lane,cruise,idle,
       heading:driveVec(p,dir)+(idle?(rng()-.5)*1.6:0),
       phase:rng(),pace:idle||p.kind==='zebra'?0:cruise,appearance,lean:0,slope:0,
@@ -294,6 +299,15 @@ export class People {
           continue
         }
       }
+      if(c.taxi&&moving&&a.run<=0&&a.nerve<=0&&Math.hypot(c.vx,c.vz)>3){
+        // Some notice sooner than others, and some not at all.
+        const limit=.72+.36*(a.appearance.seed*.618%1)
+        if(timeToCar(c,a,a.pace*Math.sin(a.heading),-a.pace*Math.cos(a.heading),.42)<limit){
+          a.nerve=3.5
+          a.gaze=heading(a,c);a.watch=1.3;a.alarm=Math.max(a.alarm,.75)
+          if(this.rng()<this.reflexes&&this.dodge(a,c))return
+        }
+      }
       if(!moving){
         if(a.crossing&&a.run<=0){
           // The driver might stop over the stripes after the crossing
@@ -349,13 +363,41 @@ export class People {
     a.escapeX=-c.dz*s;a.escapeZ=c.dx*s
     a.watch=1.1;a.gaze=Math.atan2(c.x-a.x,a.z-c.z)
   }
+  /** Leap or dive to the side of a car that is about to hit them. False if there is nowhere to go. */
+  private dodge(a:Walker,c:Car){
+    const side=(a.z-c.z)*c.dx-(a.x-c.x)*c.dz,near=side<0?-1:1,fast=Math.hypot(c.vx,c.vz)>7
+    let roll=this.rng()<(fast?.6:.3)
+    a.recover=3.4
+    // Off the kerb will do as well, if that is where the space is.
+    const strayed=a.astray
+    a.astray=!a.crossing
+    const open=(s:number,roll:boolean)=>{
+      const reach=dodgeReach(roll)
+      for(const k of [.5,1])if(!this.room(a,a.x-c.dz*s*reach*k,a.z+c.dx*s*reach*k,true))return false
+      return true
+    }
+    // The nearer side of the car, unless they stand about in the middle of it.
+    let s=near
+    if(!open(s,roll)){
+      if(open(s,false))roll=false
+      else if(Math.abs(side)<.4&&open(-s,roll))s=-s
+      else{a.astray=strayed;return false}
+    }
+    a.dodge={roll,age:0,dx:-c.dz*s,dz:c.dx*s,speed:0}
+    a.alarm=1;a.shopLight=0
+    if(a.friend){a.friend.friend=undefined;a.friend=undefined}
+    a.stop=false
+    a.run=a.lean=a.slope=a.hurry=a.warned=a.avoid=a.blocked=a.idle=0
+    return true
+  }
   /** What the taxi can hit. Someone already lying down is pushed aside instead. */
   colliders(x:number,z:number,r:number,out:Collider[]){
     if(this.density<=0)return
     for(const a of this.walkers){
       if(a.fall||Math.abs(a.x-x)>r+1||Math.abs(a.z-z)>r+1)continue
+      const d=a.dodge
       out.push({kind:'pole',id:a.id,x:a.x,y:a.y,z:a.z,radius:.24,height:1.7*a.appearance.scale,mass:softMass,bounce:0,
-        vx:a.pace*Math.sin(a.heading),vz:-a.pace*Math.cos(a.heading)})
+        vx:d?d.speed*d.dx:a.pace*Math.sin(a.heading),vz:d?d.speed*d.dz:-a.pace*Math.cos(a.heading)})
     }
   }
   impacts(events:readonly Impact[]){
@@ -374,6 +416,7 @@ export class People {
     a.shopping=undefined;a.shopLight=0
     if(a.friend){a.friend.friend=undefined;a.friend=undefined}
     a.crossing=a.stop=false
+    a.dodge=undefined
     a.run=a.pace=a.lean=a.slope=a.hurry=a.warned=a.avoid=a.blocked=0
     a.alarm=1;a.idle=1.3
     for(const b of this.walkers){
@@ -445,12 +488,35 @@ export class People {
     const p=a.p,zebra=p.kind==='zebra'
     for(const c of this.vehicles.at(a.x,a.z)){
       if(Math.abs(c.y-a.y)>=2.4||!carAt(c,a.x,a.z,.16))continue
-      if(!c.taxi||Math.hypot(c.vx,c.vz)<knock)this.separate(a,c)
+      if(!c.taxi||Math.hypot(c.vx,c.vz)<knock){if(!a.dodge)this.separate(a,c)}
       else if(carAt(c,a.x,a.z,-.06)){
         // A wing or a tail swept over them without a proper blow.
         this.fell(a,c.vx,c.vz,(a.z-c.z)*c.dx-(a.x-c.x)*c.dz)
         return
       }
+    }
+    a.nerve-=dt
+    if(a.dodge){
+      const d=a.dodge,from=stanceAt(d.roll,d.age).reach
+      d.age+=dt
+      const step=stanceAt(d.roll,d.age).reach-from,x=a.x+d.dx*step,z=a.z+d.dz*step
+      const free=this.room(a,x,z,true)
+      if(free){a.x=x;a.z=z}
+      d.speed=free&&dt>0?step/dt:0
+      a.pace=Math.max(0,a.pace-dt*8)
+      a.heading+=clamp(delta(a.heading,Math.atan2(d.dx,-d.dz)),-dt*16,dt*16)
+      const y=this.city.roads.ground(a.x,a.z,a.y).y+.007
+      a.y+=clamp(y-a.y,-dt*1.6,dt*1.6)
+      a.headTurn*=Math.exp(-dt*9)
+      if(d.age>=dodgeTime(d.roll)){
+        a.dodge=undefined
+        a.watch=1.8;a.gaze=heading(a,s);a.alarm=.6;a.scan=a.turn=0
+        // Whoever was on a crossing hurries over it. Anyone else gets their breath back and returns to the pavement.
+        if(!a.crossing){a.entry=a.astray=true;a.idle=.5+this.rng()}
+      }
+      const now=this.situation;now.standing=true;now.waiting=false;now.friend=undefined
+      act(a,dt,clock,now)
+      return
     }
     const t=along(p,a.x,a.z),lat=offset(p,a.x,a.z)
     const remaining=a.dir>0?p.length-t:t
@@ -473,6 +539,7 @@ export class People {
       }
     }
     if(a.scan<=0||horn||flash)this.consider(a,s,clock,horn)
+    if(a.dodge)return
     if(a.pause<=0&&!zebra&&!a.friend){
       a.idle=.7+this.rng()*4;a.pause=22+this.rng()*43
     }
