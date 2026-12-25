@@ -62,6 +62,6 @@ const credits=[
   {files:'textures/*.hdr.gz',license:'CC0-1.0',author:'Poly Haven',source:'https://polyhaven.com/license'},
   {files:'assets/*.woff2',license:'OFL-1.1',author:'The Barlow and Manrope project authors'}
 ]
-writeFileSync(recipe,JSON.stringify({project,version,channel:'unlisted',files:'game',
+writeFileSync(recipe,JSON.stringify({project,version,channel:'public',files:'game',
   recipe:{mode:'browser',players:{min:1,max:1},credits}},null,2)+'\n')
-console.log('Patch release',project+'@'+version,files.length,'browser files,',bytes,'bytes, unlisted')
+console.log('Patch release',project+'@'+version,files.length,'browser files,',bytes,'bytes, public')

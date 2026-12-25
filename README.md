@@ -8,7 +8,7 @@ Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up
 
 *In-game view of Jurija Gagarina. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
 
-The links launch the unlisted Patch build. Anyone with a link can play. The source repository is private. Files under `artifacts/` are local recordings and verification outputs, excluded from source control and the game download.
+The link opens the game itself. It is also public on [Patch](https://patch.gg/games/yippee/zuta-smena), where anyone can find and play it. The source repository is private. Files under `artifacts/` are local recordings and verification outputs, excluded from source control and the game download.
 
 ## Play locally
 
@@ -225,7 +225,7 @@ The local [radio film](artifacts/Zuta-Smena-Narodna.mp4) shows a pass and sample
 
 [Watch seven short drives](artifacts/Zuta-Smena-streets.mp4) or [browse all 118 new sites](artifacts/Belgrade-buildings.md). The index links all 333 mapped outlines to OpenStreetMap and lists the reference notes for each stretch. The video uses a fixed 30 fps capture from the game with the original Dorćol 7 cassette.
 
-Open the [street tour](artifacts/Belgrade-streets.html) to compare 82 views in daylight or at night. Select **Compare** and drag the divider between the two game versions. The file works offline. **Drive this street** opens the unlisted release at the usual shift start. The game no longer starts on a chosen street. **Street View** requests a nearby panorama in a separate Google Maps tab. The available camera, season and date can differ. The [model notes](scripts/landmarks/README.md) document the mapped outlines, photographs and approximations for each stretch.
+Open the [street tour](artifacts/Belgrade-streets.html) to compare 82 views in daylight or at night. Select **Compare** and drag the divider between the two game versions. The file works offline. **Drive this street** opens the released game at the usual shift start. The game no longer starts on a chosen street. **Street View** requests a nearby panorama in a separate Google Maps tab. The available camera, season and date can differ. The [model notes](scripts/landmarks/README.md) document the mapped outlines, photographs and approximations for each stretch.
 
 Press **M** between fares and search in Latin or Cyrillic, then set a route and drive there. The game always uses the normal shift start or the saved stop. The address takes no street, and the map does not move the taxi.
 
@@ -280,6 +280,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.18.1 is the first public release. Its files are those of 0.18.0.
+
 Version 0.18.0 ranks signed-in players on two boards, by best shift and by what they earn each week, and the slip at the end of a shift shows their place. The driver is remodelled after the man on the opening screen, and his right arm keeps clear of the wheel and the phone. The radio is on from the start of a shift, tuned to Turbo, and each of its three stations has two new songs. Žika's shop sells an icon of Saint Nicholas for the dashboard and a cross for the mirror.
 
 Version 0.17.0 rebuilds the seven cars of Žika's yard, each with its own cabin, instruments and gearbox, from five gears in the Octavia to nine in the E-Class. Five riders have rides of their own, fully voiced: Gane, Nigel, Jovana, Lana and Marija. Some pedestrians leap or roll out of the way at the last moment, and those who are hit cry out and complain, as the couriers do. The game fits on phones, though it plays best on a computer.
@@ -315,14 +317,14 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.18.0 npm run build:patch
+PCH_VERSION=0.18.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
 
 The two leaderboards are defined in `scripts/patch/stats.json` and the text of the game's Patch page in `scripts/patch/listing.md`. Send changes with `pch game settings yippee/zuta-smena --stats scripts/patch/stats.json` and `pch project update yippee/zuta-smena --description-file scripts/patch/listing.md`. A board's order and how it keeps scores are fixed once it has any. `pch dev yippee/zuta-smena artifacts/patch/game` plays a build against Patch's sandbox, where `?test=1` is a signed-in test player whose scores never reach the real boards.
 
-Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **unlisted** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. This release uses the closed-source repository setting and unlisted channel. The deployment contains the browser distribution only. The direct Patch game address works for guests. Patch’s version-specific play page requires sign-in. An unlisted link can be forwarded to others.
+Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **public** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. Publishing puts the game live for everyone once Patch's file checks pass, and a published release cannot be taken down. The repository setting is closed source. The deployment contains the browser distribution only. The direct Patch game address works for guests.
 
 ## Verification
 

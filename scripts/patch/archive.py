@@ -9,8 +9,8 @@ def archive(validation, project):
     release = json.loads(validation.read_text())
     recipe = json.loads((project / 'patch.json').read_text())
     if (not release['ok'] or release['project'] != recipe['project']
-            or release['version'] != recipe['version'] or recipe['channel'] != 'unlisted'):
-        raise ValueError('Expected a validated unlisted release of the same version')
+            or release['version'] != recipe['version'] or recipe['channel'] != 'public'):
+        raise ValueError('Expected a validated public release of the same version')
     game = project / recipe['files']
     files = {r['path']: r for r in release['files']}
     actual = {p.relative_to(game).as_posix() for p in game.rglob('*') if p.is_file()}
