@@ -274,7 +274,7 @@ As you drive, the map workers group dense buildings into smaller areas within ea
 | Balanced · default | 2048 px shadows, shadowed low beams, a local street cubemap and projected wet-road or river reflections. |
 | High | Up to 3.84 million output pixels, 3072 px directional shadows, 1024 px headlamp shadows, denser contact sampling and sharper reflections. |
 
-Changing Graphics reuses compiled lighting programs. Economy releases both headlight shadow buffers. The renderer measures sustained frame times and can scale the 3D buffers while keeping the interface and driving controls at their standard resolution. The resolution gradually recovers when the load drops. The phone and instrument displays are protected from shutter blur. The cabin and chase view share the same lighting and exposure.
+Changing Graphics reuses compiled lighting programs. Economy releases both headlight shadow buffers. The renderer measures sustained frame times and can scale the 3D buffers while keeping the interface and driving controls at their standard resolution. The resolution gradually recovers when the load drops. If the game still runs under 15 frames a second for 20 seconds of driving in a row, it asks whether to switch to Economy. It never switches by itself, and it does not ask a driver who has already chosen a setting. The phone and instrument displays are protected from shutter blur. The cabin and chase view share the same lighting and exposure.
 
 The renderer filters HDR skies for ambient light and glossy reflections. Night uses a moonlit treatment of the cloud panorama. Normal, roughness and cavity data describe materials from street level to the Yugo’s instruments, skin and clothes. A local cubemap samples the surrounding city. A planar pass handles wet streets and water. Belgrade’s slopes, the number of light sources, and the refresh rate make those reflections approximate. Contact shadows combine shadow maps with short screen-space rays and depth-based occlusion. The final image uses atmospheric scattering, temporal reprojection, bloom, per-pixel velocity blur and an ACES filmic display transform. The game does not require ray-tracing hardware.
 
@@ -410,6 +410,7 @@ node scripts/render/stability.mjs stability
 node scripts/render/city.mjs http://127.0.0.1:5173/ 1
 node scripts/render/route.mjs http://127.0.0.1:5173/ route perf
 node scripts/render/route.mjs http://127.0.0.1:5173/ fallback ldr
+node scripts/render/slow-play.mjs http://127.0.0.1:5173/
 node scripts/render/drive.mjs night-drive 1 1 dry 35
 node scripts/render/drive.mjs rain-drive 2 2 rain 35
 node scripts/render/drive.mjs storm-drive 1 1 storm 35

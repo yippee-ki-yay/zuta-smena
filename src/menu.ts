@@ -9,6 +9,8 @@ import {handheld} from './device'
 export interface Preferences {
   transmission:Transmission
   quality:number
+  /** The driver chose the graphics, or was asked and kept them. The game does not ask again. */
+  graphicsPicked:boolean
   motionBlur:boolean
   hints:boolean
   muted:boolean
@@ -16,7 +18,7 @@ export interface Preferences {
 }
 export const modes:Transmission[]=['auto','manual','clutch']
 export const modeNames=['Automatic','Manual','Manual + clutch']
-const profiles=['Economy','Balanced','High']
+export const profiles=['Economy','Balanced','High']
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
  ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Settings','Esc','P']
@@ -31,7 +33,7 @@ const touchHelp='Hold the arrows on the left to steer and the pedals on the righ
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
-export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
+export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
@@ -41,6 +43,8 @@ export function settings():Preferences{
     // not anyone picked it. Those start in automatic once.
     if(modes.includes(v.transmission)&&(v.gearbox||v.transmission!=='manual'))clean.transmission=v.transmission
     if([0,1,2].includes(v.quality))clean.quality=v.quality
+    // Older saves do not say who chose, but anything other than the default was picked by hand.
+    clean.graphicsPicked=v.graphicsPicked===true||clean.quality!==defaults.quality
     return clean
   }catch{return {...defaults}}
 }

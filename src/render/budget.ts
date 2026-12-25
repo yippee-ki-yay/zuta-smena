@@ -12,6 +12,9 @@ export class ResolutionBudget{
   private quality=1
   private cooldown=0
   get scale(){return [1,.88,.76,.66][this.level]}
+  /** The resolution is as low as it goes. */
+  get lowest(){return this.level===this.floor}
+  private get floor(){return this.quality===1||handheld?3:2}
   reset(quality=this.quality){
     this.quality=quality
     this.cooldown=1300
@@ -34,8 +37,7 @@ export class ResolutionBudget{
     const limit=this.quality===2?(this.level?29.4:23.8):23.8
     this.pressured=mean>limit?this.pressured+this.elapsed:0
     this.elapsed=this.intervals=0
-    const max=this.quality===1||handheld?3:2
-    if(this.pressured>1690&&this.level<max){
+    if(this.pressured>1690&&this.level<this.floor){
       this.level++
       this.cooldown=1600
       this.idle()

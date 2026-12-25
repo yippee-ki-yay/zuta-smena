@@ -36,6 +36,8 @@ import {Navigation,routeBetween} from './navigation'
 import {CityMap} from './city-map'
 import {Hud,cameras,$,set} from './hud'
 import {Input,type Action} from './input'
+import {GraphicsOffer} from './graphics-offer'
+import {SlowPlay} from './render/slow-play'
 import {Menu,settings,persist,modes,modeNames,type Preferences} from './menu'
 import {Effects} from './effects'
 import {Potholes} from './potholes'
@@ -254,11 +256,21 @@ async function run(){
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
-      if(key==='quality')view.setQuality(prefs.quality)
+      if(key==='quality'){prefs.graphicsPicked=true;view.setQuality(prefs.quality)}
       persist(prefs)
     }
     syncSettings()
   }
+  // A game that crawls asks once whether to go down to Economy. It never does so on its own.
+  const slowPlay=new SlowPlay()
+  const graphicsOffer=new GraphicsOffer(hud.root,economy=>{
+    if(economy)edit('quality',0)
+    else{prefs.graphicsPicked=true;persist(prefs)}
+    offerGraphics()
+    canvas.focus({preventScroll:true})
+    hud.notify(economy?'Economy graphics on · Change it in Settings':'Graphics stay as they are · Change it in Settings',3000)
+  })
+  function offerGraphics(){graphicsOffer.show(slowPlay.offer&&!prefs.graphicsPicked&&prefs.quality>0,prefs.quality)}
   const controlsInUse=():Controls=>input.onPad?'pad':matchMedia('(pointer:coarse)').matches?'touch':'keys'
   function greet(){
     const career:Career={rides:shift.rides,dinars:shift.dinars,car:carOf(shift.car)?.name??'',busy:onShift&&taxi.active}
@@ -927,13 +939,16 @@ async function run(){
     audio.pause(!canDrive()||taxi.wrecked&&!wreck.playing);radio.pause(!canDrive()||taxi.wrecked)
     prev=performance.now()
     view.pipeline.reset()
-    view.pipeline.budget.idle()
+    view.pipeline.budget.idle();slowPlay.idle()
   })
   window.addEventListener('resize',()=>{rerender=true})
   function frame(t:number){
     const elapsed=t-prev
-    if(canDrive()&&!taxi.wrecked)view.pipeline.budget.observe(elapsed)
-    else view.pipeline.budget.idle()
+    if(canDrive()&&!taxi.wrecked){
+      view.pipeline.budget.observe(elapsed)
+      slowPlay.observe(elapsed,view.pipeline.budget.lowest)
+      offerGraphics()
+    }else{view.pipeline.budget.idle();slowPlay.idle()}
     const dt=clamp(elapsed*.001,.0001,.065);prev=t
     tick(dt);requestAnimationFrame(frame)
   }
@@ -950,7 +965,7 @@ async function run(){
   // Not before the start screen: a browser refuses music until the driver presses something.
   radio.pause(!canDrive())
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

@@ -1,0 +1,8 @@
+/* A slip under the notices, clear of the road ahead, the map and the pump. */
+#graphicsOffer{position:absolute;z-index:4;top:calc(13.5% + 52px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(430px,calc(100vw - 28px));padding:13px 16px 21px;border-radius:5px;color:#e4dfd0;background:var(--checks) bottom/14px 7px repeat-x,linear-gradient(#2f3133,#1c1e1f 60px,#131415);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff47,0 6px 18px #0009}
+#graphicsOffer:empty{display:none}
+#graphicsOffer p{margin:0;font-size:13.5px;line-height:1.4}
+#graphicsOffer b{display:flex;align-items:center;gap:8px;margin-bottom:4px;font:800 21px/1.1 var(--display);color:#ffc21c}
+#graphicsOffer div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+#graphicsOffer button{min-height:40px;padding:0 12px;border-radius:3px;font:800 17px/1 var(--display);color:var(--cream);background:linear-gradient(#484a4c,#343637 47%,#242627 53%,#2b2d2e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff38}
+#graphicsOffer .yes{color:#16181a;background:linear-gradient(#ffd14d,#ffc21c 47%,#eda900 53%,#f7b70e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #fff9}
