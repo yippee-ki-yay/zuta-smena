@@ -340,7 +340,7 @@ export class Contacts {
       desc.setRotation(this.orientation.setFromAxisAngle(UP, -heading))
     }
     const shape = this.world.createCollider(desc.setCollisionGroups(CITY_GROUP)
-      .setFriction(c.kind === 'wall' ? 0.25 : 0.46).setRestitution(body ? 0.38 : 0.06), body)
+      .setFriction(c.kind === 'wall' ? 0.25 : 0.46).setRestitution((c.kind === 'wall' ? undefined : c.bounce) ?? (body ? 0.38 : 0.06)), body)
     if (panel) this.panels.set(shape, panel)
     const proxy: Proxy = {
       source: c.kind === 'wall' ? c : { ...c }, shape, body, seen: this.frame, vx: 0, vz: 0, spin: 0,

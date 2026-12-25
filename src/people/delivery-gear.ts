@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {woltPrint} from '../delivery-print'
 import { Bone } from './model'
+import { Parts } from './parts'
+import { menu, packCentre, type Food } from './takeaway'
 import { crankY,crankLength,crankZ,type Ride } from './rider'
 
 const glovo=0xffc327,wolt=0x00b3dc,edge=0x172126,belt=0x222b30,reflector=0xe5eeee
@@ -43,40 +43,6 @@ export function deliveryPrint(){
   tex.colorSpace=T.SRGBColorSpace
   tex.anisotropy=4
   return tex
-}
-
-const col=new T.Color()
-class Parts {
-  pieces:T.BufferGeometry[]=[]
-  put(input:T.BufferGeometry,x:number,y:number,z:number,rgb:number,rx=0,ry=0,rz=0,print?:boolean){
-    const g=input.index?input.toNonIndexed():input
-    if(g!==input)input.dispose()
-    g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z)
-    const n=g.attributes.position.count
-    const colors=new Float32Array(n*3),uv=g.attributes.uv
-    col.setHex(rgb)
-    for(let i=0;i<n;i++){
-      const shade=.89+.11*g.attributes.normal.getY(i)
-      colors[i*3]=col.r*shade
-      colors[i*3+1]=col.g*shade
-      colors[i*3+2]=col.b*shade
-      if(print===undefined)uv.setXY(i,.03125,.9375)
-      else uv.setXY(i,(print?.50:0)+.005+uv.getX(i)*.49,.196+uv.getY(i)*.575)
-    }
-    g.setAttribute('color',new T.BufferAttribute(colors,3))
-    this.pieces.push(g)
-  }
-  box(x:number,y:number,z:number,w:number,h:number,d:number,c:number,r=0,rx=0,ry=0,rz=0){
-    this.put(r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),x,y,z,c,rx,ry,rz)
-  }
-  oval(x:number,y:number,z:number,w:number,h:number,d:number,c:number,rx=0,ry=0,rz=0,n=12){
-    this.put(new T.SphereGeometry(1,n,Math.ceil(n*.58)).scale(w,h,d),x,y,z,c,rx,ry,rz)
-  }
-  finish(){
-    const g=mergeGeometries(this.pieces)
-    for(const p of this.pieces)p.dispose()
-    return g
-  }
 }
 
 function carrier(motor:boolean,near:boolean){
@@ -169,6 +135,8 @@ function pedals(rotating:boolean){
   return p.finish()
 }
 const mat=new T.Matrix4()
+const lying=new T.Object3D()
+const shift=new T.Matrix4().makeTranslation(-packCentre.x,-packCentre.y,-packCentre.z)
 const cap=32
 
 export class DeliveryGear {
@@ -182,6 +150,7 @@ export class DeliveryGear {
     }
     this.make('Bicycle cranks',pedals(true))
     this.make('Bicycle pedals',pedals(false))
+    for(const dish of menu)this.make(dish.name,dish.shape())
   }
   private make(label:string,g:T.BufferGeometry){
     const mesh=new T.InstancedMesh(g,this.material,cap)
@@ -200,17 +169,42 @@ export class DeliveryGear {
   }
   add(r:Ride,base:T.Matrix4,bones:T.Matrix4[],id:number,d2:number){
     const i=(r.motor?2:0)+(d2>32*32?4:0)
-    mat.multiplyMatrices(base,bones[Bone.Chest])
-    this.addPart(i,id)
+    // The pack comes off in a fall and tumbles on its own.
+    if(!r.thrown){
+      mat.multiplyMatrices(base,bones[Bone.Chest])
+      this.addPart(i,id)
+    }
     mat.multiplyMatrices(base,bones[Bone.Head])
     this.addPart(i+1,id)
     if(!r.motor&&d2<47**2){
+      const m=r.machine
+      if(m){
+        // The cranks stay on the bicycle.
+        lying.position.set(m.x,m.y,m.z)
+        lying.rotation.set(m.pitch,-m.heading,m.roll,'YXZ')
+        lying.updateMatrix()
+        base=lying.matrix
+      }
       mat.makeRotationX(-r.pedal).setPosition(0,crankY,crankZ).premultiply(base)
       this.addPart(8,id)
       for(let s=-1;s<=1;s+=2){
         mat.makeTranslation(s*.133,crankY+s*crankLength*Math.cos(r.pedal),crankZ-s*crankLength*Math.sin(r.pedal)).premultiply(base)
         this.addPart(9,id*2+(s>0?1:0))
       }
+    }
+  }
+  /** Food on the road, and the pack it fell out of. */
+  spill(food:readonly Food[],eye:{x:number;z:number}){
+    for(const f of food){
+      const {root}=f.piece,{position:p}=root
+      const d2=(p.x-eye.x)**2+(p.z-eye.z)**2
+      if(d2>90*90)continue
+      const mesh=f.dish<0?(f.motor?2:0)+(d2>32*32?4:0):10+f.dish
+      if(this.meshes[mesh].count>=cap)continue
+      root.updateMatrix()
+      mat.copy(root.matrix)
+      if(f.dish<0)mat.multiply(shift)
+      this.addPart(mesh,f.id)
     }
   }
   finish(){

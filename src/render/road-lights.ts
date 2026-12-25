@@ -69,7 +69,7 @@ export class RoadLights{
     if(q&&(litTraffic||cars.some(c=>c.warning))){
       this.seek.set(s.x,s.y,s.z)
       for(const c of cars){
-        if(!litTraffic&&!c.warning||c.parked||c.type===BICYCLE||Math.abs(c.x-s.x)>68||Math.abs(c.z-s.z)>68)continue
+        if(!litTraffic&&!c.warning||c.parked||c.fall||c.type===BICYCLE||Math.abs(c.x-s.x)>68||Math.abs(c.z-s.z)>68)continue
         const {width,length,height}=dimensions[c.type]
         const moped=c.type===SCOOTER
         this.candidate(c,length,moped?.07:width,moped||height>2,true,c.warning?2260:moped?365:880)

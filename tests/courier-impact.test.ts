@@ -3,7 +3,8 @@ import {test} from 'node:test'
 import type {City} from '../src/city'
 import {fleetDimensions,type Fleet} from '../src/fleet'
 import {delta,dist,random,type Roads} from '../src/geo'
-import type {Collider,VehicleState} from '../src/physics'
+import {createPhysics,type Collider,type VehicleState} from '../src/physics'
+import {menu,Spill} from '../src/people/takeaway'
 import {Course,Traffic,type Agent} from '../src/traffic'
 import {courierGlance,shove,slide} from '../src/traffic/impact'
 import {BICYCLE,SCOOTER} from '../src/traffic/kinds'
@@ -52,26 +53,43 @@ for(const type of [BICYCLE,SCOOTER]){
     }
   })
 
-  test(name+' limits a severe strike and checks over the struck shoulder before riding again',()=>{
-    const a=rider(type,0),start={...a}
-    hit(a,44,-28,48,false)
-    let turn=0,lean=0,look=0
-    for(let i=0;i<180;i++){
-      slide(a,1/60,roads,empty,[a])
-      turn=Math.max(turn,Math.abs(delta(start.heading,a.heading)))
-      lean=Math.max(lean,Math.abs(a.roll))
-      look=Math.max(look,courierGlance(a))
+  test(name+' goes down when hit hard, and the rider lands clear of it and gets up',()=>{
+    for(const fps of [20,60,144]){
+      const a=rider(type,4),start={...a}
+      hit(a,11,2,.7,false)
+      assert.ok(a.fall&&a.crashed&&!a.route&&!a.resume)
+      const {fall}=a,r=fall.rider
+      for(let i=0;i<2.4*fps;i++)slide(a,1/fps,roads,empty,[a])
+      assert.ok(Math.abs(a.roll)>1.3&&Math.abs(a.roll)<1.45)
+      assert.ok(a.roll<0,'falls away from the car')
+      assert.ok(Math.hypot(a.vx,a.vz)<.01&&dist(a,start)>4&&dist(a,start)<16)
+      assert.ok(Math.abs(Math.abs(r.pitch)-Math.PI/2)<.02,'the rider is lying down')
+      assert.ok(dist(a,r)>.5)
+      assert.ok(Math.abs(r.y-roads.ground(r.x,r.z,r.y-.5).y-.18)<.03)
+      for(let i=0;i<5*fps;i++)slide(a,1/fps,roads,empty,[a])
+      assert.equal(r.up,1)
+      assert.ok(Math.abs(r.pitch)<1e-6&&r.y>a.y+.6)
+      assert.ok(a.crashed&&a.fall===fall&&Math.abs(a.roll)>1.3,'the machine stays down')
     }
-    assert.ok(turn>.06&&turn<.11)
-    assert.ok(lean>.08&&lean<.21)
-    assert.ok(look>.8)
-    assert.ok(a.crashed&&a.braking&&a.speed===0&&a.omega===0)
-    assert.ok(dist(a,start)<1.1)
-    assert.ok(Math.abs(a.roll-.042)<.001)
-    assert.equal(courierGlance(a),0)
-    for(let i=0;i<180&&a.crashed;i++)slide(a,1/60,roads,empty,[a])
-    assert.equal(a.crashed,false)
-    assert.equal(a.route,start.route)
+  })
+
+  test(name+' cannot be knocked over twice, and the taxi sweeps bike and rider aside',()=>{
+    const a=rider(type,4),h=a.heading,s=Math.sin(h),c=Math.cos(h)
+    hit(a,12,0,0,false)
+    const {fall}=a
+    hit(a,20,0,0,false)
+    assert.equal(a.fall,fall)
+    const car={...offset(a,-2.7),vx:12*s,vz:-12*c} as VehicleState
+    for(let i=0;i<120;i++){
+      car.x+=car.vx/60;car.z+=car.vz/60;car.y=a.y
+      slide(a,1/60,roads,empty,[a],car)
+      for(const p of [a,fall!.rider]){
+        const x=(p.x-car.x)*c+(p.z-car.z)*s,z=(p.x-car.x)*s-(p.z-car.z)*c
+        assert.ok(Math.abs(x)>1.05||z>2.05||z<-2,`${x} ${z}`)
+      }
+    }
+    // Neither is carried along on the bumper for good.
+    assert.ok(dist(a,car)>3&&dist(fall!.rider,car)>3)
   })
 
   test(name+' waits for a clear exit and gently rejoins with a bumper still touching behind',()=>{
@@ -115,7 +133,7 @@ for(const type of [BICYCLE,SCOOTER]){
     const a=rider(type,6),start={...a}
     const post:Collider={kind:'pole',...offset(a,1.85),height:2,id:'lamp',radius:.12}
     const scene=city(post)
-    hit(a,9,0,.7,false)
+    hit(a,7,0,.7,true)
     for(let i=0;i<600;i++)slide(a,1/20,roads,scene,[a])
     assert.ok(a.stuck>27&&a.crashed)
     assert.equal(a.speed,0)
@@ -127,7 +145,7 @@ for(const type of [BICYCLE,SCOOTER]){
   test(name+' brakes short of a pedestrian even during the initial strike',()=>{
     const a=rider(type,6),start={...a}
     const person:Pedestrian={...offset(a,2.4),pace:0,crossing:true}
-    hit(a,9,0,.45,false)
+    hit(a,7,0,.45,true)
     for(let i=0;i<150;i++)slide(a,1/30,roads,empty,[a],undefined,[person])
     assert.ok(a.crashed&&a.speed===0&&a.omega===0)
     assert.ok(dist(a,start)>.85)
@@ -161,6 +179,56 @@ for(const type of [BICYCLE,SCOOTER]){
     assert.ok(a.speed>1&&route.s>turn.d+4)
   })
 }
+
+test('a bump topples a courier, who costs the taxi little of its speed, and a tap does not',async t=>{
+  for(const type of [BICYCLE,SCOOTER])for(const [speed,down] of [[1.2,false],[6,true],[14,true]] as const){
+    const traffic=new Traffic(roads,{update(){}} as unknown as Fleet,empty)
+    traffic.density=0
+    const a=rider(type,0)
+    a.pace=0
+    traffic.cars=[a]
+    const taxi=await createPhysics(()=>({y:a.y,surface:'road'}),(x,z,r)=>{
+      const out:Collider[]=[]
+      traffic.colliders(x,z,r,out)
+      return out
+    })
+    t.after(()=>taxi.dispose())
+    const p=offset(a,-4.2)
+    taxi.reset(p.x,p.y,p.z,a.heading,speed)
+    let before:number=speed,least=Infinity
+    for(let i=0;i<240;i++){
+      const s=taxi.step(1/60,{throttle:0,brake:0,steer:0,handbrake:false})
+      if(s.impacts.length)least=Math.min(least,s.speed)
+      else if(least===Infinity)before=s.speed
+      traffic.impacts(s.impacts)
+      traffic.update(1/60,s)
+    }
+    assert.ok(least<Infinity,'they touched')
+    assert.equal(!!a.fall,down,`${type} at ${speed} m/s`)
+    if(down)assert.ok(least>before*.9,`${before} to ${least} m/s`)
+  }
+})
+
+test('the pack comes off and the order lands on the road, clear of the taxi, then is forgotten',()=>{
+  const a=rider(SCOOTER,5)
+  hit(a,11,1,0,false)
+  const spill=new Spill(),far={x:a.x+30,y:a.y,z:a.z,heading:0,vx:0,vz:0}
+  for(let i=0;i<60*8;i++){
+    slide(a,1/60,roads,empty,[a])
+    spill.update(1/60,far,[a],roads)
+  }
+  assert.equal(spill.food.length,1+menu.reduce((n,d)=>n+d.count,0))
+  assert.equal(spill.food.filter(f=>f.dish<0).length,1)
+  assert.equal(new Set(spill.food.map(f=>f.id)).size,spill.food.length)
+  for(const f of spill.food){
+    const p=f.piece.root.position,lift=p.y-roads.ground(p.x,p.z,p.y).y
+    assert.ok(f.piece.resting,menu[f.dish]?.name??'pack')
+    assert.ok(lift>0&&lift<.4,`${menu[f.dish]?.name} ${lift}`)
+    assert.ok(dist(p,a)<20)
+  }
+  spill.update(1/60,{...far,x:a.x+400},[a],roads)
+  assert.equal(spill.food.length,0)
+})
 
 test('ordinary traffic retains the existing post-impact slide and angular damping',()=>{
   const a=rider(0,4),start={...a}

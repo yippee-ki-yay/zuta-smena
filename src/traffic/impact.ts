@@ -5,6 +5,7 @@ import type {VehicleState} from '../physics'
 import type {Agent} from '../traffic'
 import {obstacleGap,separation,type Pedestrian} from '../yielding'
 import {BICYCLE,courier} from './kinds'
+import {topple,tumble} from './tumble'
 
 interface Balance {heading:number;look:number;held:number;brake:number}
 const balancing=new WeakMap<FleetCar,Balance>()
@@ -15,21 +16,20 @@ export function courierGlance(car:FleetCar){
   return b?b.look*clamp(b.held/.24)*clamp((1.05-b.held)/.34):0
 }
 
-function steady(a:Agent,vx:number,vz:number,spin:number,mild:boolean){
+function steady(a:Agent,vx:number,vz:number,spin:number){
   const last=balancing.get(a)
   const kick=Math.hypot(vx-a.vx,vz-a.vz)
   // Resting contacts from the Yugo must not perpetually restart the timer.
   if(last&&kick<.24&&Math.abs(spin-a.omega)<.32)return
   const h=last?.heading??a.heading,s=Math.sin(h),c=Math.cos(h)
-  const gentle=mild||kick<2.6&&Math.abs(spin)<1.55
-  // A rider can countersteer and plant a foot. Limit the additional speed
-  // the solver would give a free, very light rigid body on a bumper strike.
-  const limit=Math.min(a.type===BICYCLE?7.6:14,Math.max(a.speed,0)+(gentle?1.25:2.9))
+  // A rider can countersteer and plant a foot after a nudge. Limit the speed
+  // the solver would give a free, very light rigid body.
+  const limit=Math.min(a.type===BICYCLE?7.6:14,Math.max(a.speed,0)+1.25)
   const forward=clamp(vx*s-vz*c,-1.4,limit),side=clamp(vx*c+vz*s,-2.8,2.8)
-  const brake=(a.type===BICYCLE?4.4:5.8)+(gentle?0:1.35)
+  const brake=a.type===BICYCLE?4.4:5.8
   balancing.set(a,{heading:h,look:side<-.06?.9:-.9,held:0,brake})
   const route=a.route??a.resume?.route
-  if(route)a.resume={route,wait:Math.max(a.resume?.wait??0,gentle?1.18:4.2)}
+  if(route)a.resume={route,wait:Math.max(a.resume?.wait??0,1.18)}
   a.route=null;a.crashed=true;a.braking=true;a.target=a.stuck=0
   a.vx=s*forward+c*side;a.vz=-c*forward+s*side;a.speed=Math.max(0,forward)
   a.omega=clamp(spin*.52,-1.42,1.42)
@@ -38,7 +38,15 @@ function steady(a:Agent,vx:number,vz:number,spin:number,mild:boolean){
 /** The Yugo's contact solver has already exchanged momentum. Keep the
  * resulting velocity and yaw, including the tangential part of a scrape. */
 export function shove(a:Agent,vx:number,vz:number,spin:number,mild:boolean){
-  if(courier(a.type))return steady(a,vx,vz,spin,mild)
+  if(a.fall)return
+  if(courier(a.type)){
+    if(mild)steady(a,vx,vz,spin)
+    else{
+      topple(a,vx,vz,spin)
+      balancing.delete(a)
+    }
+    return
+  }
   if(mild){
     if(a.route)a.resume={route:a.route,wait:.55}
   }else a.resume=undefined
@@ -129,6 +137,7 @@ function rebound(a:Agent,gap:()=>number,b?:Nearby){
 }
 
 export function slide(a:Agent,dt:number,roads:Roads,city:City,bodies:Nearby[],player?:VehicleState,people:readonly Pedestrian[]=[]){
+  if(a.fall){tumble(a,dt,roads,city,bodies,player);return}
   const balance=balancing.get(a)
   // At the peak of the wobble the yaw rate can be zero for one frame.
   const correcting=balance&&balance.held<.8?Math.abs(delta(balance.heading,a.heading))*5.2:0

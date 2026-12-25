@@ -3,6 +3,7 @@ import { clamp, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
 import { InstanceBounds } from '../render/instance-bounds'
 import { DeliveryGear } from './delivery-gear'
+import type { Food } from './takeaway'
 import { Bone, Fabric, Finish, LegStyle, TopStyle, Weave, crowdMesh } from './model'
 import { gestureArm, headPose, holding, type Activity, type Habit } from './gestures'
 import {outfitSurfaces,shadeOutfit} from './surfaces'
@@ -637,7 +638,7 @@ export class Ensemble {
     this.contact.userData.motionIds[slot]=id
     this.contact.geometry.getAttribute('contactStrength').setX(slot,amount)
   }
-  draw(people:Figure[],clock:number,eye:{x:number,z:number,heading?:number},rain=0,deliveries:readonly Figure[]=[]){
+  draw(people:Figure[],clock:number,eye:{x:number,z:number,heading?:number},rain=0,deliveries:readonly Figure[]=[],food:readonly Food[]=[]){
     this.weather.value=rain
     this.frame++
     for(const m of this.groups)m.count=0
@@ -708,6 +709,7 @@ export class Ensemble {
       }
       n++
     }
+    this.gear?.spill(food,eye)
     this.gear?.finish()
     for(const batch of this.bounds)batch.update()
     this.tex.needsUpdate=true

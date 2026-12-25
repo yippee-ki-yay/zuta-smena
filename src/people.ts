@@ -9,6 +9,7 @@ import { act, activity, type Situation } from './people/gestures'
 import { ShoppingTrip, approach, marketPath } from './people/shopping'
 import type { MarketDoors } from './market-doors'
 import { Riders } from './people/rider'
+import { Spill } from './people/takeaway'
 import { Routes, along, offset, onPath, type Path } from './people/routes'
 
 interface Walker extends Figure {
@@ -60,6 +61,7 @@ export class People {
   // One record serves every person in turn, so a frame allocates nothing here.
   private situation:Situation={standing:false,waiting:false,friend:undefined}
   private riders=new Riders(look)
+  private spill=new Spill()
   root=this.ensemble.root
   density=1
   private routes:Routes
@@ -94,6 +96,7 @@ export class People {
   reset(s:VehicleState,cars:FleetCar[]=[]){
     this.rng=random(1948+Math.round(s.x)*4096+Math.round(s.z))
     this.riders.reset()
+    this.spill.clear()
     for(const doors of this.markets)doors.reset()
     this.markets.length=0
     this.nextVisit=new WeakMap()
@@ -472,12 +475,13 @@ export class People {
     this.pickup=pickup
     dt=clamp(dt,0,.095)
     const deliveries=this.riders.update(cars,dt,s,horn,flash)
+    const food=this.spill.update(dt,s,cars,this.city.roads)
     if(this.density<=0){
       this.refresh-=dt
       if(this.refresh<=0){this.shopTraffic(s,clock,0);this.refresh=.84}
       for(const doors of this.markets)doors.update(dt,[])
-      this.root.visible=!!deliveries.length
-      if(this.root.visible)this.ensemble.draw([],clock,s,this.city.roads.wet,deliveries)
+      this.root.visible=!!(deliveries.length||food.length)
+      if(this.root.visible)this.ensemble.draw([],clock,s,this.city.roads.wet,deliveries,food)
       this.warm=true
       return
     }
@@ -505,7 +509,7 @@ export class People {
     }
     for(const doors of this.markets)doors.update(dt,this.walkers)
     for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash)
-    this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries)
+    this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries,food)
   }
 }
 export async function loadPeople(city:City){

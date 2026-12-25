@@ -1,3 +1,4 @@
+import type {Fall} from './traffic/tumble'
 import * as THREE from 'three'
 import { binaryAsset } from './transport'
 import { decodeFleet } from './fleet-pack'
@@ -22,6 +23,8 @@ export interface FleetCar {
   color: string
   braking: boolean
   parked?: boolean
+  /** A two-wheeler on its side, with the rider thrown off. */
+  fall?: Fall
   indicator?: -1|0|1
   blinking?: boolean
   warning?: boolean
@@ -661,6 +664,8 @@ export class Fleet {
       this.rolls.set(car,car.spin)
       if(this.contact.count<capacity){
         const twoWheels=dim.width<1
+        // The shadow map darkens the road under one that lies on its side.
+        if(car.fall)continue
         this.shadow.tile.setX(this.contact.count,twoWheels?(dim.radius>.3?1:2):0)
         // A leaning bike keeps both tyre patches on the road plane.
         if(twoWheels)temp.rotation.set(car.pitch,-car.heading,0,'YXZ')

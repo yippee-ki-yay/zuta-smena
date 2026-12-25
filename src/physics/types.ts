@@ -34,6 +34,8 @@ interface Movable {
   /** Something fixed to the pavement: stands firm against a car slower than
    * this many m/s, and breaks off its mount when hit any faster. */
   snap?: number
+  /** Restitution, for something that gives way and does not spring back. */
+  bounce?: number
   vx?: number
   vz?: number
   spin?: number

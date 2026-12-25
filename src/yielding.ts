@@ -295,7 +295,7 @@ export class Junctions {
   }
 }
 
-type MovingShape={x:number;z:number;y:number;heading:number;type?:number;width?:number;length?:number}
+export type MovingShape={x:number;z:number;y:number;heading:number;type?:number;width?:number;length?:number}
 export function separation(a:MovingShape,b:MovingShape){
   const x=a.x-b.x,z=a.z-b.z
   const d1=a.type===undefined?{width:a.width??1.56+cab.wider,length:a.length??3.49+cab.longer}:fleetDimensions[a.type]

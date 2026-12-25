@@ -1,7 +1,8 @@
 import { Vector3, Euler, Quaternion, Matrix4, Color } from 'three'
 import type { FleetCar } from '../fleet'
-import { clamp, delta, heading, type XZ } from '../geo'
+import { clamp, delta, heading, mix, type XZ } from '../geo'
 import { courierGlance } from '../traffic/impact'
+import { hips, type Thrown } from '../traffic/tumble'
 import { courier, SCOOTER } from '../traffic/kinds'
 import { Bone, Fabric } from './model'
 import type { Look, Figure } from './ensemble'
@@ -15,6 +16,9 @@ export interface Ride {
   cadence:number
   spin:number
   glance:number
+  /** Set once the courier has been knocked off. */
+  thrown?:Thrown
+  machine?:FleetCar
 }
 
 export const crankY=.30, crankZ=.104, crankLength=.17
@@ -68,6 +72,19 @@ export class Riders {
       }
       a.x=car.x;a.y=car.y;a.z=car.z;a.heading=car.heading
       const r=a.delivery!
+      if(car.fall){
+        const t=car.fall.rider,lie=Math.sin(t.pitch)*hips
+        r.thrown=t;r.machine=car
+        a.heading=t.heading
+        a.x=t.x+lie*Math.sin(t.heading);a.z=t.z-lie*Math.cos(t.heading)
+        a.y=t.y-hips*Math.cos(t.pitch)
+        r.pitch=t.pitch;r.roll=0
+        r.cadence*=Math.exp(-dt*4)
+        const look=t.up>.7?clamp(delta(t.heading,heading(t,eye)),-.9,.9):.4*Math.sin(car.id)
+        a.headTurn+=(look-a.headTurn)*(1-Math.exp(-dt*5))
+        this.visible.push(a)
+        continue
+      }
       r.pitch=car.pitch;r.roll=car.roll
       // The freewheel lets a braking cyclist coast. Start on a high pedal after a stop.
       if(!r.motor){
@@ -124,12 +141,15 @@ function limb(m:Matrix4[],k:number){
 }
 
 export function riderPose(m:Matrix4[],a:Figure,clock:number){
-  const {motor,pedal,cadence,foot}=a.delivery!
+  const {motor,pedal,cadence,foot,thrown}=a.delivery!
+  // Off the saddle, arms and legs fly out, then come down as they stand up.
+  const loose=thrown?clamp(thrown.age/.35):0,up=thrown?.up??0
   const female=a.appearance.female
   const breath=Math.sin(2.34*clock+a.appearance.seed),sway=Math.sin(pedal)*cadence
-  const bend=(motor?-.142:-.45)+breath*.008+sway*.009
+  const bend=mix(motor?-.142:-.45,-.7*Math.sin(up*Math.PI)-.03,loose)+breath*.008+sway*.009
   origin.set(0,.938,0)
   shoulder.set(.009*sway-.011*foot,motor?.865:.996,motor?.122:.226)
+  shoulder.lerp(origin,loose)
   orient(m[Bone.Hips],origin,shoulder,bend*.35,0,sway*.021)
   origin.set(0,1.086,0)
   shoulder.copy(origin).applyMatrix4(m[Bone.Hips])
@@ -148,11 +168,12 @@ export function riderPose(m:Matrix4[],a:Figure,clock:number){
     const z=motor?-.081:crankZ-s*crankLength*Math.sin(pedal)
     const pitch=motor?0:-.064+.12*s*Math.cos(pedal)
     goal.set(s*.133,y+.089-.085*Math.sin(pitch),z+.085)
-    if(down>0)goal.lerp(u.set(-.246,motor?.092:.167,.085),down)
+    if(loose)goal.lerp(u.set(s*mix(.27,.13,up),.089+(s>0?.2:.05)*(1-up),0),loose)
+    else if(down>0)goal.lerp(u.set(-.246,motor?.092:.167,.085),down)
     pole.set(s*(motor?.27:.135),0,-1)
     limb(m,leg)
     shoulder.copy(end).applyMatrix4(m[leg+1])
-    orient(m[leg+2],end,shoulder,pitch*(1-down)-(motor?0:.38)*down,-s*.034,0)
+    orient(m[leg+2],end,shoulder,loose?-.5*loose*(1-up):pitch*(1-down)-(motor?0:.38)*down,-s*.034,0)
     const arm=s<0?Bone.LBicep:Bone.RBicep
     const ax=s*(female?.205:.221)
     origin.set(ax*.868,1.414,0)
@@ -160,6 +181,7 @@ export function riderPose(m:Matrix4[],a:Figure,clock:number){
     end.set(ax,.779,-.066)
     shoulder.copy(origin).applyMatrix4(m[Bone.Chest])
     goal.set(s*(motor?.32:.275),motor?1.059:1.05,motor?-.369:-.398)
+    if(loose)goal.lerp(u.set(s*mix(.62,.28,up),mix(s>0?1.66:1.2,.8,up),mix(.05,-.07,up)),loose)
     pole.set(s*.61,-1,.68)
     limb(m,arm)
   }
