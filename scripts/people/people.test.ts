@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert'
 import { Buckets, type Segment } from '../../src/geo'
 import type { City } from '../../src/city'
 import type { FleetCar } from '../../src/fleet'
-import type { Collider, VehicleState } from '../../src/physics'
+import { createPhysics, type Collider, type VehicleState } from '../../src/physics'
 import { People } from '../../src/people'
 import { Routes } from '../../src/people/routes'
 import { Ensemble, look, type Figure } from '../../src/people/ensemble'
@@ -296,7 +296,7 @@ function crossing(signal:number){
   assert.ok(zebra)
   p['walkers'].length=0
   p['neighbors'].cells.clear()
-  return {p,zebra,s}
+  return {p,zebra,s,city}
 }
 
 test('walkers wait for the car light to turn red at marked crossings',()=>{
@@ -400,4 +400,105 @@ test('a flash makes walkers clear the crossing, wait on the kerb or ignore a tax
     }else assert.ok(a.pace<1.6&&a.hurry===0)
     p.dispose()
   }
+})
+
+const coast={throttle:0,brake:0,steer:0,handbrake:false}
+/** One person standing on the pavement ahead of a taxi that rolls straight at them. */
+async function runOver(speed:number,act:'horn'|'flash'|'none',hz=60,side=0){
+  const {city}=mock()
+  Object.assign(city,{obstacles:()=>[]})
+  const s0={x:300,y:100,z:87,vx:0,vz:0,heading:Math.PI,speed:0} as VehicleState
+  const p=crowd(city,s0)
+  p['walkers'].length=0
+  p['refresh']=1e9
+  const a=p['spawn'](p['routes'].paths[0],25,1,0,1.3)!
+  a.idle=60;a.pause=90
+  const taxi=await createPhysics(()=>({y:100,surface:'road'}),(x,z,r)=>{
+    const out:Collider[]=[]
+    p.colliders(x,z,r,out)
+    return out
+  })
+  taxi.reset(a.x-side,100,a.z-14,Math.PI,speed)
+  let struck=0,before=speed,after=speed,energy=0,clock=0
+  const run=(seconds:number)=>{
+    for(let i=0;i<seconds*hz;i++,clock+=1/hz){
+      const s=taxi.step(1/hz,coast)
+      p.impacts(s.impacts)
+      p.update(1/hz,s,[],clock,act==='horn'&&clock<.4,undefined,act==='flash'&&i===0&&clock===0)
+      if(p.struck)after=s.speed
+      else if(!struck)before=s.speed
+      struck+=p.struck
+      for(const e of s.impacts)energy=Math.max(energy,e.energy)
+    }
+  }
+  return {p,a,taxi,run,result:()=>({struck,before,after,energy})}
+}
+
+test('the taxi knocks down someone who had no warning, hardly slows and takes damage',async()=>{
+  for(const [speed,hz] of [[6,60],[14,20],[14,60],[14,144]]){
+    const {p,a,taxi,run,result}=await runOver(speed,'none',hz)
+    const x=a.x,z=a.z
+    run(4)
+    const {struck,before,after,energy}=result()
+    assert.equal(struck,1,`${speed} m/s at ${hz} Hz`)
+    assert.ok(after>before*.9)
+    assert.ok(energy>.02&&energy<.3,'damages the car: '+energy)
+    assert.ok(a.fall&&a.alarm>=0)
+    assert.ok(Math.hypot(a.fall!.x-x,a.fall!.z-z)>1.5)
+    run(12)
+    assert.equal(a.fall,undefined,'back on their feet')
+    assert.ok(Number.isFinite(a.x+a.y+a.z)&&a.y<100.2)
+    assert.equal(result().struck,1)
+    p.dispose();taxi.dispose()
+  }
+})
+
+test('a horn or a flash of the lights gets the same person out of the way in time',async()=>{
+  for(const act of ['horn','flash'] as const)for(const side of [-.5,0,.5]){
+    const {p,a,taxi,run,result}=await runOver(9,act,60,side)
+    run(3)
+    assert.equal(result().struck,0,act)
+    assert.equal(a.fall,undefined)
+    assert.ok(Math.abs(a.x-taxi.state.x)>1)
+    p.dispose();taxi.dispose()
+  }
+})
+
+test('a slow nudge moves people aside without knocking them over',async()=>{
+  const {p,a,taxi,run,result}=await runOver(1.4,'none')
+  taxi.reset(a.x,100,a.z-2.6,Math.PI,1.4)
+  run(3)
+  assert.equal(result().struck,0)
+  assert.equal(a.fall,undefined)
+  p.dispose();taxi.dispose()
+})
+
+test('someone who lands against a bollard steps clear of it and walks on',()=>{
+  const {city,s,walls}=mock()
+  Object.assign(city,{obstacles:()=>[]})
+  const p=crowd(city,s)
+  p['walkers'].length=0;p['refresh']=100
+  const a=p['spawn'](p['routes'].paths[0],25,1,0,1.3)!
+  s.x=300
+  p['fell'](a,0,0,1)
+  for(let i=0;i<100;i++)p.update(1/30,s,[],i/30,false)
+  const {x,z}=a
+  walls.insert({kind:'pole',id:'bollard',x,z:z+.1,y:100,height:1,radius:.1},x,z,x,z,1)
+  for(let i=0;i<600;i++)p.update(1/30,s,[],i/30,false)
+  assert.ok(!a.fall&&!a.astray&&Math.hypot(a.x-x,a.z-z)>1)
+  p.dispose()
+})
+
+test('someone thrown onto the road walks back to the pavement',()=>{
+  const {p,zebra,s,city}=crossing(3)
+  Object.assign(city,{obstacles:()=>[]})
+  const a=p['spawn'](zebra,0,1,0,1.45)!
+  p['refresh']=100
+  a.x+=zebra.dx*6;a.z+=zebra.dz*6
+  p['fell'](a,0,4,1)
+  s.x=300
+  for(let i=0;i<1500&&(a.fall||a.astray);i++)p.update(1/30,s,[],17+i/30,false)
+  assert.ok(!a.fall&&!a.astray)
+  assert.ok(p['routes'].clear(a.x,a.z,false,.26))
+  p.dispose()
 })

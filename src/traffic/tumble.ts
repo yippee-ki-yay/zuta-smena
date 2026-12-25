@@ -24,6 +24,10 @@ export interface Fall{
   wheel:number
   rider:Thrown
 }
+/** Closing speed in m/s that takes someone off their feet or their bike. */
+export const knock=1.6
+/** Kilograms the taxi feels of whoever it hits. They fly off, so it is far less than they weigh. */
+export const softMass=42
 type Car=Pick<VehicleState,'x'|'y'|'z'|'heading'|'vx'|'vz'>
 interface Loose{x:number;y:number;z:number;vx:number;vz:number}
 
@@ -45,6 +49,12 @@ function launch(r:Thrown,vx:number,vz:number){
   r.age=r.up=0
 }
 
+/** Someone knocked off their feet, or off the saddle, and thrown clear of the car to one side. */
+export function fling(x:number,y:number,z:number,heading:number,vx:number,vz:number):Thrown{
+  const r:Thrown={x,y:y+hips,z,vx:0,vy:0,vz:0,heading,pitch:0,flat:1,course:0,age:0,up:0}
+  launch(r,vx,vz)
+  return r
+}
 /** Knock a courier over. The machine and the rider each keep going with
  * the speed the bumper gave them, and part to the same side of the car. */
 export function topple(a:Agent,vx:number,vz:number,spin:number){
@@ -53,10 +63,9 @@ export function topple(a:Agent,vx:number,vz:number,spin:number){
   const across=(vx-a.vx)*c+(vz-a.vz)*s,speed=Math.min(17,Math.hypot(vx,vz)),k=speed/(Math.hypot(vx,vz)||1)
   const side=Math.abs(across)>.25?across>0?1:-1:a.id%2?1:-1
   vx*=k;vz*=k
-  const rider:Thrown={x:a.x,y:a.y+hips,z:a.z,vx:0,vy:0,vz:0,heading:a.heading,pitch:0,flat:1,course:0,age:0,up:0}
   // Sideways out of the path of the car, the rider further than the machine.
   const out=.35+.1*speed
-  launch(rider,vx*1.04+c*side*out*1.7,vz*1.04+s*side*out*1.7)
+  const rider=fling(a.x,a.y,a.z,a.heading,vx*1.04+c*side*out*1.7,vz*1.04+s*side*out*1.7)
   a.fall={side,rate:1.5+.16*speed,hop:.5+.07*speed,height:0,wheel:Math.max(a.speed,speed*.6)/fleetDimensions[a.type].radius,rider}
   a.route=null;a.resume=undefined;a.crashed=true;a.braking=false
   a.speed=a.target=a.stuck=0
@@ -82,7 +91,7 @@ function pushed(p:Loose,car:Car,margin:number){
 }
 
 /** Slide over the ground until something solid is in the way. */
-function skid(p:Loose&{heading:number},dt:number,type:number,roads:Roads,walls:ReturnType<City['obstacles']>,bodies:readonly (MovingShape)[],self:MovingShape){
+function skid(p:Loose&{heading:number},dt:number,type:number,roads:Roads,walls:ReturnType<City['obstacles']>,bodies:readonly MovingShape[],self?:MovingShape){
   const from={x:p.x,y:p.y,z:p.z,heading:p.heading,type}
   const to={...from,x:p.x+p.vx*dt,z:p.z+p.vz*dt}
   const blocked=roads.ground(to.x,to.z,p.y).surface==='water'||
@@ -140,24 +149,30 @@ function body(r:Thrown,dt:number,roads:Roads,car?:Car){
   }
 }
 
+/** Move someone who has been knocked down, until they are back on their feet. */
+export function sprawl(r:Thrown,dt:number,roads:Roads,city:City,bodies:readonly MovingShape[],car?:Car,self?:MovingShape){
+  if(!(dt>0))return
+  const speed=Math.hypot(r.vx,r.vz),flying=speed>.01,walls=flying?city.obstacles(r.x,r.z,3+dt*speed):[]
+  const steps=Math.ceil(dt*60),h=dt/steps
+  for(let i=0;i<steps;i++){
+    if(flying)skid(r,h,BICYCLE,roads,walls,bodies,self)
+    body(r,h,roads,car)
+  }
+  // Whoever is hit again goes down again.
+  if(car&&pushed(r,car,mix(.32+.38*clamp(r.age/.4),.3,r.up))&&r.up>0&&Math.hypot(car.vx,car.vz)>2.5)launch(r,r.vx,r.vz)
+}
+
 /** Move a knocked-over machine and its rider, and keep both out of the taxi. */
 export function tumble(a:Agent,dt:number,roads:Roads,city:City,bodies:readonly MovingShape[],car?:Car){
   const f=a.fall
   if(!f||!(dt>0))return
-  const r=f.rider,reach=3+dt*Math.max(Math.hypot(a.vx,a.vz),Math.hypot(r.vx,r.vz))
-  const moving=Math.hypot(a.vx,a.vz)>.01,flying=Math.hypot(r.vx,r.vz)>.01
-  const near=moving?city.obstacles(a.x,a.z,reach):[],around=flying?city.obstacles(r.x,r.z,reach):[]
+  const speed=Math.hypot(a.vx,a.vz),moving=speed>.01,near=moving?city.obstacles(a.x,a.z,3+dt*speed):[]
   const steps=Math.ceil(dt*60),h=dt/steps
   for(let i=0;i<steps;i++){
     if(moving)skid(a,h,a.type,roads,near,bodies,a)
     machine(a,f,h,roads)
-    if(flying)skid(r,h,BICYCLE,roads,around,bodies,a)
-    body(r,h,roads,car)
   }
-  if(car){
-    pushed(a,car,.42)
-    // Whoever is hit again goes down again.
-    if(pushed(r,car,mix(.32+.38*clamp(r.age/.4),.3,r.up))&&r.up>0&&Math.hypot(car.vx,car.vz)>2.5)launch(r,r.vx,r.vz)
-  }
+  if(car)pushed(a,car,.42)
+  sprawl(f.rider,dt,roads,city,bodies,car,a)
   a.speed=0;a.stuck+=dt
 }

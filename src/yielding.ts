@@ -3,13 +3,14 @@ import type {Agent} from './traffic'
 import type {Collider,VehicleState} from './physics'
 import {fleetDimensions} from './fleet'
 import {to,type XYZ} from './geo'
+import type {Thrown} from './traffic/tumble'
 import type {TramService} from './trams/service'
 
 interface Box {
   x:number;z:number;c:number;s:number;w:number;l:number
 }
 const times=[0,.14,.31,.51,.74,1,1.31,1.66,2.05,2.47,2.92]
-export interface Pedestrian extends XYZ { heading:number;pace:number;crossing:boolean }
+export interface Pedestrian extends XYZ { heading:number;pace:number;crossing:boolean;/** Knocked down by the taxi. */ fall?:Thrown }
 const empty=():Box=>({x:0,z:0,c:0,s:0,w:0,l:0})
 const geometry=(a:Agent|VehicleState)=>'type'in a?fleetDimensions[a.type]:{width:1.56+cab.wider,length:3.49+cab.longer}
 function footprint(p:Box,x:number,z:number,dx:number,dz:number,w:number,l:number){

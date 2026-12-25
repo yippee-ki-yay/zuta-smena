@@ -3,16 +3,23 @@ import type { TramSection } from './trams'
 import { fleetDimensions, type FleetCar } from './fleet'
 import { Buckets, CURB, clamp, delta, heading, random, type XZ } from './geo'
 import { lightPhase } from './pavement'
-import type { VehicleState } from './physics'
+import type { Collider, Impact, VehicleState } from './physics'
 import { Ensemble, look, type Figure } from './people/ensemble'
 import { act, activity, type Situation } from './people/gestures'
 import { ShoppingTrip, approach, marketPath } from './people/shopping'
 import type { MarketDoors } from './market-doors'
-import { Riders } from './people/rider'
+import type { MovingShape } from './yielding'
+import { Riders, follow } from './people/rider'
 import { Spill } from './people/takeaway'
+import { fling, knock, softMass, sprawl } from './traffic/tumble'
 import { Routes, along, offset, onPath, type Path } from './people/routes'
 
 interface Walker extends Figure {
+  id:string
+  /** Seconds left to act on the taxi's horn or lights. */
+  warned:number
+  /** Making their own way back to the pavement after a fall. */
+  astray:boolean
   shopping?:ShoppingTrip
   p:Path; dir:number; lane:number; cruise:number
   idle:number; turn:number; pause:number; scan:number
@@ -23,6 +30,8 @@ interface Walker extends Figure {
 interface Car extends XZ {
   y:number; dx:number; dz:number; vx:number; vz:number
   width:number; length:number
+  /** Nobody expects the taxi. They only step aside when it honks or flashes. */
+  taxi:boolean
 }
 // Allow space for a short walk around a stopped car's bumper, while keeping
 // the walker on the same crossing. The car's limits are half-dimensions.
@@ -76,6 +85,9 @@ export class People {
   private refresh=0
   private scan=0
   private population=-1
+  private serial=0
+  /** People the taxi has knocked down since the last call to `impacts`. */
+  struck=0
   private warm=true
   private pickup?:{x:number,z:number,heading:number}
   private reserved(x:number,z:number){
@@ -115,9 +127,9 @@ export class People {
     this.vehicles.cells.clear()
     let n=0
     const add=(c:VehicleState|FleetCar|TramSection,width:number,length:number)=>{
-      const o=this.pool[n]??={x:0,y:0,z:0,dx:0,dz:0,vx:0,vz:0,width:0,length:0}
+      const o=this.pool[n]??={x:0,y:0,z:0,dx:0,dz:0,vx:0,vz:0,width:0,length:0,taxi:false}
       n++
-      o.x=c.x;o.y=c.y;o.z=c.z;o.width=width*.5;o.length=length*.5
+      o.taxi=c===s;o.x=c.x;o.y=c.y;o.z=c.z;o.width=width*.5;o.length=length*.5
       o.dx=Math.sin(c.heading);o.dz=-Math.cos(c.heading)
       o.vx='vx' in c?c.vx:c.speed*o.dx
       o.vz='vz' in c?c.vz:c.speed*o.dz
@@ -146,6 +158,7 @@ export class People {
     const idling=p.kind!=='zebra'&&rng()<(phone?.26:.116)
     const idle=friend?friend.idle:idling?3+rng()*19:0
     const a:Walker={
+      id:'walker-'+this.serial++,warned:0,astray:false,
       x,y,z,p,dir,lane,cruise,idle,
       heading:driveVec(p,dir)+(idle?(rng()-.5)*1.6:0),
       phase:rng(),pace:idle||p.kind==='zebra'?0:cruise,appearance,lean:0,slope:0,
@@ -230,6 +243,13 @@ export class People {
   }
 
   private switchPath(a:Walker,forced=false){
+    if(a.astray){
+      // The way back is blocked. Any other pavement nearby will do.
+      const near=this.routes.paths.filter(p=>p!==a.p&&p.kind!=='zebra'&&sq(a,onPath(p,clamp(along(p,a.x,a.z),0,p.length),0))<26**2)
+      if(near.length)a.p=near[Math.floor(this.rng()*near.length)]
+      a.entry=true;a.turn=.3;a.blocked=a.avoid=a.lane=0
+      return
+    }
     const match=forced?undefined:this.routes.next(a,a.p,a.heading,this.rng)
     if(match){
       a.p=match.p;a.dir=match.dir
@@ -254,6 +274,7 @@ export class People {
     }
     if(horn&&sq(a,s)<22**2&&Math.abs(a.y-s.y)<3.5){
       a.gaze=heading(a,s);a.watch=1.45
+      a.warned=2.4
       if(sq(a,s)<7**2)a.alarm=Math.max(a.alarm,.62)
     }
     for(const c of this.vehicles.at(a.x,a.z)){
@@ -262,6 +283,16 @@ export class People {
       if(atZebra){
         const hit=timeToCar(c,a,dx*crossingSpeed,dz*crossingSpeed,.71)
         if(hit<(moving?Math.min(3.15,p.length/crossingSpeed+.35):p.length/crossingSpeed+.35))wait=true
+      }
+      // They get out of the taxi's way once it asks, and not before.
+      if(c.taxi&&a.warned>0&&a.run<=0){
+        const x=a.x-c.x,z=a.z-c.z,ahead=x*c.dx+z*c.dz,side=z*c.dx-x*c.dz
+        if(moving?timeToCar(c,a,0,0,.6)<2.6:ahead>0&&ahead<11&&Math.abs(side)<c.width+.6){
+          // Whoever is crossing carries on to the far side.
+          const across=dz*c.dx-dx*c.dz
+          this.flee(a,c,a.crossing&&Math.abs(across)>.5?across:side)
+          continue
+        }
       }
       if(!moving){
         if(a.crossing&&a.run<=0){
@@ -293,11 +324,8 @@ export class People {
         }
         continue
       }
-      if(timeToCar(c,a,0,0,.46)<1.5){
-        const side=(a.z-c.z)*c.dx-(a.x-c.x)*c.dz<0?-1:1
-        a.run=.54;a.alarm=1;a.recover=3.4
-        a.escapeX=-c.dz*side;a.escapeZ=c.dx*side
-        a.watch=1.1;a.gaze=Math.atan2(c.x-a.x,a.z-c.z)
+      if(!c.taxi&&timeToCar(c,a,0,0,.46)<1.5){
+        this.flee(a,c,(a.z-c.z)*c.dx-(a.x-c.x)*c.dz)
       }else if(!atZebra&&timeToCar(c,a,dx*walk,dz*walk,.63)<.82){
         wait=true
       }
@@ -315,9 +343,49 @@ export class People {
     a.stop=wait
     a.scan=.088+this.rng()*.066
   }
+  private flee(a:Walker,c:Car,side:number){
+    const s=side<0?-1:1
+    a.run=.54;a.alarm=1;a.recover=3.4
+    a.escapeX=-c.dz*s;a.escapeZ=c.dx*s
+    a.watch=1.1;a.gaze=Math.atan2(c.x-a.x,a.z-c.z)
+  }
+  /** What the taxi can hit. Someone already lying down is pushed aside instead. */
+  colliders(x:number,z:number,r:number,out:Collider[]){
+    if(this.density<=0)return
+    for(const a of this.walkers){
+      if(a.fall||Math.abs(a.x-x)>r+1||Math.abs(a.z-z)>r+1)continue
+      out.push({kind:'pole',id:a.id,x:a.x,y:a.y,z:a.z,radius:.24,height:1.7*a.appearance.scale,mass:softMass,bounce:0,
+        vx:a.pace*Math.sin(a.heading),vz:-a.pace*Math.cos(a.heading)})
+    }
+  }
+  impacts(events:readonly Impact[]){
+    this.struck=0
+    for(const e of events){
+      if(typeof e.id!=='string'||e.speed<knock)continue
+      const a=this.walkers.find(a=>a.id===e.id)
+      if(a&&!a.fall)this.fell(a,e.vx,e.vz,e.localX)
+    }
+  }
+  /** Knock someone down, thrown clear to the side of the bumper they were hit by. */
+  private fell(a:Walker,vx:number,vz:number,side:number){
+    const speed=Math.hypot(vx,vz)||1,k=Math.min(1,17/speed),out=(.35+.1*Math.min(speed,17))*1.7*(side<0?-1:1)
+    a.fall=fling(a.x,a.y,a.z,a.heading,vx*k-vz/speed*out,vz*k+vx/speed*out)
+    this.struck++
+    a.shopping=undefined;a.shopLight=0
+    if(a.friend){a.friend.friend=undefined;a.friend=undefined}
+    a.crossing=a.stop=false
+    a.run=a.pace=a.lean=a.slope=a.hurry=a.warned=a.avoid=a.blocked=0
+    a.alarm=1;a.idle=1.3
+    for(const b of this.walkers){
+      if(b===a||b.fall||b.shopping||sq(a,b)>11**2)continue
+      b.gaze=heading(b,a);b.watch=3;b.alarm=Math.max(b.alarm,.6)
+    }
+  }
   private room(a:Walker,x:number,z:number,alarm:boolean){
     if(!alarm&&this.reserved(x,z)&&!this.reserved(a.x,a.z))return false
-    if(!this.routes.clear(x,z,a.p.kind==='zebra'&&a.crossing,.26,a.recover>0))return false
+    const cross=a.astray||a.p.kind==='zebra'&&a.crossing
+    // Someone who came to rest against a bollard or a wall may step out of it.
+    if(!this.routes.clear(x,z,cross,.26,a.recover>0)&&!(a.astray&&!this.routes.clear(a.x,a.z,cross,.26,true)))return false
     for(const c of this.vehicles.at(x,z)){
       if(Math.abs(c.y-a.y)<2.4&&carAt(c,x,z,.26)&&!(alarm&&carAt(c,a.x,a.z,.28)))return false
     }
@@ -349,7 +417,20 @@ export class People {
     }
   }
 
-  private step(a:Walker,dt:number,s:VehicleState,clock:number,horn:boolean,flash:boolean){
+  private step(a:Walker,dt:number,s:VehicleState,clock:number,horn:boolean,flash:boolean,cars:readonly MovingShape[]){
+    if(a.fall){
+      sprawl(a.fall,dt,this.city.roads,this.city,cars,s)
+      follow(a,a.fall,dt,s)
+      // Up again, they stare at the driver for a moment and walk off.
+      if(a.fall.up===1&&(a.idle-=dt)<=0){
+        a.fall=undefined
+        a.entry=a.astray=true
+        a.alarm=a.turn=a.scan=a.idle=0
+      }
+      const now=this.situation;now.standing=true;now.waiting=false;now.friend=undefined
+      act(a,dt,clock,now)
+      return
+    }
     if(a.shopping){
       const trip=a.shopping
       if(!trip.step(a,dt,clock,(x,z)=>this.room(a,x,z,false),(x,z)=>this.city.roads.land.at(x,z)+CURB+.007)){
@@ -363,12 +444,19 @@ export class People {
     }
     const p=a.p,zebra=p.kind==='zebra'
     for(const c of this.vehicles.at(a.x,a.z)){
-      if(Math.abs(c.y-a.y)<2.4&&carAt(c,a.x,a.z,.16))this.separate(a,c)
+      if(Math.abs(c.y-a.y)>=2.4||!carAt(c,a.x,a.z,.16))continue
+      if(!c.taxi||Math.hypot(c.vx,c.vz)<knock)this.separate(a,c)
+      else if(carAt(c,a.x,a.z,-.06)){
+        // A wing or a tail swept over them without a proper blow.
+        this.fell(a,c.vx,c.vz,(a.z-c.z)*c.dx-(a.x-c.x)*c.dz)
+        return
+      }
     }
     const t=along(p,a.x,a.z),lat=offset(p,a.x,a.z)
     const remaining=a.dir>0?p.length-t:t
     const start=a.dir>0?0:p.length
-    a.run-=dt;a.turn-=dt;a.scan-=dt;a.idle-=dt;a.watch-=dt;a.pause-=dt;a.recover-=dt
+    a.run-=dt;a.turn-=dt;a.scan-=dt;a.idle-=dt;a.watch-=dt;a.pause-=dt;a.recover-=dt;a.warned-=dt
+    if(a.astray){a.recover=1;if(!a.entry&&this.routes.clear(a.x,a.z,false,.26))a.astray=false}
     a.alarm=Math.max(0,a.alarm-dt*.81)
     a.hurry=Math.max(0,a.hurry-dt)
     // Walkers already on the stripes hurry to the far kerb. Those at the
@@ -377,7 +465,7 @@ export class People {
       const x=a.x-s.x,z=a.z-s.z,c=Math.cos(s.heading),f=Math.sin(s.heading)
       const ahead=x*f-z*c
       if(ahead>1&&ahead<34&&Math.abs(x*c+z*f)<2.4+.215*ahead){
-        a.gaze=heading(a,s);a.watch=1.32
+        a.gaze=heading(a,s);a.watch=1.32;a.warned=2.4
         if(zebra){
           a.hurry=a.crossing?2.65:1.28
           if(a.crossing){a.idle=0;a.alarm=Math.max(a.alarm,.58)}
@@ -458,7 +546,7 @@ export class People {
     }
     const h=this.city.roads.land
     const y=h.at(a.x,a.z)
-    a.y=(zebra?this.city.roads.ground(a.x,a.z,y).y:y+CURB)+.007
+    a.y=(zebra||a.astray?this.city.roads.ground(a.x,a.z,y).y:y+CURB)+.007
     a.slope=clamp(h.at(a.x+facingX*.5,a.z+facingZ*.5)-h.at(a.x-facingX*.5,a.z-facingZ*.5),-.16,.16)
     a.lean+=dt*5.5*(clamp(-turning*.12,-.105,.105)-a.lean)
     const seed=a.appearance.seed
@@ -508,7 +596,8 @@ export class People {
       this.population=target;this.warm=false;this.refresh=.84
     }
     for(const doors of this.markets)doors.update(dt,this.walkers)
-    for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash)
+    const bodies=[...cars,...this.city.trams?.sections??[]]
+    for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash,bodies)
     this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries,food)
   }
 }

@@ -99,6 +99,23 @@ test('a clean opening fare pays 590 including a discrete honk after the request'
   assert.equal(t.stage,'offer')
   assert.equal(t.fare.pickup.id,'dvor')
 })
+test('hitting a pedestrian with a rider aboard loses the whole tip, for that ride only',()=>{
+  const {t}=begin()
+  assert.equal(t.dropTip(),false)
+  const start=board(t)
+  pass(t,{...start,speed:6},7.5,{horn:true})
+  pass(t,start,.25,{horn:false})
+  pass(t,start,.1,{horn:true})
+  assert.equal(t.story.bonus,60)
+  assert.equal(t.dropTip(),true)
+  assert.equal(t.dropTip(),false)
+  const stop=finish(t)
+  assert.equal(t.tip,0)
+  assert.equal(t.book.dinars,t.charge)
+  pass(t,stop,9)
+  board(t,stop)
+  assert.equal(t.tipless,false)
+})
 test('a clean overtake pays once at drop-off, and a cancellation banks nothing',()=>{
   for(const cancel of [false,true]){
     const {t}=begin()

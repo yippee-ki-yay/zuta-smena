@@ -215,6 +215,8 @@ export class TaxiShift{
   charm=()=>0
   /** The big tip in the last ride's pay, if the rider left one. */
   bakshish=0
+  /** The rider saw the taxi hit someone, and leaves nothing on top of the fare. */
+  tipless=false
   stars=5
   reason=''
   /** What the last ride did to the driver's standing, and the tier it reached, if any. */
@@ -518,8 +520,14 @@ export class TaxiShift{
     if(this.active)this.fail('Ride cancelled')
     else this.off()
   }
+  /** Hit a pedestrian with a rider aboard. True the first time it costs the tip. */
+  dropTip(){
+    if(this.stage!=='riding'||this.tipless)return false
+    return this.tipless=true
+  }
   private startRide(s:Position,radio:boolean){
     this.passes.reset()
+    this.tipless=false
     this.enter('riding')
     const {drop,via,intro,urgent,duration}=this.fare
     this.budget=this.remaining=duration
@@ -540,6 +548,7 @@ export class TaxiShift{
     const chance=this.charm()
     this.bakshish=this.stars>=3&&chance>0&&this.random()<chance?Math.max(bakshishFloor,10*Math.round(this.fare.price*bakshishShare/10)):0
     this.tip+=this.story.bonus+this.passes.tips+this.bakshish
+    if(this.tipless)this.tip=this.bakshish=0
     const before=this.book.reputation,tier=this.book.tier
     this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id)
     this.standing=this.book.reputation-before

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
+import type { Thrown } from '../traffic/tumble'
 import { InstanceBounds } from '../render/instance-bounds'
 import { DeliveryGear } from './delivery-gear'
 import type { Food } from './takeaway'
@@ -25,6 +26,8 @@ export interface Look {
 }
 export interface Figure extends XYZ {
   delivery?:Ride
+  /** On the ground, or on the way there or back. */
+  fall?:Thrown
   /** Hands, speech and phone. Absent for riders and studio poses. */
   activity?:Activity
   shopLight?:number
@@ -225,7 +228,7 @@ function walkerPose(a:Figure,clock:number){
 }
 
 function pose(a:Figure,clock:number,data:Float32Array,row:number,motion:Motion,frame:number){
-  if(a.delivery)riderPose(matrices,a,clock)
+  if(a.delivery||a.fall)riderPose(matrices,a,clock)
   else walkerPose(a,clock)
   let n=row*width*4
   for(const m of matrices){
@@ -681,12 +684,12 @@ export class Ensemble {
       mesh.userData.motionIds[slot]=motion.id
       mesh.geometry.getAttribute('actor').setXY(slot,n,a.shopLight??0)
       t.position.set(a.x,a.y,a.z)
-      t.rotation.set(a.delivery?.pitch??0,-a.heading,a.delivery?.roll??0,'YXZ')
+      t.rotation.set(a.delivery?.pitch??a.fall?.pitch??0,-a.heading,a.delivery?.roll??0,'YXZ')
       t.scale.set(look.scale*look.width,look.scale,look.scale)
       t.updateMatrix()
       mesh.setMatrixAt(slot,t.matrix)
       if(a.delivery)this.gear!.add(a.delivery,t.matrix,matrices,motion.id,d)
-      else if(d<98**2){
+      else if(d<98**2&&!a.fall){
         const close=1-smooth(24**2,35**2,d)
         t.scale.set(.96,1,1.09)
         t.rotation.x=a.slope

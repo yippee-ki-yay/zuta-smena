@@ -12,7 +12,7 @@ import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficRep
 import {transitLanes} from './markings'
 import {lightPhase,stopLine} from './pavement'
 import {taxiParkingReserved} from './taxi/stops'
-import {hips} from './traffic/tumble'
+import {hips,knock,softMass,type Thrown} from './traffic/tumble'
 import {withParked} from './novi/props-lots'
 import type {Collider,Impact,VehicleState} from './physics'
 import type {City} from './city'
@@ -21,10 +21,6 @@ export type {TrafficSignals,TrafficReply,TrafficHonk} from './traffic/drivers'
 const colors=['#d3d7d9','#343947','#dec2a0','#27272e','#b9bdc4','#f6f5ee','#3c4345','#121722','#153c64','#949ca4','#707978','#ebedeb','#9f2826','#e4ded0','#a0a89b','#8b1b28','#0a456f','#f6f4ed','#4a5868','#2c3443','#dfb959','#dbdeda','#647782','#f1f1f1']
 const kind=[11,1,12,0,8,3,5,11,13,9,2,1,14,0,3,11,12,6,0,10,5,6,14,0,2,12,1,5,7,13,14,11,1,2]
 const vintage=['#eee6cd','#bb382c','#325963','#afcabe','#bbd4e0','#e7b747','#702930','#eeeeec']
-/** Closing speed in m/s that knocks a courier over. */
-const knock=1.6
-/** Kilograms the taxi feels of a courier. The rider flies off and the machine tips over, so it is far less than they weigh. */
-const courierMass=42
 const bicycleFrames=['#1f2d35','#344756','#daa337','#944039','#819396']
 const nivaPaint=['#e5dfc9','#63694f','#4a505a','#f6f4ef','#7d8861','#205157']
 const randomCar=(r:()=>number)=>kind[Math.floor(r()*kind.length)]
@@ -550,6 +546,10 @@ function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   const a=Math.abs(Math.cos(b.heading-p.heading)),q=Math.abs(Math.sin(b.heading-p.heading))
   return Math.abs(dx*c+dz*s)<(width(p.type)+a*w+q*l)*.5+.26&&Math.abs(dx*s-dz*c)<(length(p.type)+a*l+q*w)*.5+extra
 }
+/** Someone on the ground, as the drivers behind see them. */
+function lying({x,y,z,vx,vz,heading,pitch}:Thrown){
+  return {type:BICYCLE,id:-1,route:null,x,y:y-hips*Math.cos(pitch),z,vx,vz,heading,speed:0} as unknown as Agent
+}
 function following(a:Agent,b:Agent|VehicleState,speed:number){
   if(Math.abs(a.y-b.y)>2.3)return speed
   const dx=b.x-a.x,dz=b.z-a.z
@@ -831,11 +831,9 @@ export class Traffic {
       for(const b of this.cars)if(a!==b&&v>0){
         v=following(a,b,v)
         // Whoever came off is as much in the way as the bike.
-        if(b.fall){
-          const {x,y,z,vx,vz,heading,pitch}=b.fall.rider
-          v=following(a,{...b,x,y:y-hips*Math.cos(pitch),z,vx,vz,heading,route:null},v)
-        }
+        if(b.fall)v=following(a,lying(b.fall.rider),v)
       }
+      for(const b of people)if(b.fall&&v>0)v=following(a,lying(b.fall),v)
       a.target=this.city.trams?.safeSpeed(a,v)??v
     }
     this.junctions.scan(this.cars,s,people,this.clock,this.city.trams)
@@ -860,7 +858,7 @@ export class Traffic {
       if(a.fall)continue
       const d=fleetDimensions[a.type],light=courier(a.type)
       out.push({kind:'box',id:a.id,x:a.x,y:a.y+.11,z:a.z,heading:a.heading,
-        width:d.width*.985,height:d.height-.17,length:d.length*.99,mass:light?courierMass:d.mass,bounce:light?0:undefined,vx:a.vx,vz:a.vz,spin:a.omega})
+        width:d.width*.985,height:d.height-.17,length:d.length*.99,mass:light?softMass:d.mass,bounce:light?0:undefined,vx:a.vx,vz:a.vz,spin:a.omega})
     }
   }
   update(dt:number,s:VehicleState,night=false,people:readonly Pedestrian[]=[],signals?:TrafficSignals):TrafficReply|undefined{

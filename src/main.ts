@@ -89,7 +89,7 @@ async function run(){
   const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
   function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
-    traffic.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out)
+    traffic.colliders(x,z,r,out);people.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out)
     return out
   }
   city.trams=trams
@@ -644,7 +644,7 @@ async function run(){
         view.shake(e.energy)
       }
     }
-    traffic.impacts(s.impacts);props.impacts(s.impacts)
+    traffic.impacts(s.impacts);people.impacts(s.impacts);props.impacts(s.impacts)
     const trafficLights=view.time===2||weather.headlights
     if(taxi.locked||service||station&&Math.abs(s.speed)<1)settled=true
     else if(Math.abs(s.speed)>2)settled=false
@@ -661,6 +661,7 @@ async function run(){
     trams.update(dt,s,traffic.cars,traffic.clock,trafficLights)
     people.update(dt,s,traffic.cars,traffic.clock,car.arms.honking,
       taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.passenger:taxi.keys?taxi.via:undefined,extras.flashStarted)
+    if(people.struck&&taxi.dropTip())hud.notify('You hit a pedestrian · no tip for this ride',2600)
     audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)
     grove.update(city,s.x,s.z);props.update(dt,s)

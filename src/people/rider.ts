@@ -49,6 +49,16 @@ function jacket(a:Look, motor:boolean){
   dye(Fabric.Cuff,[0x243040,0x232326,0x405268,0x343f3c][a.seed%4])
 }
 
+/** Lay the figure where the body is. A figure is placed by its feet, a body by its hips. */
+export function follow(a:Figure,t:Thrown,dt:number,eye:XZ){
+  const lie=Math.sin(t.pitch)*hips
+  a.heading=t.heading
+  a.x=t.x+lie*Math.sin(t.heading);a.z=t.z-lie*Math.cos(t.heading)
+  a.y=t.y-hips*Math.cos(t.pitch)
+  const look=t.up>.7?clamp(delta(t.heading,heading(t,eye)),-.9,.9):.4*Math.sin(a.appearance.seed)
+  a.headTurn+=(look-a.headTurn)*(1-Math.exp(-dt*5))
+}
+
 export class Riders {
   private poses=new WeakMap<FleetCar,Figure>()
   private visible:Figure[]=[]
@@ -73,15 +83,11 @@ export class Riders {
       a.x=car.x;a.y=car.y;a.z=car.z;a.heading=car.heading
       const r=a.delivery!
       if(car.fall){
-        const t=car.fall.rider,lie=Math.sin(t.pitch)*hips
+        const t=car.fall.rider
         r.thrown=t;r.machine=car
-        a.heading=t.heading
-        a.x=t.x+lie*Math.sin(t.heading);a.z=t.z-lie*Math.cos(t.heading)
-        a.y=t.y-hips*Math.cos(t.pitch)
+        follow(a,t,dt,eye)
         r.pitch=t.pitch;r.roll=0
         r.cadence*=Math.exp(-dt*4)
-        const look=t.up>.7?clamp(delta(t.heading,heading(t,eye)),-.9,.9):.4*Math.sin(car.id)
-        a.headTurn+=(look-a.headTurn)*(1-Math.exp(-dt*5))
         this.visible.push(a)
         continue
       }
@@ -140,10 +146,14 @@ function limb(m:Matrix4[],k:number){
   bind(m[k+1],elbow,middle)
 }
 
+const afoot:Ride={motor:false,pitch:0,roll:0,pedal:0,foot:0,cadence:0,spin:0,glance:0}
+/** Someone on foot, from the blow until they stand again. Without a delivery it is a pedestrian. */
 export function riderPose(m:Matrix4[],a:Figure,clock:number){
-  const {motor,pedal,cadence,foot,thrown}=a.delivery!
+  const {motor,pedal,cadence,foot}=a.delivery??afoot,thrown=a.fall??a.delivery?.thrown
   // Off the saddle, arms and legs fly out, then come down as they stand up.
-  const loose=thrown?clamp(thrown.age/.35):0,up=thrown?.up??0
+  const out=thrown?clamp(thrown.age/.35):0,loose=a.fall?1:out
+  // A pedestrian starts from standing.
+  const up=a.fall?Math.max(a.fall.up,1-out):thrown?.up??0
   const female=a.appearance.female
   const breath=Math.sin(2.34*clock+a.appearance.seed),sway=Math.sin(pedal)*cadence
   const bend=mix(motor?-.142:-.45,-.7*Math.sin(up*Math.PI)-.03,loose)+breath*.008+sway*.009
