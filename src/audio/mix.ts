@@ -1,6 +1,7 @@
 import {cab} from '../cars/shape'
 import {RushSound} from './rush'
 import {PassengerVoices} from './voices'
+import {Bystanders} from './bystanders'
 import {TaxiSounds} from './taxi'
 import {CabinSound} from './cabin'
 import {TramSound,type AudibleTram} from '../trams/sound'
@@ -125,6 +126,7 @@ export class DriveMix {
   readonly cabin:CabinSound
   readonly taxi:TaxiSounds
   readonly voices:PassengerVoices
+  readonly bystanders:Bystanders
   private readonly rails: TramSound
   private readonly knock: AudioBuffer
   private readonly metal: AudioBuffer
@@ -189,6 +191,7 @@ export class DriveMix {
     this.knock = resonance(ctx, false)
     this.taxi = new TaxiSounds(this.mix,this.knock)
     this.voices=new PassengerVoices(this.mix)
+    this.bystanders=new Bystanders(this.mix)
     this.rails = new TramSound(this.exterior, this.hiss, this.knock)
     this.metal = resonance(ctx, true)
   }
@@ -218,6 +221,7 @@ export class DriveMix {
       }),
       decode('crash.mp3').then(buffer => { this.glass = buffer }),
       decode('borca.mp3').then(buffer => { this.city = loop(this.exterior, buffer) }),
+      this.bystanders.load(),
     ])
     if (!signal.aborted) {
       for (const item of files) if (item.status === 'rejected') console.warn('Audio layer skipped', item.reason)
@@ -233,6 +237,7 @@ export class DriveMix {
       this.rush.stop()
       this.bicycle.stop()
       this.scooter.stop()
+      this.bystanders.stop()
       const t = this.ctx.currentTime
       this.frontSkid?.(t, 0, 0.71, 0)
       this.rearSkid?.(t, 0, 0.6, 0)
@@ -359,6 +364,7 @@ export class DriveMix {
     this.rush.update(state.boost || 0, state.rpm, cockpit)
     this.surfaces(t, state)
     this.rails.update(state, trams)
+    this.bystanders.update(dt, state, cockpit)
     let strongest: Impact | undefined
     for (const hit of state.impacts) if (hit.energy > (strongest?.energy ?? 0)) strongest = hit
     if (strongest) this.collision(t, strongest)

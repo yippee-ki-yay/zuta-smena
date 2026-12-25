@@ -423,6 +423,7 @@ async function runOver(speed:number,act:'horn'|'flash'|'none',hz=60,side=0,refle
     return out
   })
   taxi.reset(a.x-side,100,a.z-14,Math.PI,speed)
+  const shouting:unknown[]=[]
   let struck=0,before=speed,after=speed,energy=0,clock=0
   const run=(seconds:number)=>{
     for(let i=0;i<seconds*hz;i++,clock+=1/hz){
@@ -432,15 +433,16 @@ async function runOver(speed:number,act:'horn'|'flash'|'none',hz=60,side=0,refle
       if(p.struck)after=s.speed
       else if(!struck)before=s.speed
       struck+=p.struck
+      shouting.push(...p.fallen.map(f=>f.at))
       for(const e of s.impacts)energy=Math.max(energy,e.energy)
     }
   }
-  return {p,a,taxi,run,result:()=>({struck,before,after,energy})}
+  return {p,a,taxi,run,shouting,result:()=>({struck,before,after,energy})}
 }
 
 test('the taxi knocks down someone who had no warning, hardly slows and takes damage',async()=>{
   for(const [speed,hz] of [[6,60],[14,20],[14,60],[14,144]]){
-    const {p,a,taxi,run,result}=await runOver(speed,'none',hz)
+    const {p,a,taxi,run,shouting,result}=await runOver(speed,'none',hz)
     const x=a.x,z=a.z
     run(4)
     const {struck,before,after,energy}=result()
@@ -453,6 +455,7 @@ test('the taxi knocks down someone who had no warning, hardly slows and takes da
     assert.equal(a.fall,undefined,'back on their feet')
     assert.ok(Number.isFinite(a.x+a.y+a.z)&&a.y<100.2)
     assert.equal(result().struck,1)
+    assert.deepEqual(shouting,[a],'they shout once, from where they are')
     p.dispose();taxi.dispose()
   }
 })

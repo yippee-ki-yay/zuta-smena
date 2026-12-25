@@ -4,6 +4,7 @@ import type { AudibleTram } from './trams/sound'
 import type { VehicleState } from './physics'
 import { DriveMix, type AudibleCar } from './audio/mix'
 import type { HornKind } from './audio/rush'
+import type { Fallen } from './audio/bystanders'
 
 /** Unlock from a pointer or keyboard interaction. Mute and pause are independent. */
 export class DriveAudio {
@@ -15,7 +16,7 @@ export class DriveAudio {
   private honking = false
   private dialogue = true
   get voices(){return this.mix?.voices}
-  setVoices(value:boolean){this.dialogue=value;this.voices?.setEnabled(value&&!this.muted)}
+  setVoices(value:boolean){this.dialogue=value;this.voices?.setEnabled(value&&!this.muted);this.mix?.bystanders.setEnabled(value&&!this.muted)}
 
   async unlock(): Promise<void> {
     if (typeof AudioContext === 'undefined') return
@@ -45,6 +46,10 @@ export class DriveAudio {
 
   reply(car:{x:number;z:number;id:number},s:VehicleState,kind?:HornKind){
     if(!this.paused&&!this.muted)this.mix?.answer(car,s,kind)
+  }
+  /** People the taxi has just knocked down. */
+  shouts(people:readonly Fallen[]){
+    if(people.length&&!this.paused&&!this.muted)this.mix?.bystanders.hit(people)
   }
   cue(cue:RideCue){
     if(!this.paused&&!this.muted)this.mix?.taxi.cue(cue)

@@ -792,6 +792,7 @@ async function run(){
     trams.update(dt,s,traffic.cars,traffic.clock,trafficLights)
     people.update(dt,s,traffic.cars,traffic.clock,car.arms.honking,
       taxi.pickup||taxi.stage==='offer'||taxi.stage==='boarding'?taxi.fare.pickup:taxi.stage==='leaving'?taxi.passenger:taxi.keys?taxi.via:undefined,extras.flashStarted)
+    audio.shouts(people.fallen)
     if(people.struck&&taxi.dropTip())hud.notify('You hit a pedestrian · no tip for this ride',2600)
     audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)

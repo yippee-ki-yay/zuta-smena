@@ -9,6 +9,7 @@ import { act, activity, type Situation } from './people/gestures'
 import { ShoppingTrip, approach, marketPath } from './people/shopping'
 import type { MarketDoors } from './market-doors'
 import type { MovingShape } from './yielding'
+import type { Fallen } from './audio/bystanders'
 import { Riders, follow } from './people/rider'
 import { Spill } from './people/takeaway'
 import { fling, knock, softMass, sprawl } from './traffic/tumble'
@@ -93,6 +94,8 @@ export class People {
   private serial=0
   /** People the taxi has knocked down since the last call to `impacts`. */
   struck=0
+  /** They and the couriers, for the shouting. */
+  readonly fallen:Fallen[]=[]
   private warm=true
   private pickup?:{x:number,z:number,heading:number}
   private reserved(x:number,z:number){
@@ -401,7 +404,7 @@ export class People {
     }
   }
   impacts(events:readonly Impact[]){
-    this.struck=0
+    this.struck=this.fallen.length=0
     for(const e of events){
       if(typeof e.id!=='string'||e.speed<knock)continue
       const a=this.walkers.find(a=>a.id===e.id)
@@ -413,6 +416,7 @@ export class People {
     const speed=Math.hypot(vx,vz)||1,k=Math.min(1,17/speed),out=(.35+.1*Math.min(speed,17))*1.7*(side<0?-1:1)
     a.fall=fling(a.x,a.y,a.z,a.heading,vx*k-vz/speed*out,vz*k+vx/speed*out)
     this.struck++
+    this.fallen.push({at:a,female:a.appearance.female,seed:a.appearance.seed})
     a.shopping=undefined;a.shopLight=0
     if(a.friend){a.friend.friend=undefined;a.friend=undefined}
     a.crossing=a.stop=false
@@ -629,7 +633,7 @@ export class People {
   update(dt:number,s:VehicleState,cars:FleetCar[],clock:number,horn:boolean,pickup?:{x:number,z:number,heading:number},flash=false){
     this.pickup=pickup
     dt=clamp(dt,0,.095)
-    const deliveries=this.riders.update(cars,dt,s,horn,flash)
+    const deliveries=this.riders.update(cars,dt,s,horn,flash,this.fallen)
     const food=this.spill.update(dt,s,cars,this.city.roads)
     if(this.density<=0){
       this.refresh-=dt

@@ -6,6 +6,7 @@ import { hips, type Thrown } from '../traffic/tumble'
 import { courier, SCOOTER } from '../traffic/kinds'
 import { Bone, Fabric } from './model'
 import type { Look, Figure } from './ensemble'
+import type { Fallen } from '../audio/bystanders'
 
 export interface Ride {
   motor:boolean
@@ -67,7 +68,7 @@ export class Riders {
     this.poses=new WeakMap()
     this.visible.length=0
   }
-  update(cars:readonly FleetCar[],dt:number,eye:XZ&{heading?:number},horn:boolean,flash=false){
+  update(cars:readonly FleetCar[],dt:number,eye:XZ&{heading?:number},horn:boolean,flash=false,fallen?:Fallen[]){
     this.visible.length=0
     for(const car of cars){
       if(!courier(car.type)||car.parked)continue
@@ -84,6 +85,7 @@ export class Riders {
       const r=a.delivery!
       if(car.fall){
         const t=car.fall.rider
+        if(r.thrown!==t)fallen?.push({at:a,female:a.appearance.female,seed:a.appearance.seed})
         r.thrown=t;r.machine=car
         follow(a,t,dt,eye)
         r.pitch=t.pitch;r.roll=0
