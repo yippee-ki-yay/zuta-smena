@@ -3,6 +3,7 @@ import type { YugoState } from './yugo'
 import type { Switchgear } from './driver/switchgear'
 import { Wristwatch } from './driver/watch'
 import type { ConsoleLamp } from './driver/interior'
+import { dressDriver } from './driver/coachwork'
 import { Smoking } from './driver/smoking'
 import { Exhale } from './driver/exhale'
 import { DriverPosture } from './driver/posture'
@@ -310,7 +311,9 @@ export class Driver {
   ) {
     this.posture = new DriverPosture(body)
     this.light = new DriverLight(lamp)
+    body.material.map = assets.portrait
     body.material.onBeforeCompile = shader => this.light.illuminate(shader)
+    dressDriver(body.material)
     const material = skin(this.light)
     material.map = assets.forearms
     const { figure } = this

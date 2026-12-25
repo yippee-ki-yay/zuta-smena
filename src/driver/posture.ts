@@ -37,10 +37,9 @@ export class DriverPosture {
       for (let j = 0; j < position.count; j++) {
         p.fromBufferAttribute(position, j)
         n.fromBufferAttribute(normal, j)
-        // The towel and chin overlap in height. The second UV component
-        // keeps the chin rigid and lets only the upper neck follow the turn.
-        const neckSkin = regions.getX(j) < .01
-        const head = regions.getY(j) > .5 ? 1 : neckSkin ? smooth(p.y, .984, 1.035) : 0
+        // scripts/yugo_driver.py weighs how far each vertex follows the turn:
+        // the chin all the way, the neck less and less, the towel not at all.
+        const head = regions.getY(j)
         d.subVectors(p, centre).applyQuaternion(rotation).add(centre).sub(p).multiplyScalar(head)
         if (id === 0) {
           const chest = smooth(p.y, 0.635, 0.866) * (1 - head)

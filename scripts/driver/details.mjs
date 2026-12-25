@@ -40,7 +40,7 @@ try {
         render = i >= steps - 3
         g.tick(1 / 30)
       }
-      const canvas = w.digits.map.image
+      const canvas = w.dial.map.image
       const buffer = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
       let hash = 0
       for (const v of buffer) hash = Math.imul(hash ^ v, 16777619)
@@ -50,9 +50,8 @@ try {
         minute: a.minuteOfDay,
         hash,
         seconds: w.last,
-        uploads: w.digits.map.version,
-        crystal: w.printed.map.version,
-        emission: w.digits.emissiveIntensity,
+        uploads: w.dial.map.version,
+        emission: w.dial.emissiveIntensity,
         atlas: [map.image.width, map.image.height],
         visible: c.mesh.visible,
         smoke: c.plume.mesh.visible,
@@ -80,7 +79,6 @@ try {
   assert.notEqual(tick.hash, still.hash)
   assert.notEqual(initial.heat, still.heat)
   assert.equal(tick.uploads, initial.uploads + 1)
-  assert.equal(tick.crystal, initial.crystal)
   const minute = await take(1770)
   assert.equal(minute.hud, '22:01')
   assert.equal(minute.uploads, initial.uploads + 60)
@@ -98,7 +96,7 @@ try {
   assert.equal((await take(18, 'time')).hud, '22:00')
   assert.deepEqual(errors, [])
   console.log(
-    'Passed clock, one LCD upload per second, pause, two cameras, reduced motion, all three lighting presets.'
+    'Passed clock, one dial upload per second, pause, two cameras, reduced motion, all three lighting presets.'
   )
 } finally {
   await browser.close()

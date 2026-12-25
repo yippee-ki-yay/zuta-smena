@@ -88,7 +88,7 @@ test('both forearms follow the fingers and keep the seam shut when switching vie
   texture.dispose()
 })
 
-test('the digital watch has a crystal, separate metal case and a bracelet wrapping the wrist', () => {
+test('the watch has a dial, separate metal case and a bracelet wrapping the wrist', () => {
   const pieces = [caseGeometry(), strapGeometry(), faceGeometry()]
   for (const g of pieces) {
     g.computeBoundingBox()
@@ -166,7 +166,7 @@ test('the wristwatch stays registered to the same patch of skin through a horn p
   const limb = new Limb(
     -1,
     new T.Group(),
-    { geometry: hands, forearms: new T.Texture() },
+    { geometry: hands, forearms: new T.Texture(), portrait: new T.Texture() },
     new T.MeshStandardMaterial(),
     new DriverLight(new ConsoleLamp())
   )

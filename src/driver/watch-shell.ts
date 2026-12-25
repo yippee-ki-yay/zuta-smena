@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-// A168WA. Draw in millimetres, +X across the dial, +Z towards six.
+// A round steel watch. Draw in millimetres, +X across the dial, +Z towards six.
 // In arm space twelve points to +X, three towards the hand at +Z.
 type P = [number, number, number]
 const { cos, sin, PI, hypot } = Math
@@ -41,32 +41,30 @@ class Metal {
   }
 }
 
-function outline(w: number, h: number, y: number): P[] {
-  const corner = [
-    [0.59, -1],
-    [0.675, -0.994],
-    [0.73, -0.962],
-    [0.775, -0.909],
-    [0.9, -0.691],
-    [0.963, -0.536],
-    [0.985, -0.441],
-    [1, -0.251],
-  ]
-  const right = corner.concat([...corner].reverse().map(([u, v]) => [u, -v]))
-  return right.concat([...right].reverse().map(([u, v]) => [-u, v])).map(([u, v]) => [u * w, y, v * h])
-}
+const round = 56
+/** Clockwise from twelve, seen from above. */
+const circle = (r: number, y: number) =>
+  Array.from({ length: round }, (_, i): P => {
+    const a = (2 * PI * i) / round
+    return [r * sin(a), y, -r * cos(a)]
+  })
 
+/** Dial and crystal in one, slightly domed. */
 export function faceGeometry() {
-  const edge = outline(14.77, 12.82, 9.59)
-  const g = new T.BufferGeometry(),
-    index: number[] = [],
+  const radius = 14.3
+  const p: number[] = [],
     uv: number[] = [],
-    p: number[] = []
-  for (const [x, y, z] of [[0, 9.59, 0], ...edge]) {
+    index: number[] = []
+  for (const [x, y, z] of [[0, 9.58, 0], ...circle(radius * 0.6, 9.5), ...circle(radius, 9.24)]) {
     p.push(...point([x, y, z]))
-    uv.push(0.5 + x / 29.54, 0.5 - z / 25.64)
+    uv.push(0.5 + x / (2 * radius), 0.5 - z / (2 * radius))
   }
-  for (let i = 0; i < edge.length; i++) index.push(0, ((i + 1) % edge.length) + 1, i + 1)
+  for (let i = 0; i < round; i++) {
+    const a = i + 1,
+      b = ((i + 1) % round) + 1
+    index.push(0, b, a, a, b, a + round, b, b + round, a + round)
+  }
+  const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(index)
@@ -90,25 +88,28 @@ function button(m: Metal, side: number, y: number, z: number, profile: number[][
 
 export function caseGeometry() {
   const m = new Metal()
-  let lower = outline(12.46, 11.64, 0.02)
+  let lower = circle(12, 0.02)
   // The pressed backplate sits against the skin under the movement.
   for (let i = 0; i < lower.length / 2 - 1; i++) {
     m.quad(lower[i], lower[i + 1], lower[lower.length - 2 - i], lower[lower.length - i - 1], steel)
   }
-  for (const [w, h, y, c] of [
-    [13.47, 12.03, 0.49, steel],
-    [13.72, 12.46, 0.73, shade],
-    [15.56, 13.33, 0.85, 0xafb5bd],
-    [16.44, 13.92, 1.43, steel],
-    [16.94, 14.24, 2.23, polished],
-    [16.94, 14.24, 6.87, 0xc9cbd0],
-    [15.9, 13.68, 8.86, polished],
-    [15.66, 13.42, 9.17, steel],
-    [15.08, 13.04, 9.27, 0xf6f7f7],
-    [14.88, 12.96, 9.42, 0x24262a],
-    [14.71, 12.76, 9.6, 0x161c24],
+  for (const [r, y, c] of [
+    [14.4, 0.49, steel],
+    [14.7, 0.73, shade],
+    [15.9, 0.85, 0xafb5bd],
+    [16.6, 1.43, steel],
+    [16.9, 2.23, polished],
+    [16.9, 6.1, 0xc9cbd0],
+    [16.4, 6.7, polished],
+    [16, 6.8, shade],
+    [16.2, 7.05, shade],
+    [16.2, 7.5, polished],
+    [15.1, 9.2, polished],
+    [14.7, 9.42, 0xf6f7f7],
+    [14.3, 9.42, steel],
+    [14.15, 9.1, 0x24262a],
   ]) {
-    const upper = outline(w, h, y)
+    const upper = circle(r, y)
     m.band(lower, upper, c)
     lower = upper
   }
@@ -149,25 +150,16 @@ export function caseGeometry() {
         [10.61, 0.55, 0x474d56],
         [10.67, 0.02, shade],
       ])
-    for (const t of [-1, 1]) {
-      const active = t < 0 || s > 0
-      button(m, t, 4.38, 5.94 * s, [
-        [15.27, 2.53],
-        [16.65, 2.35, steel],
-        [17.09, 2, polished],
-        [17.15, 1.74, steel],
-        ...(active
-          ? [
-              [17.18, 1.39, 0x373c45],
-              [17.21, 1.12, 0x16181c],
-              [18.55, 1.12, silver],
-              [18.83, 1, polished],
-              [18.83, 0.02, steel],
-            ]
-          : [[17.2, 0.02, silver]]),
-      ])
-    }
   }
+  // Fluted crown at three.
+  button(m, 1, 4.2, 0, [
+    [16.6, 1.6],
+    [17.1, 1.6, shade],
+    [17.1, 2.5, steel],
+    [18.5, 2.4, silver],
+    [18.8, 2, polished],
+    [18.83, 0.02, steel],
+  ])
   return m.mesh()
 }
 
@@ -202,7 +194,7 @@ function link(m: Metal, at: number, l: number, x: number, w: number, color: numb
   const half = l * 0.5,
     r = w * 0.5,
     lip = clasp ? 1.9 : 0.98
-  // Chamfered, slightly crowned folds. Adjacent rows are offset by half a link.
+  // Chamfered, slightly crowned pieces.
   const sections = [
     [-half, 0.34],
     [-half + 0.48, lip - 0.13],
@@ -249,27 +241,17 @@ function link(m: Metal, at: number, l: number, x: number, w: number, color: numb
 
 export function strapGeometry() {
   const m = new Metal(),
-    count = 16
+    count = 11
   const pitch = (length - 10.25) / count
   for (const side of [-1, 1]) {
     const d = (u: number) => (side === 1 ? u : 2 * length - u)
     for (let i = 0; i < count; i++) {
       const dist = pitch * (i + 0.5)
       const w = 10.23 - 2.06 * Math.min(1, dist / 51)
-      for (const j of [-1, 1]) {
-        link(m, d(dist), pitch - 0.145, j * (w + 3.53) * 0.5, w - 3.53, i % 3 === 1 ? 0xccd0d6 : silver)
-      }
-      const end = i === count - 1
-      link(
-        m,
-        d((i + (end ? 0.75 : 1)) * pitch),
-        pitch * (end ? 0.5 : 1) - 0.155,
-        0,
-        6.78,
-        i % 2 ? steel : 0xcacfd4
-      )
+      // Brushed outer pieces on either side of a polished one.
+      for (const j of [-1, 1]) link(m, d(dist), pitch - 0.42, j * (w + 3.6) * 0.5, w - 3.6, 0xb9bec5)
+      link(m, d(dist), pitch - 0.3, 0, 6.9, polished)
     }
-    link(m, d(pitch * 0.23), pitch * 0.52, 0, 6.78, polished)
     // Tube over the spring bar where the first three folds meet the lug.
     button(m, 1, 0.93, side * 18.97, [
       [-9.94, 0.04],

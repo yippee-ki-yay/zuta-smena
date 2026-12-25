@@ -119,7 +119,7 @@ function paint(sign) {
   }
   // Curved fibres follow a slowly changing field. Each has a darker
   // follicle, a soft offset shadow, a thick base and a tapering tip.
-  for (let i = 0; i < 11700; i++) {
+  for (let i = 0; i < 15500; i++) {
     const u = rand(),
       v = rand(),
       t = section(v),
@@ -133,8 +133,8 @@ function paint(sign) {
     const angle = flow + (rand() + rand() - 1) * 0.56 + rand() ** 8 * sign * 0.43
     const curl = (rand() - 0.5) * 1.02 + 0.12 * sin(23 * u + t * 7)
     const length = (25 + rand() * 52) * (0.34 + 0.66 * coverage) * (0.47 + 0.53 * exposure)
-    const width = 0.41 + rand() * 0.342
-    const pigment = (0.17 + rand() * 0.28) * (0.37 + 0.63 * exposure) * (0.4 + 0.6 * coverage)
+    const width = 0.46 + rand() * 0.38
+    const pigment = (0.25 + rand() * 0.36) * (0.37 + 0.63 * exposure) * (0.4 + 0.6 * coverage)
     dab(x, y, width * 2.3, width * 2.3, pigment * 0.33, root)
     let px = x,
       py = y
@@ -292,6 +292,6 @@ for (const sign of [-1, 1]) {
       image.copy(buffer, (2 * (start + y) + (sign > 0 ? 1 : 0)) * w * 3, y * w * 3, (y + 1) * w * 3)
 }
 await sharp(buffer, { raw: { width: w * 2, height: h + 512, channels: 3 } })
-  .webp({ quality: 90, effort: 6, smartSubsample: true })
+  .webp({ quality: 84, effort: 6, smartSubsample: true })
   .toFile(out)
 console.log(out, statSync(out).size, 'bytes')

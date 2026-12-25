@@ -101,48 +101,73 @@ const driverGrade=`
 `
 const driverFinish=`
   if(driverFinishId<.5){
-    roughnessFactor=.59+coatVariation;
-    vec3 face=vAutoP-vec3(-.344,1.048,.147);
-    float cheeks=smoothstep(-.076,-.043,face.y)*(1.-smoothstep(.004,.041,face.y));
-    float jaw=cheeks*(1.-smoothstep(-.05,.005,face.z));
-    float beard=jaw*smoothstep(.003,.014,abs(face.y)+.15*abs(face.x));
-    // Very short growth, kept in rest space. Fade to the baked tint when
-    // the individual follicles would no longer resolve in chase view.
-    vec2 cell=vec2(atan(face.x,max(.001,-face.z))*.106,face.y+.07*abs(face.x))*610.;
-    float detail=1.-smoothstep(.42,1.45,length(fwidth(cell)));
-    vec3 seed=fract(vec3(floor(cell).xyx)*vec3(.1031,.103,.0973));
-    seed+=dot(seed,seed.yzx+33.33);
-    vec2 centre=fract((seed.xx+seed.yz)*seed.zy);
-    float follicle=length((fract(cell)-.2-.6*centre)*vec2(1.6,1.));
-    diffuseColor.rgb*=1.-beard*detail*.38*(1.-smoothstep(.07,.36,follicle));
+    // Painted pores, stubble and hair catch less light than bare skin.
+    float bare=smoothstep(.05,.34,driverPaint.r);
+    roughnessFactor=mix(.72,.5,bare)+coatVariation;
   }else if(driverFinishId<1.5){
+    // Belgrade at dusk in the dark green glass.
+    vec2 q=vMapUv*2.-1.;
+    float block=floor(q.x*8.5+3.*step(0.,vAutoP.x+.344));
+    float roof=-.02+.2*fract(sin(block*12.9898)*43758.5453)*step(.25,fract(q.x*8.5));
+    float sky=smoothstep(0.,max(.012,fwidth(q.y)),q.y-roof);
+    vec3 dusk=mix(vec3(.62,.21,.035),vec3(.018,.06,.066),smoothstep(-.02,.62,q.y+.05*sin(q.x*5.+q.y*9.)));
+    diffuseColor.rgb*=mix(vec3(.004,.012,.008),dusk,sky);
     roughnessFactor=.107+coatVariation;
-    metalnessFactor=.18;
-    diffuseColor.rgb*=.58;
+    metalnessFactor=.12;
   }else if(driverFinishId<2.5){
     roughnessFactor=.235+.22*coatVariation;
     metalnessFactor=.73;
   }else if(driverFinishId<3.5){
-    roughnessFactor=.56+coatVariation;
+    roughnessFactor=.8+coatVariation;
   }else if(driverFinishId<4.5){
-    float thread=(vAutoP.x+.006*sin(24.*vAutoP.y))*342.;
-    float rib=cos(6.283185*thread)*(1.-smoothstep(.18,.6,fwidth(thread)));
-    diffuseColor.rgb*=1.+.12*rib;
-    roughnessFactor=.87+coatVariation;
+    // Ribbed knit, gathered into a plain band with a double seam.
+    vec2 q=vMapUv*100.;
+    float rib=q.x/4.6,far=smoothstep(.2,.65,fwidth(rib));
+    float knit=smoothstep(8.5,10.,q.y);
+    float wale=cos(6.283185*rib)*(1.-far)*knit;
+    float seam=1.-smoothstep(.35,.75+fwidth(q.y),min(abs(q.y-8.8),abs(q.y-6.9)));
+    diffuseColor.rgb*=(1.+.2*wale-.07*far*knit)*(1.-.3*seam)*mix(1.06,1.,knit);
+    slope=vec3(0.);
+    normal=autoNormal(normal,vec3(-.42*sin(6.283185*rib)*(1.-far)*knit,0.,0.),-vViewPosition);
+    roughnessFactor=.9;
   }else if(driverFinishId<5.5){
-    // Raised loops in the towel use the existing woven normal atlas.
-    normal=autoNormal(normal,1.6*slope,-vViewPosition);
-    diffuseColor.rgb*=.86+.31*coat.y;
-    roughnessFactor=.93;
+    // Terry loops, two woven stripes and a flat hem.
+    vec2 q=vMapUv*100.;
+    float edge=.35+fwidth(q.y),wobble=.5*sin(q.x*1.9)+.35*sin(q.x*4.3);
+    float h=q.y+wobble;
+    float stripe=smoothstep(-edge,edge,h-19.)*smoothstep(-edge,edge,25.5-h)
+      +smoothstep(-edge,edge,h-32.)*smoothstep(-edge,edge,38.5-h);
+    float pile=smoothstep(3.,5.,q.y)*(1.-.65*stripe);
+    diffuseColor.rgb*=mix(vec3(.026,.124,.138),vec3(.76,.68,.47),stripe)*(.55+.95*coat.y);
+    normal=autoNormal(normal,(1.+2.6*pile)*slope,-vViewPosition);
+    float nap=pow(1.-saturate(abs(dot(normalize(vViewPosition),normal))),2.);
+    diffuseColor.rgb*=1.+1.1*nap*pile;
+    roughnessFactor=.95;
   }
 `
-function dressDriver(mat:T.MeshStandardMaterial){
+/** Skin, glass, gold and cloth of the seated driver. Comes after his cabin light. */
+export function dressDriver(mat:T.MeshStandardMaterial){
   const prepare=mat.onBeforeCompile
   mat.onBeforeCompile=(shader,r)=>{
     prepare.call(mat,shader,r)
     const tag='varying float driverFinishId;\n'
     shader.vertexShader=tag+shader.vertexShader
-    shader.fragmentShader=tag+shader.fragmentShader
+    // The second set of coordinates finds the painted skin, or measures the cloth.
+    shader.fragmentShader=tag+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 driverPaint=texture2D(map,vMapUv).rgb;
+      if(driverFinishId<.5)diffuseColor.rgb*=driverPaint;
+    `).replace('#include <opaque_fragment>',`
+      if(driverFinishId<.5){
+        outgoingLight-=.7*(1.-smoothstep(.05,.34,driverPaint.r))*totalSpecular;
+        // The same warmth under the skin as on the arms.
+        float rim=pow(1.-saturate(abs(dot(normalize(vViewPosition),normal))),3.);
+        outgoingLight+=totalDiffuse*(vec3(.061,.025,.014)+rim*vec3(.205,.072,.038));
+      }
+      // The coating on the lenses holds the reflected sky back.
+      if(driverFinishId>.5&&driverFinishId<1.5)outgoingLight-=.8*totalSpecular;
+      if(driverFinishId>2.5&&driverFinishId<3.5)outgoingLight-=.7*totalSpecular;
+      #include <opaque_fragment>
+    `)
   }
   coat(mat,'seat',{coord:'driverFinishId=uv.x*8.;',selector:driverGrade,finish:driverFinish})
 }
@@ -234,8 +259,6 @@ export function dressCoachwork(parts:Iterable<Part>,shape:Shape=yugo){
       coat(mat,'prism',{wet:true,finish:other?name==='Headlamps'?own.headlights:own.rear:name==='Headlamps'?headlights:rear})
     }else if(name==='TaxiLamp'){
       coat(mat,'frosted',{wet:true,finish:other?own.diffuser:diffuser,...fit})
-    }else if(name==='Driver'){
-      dressDriver(mat)
     }else if(name==='Key'){
       coat(mat,'metal',{
         selector:`diffuseColor.g<.15?${vehicleLayer('vinyl')}:uVehicleGrade`,

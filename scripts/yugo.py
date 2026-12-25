@@ -1267,7 +1267,7 @@ def oval(part, c, profiles, cols, n=14):
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from yugo_driver import DriverModel
-occupant=DriverModel(driver,rider,tube,rgb,shade)
+occupant=DriverModel(driver,rider,OUT)
 occupant.sculpt()
 for s in [-1,1]:
     # The visible forearms and articulated hands are attached by src/driver.ts.

@@ -20,6 +20,8 @@ import {
 export interface DriverAssets {
   geometry: T.BufferGeometry
   forearms: T.Texture
+  /** Painted skin of the seated body, for views from outside. */
+  portrait: T.Texture
 }
 export async function loadHands(): Promise<DriverAssets> {
   const [res, forearms] = await Promise.all([
@@ -29,11 +31,19 @@ export async function loadHands(): Promise<DriverAssets> {
   fit(forearms, 1024)
   forearms.colorSpace = T.SRGBColorSpace
   forearms.anisotropy = 6
+  // Nobody sees the face before the camera leaves the cabin. Do not wait for it.
+  const portrait = new T.TextureLoader().load(import.meta.env.BASE_URL + 'yugo/driver.webp', map => fit(map, 1024))
+  portrait.colorSpace = T.SRGBColorSpace
+  portrait.flipY = false
+  portrait.wrapS = T.RepeatWrapping
+  portrait.anisotropy = 4
+  portrait.channel = 1
   if (!res.ok) {
     forearms.dispose()
+    portrait.dispose()
     throw new Error('Driver model missing')
   }
-  return { geometry: decodeHandModel(new Uint8Array(await res.arrayBuffer())), forearms }
+  return { geometry: decodeHandModel(new Uint8Array(await res.arrayBuffer())), forearms, portrait }
 }
 
 // Shared control topology, signed 10 µm coordinates for nine poses, then
