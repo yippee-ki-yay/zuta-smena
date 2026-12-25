@@ -45,7 +45,7 @@ try{
   await page.mouse.wheel(0,-200);await wait(300)
   assert.equal(await volume(),old+4)
   await wait(1100)
-  await click(484,285,'Open')
+  await click(484,285,'Radio ·')
   await page.locator('#receiver').waitFor({state:'visible'})
   await save('receiver')
   await page.keyboard.press('KeyV')

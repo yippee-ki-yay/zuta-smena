@@ -84,7 +84,7 @@ try{
     assert.equal(await read('rx-title'),'Gagarinovo kolo')
     await press('BracketLeft')
     await playing('folk')
-    assert.equal(await read('rx-title'),'Povratak u varoš')
+    assert.equal(await read('rx-title'),'Harmonikaš ćuti')
     await press('BracketRight')
     await playing('kolo')
     await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.14})
@@ -98,8 +98,8 @@ try{
     await playing('ballad')
     await shot('radio-narodna')
     // Every song on the two newer stations has to load and wrap back to the first.
-    for(const [band,songs] of [['turbo',['Dok grad spava','Nedostupan','Kraljica splava','Lažno ime','Razglednica s mora']],
-      ['rap',['Između blokova','Poternica','Čist posao','Treća smena','Dva brata']]]){
+    for(const [band,songs] of [['turbo',['Dok grad spava','Nedostupan','Kraljica splava','Lažno ime','Razglednica s mora','Tetovaža','Sve na crveno']],
+      ['rap',['Između blokova','Poternica','Čist posao','Treća smena','Dva brata','Baka sa prozora','Po propisima']]]){
       await click('rx-'+band)
       for(const song of [...songs,songs[0]]){
         assert.equal(await read('rx-title'),song)

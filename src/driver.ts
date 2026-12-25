@@ -367,7 +367,8 @@ export class Driver {
     const arc = Math.sin(reach * Math.PI)
     // Come round the near edge of the handset, below the glass.
     hand.position.z += 0.1 * arc
-    hand.position.x -= 0.05 * arc
+    // Swing left only once the fingers are back from the rim.
+    hand.position.x -= 0.05 * arc * blend(reach, 0, 0.4)
     hand.position.y -= 0.05 * arc
     hand.quaternion.slerp(this.tapOrientation, reach)
     const shape = blend(reach, 0, 0.83)
