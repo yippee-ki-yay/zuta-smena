@@ -528,7 +528,7 @@ export class Palette {
       cracked:{value:t.asphalt_04_diff},repairs:{value:t.asphalt_surface},citySurface:{value:t.citySurface}}
   }
   async load(onTexture?:(fraction:number)=>void){
-    const list=['leaves','clay_roof_tiles_02_diff',
+    const list=['leaves','novi-leaves','clay_roof_tiles_02_diff',
       'concrete_wall_004_diff','clean_asphalt_diff','asphalt_04_diff','concrete_pavement_02_diff','leafy_grass_diff',
       'bark_platanus_diff','leaf_surface','bark_surface','asphalt_surface','citySurface','facadeColor']
     const loader=new T.TextureLoader()

@@ -111,3 +111,17 @@ export function shrubs(foliage:T.Material){
   }
   return instanced('Street tree • understory shrubs',b,foliage)
 }
+
+// A plain square cut in the paving of Novi Beograd: a flush concrete rim
+// around trodden soil, without any ironwork.
+export function soil(mat:Palette){
+  const b=new Builder()
+  const at=(i:number,r:number,y:number):P=>[i===0||i===3?-r:r,y,i<2?-r:r]
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4
+    b.quad(at(i,.74,-.1),at(i,.74,.036),at(j,.74,.036),at(j,.74,-.1),0x9a958a,2)
+    b.quad(at(i,.74,.036),at(i,.64,.036),at(j,.64,.036),at(j,.74,.036),0xaaa598,2)
+    b.tri([0,.052,0],at(j,.64,.02),at(i,.64,.02),0x54452f,0,UP)
+  }
+  return instanced('Novi Beograd • open soil around a street tree',b,mat.streets)
+}

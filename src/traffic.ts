@@ -11,6 +11,7 @@ import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficRep
 import {transitLanes} from './markings'
 import {lightPhase,stopLine} from './pavement'
 import {taxiParkingReserved} from './taxi/stops'
+import {withParked} from './novi/props-lots'
 import type {Collider,Impact,VehicleState} from './physics'
 import type {City} from './city'
 export type {TrafficSignals,TrafficReply,TrafficHonk} from './traffic/drivers'
@@ -893,7 +894,7 @@ export class Traffic {
       })
       if(this.density>0)this.spawn(s)
     }
-    this.fleet.update(this.cars,night,s)
+    this.fleet.update(withParked(this.cars,this.city,s.x,s.z),night,s)
     return reply
   }
 }

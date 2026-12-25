@@ -123,3 +123,7 @@ Run `node scripts/render/city.mjs http://127.0.0.1:5173/ 1` against the local de
 ## Landmark finishes
 
 `public/textures/finish` holds ten 512 px tiling images for roofs, awnings, paving, planting and shop windows of the newer landmarks. `node scripts/landmarks/finishes.mjs` computes all of them without source photographs. See [landmarks/finishes.md](landmarks/finishes.md).
+
+## Novi Beograd
+
+`novi1.webp` to `novi3.webp` and `novi-surfaces.webp` hold the facades of the bloks, computed by `scripts/novi/facades.mjs`. `novi-leaves.webp` holds leaves and bark, drawn by `scripts/novi/leaves.mjs`. No photograph is used. See [novi/README.md](novi/README.md).

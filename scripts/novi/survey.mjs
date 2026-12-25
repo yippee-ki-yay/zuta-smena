@@ -18,8 +18,9 @@ function simplify(p,slack){
   }
   return far<=slack?[a,b]:[...simplify(p.slice(0,at+1),slack).slice(0,-1),...simplify(p.slice(at),slack)]
 }
-// Works yards, depots and open building land. Everything else is lawn.
-const yards=new Set(['35','40','41','42','43','51','52','53','54','58','66','67','68','69'])
+// Works yards and depots. Everything else is lawn, meadows waiting to be
+// built on included.
+const yards=new Set(['35','51','52','53','54','58'])
 const latin={а:'a',б:'b',ц:'c'}
 const bloks=[]
 for(const [,p,,t] of rows){

@@ -17,6 +17,7 @@ import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
 import {Breakables,type Car,type Fixture,type Part} from './breakables'
 import {enamel} from './city-surfaces'
+import {noviProps} from './novi/props'
 const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
 const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
 type Litter={id:string;motionId:number;x:number;y:number;z:number;vx:number;vz:number;spin:number;a:number;tip:number;fall:number;idle:number}
@@ -419,6 +420,9 @@ export class StreetLife {
     }
     const root=new T.Group()
     root.name='Streetscape'
+    noviProps(block,this.city,root,{solid:m,begin,box:(x,y,z,a,w,l,h,mass)=>breaks(box(x,y,z,a,w,l,h),mass),
+      post:(x,y,z)=>{begin();signpost(m,x,y,z,.84,.069);breaks(pole(x,y,z,.84,.08),38)},
+      lamp:(x,y,z,reach)=>block.lamps.push({x,y,z,warm:true,reach})})
     const solid=addBatch(root,m.finish(),this.city.palette.streets,true)
     let print:T.Mesh|undefined,loosePrint:T.Material|undefined
     if(labels.size){

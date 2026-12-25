@@ -10,9 +10,12 @@ import {random,rings,type RawBuilding} from '../geo'
 // In the control map red is paving and green is contact shade. On these
 // tiles blue adds two more finishes, see the ground shader in materials.ts:
 export const LAWN='#0df000',ASPHALT='#ffe85c',TRACK='#4ae424',SLABS='#fff700'
-const COURT=['#ffee74','#ffee74','#ffee8c','#0df800','#ffee8c']
+// Playgrounds are lawn here: src/novi/props.ts lays the soft floor on top.
+const COURT=['#ffee74','#ffee74','#ffee8c','#0df800','#0df000']
 type Ctx=OffscreenCanvasRenderingContext2D
 export const isNovi=(ox:number)=>ox+512<=noviEast
+/** Zemun, on the same side of the river, keeps its paved yards. */
+export const hasBloks=(ox:number,oz:number)=>bloksIn(ox,oz).length>0
 
 function outline(ctx:Ctx,ring:number[],ox:number,oz:number){
   ctx.beginPath()

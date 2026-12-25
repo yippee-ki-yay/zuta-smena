@@ -1,10 +1,14 @@
 import {apron} from './apron'
 import * as T from 'three'
 import {lampHeader} from './lighting'
-import {fallenLeaves,grate,groundPlants,shrubs} from './tree-beds'
+import {fallenLeaves,grate,groundPlants,shrubs,soil} from './tree-beds'
+import {isNovi} from './novi/ground'
+import {plantNovi} from './novi/trees'
+import {NoviGrove,type Plant} from './novi/trees-mesh'
 import {taxiParkingReserved} from './taxi/stops'
 import {customGarden,customTrees} from './landmarks/streets'
 import {noviClear} from './landmarks/novi.sites'
+import {noviEastView} from './landmarks/novi-east.sites'
 import {clearGarden} from './gardens'
 import {isMouth} from './spans/portals'
 import {Builder,add,sub,mul,unit,type P} from './mesh'
@@ -12,8 +16,8 @@ import {geometry,type Palette} from './materials'
 import {random,clamp,CURB,onSeg,d2Seg, type Roads} from './geo'
 import type {Block, City} from './city'
 
-type Bed='round'|'grate'|'grass'|'shrub'
-type Tree={x:number;y:number;z:number;h:number;w:number;kind:number;tint:number;turn:number;pit?:boolean;bed?:Bed|'none';angle?:number;bedScale?:number}
+type Bed='round'|'grate'|'grass'|'shrub'|'soil'
+type Tree={x:number;y:number;z:number;h:number;w:number;kind:number;tint:number;turn:number;pit?:boolean;bed?:Bed|'none';angle?:number;bedScale?:number}&Partial<Plant>
 function branchPlant(kind:number,level:number){
   const branches=new Builder(),leaves=new Builder()
   const rng=random(7198+kind*450)
@@ -100,14 +104,15 @@ function branchPlant(kind:number,level:number){
   return [geometry(branches.finish()),geometry(leaves.finish())]
 }
 
-export function plantBlock(block:Block,roads:Roads,tram?:City['trams']){
+export function plantBlock(block:Block,roads:Roads,tram?:City['trams']):Tree[]{
+  if(isNovi(block.ox))return plantNovi(block,roads,tram)
   const {ox,oz}=block
   const list:Tree[]=[],taken=new Set<number>()
   const rng=random(751+ox*389+oz*37)
   const plant=(x:number,z:number,h:number,street=false)=>{
     if(x<ox||x>=ox+512||z<oz||z>=oz+512)return
     const idx=Math.floor(x/4)*100000+Math.floor(z/4)
-    if(taken.has(idx)||apron(x,z,.46)||isMouth(x,z)||clearGarden(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z))return
+    if(taken.has(idx)||apron(x,z,.46)||isMouth(x,z)||clearGarden(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||noviEastView(x,z))return
     const u=(x-317)*.73+(z+187)*.68,v=(z+187)*.73-(x-317)*.68
     if(u>-10&&u<190&&v>-42&&v<4.7)return
     const sample=block.sample(x,z)
@@ -358,8 +363,10 @@ export class Grove{
   private beds:Record<Bed,T.InstancedMesh>
   private up=new T.Vector3(0,1,0)
   private slope=new T.Vector3()
+  private novi:NoviGrove
   root=new T.Group()
   constructor(mat:Palette){
+    this.novi=new NoviGrove(mat)
     const bark=vegetation(mat,false),frond=vegetation(mat,true)
     for(let kind=0;kind<3;kind++)for(let level=0;level<3;level++){
       branchPlant(kind,level).forEach((geometry,i)=>{
@@ -370,14 +377,15 @@ export class Grove{
         this.root.add(mesh);this.meshes.push(mesh)
       })
     }
-    this.beds={round:treePits(mat),grate:grate(mat),grass:groundPlants(mat),shrub:shrubs(frond)}
+    this.beds={round:treePits(mat),grate:grate(mat),grass:groundPlants(mat),shrub:shrubs(frond),soil:soil(mat)}
     this.shade.count=this.beds.round.count=0
-    this.root.add(this.shade,...Object.values(this.beds))
+    this.root.add(this.shade,...Object.values(this.beds),this.novi.root)
   }
   update(city:City,x:number,z:number){
     if(Math.abs(this.x-x)+Math.abs(this.z-z)<6&&this.n===city.tiles.size)return
     this.x=x;this.z=z;this.n=city.tiles.size
     for(const m of this.meshes)m.count=0
+    this.novi.clear()
     this.shade.count=0
     for(const bed of Object.values(this.beds))bed.count=0
     for(const b of city.tiles.values()){
@@ -389,13 +397,14 @@ export class Grove{
       for(const t of trees){
         const d=(x-t.x)**2+(z-t.z)**2
         if(d>510*510)continue
-        const lod=d<76*76?0:d<178*178?1:2
-        const index=(t.kind*3+lod)*2
         const s=this.body
+        let lod=d<76*76?0:d<178*178?1:2
+        if(t.novi!==undefined)lod=this.novi.put(t as Plant,d)?0:1
+        const index=(t.kind*3+lod)*2
         s.position.set(t.x,t.y,t.z)
         s.scale.set(t.w,t.h,t.w)
         s.rotation.set(0,t.turn,0);s.updateMatrix()
-        for(let j=0;j<2;j++){
+        if(t.novi===undefined)for(let j=0;j<2;j++){
           const mesh=this.meshes[index+j]
           if(mesh.count>=mesh.instanceMatrix.count)continue
           mesh.setMatrixAt(mesh.count,s.matrix)
@@ -422,7 +431,7 @@ export class Grove{
         }
       }
     }
-    for(const m of [...this.meshes,this.shade,...Object.values(this.beds)]){
+    for(const m of [...this.meshes,...this.novi.meshes.flat(),this.shade,...Object.values(this.beds)]){
       m.visible=m.count>0
       const local=m.count
       m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,local*16)

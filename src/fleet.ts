@@ -638,7 +638,8 @@ export class Fleet {
       const car=cars[i], dim=fleetDimensions[car.type]
       if(!dim)continue
       const d=observer?(car.x-observer.x)**2+(car.z-observer.z)**2 : i*100
-      const scale=car.type===4?2.4:1
+      // Rows of cars standing in the blok car parks pass on coarser models.
+      const scale=car.id<-1.99e9?.18:car.type===4?2.4:1
       const level=d<484*scale?0:d<4356*scale?1:2
       const mesh=this.batches[car.type*3+level].mesh
       if(mesh.count>=capacity) continue

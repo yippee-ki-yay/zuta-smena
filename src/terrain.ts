@@ -11,7 +11,7 @@ import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
 import {onBank,steep} from './spans/underpass'
 import {brankovaSteep,onBrankovaBank} from './spans/brankova'
-import {ASPHALT,aprons,isNovi,lawns,playgrounds} from './novi/ground'
+import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,playgrounds} from './novi/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
@@ -93,9 +93,9 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     const plaza=[388,773,448,714,474,693,513,775,493,804,465,821,432,819]
     path(ctx,plaza.map((a,i)=>(a-(i%2?oz:ox))*10));ctx.fill()
   }
-  const novi=isNovi(ox)
+  const novi=isNovi(ox),between=novi&&hasBloks(ox,oz)
   for(const k of [5,2,3,1,4,7,6,8]){
-    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
+    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:novi&&k===5&&between?LAWN:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
     for(const [type,s] of areas){
       if(type!==k)continue
       if(type===8)continue // fountains have their own raised pool geometry
