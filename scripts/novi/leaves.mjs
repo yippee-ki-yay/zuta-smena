@@ -1,12 +1,13 @@
 // Paint the foliage and bark sheet of Novi Beograd's trees. Every leaf is
 // drawn here from curves and a seeded generator; no photograph is involved.
 //   node scripts/novi/leaves.mjs
-// 2048 x 1024, cells of 512: linden, poplar, birch, willow / pine, ash,
-// spruce, and a last cell with a hedge (top) above four barks (bottom).
+// 2048 x 1536, cells of 512: linden, poplar, birch, willow / pine, ash,
+// spruce, a hedge (top) above four barks (bottom) / and for the old city
+// maple, horse chestnut, pagoda tree and four taller strips of bark.
 import sharp from 'sharp'
 import {fileURLToPath} from 'node:url'
 
-const S=512,W=S*4,H=S*2,over=2
+const S=512,W=S*4,H=S*3,over=2
 const out=fileURLToPath(new URL('../../public/textures/novi-leaves.webp',import.meta.url))
 let seed=1
 const rnd=()=>{seed=seed+0x6D2B79F5|0;let a=seed;a=Math.imul(a^a>>>15,a|1);a^=a+Math.imul(a^a>>>7,a|61);return((a^a>>>14)>>>0)/4294967296}
@@ -21,7 +22,12 @@ const shapes={
   oval:'M0 0C-.36 .2 -.36 .62 0 1C.36 .62 .36 .2 0 0Z',
   lance:'M0 0C-.13 .25 -.11 .7 0 1C.11 .7 .13 .25 0 0Z'
 }
+// Five pointed lobes, shared by the maples and the plane.
+shapes.lobed='M0 0C-.06 .1 -.2 .1 -.42 .06L-.36 .2L-.62 .42L-.42 .48L-.44 .72L-.22 .66L-.14 .84L0 1.08L.14 .84L.22 .66L.44 .72L.42 .48L.62 .42L.36 .2L.42 .06C.2 .1 .06 .1 0 0Z'
+shapes.club='M0 0C-.08 .3 -.3 .62 -.2 .84C-.14 .96 -.04 .98 0 1.05C.04 .98 .14 .96 .2 .84C.3 .62 .08 .3 0 0Z'
 const half={
+  lobed:'M0 0C.06 .1 .2 .1 .42 .06L.36 .2L.62 .42L.42 .48L.44 .72L.22 .66L.14 .84L0 1.08Z',
+  club:'M0 0C.08 .3 .3 .62 .2 .84C.14 .96 .04 .98 0 1.05Z',
   heart:'M0 0C.34 -.12 .62 .2 .5 .52C.42 .74 .16 .84 0 1.06Z',
   delta:'M0 0C.3 0 .56 .12 .5 .34C.4 .62 .14 .8 0 1.05Z',
   oval:'M0 0C.36 .2 .36 .62 0 1Z',lance:'M0 0C.13 .25 .11 .7 0 1Z'
@@ -156,10 +162,45 @@ function hedge(){
   }
   return s
 }
+function maple(){
+  // Layers of broad leaves held level, with light between the tufts.
+  return cloud('lobed',tufts(40,50,(x,y)=>x*x+y*y*1.1<.88),1750,22,[38,60,24],[136,158,62],{droop:.55})
+}
+function chestnut(){
+  // Hands of seven leaflets, each one drooping from its stalk.
+  let s=''
+  const hands=[]
+  for(let i=0;i<190;i++){const a=rnd()*6.283,r=Math.sqrt(rnd());hands.push([256+Math.cos(a)*r*204,250+Math.sin(a)*r*200,rnd()])}
+  hands.sort((a,b)=>a[2]-b[2])
+  for(const [x,y] of hands.slice(0,14))s+=twig(256,330,x,y,3.4,'#4d3f31')
+  hands.forEach(([x,y],k)=>{
+    const depth=k/hands.length,dir=1.57+(x-256)/256*-.8+(rnd()-.5)*.8,size=mix(38,50,rnd()),sun=clamp(.78-(y-120)/520+rnd()*.3-.15)
+    for(const j of [-3,3,-2,2,-1,1,0])s+=leaf('club',x,y,dir+j*.44,size*(1-Math.abs(j)*.13),[34,56,22],[120,146,56],sun*mix(.4,1,depth),depth)
+  })
+  return s
+}
+function pagoda(){
+  // The ash spray again, but thin: half of it is sky, as in a locust.
+  let s=''
+  const ribs=[]
+  for(const [cx,cy,rx,ry] of tufts(24,54,(x,y)=>x*x+y*y<.86,.62))for(let i=0;i<9;i++){
+    const a=rnd()*6.283,r=Math.sqrt(rnd());ribs.push([cx+Math.cos(a)*r*rx,cy+Math.sin(a)*r*ry,rnd()])
+  }
+  ribs.sort((a,b)=>a[2]-b[2])
+  for(const [x,y] of ribs.slice(0,22))s+=twig(256,400,x,y,2.4,'#40372c')
+  ribs.forEach(([x,y],k)=>{
+    const depth=k/ribs.length,dir=1.57+(rnd()-.5)*2.6,l=mix(30,46,rnd()),sun=clamp(.75-(y-256)/600+rnd()*.3-.15)
+    const tip=n=>[x+Math.cos(dir)*n*l,y+Math.sin(dir)*n*l+n*n*6],[u,v]=tip(1)
+    s+=twig(x,y,u,v,.9,'rgb(116,122,58)')
+    for(let j=1;j<=6;j++)for(const side of [-1,1]){const [p,q]=tip(j/6.4);s+=leaf('oval',p,q,dir+side*1.1,12*mix(.8,1.1,rnd()),[54,80,32],[150,176,78],sun,depth)}
+  })
+  return s
+}
 const cell=(i,s)=>`<svg x="${i%4*S}" y="${Math.floor(i/4)*S}" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${s}</svg>`
 const cells=[linden,poplar,birch,willow,pine,ash,spruce].map((paint,i)=>{seed=71*i+9;return cell(i,paint())})
 seed=640
 cells.push(`<svg x="${3*S}" y="${S}" width="${S}" height="${S/2}" viewBox="0 0 512 256">${hedge()}</svg>`)
+;[maple,chestnut,pagoda].forEach((paint,i)=>{seed=71*i+913;cells.push(cell(8+i,paint()))})
 const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W*over}" height="${H*over}" viewBox="0 0 ${W} ${H}">${cells.join('')}</svg>`
 const {data}=await sharp(Buffer.from(svg),{unlimited:true}).resize(W,H).ensureAlpha().raw().toBuffer({resolveWithObject:true})
 
@@ -187,9 +228,29 @@ for(let y=0;y<256;y++)for(let x=0;x<512;x++){
   data[k+3]=255
 }
 
+// The old city: peeling plane, black fissured locust, smooth grey maple, and
+// the raw wood of a stake.
+for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+  const strip=x>>7,u=(x&127)/128,v=y/256
+  const fine=noise(u*32,v*60,32),warp=noise(u*3,v*3,3)
+  let c
+  if(strip===0){
+    // Plates of three ages: fresh cream, grey, and old olive brown.
+    const a=noise(u*4+warp,v*2.4,4)*.65+noise(u*9,v*5+warp,9)*.35,b=noise(u*5,v*2.8+9+warp,5)*.6+noise(u*12,v*6+7,12)*.4
+    const old=clamp((b-.55)*12),fresh=clamp((a-.55)*12)
+    c=[0,1,2].map(i=>mix(mix([163,156,136][i],[122,116,98][i],old),[206,200,176][i],fresh)*(.92+.14*fine))
+  }
+  if(strip===1){const ridge=1-Math.abs(2*noise(u*9+.9*warp,v*3.2,9)-1);c=[74,65,56].map(k=>k*(1.25-.85*ridge**3)*(.8+.34*fine))}
+  if(strip===2){const crack=noise(u*14,v*7,14)*.6+noise(u*6,v*22,6)*.4;c=[112,103,92].map(k=>k*(.78+.36*crack)*(.88+.2*fine))}
+  if(strip===3)c=[172,142,100].map(k=>k*(.82+.3*noise(u*24,v*3,24))*(.93+.1*fine))
+  const k=((y+1024)*W+x+3*S)*4
+  for(let i=0;i<3;i++)data[k+i]=clamp(c[i],0,255)
+  data[k+3]=255
+}
+
 // Spread leaf colour under the transparent texels, cell by cell, so mipmaps
 // and filtering never mix in black. A trace of alpha keeps it in the file.
-for(let cy=0;cy<2;cy++)for(let cx=0;cx<4;cx++){
+for(let cy=0;cy<3;cy++)for(let cx=0;cx<4;cx++){
   const x0=cx*S,y0=cy*S,sum=[0,0,0];let n=0
   const color=new Float32Array(S*S*3),known=new Uint8Array(S*S)
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){

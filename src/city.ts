@@ -16,7 +16,10 @@ import {LandmarkLayer} from './landmarks/layer'
 import type {Collider} from './physics'
 import type {TerrainProps} from './terrain'
 import {addSpans} from './spans'
+import {groundPaths} from './city-things/streets'
+import {verges} from './city-trees/rows'
 import {Pavement} from './pavement'
+import {silhouette} from './waterfront/towers'
 
 export class Block{
   root=new T.Group()
@@ -57,7 +60,7 @@ export class Block{
     addBatch(this.root,ground.water,palette.water)
     this.samples=ground.samples;this.props=ground.props
     for(const w of buildings.walls)this.addWall(w)
-    this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w),this.lamps)
+    this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w),this.lamps,this.props.street)
   }
   addWall(w:Collider){
     if(w.kind==='wall')this.walls.insert(w,w.x1,w.z1,w.x2,w.z2,1)
@@ -136,12 +139,13 @@ export class City{
   }
   // Send only lane endpoints, widths and class to the surface worker. A small bleed
   // covers the outer lanes of divided roads on the opposite side of a seam.
-  private wearPaths(job:Request){
+  // With `foot` it sends the footpaths and alleys instead, which no garden wall may close.
+  private wearPaths(job:Request,foot=false){
     const ox=job.tx*TILE,oz=job.tz*TILE,half=TILE*.5
     const paths:number[]=[]
     for(const s of this.roads.grid.within(ox+half,oz+half,half+22)){
       const r=s.road
-      if(s.elevated||r.idx<2||r.lanes<1||s.length<.15)continue
+      if(s.elevated||foot!==r.idx<2||!foot&&r.lanes<1||s.length<.15)continue
       paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes,r.idx,+r.one)
     }
     return new Float32Array(paths)
@@ -151,14 +155,14 @@ export class City{
       const job=this.backlog.shift()!
       if(this.jobs.has(job.key)||this.tiles.has(job.key))continue
       this.jobs.set(job.key,job)
-      const wear=this.wearPaths(job)
-      this.workers.pop()!.postMessage({...job,wear},[wear.buffer])
+      const wear=this.wearPaths(job),foot=this.wearPaths(job,true),streets=groundPaths(this.roads,job.tx*TILE,job.tz*TILE),strips=verges(this.roads,job.tx*TILE,job.tz*TILE)
+      this.workers.pop()!.postMessage({...job,wear,foot,streets,verges:strips},[wear.buffer,foot.buffer,streets.buffer,strips.buffer])
     }
   }
   async skyline(){
     const data=await read<[number,number,number[]][]>('./map/horizon.bg')
     const sectors=new Map<string,Builder>()
-    for(const [id,h,r] of data){
+    for(const [id,h,r] of data.flatMap(([id,h,r])=>silhouette(id)?.map(([m,ring]):[number,number,number[]]=>[id,m*10,ring])??[[id,h,r] as [number,number,number[]]])){
       if(this.exclude.has(id)||r.length<6)continue
       const key=tileAt(r[0],r[1])
       let b=sectors.get(key)

@@ -2,6 +2,8 @@ import * as T from 'three'
 import {Builder,type P,type UV} from './mesh'
 import {enamel} from './city-surfaces'
 import type {Palette} from './materials'
+import {random} from './geo'
+import type {Zone} from './city-things/zones'
 
 const cyrillic:Record<string,string>=Object.fromEntries(Array.from('abcčćdđefghijklmnoprsštu v zž'.replaceAll(' ','')).map((c,i)=>[c,Array.from('абцчћдђефгхијклмнопрсштувзж')[i]]))
 export function cyril(text:string){
@@ -102,6 +104,8 @@ export class Signs {
         c.moveTo(29,36);c.lineTo(36,44);c.stroke()
       }else if(kind==='park'){
         c.fillStyle='#0d4b9a';c.fillRect(0,0,64,64);c.fillStyle='white';c.font='bold 56px Arial';c.fillText('P',32,35)
+      }else if(kind==='taxi'){
+        c.fillStyle='#0d4b9a';c.fillRect(0,0,64,64);c.fillStyle='white';c.fillRect(8,8,48,48);c.fillStyle='#17191c';c.font='bold 21px Arial';c.fillText('TAXI',32,33,44)
       }else if(kind==='none'){
         circ('#fcfff3',31);circ('#ca2021',30);circ('#134582',24)
         c.lineWidth=5;c.strokeStyle='#cf2421';c.beginPath();c.moveTo(13,13);c.lineTo(51,51);c.moveTo(51,13);c.lineTo(13,51);c.stroke()
@@ -120,6 +124,113 @@ export class Signs {
         c.fillStyle='#242226';c.font='bold 31px Arial';c.fillText(kind,32,35,42)
       }
       c.restore()
+    })
+  }
+  /** Draw a print of any shape in its own units; the slot stretches it. */
+  private sheet(label:string,w:number,h:number,draw:(c:Ctx)=>void){
+    return this.slot(label,c=>{c.scale(256/w,64/h);c.textAlign='center';c.textBaseline='middle';draw(c)})
+  }
+  /** One of the two narrow blades of a street corner. */
+  blade(name:string){
+    return this.slot('blade'+name,c=>{
+      c.fillStyle='#1d2a6b';c.fillRect(0,0,256,64);c.strokeStyle='#c9cee2';c.lineWidth=1.6;c.strokeRect(3,4,250,56)
+      c.textAlign='center';c.textBaseline='middle';c.fillStyle='#f4f5f8'
+      // Capitals only at the start of a word, as on the plates.
+      const local=cyril(name).toLowerCase().replace(/(^|\s)\S/g,v=>v.toUpperCase())
+      c.font='600 27px Arial';c.fillText(local,128,22,232);c.font='600 18px Arial';c.fillText(name,128,46,226)
+    })
+  }
+  /** Stop name on the narrow strip at the edge of a shelter roof. */
+  stopName(name:string){
+    return this.sheet('stop'+name,256,32,c=>{
+      c.fillStyle='#1f4fa0';c.fillRect(0,0,256,32);c.fillStyle='#fff'
+      c.font='bold 18px Arial';c.fillText(name,128,17,244)
+    })
+  }
+  bus(){
+    return this.sheet('bus',64,96,c=>{
+      c.fillStyle='#e9edf0';c.fillRect(0,0,64,96);c.fillStyle='#1f4fa0';c.fillRect(1.5,1.5,61,93)
+      c.fillStyle='#f6f7f4';c.fillRect(11,14,42,40)
+      c.fillStyle='#1b1d20';c.beginPath();c.roundRect(15,24,34,19,3);c.fill()
+      for(const x of [22,42]){c.beginPath();c.arc(x,44,3.4,0,7);c.fill()}
+      c.fillStyle='#f6f7f4';for(let i=0;i<5;i++)c.fillRect(17.5+i*6.1,27,4.6,6.5)
+      c.font='bold 12px Arial';c.fillText('BUS',32,71);c.fillRect(14,82,36,1.6)
+    })
+  }
+  timetable(){
+    return this.sheet('timetable',50,78,c=>{
+      c.fillStyle='#f1f0ea';c.fillRect(0,0,50,78);c.fillStyle='#1f4fa0';c.fillRect(0,0,50,9)
+      c.fillStyle='#3c4148'
+      for(let i=0;i<14;i++)for(let j=0;j<6;j++)if((i*7+j*5)%11)c.fillRect(4+j*7.3,13+i*4.4,5,1.7)
+      c.fillStyle='#c23b30';c.fillRect(4,74,30,1.6)
+    })
+  }
+  /** Hatch of a kiosk: shelves of papers and sweets in its own light. */
+  press(){
+    return this.sheet('press',224,124,c=>{
+      c.fillStyle='#17191c';c.fillRect(0,0,224,124)
+      const inks=['#c9402f','#e9e2cd','#2d6f9e','#e2b33c','#4d8d5b','#efece4','#7c4a86','#d9793a']
+      for(let row=0;row<4;row++){
+        c.fillStyle='#fff1cf';c.fillRect(3,3+row*30,218,2)
+        for(let i=0;i<17;i++){
+          const k=(i*5+row*3+(i*row)%4)%8,h=row<2?22:13+(i*7+row)%8
+          c.fillStyle=inks[k];c.fillRect(5+i*12.7,30+row*30-h,11.2,h-1);c.fillStyle=inks[(k+3)%8];c.fillRect(6.4+i*12.7,30+row*30-h*.7,8,h*.24)
+        }
+      }
+    })
+  }
+  fridge(){
+    return this.sheet('fridge',58,136,c=>{
+      c.fillStyle='#2a2d30';c.fillRect(0,0,58,136);c.fillStyle='#cfd9dc';c.fillRect(3,3,52,130)
+      const inks=['#b3262b','#e8892e','#2f7f52','#3b3f44','#d9c23a','#4a86b5']
+      for(let row=0;row<5;row++){
+        c.fillStyle='#8f9a9e';c.fillRect(3,28+row*26,52,1.6)
+        for(let i=0;i<7;i++){c.fillStyle=inks[(row*2+(i>>1))%6];c.fillRect(5+i*7.1,10+row*26,5.6,18);c.fillRect(6.9+i*7.1,6+row*26,1.8,5)}
+      }
+      c.fillStyle='rgba(255,255,255,.18)';c.beginPath();c.moveTo(10,3);c.lineTo(24,3);c.lineTo(4,133);c.lineTo(3,133);c.fill()
+    })
+  }
+  /** Reflecting corner mark of a street container. */
+  stripes(){
+    return this.sheet('stripes',10,42,c=>{
+      c.fillStyle='#ece8df';c.fillRect(0,0,10,42);c.fillStyle='#c4252c'
+      for(let y=-10;y<42;y+=14){c.beginPath();c.moveTo(0,y+10);c.lineTo(10,y);c.lineTo(10,y+7);c.lineTo(0,y+17);c.fill()}
+    })
+  }
+  /** Spray and stickers on bare ground: the paint is all there is. */
+  tag(type:number){
+    return this.sheet('tag'+type,180,90,c=>{
+      const rng=random(type*911+37),ink=['#1c1d22','#e9e7e2','#2b5fa8','#8e2f3f','#1c1d22','#d8d5cd','#3f7a55','#6a3f86'][type]
+      c.strokeStyle=ink;c.lineCap=c.lineJoin='round'
+      if(type%4===3){
+        for(let i=0;i<7;i++){
+          c.fillStyle=['#e8e4da','#d9b33a','#b3322c','#2f5f86','#e8e4da'][i%5];c.save();c.translate(20+rng()*140,14+rng()*62);c.rotate(rng()-.5)
+          c.fillRect(-13,-8,26,16);c.fillStyle='#2a2c30';c.fillRect(-9,-3,18,2.4);c.fillRect(-9,2,12,2);c.restore()
+        }
+        return
+      }
+      // Invented words, every letter thrown at its own angle and size.
+      const word=['KRES','ZOLA','ONE7','','MRAK','TUFO','ŽILE',''][type],fat=type%2===1,w=156/word.length
+      c.lineWidth=fat?13:2.5;c.strokeStyle=fat?'#26282d':ink;c.fillStyle=ink
+      for(const edge of [true,false])for(let i=0;i<word.length;i++){
+        const go=random(type*77+i*13),size=fat?64+go()*14:50+go()*24
+        c.save();c.translate(12+w*(i+.5),46+(go()-.5)*12);c.transform(1,(go()-.5)*.3,-.2-go()*.25,1,0,0);c.font=`${fat?'bold':'italic'} ${size}px ${fat?'Arial Black, Arial':'Chalkduster, Segoe Print, Comic Sans MS, cursive'}`
+        if(edge)c.strokeText(word[i],0,0,w*1.4);else c.fillText(word[i],0,0,w*1.4)
+        c.restore()
+      }
+      if(!fat){c.lineWidth=4;c.beginPath();c.moveTo(14,80);c.quadraticCurveTo(90,66,168,78);c.stroke()}
+    })
+  }
+  /** Tall plate under the P: the zone, its limit and how to pay. */
+  zone(z:Zone){
+    return this.sheet('zone'+z.name+z.color,60,90,c=>{
+      const pale=z.color==='#f2f2ee',ink=pale?'#23262b':'#fff'
+      c.fillStyle=pale?'#23262b':'#f4f3ee';c.fillRect(0,0,60,90);c.fillStyle=z.color;c.fillRect(1.5,1.5,57,87)
+      c.fillStyle=ink;c.font='bold 11.5px Arial';c.fillText(z.name,30,13,52)
+      c.fillRect(6,22,48,1.2)
+      for(const [y,w] of [[29,40],[35,46],[41,34]])c.fillRect(30-w/2,y,w,2.2)
+      c.fillStyle='#f6f5f0';c.fillRect(6,50,48,17);c.fillStyle='#23262b';c.font='bold 11px Arial';c.fillText(z.sms,30,59,44)
+      c.fillStyle=ink;c.fillRect(10,74,40,2.2);c.fillRect(14,80,32,2.2)
     })
   }
   poster(type:number) {

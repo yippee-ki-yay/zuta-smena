@@ -15,49 +15,18 @@ import {noviClear,noviBoxes} from './landmarks/novi.sites'
 import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
 import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
+import {lampPlaces} from './city-trees/lamps'
 import {Breakables,type Car,type Fixture,type Part} from './breakables'
 import {enamel} from './city-surfaces'
 import {noviProps} from './novi/props'
+import {CityThings,atContainers} from './city-things/layout'
+import {cobbles,oldCity,trolley} from './city-things/lists'
 const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
 const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
 type Litter={id:string;motionId:number;x:number;y:number;z:number;vx:number;vz:number;spin:number;a:number;tip:number;fall:number;idle:number}
 function signpost(b:Builder,x:number,y:number,z:number,h:number,rad=.037){
   b.tube([x,y-.07,z],[x,y+h,z],rad,galvanized,6,rad*.94,0,.53)
   b.tube([x,y,z],[x,y+.34,z],rad*1.32,graphite,5,rad*1.17)
-}
-function busstop(m:Builder,labels:Builder,signs:Signs,x:number,y:number,z:number,a:number,name:string){
-  const p=(u:number,h:number,v:number):P=>{const [dx,dz]=right(a,u,v);return [x+dx,y+h,z+dz]}
-  const box=(s:number,h:number,t:number,w:number,H:number,d:number,col:number)=>m.box(...p(s,h,t),w,H,d,col,a)
-  for(const t of [-1.8,1.8]){
-    for(const offset of [.27,1.4])box(offset,1.25,t,.068,2.55,.087,steel)
-    for(const h of [.2,1.15,2.26])box(.82,h,t,1.17,.051,.053,steel)
-  }
-  box(.85,2.55,0,2.05,.18,4.32,0x414e55)
-  box(.85,2.41,0,2.09,.09,4.34,0xb2262b)
-  box(1.36,1.16,0,.07,.078,3.64,steel)
-  box(1.36,2.24,0,.07,.082,3.64,steel)
-  box(1.35,1.24,0,.09,2.51,.072,steel)
-  box(1.09,.49,0,.48,.079,2.82,0x88847e)
-  for(const t of [-1,1])box(1.09,.2,t,.08,.5,.102,steel)
-  box(.81,1.28,-1.83,1.09,1.81,.103,graphite)
-  signQuad(labels,...p(.81,1.28,-1.89),.964,1.68,a,signs.poster(Math.abs(Math.round(x+z))%4))
-  signQuad(labels,...p(.81,1.28,-1.77),.964,1.68,a+Math.PI,signs.poster(Math.abs(Math.round(x+z+1))%4))
-  box(-.28,2.52,0,.14,.57,2.58,0xe6ecea)
-  signQuad(labels,...p(-.36,2.52,0),2.4,.49,a-Math.PI/2,signs.board(name,'bus'))
-  const at=p(-.02,0,3.31)
-  signpost(m,...at,3.2,.058)
-  signQuad(labels,...p(-.02,2.84,3.235),1.22,.42,a,signs.board(name,'bus'))
-}
-function kiosk(m:Builder,labels:Builder,signs:Signs,x:number,y:number,z:number,a:number){
-  const q=(dx:number,h:number,dz:number):P=>{const [u,v]=right(a,dx,dz);return[x+u,y+h,z+v]}
-  m.box(...q(0,1.22,0),1.8,2.63,3.4,0x9e2631,a)
-  m.box(...q(-.02,1.57,0),1.82,1.27,3.42,0x27353b,a)
-  m.box(...q(0,2.54,0),2.13,.23,3.69,0xd12a28,a)
-  m.box(...q(-1.032,1.17,0),.37,.12,2.4,0xd9dcd9,a)
-  for(const t of [-1.65,-.85,.85,1.65])m.box(...q(-.926,1.5,t),.08,1.63,.08,0x9a2724,a)
-  m.box(...q(0,2.25,0),1.98,.37,3.58,0xba2829,a)
-  signQuad(labels,...q(-1,2.26,0),2.35,.37,a-Math.PI/2,signs.board('MOJ KIOSK','notice'))
-  for(const t of [-1,1])signQuad(labels,...q(0,1.32,t*1.72),1.39,1.92,t<0?a:a+Math.PI,signs.poster(t<0?1:2))
 }
 function bench(m:Builder,x:number,y:number,z:number,a:number){
   const pt=(d:number,h:number,t:number):P=>{const [dx,dz]=right(a,d,t);return [x+dx,y+h,z+dz]}
@@ -203,6 +172,11 @@ export class StreetLife {
       slots.add(own(x,z));if(r<3)contact(dark,x,y,z,.56+r*2,.56+r*2)
       return wall
     }
+    const post=(x:number,y:number,z:number,h:number,r:number):Post=>{
+      const wall:Post={kind:'pole',id:prefix+counter+++':bollard',x,y,z,height:h,radius:r}
+      block.addWall(wall)
+      return wall
+    }
     const box=(x:number,y:number,z:number,a:number,w:number,l:number,h:number)=>{
       const wall:Post={kind:'box',id:prefix+counter++,x,y,z,width:w,length:l,height:h,heading:a}
       block.addWall(wall)
@@ -216,12 +190,20 @@ export class StreetLife {
       const parts=[m,labels,dark].map((b,i):Part=>[from[i],b.indices.length-from[i]])
       fixtures.push({wall,parts})
     }
-    const clear=(x:number,z:number,offset:number)=>{
-      if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z))||slots.has(own(x,z)))return false
+    const open=(x:number,z:number,offset:number)=>{
+      if(!inside(x,z)||apron(x,z,.22)||isMouth(x,z)||flowerGarden(x,z)||plazaBeds(x,z)||stationPlaza(x,z)||sivBasin(x,z)||customGarden(x,z)||taxiParkingReserved(x,z)||noviClear(x,z)||this.city.trams?.containsRail(x,z,1.87,yAt(x,z))||[3,4].includes(block.sample(x,z)))return false
       for(const s of roads.grid.at(x,z))if((!s.elevated||!s.road.tunnel&&Math.min(s.ya,s.yb)<yAt(x,z)+10.3)&&d2Seg(s,x,z)<(s.road.width*.5+offset)**2)return false
+      return true
+    }
+    const clear=(x:number,z:number,offset:number)=>{
+      if(slots.has(own(x,z))||!open(x,z,offset))return false
       for(const w of block.walls.at(x,z))if(w.kind!=='wall'&&Math.hypot(w.x-x,w.z-z)<1.2)return false
       return true
     }
+    const things=new CityThings({ox,oz,roads,kit:{solid:m,labels,signs},walls:block.walls,sample:(x,z)=>block.sample(x,z),open,clear,begin,
+      box:(x,y,z,a,w,l,h,mass)=>{const wall=box(x,y,z,a,w,l,h);if(mass)breaks(wall,mass)},
+      post:(x,y,z,h,r,mass,shade=true)=>{const wall=shade?pole(x,y,z,h,r):post(x,y,z,h,r);if(mass)breaks(wall,mass)},
+      light:([x,y,z],warm,reach)=>block.lamps.push({x,y,z,warm,reach})})
     const addBin=(x:number,z:number)=>{
       if(!clear(x,z,.29))return
       const y=yAt(x,z)
@@ -229,7 +211,7 @@ export class StreetLife {
       slots.add(own(x,z))
     }
     for(const w of block.walls.within(ox+256,oz+256,256)){
-      if(w.kind==='pole'&&String(w.id).startsWith('tree'))contact(dark,w.x,w.y,w.z,1.7,1.7)
+      if(w.kind==='pole'&&String(w.id).startsWith('city-tree'))contact(dark,w.x,w.y,w.z,1.7,1.7)
     }
     for(const [x,z,a,w,d,h] of [[262.57,35.7,-.381,43.15,6.53,.66],[220.63,-31.51,-.359,6.7,10.2,.57]]){
       if(inside(x,z))block.addWall({kind:'box',id:'royal:'+x,x,y:yAt(x,z),z,heading:a,width:w,length:d,height:h})
@@ -281,6 +263,7 @@ export class StreetLife {
         signQuad(labels,x+u,y+1.84,z+v,1.02,2.37,2.35,signs.poster(3))
       }
     }
+    things.fountain();things.fences();things.containers()
     // Mapped individual fixtures.
     for(const prop of block.props.street){
       const {x,z,kind,label}=prop
@@ -290,24 +273,13 @@ export class StreetLife {
       const a=q.angle+((x-q.x)*(-q.seg.dz)+(z-q.z)*q.seg.dx<0?Math.PI:0)
       const y=yAt(x,z)
       switch(kind){
-        case 2:lamp(block,m,x,y,z,a,1,8.5);pole(x,y,z,8,.106);break
-        case 3:{
-          const [u,v]=right(a,Math.max(0,q.seg.road.width*.5+.6-q.distance))
-          const xx=x+u,zz=z+v,yy=yAt(xx,zz)
-          busstop(m,labels,signs,xx,yy,zz,a,String(label||'Beograd'))
-          const p=right(a,1.29)
-          box(xx+p[0],yy,zz+p[1],a,.16,3.69,2.6)
-          break
-        }
+        case 2:if(oldCity(x))things.lamp(x,y,z,a,1,8.5,q.seg.road,1);else lamp(block,m,x,y,z,a,1,8.5);pole(x,y,z,8,.106);break
+        case 3:things.stop(x,z,String(label||'Beograd'));break
         case 4:
           begin();bench(m,x,y,z,a+Math.PI*.5);breaks(box(x,y,z,a+Math.PI*.5,1.81,.58,.86),60);break
-        case 5:addBin(x,z);break
+        case 5:if(!oldCity(x)||!atContainers(x,z))addBin(x,z);break
         case 6:begin();signpost(m,x,y,z,.84,.069);breaks(pole(x,y,z,.84,.08),38);break
-        case 8:{
-          const p=right(a,.77)
-          kiosk(m,labels,signs,x+p[0],y,z+p[1],a);box(x+p[0],y,z+p[1],a,1.83,3.44,2.73)
-          break
-        }
+        case 8:things.kiosk(x,z);break
       }
     }
     const segments=roads.grid.within(ox+256,oz+256,270)
@@ -351,7 +323,8 @@ export class StreetLife {
             signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2)
             pole(x,y,z,4.2,.124)
             if(r.name&&r.idx>=4){
-              signQuad(labels,x,y+2.38,z,2.1,.4,a,signs.board(r.name))
+              if(oldCity(x))things.blade(x,y,z,2.5,a-Math.PI/2,r.name)
+              else signQuad(labels,x,y+2.38,z,2.1,.4,a,signs.board(r.name))
             }
           }else if(n.signal&6){
             begin()
@@ -363,35 +336,37 @@ export class StreetLife {
         }
       }
     }
+    things.taxis()
+    if(oldCity(ox+512))things.wires(segments,lampPlaces)
     for(const s of segments){
-      const r=s.road
+      const r=s.road,east=oldCity(s.a.x)
+      things.parking(s)
       if(s.elevated||r.idx<2||r.idx===10||s.length<7)continue
       const major=r.idx>=4
       const rand=random(s.road.id*17+s.i*881)
-      const spacing=major?31:39
-      const first=((s.road.id%spacing)-s.along%spacing+spacing)%spacing
-      for(let d=first;d<s.length;d+=spacing){
-        const side=r.one?1:(Math.floor((s.along+d)/spacing)%2?1:-1)
+      if(!trolley.has(r.id)&&!cobbles.has(r.id))for(const [d,side] of lampPlaces(s)){
         const p=onSeg(s,d/s.length,side*(r.width*.5+1.08))
         if(!clear(p.x,p.z,.32))continue
         const {x,z}=p,y=yAt(x,z),h=major?9.1:7.3
         // Short fixtures mounted to the girders light these lanes.
         if(brankoRoof({x,y,z},2))continue
-        lamp(block,m,x,y,z,s.angle,side,h)
+        const u=rand()
+        if(east)things.lamp(x,y,z,s.angle,side,h,r,u)
+        else lamp(block,m,x,y,z,s.angle,side,h)
         pole(x,y,z,h,.128)
         const heading=side===-1?s.angle+Math.PI:s.angle
-        const u=rand()
-        if(u<.19||r.name==='Trg Nikole Pašića'){
+        if(u<(!east?.19:r.idx>=4?.12:.05)||r.name==='Trg Nikole Pašića'){
           const q=right(heading,0,-.14)
           signQuad(labels,x+q[0],y+2.56,z+q[1],.655,.655,heading,signs.icon(u<.05?String(Math.min(r.limit,90)):r.idx>=4?'none':'park'))
         }
-        if(r.idx>=4&&rand()<.29){
+        if(rand()<.29&&r.idx>=4&&!east){
           const q=right(heading,.54,0)
           signQuad(labels,x+q[0],y+4.94,z+q[1],.91,1.94,heading,signs.poster(r.id%4))
         }
         if(major&&rand()<.35)addBin(x-s.dx*3.6,z-s.dz*3.6)
       }
       if(r.name&&s.a.links.length>=3&&r.idx>=2&&r.idx<7&&s.length>10){
+        if(east){things.corner(s);continue}
         const p=onSeg(s,Math.min(7.7,s.length*.5)/s.length,r.width*.5+1)
         if(clear(p.x,p.z,.28)){
           const y=yAt(p.x,p.z)
@@ -418,6 +393,7 @@ export class StreetLife {
         }
       }
     }
+    if(oldCity(ox+512))things.bollards(segments)
     const root=new T.Group()
     root.name='Streetscape'
     noviProps(block,this.city,root,{solid:m,begin,box:(x,y,z,a,w,l,h,mass)=>breaks(box(x,y,z,a,w,l,h),mass),

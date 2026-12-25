@@ -144,7 +144,7 @@ try{
   assert.deepEqual([...requests],[url.origin])
   assert.ok(primary.some(p=>p.endsWith('yugo45.glb.gz')),'Expected the compressed Yugo')
   assert.equal(primary.filter(p=>p.endsWith('.hdr.gz')).length,2)
-  for(const f of ['fleet/vehicles.bin.gz','hands.yg','forearms.webp','city-surfaces.webp','leaf_surface.webp','bark_surface.webp','asphalt_surface.webp','surfaces.bin.gz']){
+  for(const f of ['fleet/vehicles.bin.gz','hands.yg','forearms.webp','city-surfaces.webp','novi-leaves.webp','asphalt_surface.webp','surfaces.bin.gz']){
     assert.ok(primary.some(p=>p.endsWith(f)),f+' did not load')
   }
 } catch(e){

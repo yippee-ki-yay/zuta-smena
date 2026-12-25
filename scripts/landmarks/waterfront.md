@@ -36,3 +36,21 @@ The ground shader masks the top of the terrain at each shoreline while the water
 Some bridges are split into several mapped ways. The tile generator's endpoint pads created small rings of pavement under midspan joints. Fully submerged closed curb loops now leave the water mask intact. On the Galerija stretch the retaining face is below the public path and the local mesh adds the sloped railing above it. A commercial facade correction in `src/addresses.ts` enables the existing mapped restaurant windows on former warehouse 38575551 at Beton Hala.
 
 On the working extract the QA command inspected 534 water polygons and 41,112 bank sections, including Zemun, Beton Hala and Savska promenada. It found three submerged curb loops, two at Brankov most. Nine probes on each of 357 physical boxes and 98 tree positions cleared the non-elevated road corridors and reserved taxi boarding areas. The minimum sampled road clearance was 1.13 m. Local browser checks covered daylight and evening river approaches, the quayside, plaza, mall and both Bristol elevations. The last two corrections for the submerged loops and restaurant boards were verified against the generated geometry in Node.
+
+## The new quarter, Linijski park and the marina
+
+The towers of Beograd na vodi, the ground between them, Linijski park, the marina and the estate on Dunavski kej are not baked landmarks. They are built with the map tiles by `src/waterfront/` and join the two building batches of each tile, so they add no mesh and no material.
+
+* `plan.json` holds the surveyed shapes. `python scripts/waterfront/survey.py` compiles it from the cached OpenStreetMap extract and `public/map/roads.bg`. Run it again after a new extract or a change of the road graph.
+* `ground.ts` paints the lawns and building plots into the control map of the terrain. The map tags this land as residential, industrial or construction, which elsewhere means paving. Blue near .43 in the control map is bare ground, and red runs from dug earth to a compacted haul road. Plots with a hoarding end behind the footways, so the slabs between fence and kerb stay.
+* `towers.ts` raises the masses. The common builder still makes the street level with its shops, doors and colliders. Every `building:part` with its own number of floors is one mass. Towers mapped as a single outline are cut in `survey.py` where photographs show a step.
+* `designs.ts` describes each tower as a row of strips, a base, a set-back top, a crown, slab edges and terraces. One line per building is enough. Add a family here instead of a mesh.
+* `facades.ts` draws the windows in the wall shader from a table of numbers. The vertex colour is the wall. Face kinds start at 140, after the facade kits of Novi Beograd and the old quarters.
+* `scenery.ts` holds hoardings, concrete frames, cranes, cabins, flower beds, the trails and furniture of the park, the green footbridge, the white ramp, the boats, the coal gantry and the chimney of the heating plant. A place that must stay free of trees is also listed as `OPEN` in `survey.py`.
+* `kej.ts` lists the mansard blocks between the park and the Danube for `src/quarters/looks.ts`.
+
+Railings, soffits and small furniture go to the detail batch, which is only drawn near the car. Slab edges, frames and cranes go to the shell. The distant skyline takes the same masses from `silhouette()`.
+
+The look follows photographs taken between April 2025 and November 2026. These parts are estimates: the footprints and floors of the concrete frames, the positions of cranes, cabins, beds and young trees, the exact line of the gravel walks, the height of the chimney (100 m) and the depth of the balconies. Hoardings carry no lettering. Victoria is shown finished, since no photograph of its present front was found.
+
+`node --import tsx --test tests/waterfront.test.ts` checks that every mass has a design, that fronts are filled, that the triangle count stays within bounds and that frames, cranes, cabins and trees stand clear of one another.

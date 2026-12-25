@@ -1,24 +1,22 @@
 import * as T from 'three'
-import {Builder,UP,add,mul,sub,unit,type P} from './mesh'
+import {Builder,UP,type P} from './mesh'
 import {geometry,type Palette} from './materials'
-import {random} from './geo'
+import {mix,random} from './geo'
 
-// A handful of folded plane-tree leaves caught against the rim. Build these
-// into the bed so they share its draw call and follow the pavement grade.
-export function fallenLeaves(b:Builder,square:boolean){
-  const rng=random(square?754:142)
+// A handful of folded leaves on the bare earth of a pit and caught against
+// its kerb. They share the draw call of the bed and follow its slope.
+function fallenLeaves(b:Builder){
+  const rng=random(754)
   const colors=[0x958044,0x847338,0xb28445,0x826043,0x99753c,0x897749,0x72652c]
-  for(let i=0;i<(square?17:11);i++){
-    const t=(i%3===0?1.24:4.23)+rng()*1.15
-    const r=(square?.688/Math.max(Math.abs(Math.sin(t)),Math.abs(Math.cos(t))):.62)+rng()**2*.47
+  for(let i=0;i<14;i++){
+    const t=rng()*6.283,r=(i%3?.5:.86)*mix(.7,1,rng()),y=i%3?.06:.02
     const yaw=rng()*6.28,w=.048+.039*rng(),color=colors[Math.floor(rng()*colors.length)]
-    const p=(x:number,z:number,y:number):P=>[
+    const p=(x:number,z:number,h:number):P=>[
       r*Math.cos(t)+(x*Math.cos(yaw)-z*Math.sin(yaw))*w,
-      .014+y*w,
+      y+h*w,
       r*Math.sin(t)+(z*Math.cos(yaw)+x*Math.sin(yaw))*w
     ]
-    const points=[p(0,-.7,0),p(-.97,.22,.16),p(-.37,.34,.05),p(-.17,1.16,.24),
-      p(.26,.44,.13),p(.83,.49,.08),p(.45,-.42,0)]
+    const points=[p(0,-.7,0),p(-.97,.22,.16),p(-.17,1.16,.24),p(.83,.49,.08)]
     const center=p(0,.06,.057)
     for(let j=0;j<points.length;j++)b.tri(center,points[j],points[(j+1)%points.length],color,0,UP)
   }
@@ -28,41 +26,6 @@ function instanced(name:string,b:Builder,material:T.Material){
   const mesh=new T.InstancedMesh(geometry(b.finish()),material,1020)
   mesh.name=name;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0
   return mesh
-}
-
-// A quartered iron grate on downtown pavements. Use open slots and a soil
-// inset so the openings remain dark even directly under the headlights.
-export function grate(mat:Palette){
-  const b=new Builder()
-  const iron=0x484944,stone=0x98958b
-  b.box(0,-.079,0,1.272,.176,1.272,0x382a1d,0,3,false,.56)
-  for(let i=0;i<4;i++){
-    const a=i*Math.PI/2
-    const p=(u:number,d:number,y:number):P=>[Math.cos(a)*u-Math.sin(a)*d,y,Math.sin(a)*u+Math.cos(a)*d]
-    const band=(r:number,y:number,v:number,z:number,color:number,kind:number)=>{
-      b.quad(p(-r,r,y),p(r,r,y),p(v,v,z),p(-v,v,z),color,kind,[0,0,1.36,.15],y<0?.46:1)
-    }
-    band(.637,-.144,.637,.037,stone,2)
-    band(.637,.037,.623,.049,0xb5afa4,2)
-    band(.623,.049,.562,.049,0x99988d,2)
-    band(.562,.049,.55,.027,0x615f54,2)
-    band(.55,.035,.512,.035,iron,14)
-    band(.36,.033,.343,.033,iron,14)
-    band(.298,.032,.271,.032,iron,14)
-    band(.271,.032,.271,.008,0x34352f,14)
-    for(let j=-8;j<=8;j++){
-      const u=.061*j
-      const q=Math.max(Math.abs(u),.298),r=.016
-      b.quad(p(u-r,.514,.031),p(u+r,.514,.031),p(u+r,q,.031),p(u-r,q,.031),j%4?iron:0x53544c,14)
-    }
-    b.quad(p(.281,.295,.034),p(.295,.281,.034),p(.551,.534,.034),p(.534,.551,.034),iron,14)
-    for(let j=0;j<7;j++){
-      const r=.185+.091*Math.sin(j*3.81+i),w=.022+.017*Math.cos(j)
-      b.tri(p(-w,r,.011),p(w,r,.012),p(w-.031,r-.05,.021),j%2?0x705135:0x53422a,0,UP)
-    }
-  }
-  fallenLeaves(b,true)
-  return instanced('Street tree • square iron grating',b,mat.streets)
 }
 
 // Three groups of uneven, arching shoots, confined to grass around a trunk.
@@ -91,27 +54,6 @@ export function groundPlants(mat:Palette){
   return instanced('Street tree • grass tufts',b,mat.streets)
 }
 
-export function shrubs(foliage:T.Material){
-  const b=new Builder(),rng=random(1821)
-  for(let i=0;i<3;i++){
-    const a=i*2.1+.37,r=.59+.25*rng()
-    const root:P=[Math.cos(a)*r,0,Math.sin(a)*r]
-    for(let j=0;j<8;j++){
-      const t=j*2.4+i,c=Math.cos(t),s=Math.sin(t)
-      const w=.33+.19*rng(),h=.72*w
-      const center=add(root,[s*.118,.17+.14*rng(),-c*.118])
-      const u:P=[c*w,0,s*w],v:P=[s*h*.58,h*.84,-c*h*.58]
-      const k=b.size,color=[0xe6f3dd,0xb5d699,0xe7da9c][i]
-      for(const [x,y] of [[0,0],[0,1],[1,1],[1,0]]){
-        const p=add(add(center,mul(u,x*2-1)),mul(v,y*2-1))
-        b.vert(p,unit(sub(p,root)),x,y,color,0,y?.94:.37)
-      }
-      b.indices.push(k,k+1,k+2,k,k+2,k+3)
-    }
-  }
-  return instanced('Street tree • understory shrubs',b,foliage)
-}
-
 // A plain square cut in the paving of Novi Beograd: a flush concrete rim
 // around trodden soil, without any ironwork.
 export function soil(mat:Palette){
@@ -124,4 +66,21 @@ export function soil(mat:Palette){
     b.tri([0,.052,0],at(j,.64,.02),at(i,.64,.02),0x54452f,0,UP)
   }
   return instanced('Novi Beograd • open soil around a street tree',b,mat.streets)
+}
+
+// The square bed of the old city: trodden earth with leaf litter inside a low
+// stone kerb. No iron grate was seen in any recent picture of a street.
+export function pit(mat:Palette){
+  const b=new Builder()
+  const at=(i:number,r:number,y:number):P=>[i===0||i===3?-r:r,y,i<2?-r:r]
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4,edge=(r:number,y:number,v:number,h:number,color:number,ao:number)=>
+      b.quad(at(i,r,y),at(i,v,h),at(j,v,h),at(j,r,y),color,2,[0,0,1.4,.12],ao)
+    edge(.7,-.12,.7,.085,0x8a8478,.6)
+    edge(.7,.085,.59,.085,0xa39c8e,1)
+    edge(.59,.085,.585,.02,0x6f695e,.55)
+    b.tri([0,.06,0],at(j,.585,.035),at(i,.585,.035),0x6b5a45,3,UP)
+  }
+  fallenLeaves(b)
+  return instanced('Street tree • earth bed with a stone kerb',b,mat.streets)
 }

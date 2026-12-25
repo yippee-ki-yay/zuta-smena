@@ -5,6 +5,8 @@ import {LINDEN,BROAD,POPLAR,BIRCH,WILLOW,PINE,SPRUCE,HEDGE,BUSH,type Plant} from
 import {customGarden,customTrees} from '../landmarks/streets'
 import {noviClear} from '../landmarks/novi.sites'
 import {noviEastView} from '../landmarks/novi-east.sites'
+import {savaHillsView} from '../landmarks/sava-hills.sites'
+import {oldTownView} from '../landmarks/old-town.sites'
 import {taxiParkingReserved} from '../taxi/stops'
 import {isMouth} from '../spans/portals'
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
@@ -73,7 +75,7 @@ set('40 41 42 43 66',planted,.2,.8)
 const fallback:Planting={mix:common,density:.62,h:.95},woods:Planting={mix:[10,34,38,4,8,5,1,0],density:1.5,h:1.2}
 
 /** Smooth noise of about one swell per `size` metres. */
-function swell(x:number,z:number,size:number,salt:number){
+export function swell(x:number,z:number,size:number,salt:number){
   x/=size;z/=size
   const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,s=u*u*(3-2*u),t=v*v*(3-2*v)
   const at=(a:number,b:number)=>{const n=Math.imul(a*374761393+b*668265263+salt*144269,1274126177);return ((n^n>>>13)>>>0)/4294967296}
@@ -121,10 +123,10 @@ for(const [,,...line] of sites.walls)reserve(line,1.2,(x,z)=>alongLine(line,x,z,
 for(const [,u,v] of sites.spots)reserve([u,v],4,(x,z)=>(x-u)**2+(z-v)**2<16)
 const isReserved=(x:number,z:number)=>!!reserved.get(Math.floor(x/32)*65536+Math.floor(z/32))?.some(test=>test(x,z))
 
-export type NoviTree=Plant&{kind:number;tint:number;pit?:boolean;bed?:'none'|'grass'|'soil';bedScale?:number}
-export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
-  const {ox,oz}=block,list:NoviTree[]=[],rng=random(9041+ox*389+oz*37)
-  const cells=new Map<number,NoviTree[]>()
+export type NoviTree=Plant&{pit?:boolean;bed?:'none'|'grass'|'soil';bedScale?:number}
+/** The checks every stem in the city has to pass, whoever plants it. */
+export function clearing(block:Block,roads:Roads,tram?:City['trams']){
+  const {ox,oz}=block,cells=new Map<number,{x:number;z:number}[]>()
   const lawn=(x:number,z:number)=>{
     if(x<ox||x>=ox+512||z<oz||z>=oz+512)return false
     const p=block.sample(x,z)
@@ -158,17 +160,26 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
       }else if((x-w.x)**2+(z-w.z)**2<(w.kind==='box'?Math.max(w.width,w.length)*.5+.9:w.radius+1.1)**2)return false
     }
     // The longer lists of special places come last.
-    if(isReserved(x,z)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
+    if(isReserved(x,z)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||oldTownView(x,z)||savaHillsView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
     return true
   }
+  const stand=<T extends {x:number;z:number}>(t:T)=>{
+    const key=Math.floor(t.x/8)*65536+Math.floor(t.z/8),cell=cells.get(key)
+    if(cell)cell.push(t);else cells.set(key,[t])
+    return t
+  }
+  return {lawn,lawnAround,free,stand}
+}
+export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
+  const {ox,oz}=block,list:NoviTree[]=[],rng=random(9041+ox*389+oz*37)
+  const {lawn,lawnAround,free,stand}=clearing(block,roads,tram)
   const add=(x:number,z:number,species:number,h:number,w:number,hueAt=rng(),turn=rng()*6.283,sink=0)=>{
     const tone=tints[species],hue=tone[Math.floor(hueAt*tone.length)],light=.9+rng()*.18
-    const t:NoviTree={x,z,y:roads.land.at(x,z)+CURB-sink,h,w,novi:species===PLUM?LINDEN:species,turn,kind:0,tint:0,bed:'none',
+    const t:NoviTree={x,z,y:roads.land.at(x,z)+CURB-sink,h,w,novi:species===PLUM?LINDEN:species,turn,bed:'none',
       hue:[hue[0]*light,hue[1]*light,hue[2]*light]}
     list.push(t)
     if(species===HEDGE||species===BUSH)return
-    const key=Math.floor(x/8)*65536+Math.floor(z/8),cell=cells.get(key)
-    if(cell)cell.push(t);else cells.set(key,[t])
+    stand(t)
     if(block.sample(x,z)===1){t.pit=true;t.bed='soil';t.bedScale=1}
     else if(rng()<.28){t.bed='grass';t.bedScale=.7}
     block.addWall({kind:'pole',id:'novi-tree'+list.length,x,y:t.y,z,radius:clamp(h*(species===POPLAR?.014:.018),.08,.34),height:h*.5})

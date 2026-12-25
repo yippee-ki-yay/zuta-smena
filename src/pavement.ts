@@ -2,6 +2,8 @@ import * as T from 'three'
 import {slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
 import {level} from './spans/decks'
 import {retaining} from './spans/autokomanda'
+import {isStone} from './city-things/lists'
+import {kerbPaint} from './city-things/paint'
 import {drawPothole} from './potholes'
 import {brankovaWall} from './spans/brankova-wall'
 import {pierColliders} from './spans/model'
@@ -70,7 +72,7 @@ function arrow(b:Builder,s:Segment,roads:Roads,d:number,r:number,turn:string){
 }
 function marks(s:Segment,roads:Roads,b:Builder){
   const r=s.road,hw=r.width*.5,spacing=r.width/r.lanes
-  if(r.name==='Trg Slavija'&&r.lanes===5)return
+  if(r.name==='Trg Slavija'&&r.lanes===5||isStone(r.id))return
   const mask=transitLanes[r.id]||0
   if(mask)transitLettering(b,s,roads)
   const a=pad(s.a,s),v=s.length-pad(s.b,s)
@@ -131,7 +133,7 @@ function crosswalk(n:RoadNode,s:Segment,roads:Roads,b:Builder){
 }
 export class Pavement{
   fine=new T.Group()
-  constructor(parent:T.Object3D,ox:number,oz:number,roads:Roads,mat:Palette,collide:(w:Collider)=>void,lamps:Lamp[]=[]){
+  constructor(parent:T.Object3D,ox:number,oz:number,roads:Roads,mat:Palette,collide:(w:Collider)=>void,lamps:Lamp[]=[],stops:readonly {kind:number;x:number;z:number}[]=[]){
     const marksMesh=new Builder(),bridge=new Builder(),rail=new Builder(),skin=new Builder(),light=new Builder(),fast=new Builder()
     const inside=(a:XZ)=>a.x>=ox&&a.z>=oz&&a.x<ox+512&&a.z<oz+512
     for(const s of roads.grid.within(ox+256,oz+256,278)){
@@ -144,6 +146,7 @@ export class Pavement{
     }
     overpasses(ox,oz,roads,fast,rail,lamps,collide)
     for(const hole of roads.potholes?.within(ox+256,oz+256,257)??[])if(inside(hole))drawPothole(marksMesh,hole,roads)
+    kerbPaint(marksMesh,roads,stops,ox,oz)
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
     if(ox===512&&(oz===1536||oz===2048))retaining(roads,ox,oz,bridge,rail,collide)
     if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)

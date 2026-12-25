@@ -7,28 +7,30 @@ import type {Palette} from './materials'
 // Layer order matches scripts/city-surfaces.mjs.
 export async function citySurfaces(){
   const loader=new T.ImageLoader()
-  const [image,novi]=await Promise.all(['city-surfaces','novi-surfaces'].map(n=>loader.loadAsync('./textures/'+n+'.webp')))
+  const [image,...strips]=await Promise.all(['city-surfaces','novi-surfaces','quarter-surfaces'].map(n=>loader.loadAsync('./textures/'+n+'.webp')))
   const {width,height}=image
   if(width!==512||height!==16*width)throw Error('Invalid city surface maps')
   const canvas=new OffscreenCanvas(width,height)
   const ctx=canvas.getContext('2d',{willReadFrequently:true})!
   ctx.drawImage(image,0,0)
   const data=ctx.getImageData(0,0,width,height).data
-  // The Novi Beograd strip holds a relief layer and a mask for each sheet.
+  // A strip from either bank holds a relief layer and a mask for each sheet.
   // The mask travels in alpha: 0 fixed colour, .5 building tint, 1 window.
-  const layer=width*width*4,sheets=novi.height/width/2
-  if(novi.width!==width||sheets!==noviNames.length)throw Error('Invalid Novi Beograd surface maps')
-  ctx.drawImage(novi,0,0)
-  const relief=ctx.getImageData(0,0,width,novi.height).data
-  canvas.width=canvas.height=1
+  const layer=width*width*4,sheets=reliefNames.length
+  if(strips.some(s=>s.width!==width)||strips.reduce((n,s)=>n+s.height,0)!==sheets*2*width)throw Error('Invalid facade relief maps')
   const packed=new Uint8Array(data.length+layer*(1+sheets))
   packed.set(data)
   packed.set(ironwork(),data.length)
-  for(let i=0;i<sheets;i++){
-    const at=data.length+layer*(1+i),from=layer*2*i
-    packed.set(relief.subarray(from,from+layer),at)
-    for(let j=3;j<layer;j+=4)packed[at+j]=relief[from+layer+j-3]
+  let at=data.length+layer
+  for(const strip of strips){
+    ctx.drawImage(strip,0,0)
+    const relief=ctx.getImageData(0,0,width,strip.height).data
+    for(let from=0;from<relief.length;from+=2*layer,at+=layer){
+      packed.set(relief.subarray(from,from+layer),at)
+      for(let j=3;j<layer;j+=4)packed[at+j]=relief[from+layer+j-3]
+    }
   }
+  canvas.width=canvas.height=1
   const tex=new T.DataArrayTexture(packed,width,width,height/width+1+sheets)
   tex.name='Belgrade · tangent normal XY + roughness'
   tex.wrapS=tex.wrapT=T.RepeatWrapping
@@ -40,10 +42,10 @@ export async function citySurfaces(){
   return tex
 }
 
-const noviNames=['novi1','novi2','novi3']
-export const facadeNames=['hist','apartments','offices','shops','services','retail','food','entries',...noviNames]
-// Match the first eight normal map layers (the Novi Beograd sheets have
-// theirs after the ironwork, from layer 17), keeping the original 1254 px
+const reliefNames=['novi1','novi2','novi3','quarter1','quarter2','quarter3','quarter4']
+export const facadeNames=['hist','apartments','offices','shops','services','retail','food','entries',...reliefNames]
+// Match the first eight normal map layers (the painted sheets of both
+// banks have theirs after the ironwork, from layer 17), keeping the original 1254 px
 // color resolution. Reuse one staging canvas as each sheet decodes. A single
 // sampler leaves room for sky, local probe and the headlight shadow maps.
 export async function facadeArray(onLayer:()=>void){
@@ -150,7 +152,9 @@ export const asphaltHeader=`
       perturb*=1.-wet*(.46+.47*pool);
       perturb+=finishAt(15.,p*.93+time*vec2(.071,-.138)).xy*(.077*water*pool);
     }
-    return stone*vec3(1.18,1.21,1.26)*value;
+    // The older streets east of the Sava have bleached to a warmer grey.
+    float bleached=smoothstep(-1450.,-1150.,p.x)*(1.-wet);
+    return stone*mix(vec3(1.18,1.21,1.26),vec3(1.78,1.68,1.6),bleached)*value;
   }
   vec3 pavingAt(vec2 p,float wet,float time,out vec2 perturb,out float grit,out float water){
     return lanePaving(p,wet,time,0.,perturb,grit,water);

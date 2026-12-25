@@ -4,21 +4,26 @@ import {Builder,add,mul,sub,unit,cross,type P} from '../mesh'
 import {geometry,type Palette} from '../materials'
 import {random,clamp,mix} from '../geo'
 
-// The trees of Novi Beograd: seven crowns with their own outline, a clipped
-// hedge and a loose bush. Leaves and bark share one sheet and one material,
-// so a species costs a single draw per distance band.
-export const LINDEN=0,BROAD=1,POPLAR=2,BIRCH=3,WILLOW=4,PINE=5,SPRUCE=6,HEDGE=7,BUSH=8
-export const names=['linden','broad crown','poplar','birch','willow','black pine','spruce','hedge','bush']
+// The trees of the city: seven crowns first drawn for Novi Beograd, a clipped
+// hedge and a loose bush, then the street trees of the old city. Leaves and
+// bark share one sheet and one material, so a species costs a single draw per
+// distance band.
+export const LINDEN=0,BROAD=1,POPLAR=2,BIRCH=3,WILLOW=4,PINE=5,SPRUCE=6,HEDGE=7,BUSH=8,
+  PLANE=9,MAPLE=10,STUBS=11,PAGODA=12,CHESTNUT=13,UPRIGHT=14,GIANT=15
+export const names=['linden','broad crown','poplar','birch','willow','black pine','spruce','hedge','bush',
+  'plane','maple','topped maple','pagoda tree','horse chestnut','upright young tree','great plane of Topčider']
 /** Crown width of each model while it is one unit high. */
-const spread=[.62,1,.25,.44,.96,.54,.46,1,1]
-export interface Plant {x:number;y:number;z:number;h:number;w:number;novi:number;turn:number;hue:[number,number,number]}
+const spread=[.62,1,.25,.44,.96,.54,.46,1,1,.62,.68,.6,.7,.76,.36,.86]
+/** `lean` tips a stem by so many radians towards the heading `to`. */
+export interface Plant {x:number;y:number;z:number;h:number;w:number;novi:number;turn:number;hue:[number,number,number];lean?:number;to?:number}
 
 const leafKind=0,barkKind=1
-const SHEET_W=2048,SHEET_H=1024
+const SHEET_W=2048,SHEET_H=1536
 type Cell=[number,number,number,number]
 const cell=(i:number):Cell=>[(i%4*512+3)/SHEET_W,1-(Math.floor(i/4)*512+509)/SHEET_H,(i%4*512+509)/SHEET_W,1-(Math.floor(i/4)*512+3)/SHEET_H]
 const dense:Cell=[1536.5/SHEET_W,1-765/SHEET_H,2047.5/SHEET_W,1-515/SHEET_H]
-const strip=(i:number):Cell=>[(1536+i*128+4)/SHEET_W,1-1020/SHEET_H,(1536+i*128+124)/SHEET_W,1-772/SHEET_H]
+const strip=(i:number):Cell=>i<4?[(1536+i*128+4)/SHEET_W,1-1020/SHEET_H,(1536+i*128+124)/SHEET_W,1-772/SHEET_H]:
+  [(1536+(i-4)*128+4)/SHEET_W,1-1532/SHEET_H,(1536+(i-4)*128+124)/SHEET_W,1-1028/SHEET_H]
 
 class Plantlet extends Builder{
   /** A spray centred on `at`, spanned by the half vectors u and v. */
@@ -27,7 +32,8 @@ class Plantlet extends Builder{
     for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       const p=add(at,add(mul(u,i),mul(v,j)))
       const n=unit(add(unit(sub(p,heart)),[0,.22,0]))
-      this.vert(p,n,i<0?a:c,j<0?b:d,0xffffff,leafKind,shade*(j<0?low:1))
+      // A shade above one would wrap round to black in its byte.
+      this.vert(p,n,i<0?a:c,j<0?b:d,0xffffff,leafKind,Math.min(1,shade*(j<0?low:1)))
     }
     this.indices.push(k,k+1,k+2,k,k+2,k+3)
   }
@@ -56,6 +62,11 @@ interface Shape {
   outline:(t:number)=>number
   /** 0 hangs the sprays like curtains, 1 lays them on the crown. */
   lay:number;roll:number;limbs:number;lean?:number;core?:number
+  /** How far the boughs stand out, with bays of sky between them. */
+  bays?:number
+  /** The trunk ends here and parts into a few heavy boughs, bent at the knee.
+   * [count, height of the fork, knee radius, knee height, tip radius, tip height, thickness of the knee] */
+  boughs?:[number,number,number,number,number,number,number]
 }
 const oval=(t:number,widest:number,top:number)=>Math.sqrt(Math.max(.02,1-((t-widest)/(t>widest?top-widest:widest+.13))**2))
 const shapes:Shape[]=[
@@ -67,15 +78,48 @@ const shapes:Shape[]=[
   {bark:2,leaf:4,low:.36,high:.96,girth:.015,sprays:[40,16,7],size:.155,tall:.8,outline:t=>oval(t,.24,1.09)*(.8+.2*Math.sin(t*17)),lay:.95,roll:.8,limbs:7,core:.72},
   {bark:2,leaf:6,low:.05,high:.97,girth:.014,sprays:[46,20,9],size:.2,tall:.62,outline:t=>1.06-t,lay:.35,roll:.24,limbs:0,lean:.55,core:.62}
 ]
+// Street trees of the old city, after dashcam pictures of 2022 to 2025.
+shapes[PLANE]={bark:4,leaf:8,low:.42,high:.96,girth:.017,sprays:[70,25,9],size:.135,outline:t=>oval(t,.45,1.12),lay:.7,roll:3.6,limbs:0,core:.8,bays:1.5,boughs:[4,.29,.12,.44,.55,.82,.8]}
+shapes[MAPLE]={bark:6,leaf:8,low:.42,high:.95,girth:.017,sprays:[58,22,8],size:.165,outline:t=>oval(t,.42,1.12),lay:.75,roll:3.4,limbs:6,core:.76,bays:1.35}
+// Cut back to stubs every few years: a fist on a stick, with a broom of shoots.
+shapes[STUBS]={bark:6,leaf:8,low:.56,high:.95,girth:.021,sprays:[42,17,7],size:.15,tall:1.25,outline:t=>oval(t,.42,1.1),lay:.3,roll:.7,limbs:0,core:.7,boughs:[5,.4,.13,.49,.2,.56,1.15]}
+// A vase of knuckled limbs with thin feathery leaf in its upper half only.
+shapes[PAGODA]={bark:5,leaf:10,low:.44,high:.97,girth:.022,sprays:[46,18,8],size:.2,outline:t=>oval(t,.55,1.14),lay:.8,roll:1.6,limbs:0,core:.72,boughs:[4,.25,.16,.36,.56,.74,1.15]}
+shapes[CHESTNUT]={bark:0,leaf:9,low:.32,high:.95,girth:.02,sprays:[64,24,9],size:.17,outline:t=>oval(t,.33,1.07)**.8,lay:.7,roll:1.4,limbs:6,core:.77}
+shapes[UPRIGHT]={bark:6,leaf:0,low:.24,high:.98,girth:.012,sprays:[44,17,7],size:.125,tall:1.2,outline:t=>oval(t,.36,1.05),lay:.35,roll:.9,limbs:0,core:.66}
+// The plane beside the residence of Prince Miloš. The real crown is 49 m wide and
+// lopsided; this one is as wide as the house next to it lets a round crown be.
+shapes[GIANT]={bark:4,leaf:8,low:.1,high:.96,girth:.034,sprays:[330,110,34],size:.135,outline:t=>oval(t,.2,1.06)**.9,lay:.8,roll:3.6,limbs:0,core:.82,boughs:[9,.13,.24,.17,.8,.34,.75]}
+function boughs(b:Plantlet,s:Shape,D:number,level:number,sides:number,bend:(y:number)=>P,rng:()=>number){
+  const [count,fork,kneeR,kneeY,tipR,tipY,knob]=s.boughs!,g=s.girth,foot=bend(0)
+  if(level===2){b.limb([[foot[0],-.035,foot[2]],bend(fork),bend(kneeY+.1)],[g*1.25,g*.9,.003],s.bark,sides);return}
+  b.limb([[foot[0],-.035,foot[2]],[foot[0],.03,foot[2]],bend(fork*.6),bend(fork)],[g*1.7,g*1.12,g*.96,g*.9],s.bark,sides)
+  for(let i=0;i<count;i++){
+    const a=i/count*6.2832+rng()*.7,y=mix(.9,1.08,rng()),from=bend(fork-.02),w=g*mix(.56,.7,rng())
+    const knee=turn(a,kneeR*D*mix(.8,1.15,rng()),kneeY*y),tip=turn(a+(rng()-.5)*.6,tipR*D*.5,tipY*y)
+    // Old cuts leave a swollen knuckle at the bend.
+    const line=level?[from,knee,tip]:[from,mul(add(from,knee),.5),knee,add(mul(add(knee,tip),.5),[0,.03,0]),tip]
+    b.limb(line,level?[w,w*knob*.8,.002]:[w,w*.85,w*knob,w*.55,.002],s.bark,level?3:5,.9)
+    for(const side of [-1,1]){
+      const end=turn(a+side*mix(.4,.8,rng()),tipR*D*.5*mix(.7,1,rng()),mix(kneeY,tipY,mix(.55,.95,rng())))
+      if(!level)b.limb([knee,add(mul(add(knee,end),.5),[0,.025,0]),end],[w*.55,w*.34,.0015],s.bark,3,.85)
+    }
+  }
+}
 function tree(kind:number,level:number){
   const b=new Plantlet(),s=shapes[kind],D=spread[kind],rng=random(4021+kind*517)
   const sides=[7,4,3][level],top=mix(s.low,s.high,kind===BROAD||kind===WILLOW?.52:.86)
   const bend=(y:number):P=>[Math.sin(y*5+kind)*.012*(1+D),y,Math.cos(y*4.1+kind*2)*.011*(1+D)]
   const base=bend(0),fork=mix(.05,s.low+.12,.8)
-  if(level<2)b.limb([[base[0],-.035,base[2]],[base[0],.035,base[2]],bend(fork*.62),bend(fork),bend(mix(fork,top,.5)),bend(top)],
+  if(s.boughs)boughs(b,s,D,level,sides,bend,rng)
+  else if(level<2)b.limb([[base[0],-.035,base[2]],[base[0],.035,base[2]],bend(fork*.62),bend(fork),bend(mix(fork,top,.5)),bend(top)],
     [s.girth*1.75,s.girth*1.08,s.girth*.92,s.girth*.8,s.girth*.5,.002],s.bark,sides)
   else b.limb([[base[0],-.035,base[2]],bend(fork),bend(top)],[s.girth*1.25,s.girth*.9,.003],s.bark,sides)
   const heart:P=[0,mix(s.low,s.high,.38),0]
+  // Two raw stakes hold a tree that was planted a few years ago.
+  if(kind===UPRIGHT&&!level)for(const x of [-.07,.07])b.limb([[x,-.03,0],[x,.21,0]],[.0045,.0045],7,3)
+  // Steel props carry the lowest boughs of the great plane.
+  if(kind===GIANT&&!level)for(let i=0;i<9;i++)b.limb([turn(i*.6981+.05,.36,-.01),turn(i*.6981+.05,.36,.2)],[.004,.004],6,4)
   if(level<2)for(let i=0;i<s.limbs;i++){
     if(level&&i%2)continue
     const a=i*2.4+rng()*.4,f=i/s.limbs,from=bend(mix(fork*.86,top,f*.75)),t=mix(.28,.86,f)
@@ -89,7 +133,7 @@ function tree(kind:number,level:number){
     const t=clamp((i+.5)/n+(rng()-.5)*.05),a=i*2.39996+rng()*.5
     // Two layers: an outer shell, and a sparse core which closes the gaps.
     // Boughs push the shell out in some directions and leave bays in others.
-    const bough=kind===SPRUCE?0:Math.sin(a*2+t*8+kind)*.55+Math.sin(a*3-t*5+2*kind)*.45
+    const bough=kind===SPRUCE?0:(Math.sin(a*2+t*8+kind)*.55+Math.sin(a*3-t*5+2*kind)*.45)*(s.bays??1)
     const inner=i%4===3,r=s.outline(t)*D*.5*(inner?.34:s.core!*mix(.9,1.08,rng())*(1+.24*bough))
     const scale=size*mix(.84,1.16,rng())*(kind===SPRUCE?mix(.42,1.25,1-t):kind===POPLAR?mix(1.05,.72,t):mix(.82,1.06,s.outline(t)))
     const y=mix(s.low,s.high,t)+(s.lay>.6?.035*bough:0),at=turn(a,r,y)
@@ -163,7 +207,7 @@ const scattering=`
 `
 function foliage(mat:Palette){
   const m=new T.MeshStandardMaterial({map:mat.textures['novi-leaves'],roughness:.8,metalness:0,vertexColors:true,alphaTest:.45,side:T.DoubleSide})
-  m.name='Novi Beograd • leaves and bark'
+  m.name='Trees • leaves and bark'
   m.customProgramCacheKey=()=>'noviGrove'
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,mat.lamps.uniforms,{groveRain:mat.rain,night:mat.night})
@@ -183,7 +227,7 @@ function foliage(mat:Palette){
         #include <map_fragment>
         // Mipmaps average a spray towards half clear. Without this gain a
         // distant crown would dissolve.
-        vec2 texel=vMapUv*vec2(2048.,1024.);
+        vec2 texel=vMapUv*vec2(2048.,1536.);
         float blur=max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)));
         diffuseColor.a*=1.+max(0.,.5*log2(blur))*.27;
         // A spray seen from its edge would smear into long streaks.
@@ -216,6 +260,7 @@ function foliage(mat:Palette){
   return m
 }
 
+const tilt=new T.Quaternion(),axis=new T.Vector3()
 /** Squared distances where a plant changes to the next model. */
 const near=60*60,middle=158*158,far=510*510,low=190*190
 export class NoviGrove{
@@ -225,8 +270,8 @@ export class NoviGrove{
   constructor(mat:Palette){
     const material=foliage(mat)
     for(let kind=0;kind<names.length;kind++){
-      const small=kind>=HEDGE
-      this.meshes.push((small?[900,1500]:[240,700,1700]).map((room,level)=>{
+      const small=kind===HEDGE||kind===BUSH
+      this.meshes.push((small?[900,1500]:kind===GIANT?[1,1,1]:[240,800,2000]).map((room,level)=>{
         const mesh=new T.InstancedMesh(geometry(build(kind,level).finish()),material,room)
         mesh.setColorAt(0,new T.Color(1,1,1))
         mesh.name='Novi '+names[kind]+' / '+level
@@ -236,17 +281,20 @@ export class NoviGrove{
         return mesh
       }))
     }
-    this.root.name='Novi Beograd greenery'
+    this.root.name='Trees'
   }
   clear(){for(const set of this.meshes)for(const mesh of set)mesh.count=0}
   /** Returns true for a plant close enough to deserve its contact shade. */
   put(t:Plant,d:number){
-    const small=t.novi>=HEDGE
+    const small=t.novi===HEDGE||t.novi===BUSH
     if(d>(small?low:far))return false
-    const level=d<near?0:small||d<middle?1:2,mesh=this.meshes[t.novi][level]
-    if(mesh.count<mesh.instanceMatrix.count){
+    const level=d<near?0:small||d<middle?1:2
+    // A full batch hands its plants to the next plainer model.
+    const mesh=this.meshes[t.novi].find((m,i)=>i>=level&&m.count<m.instanceMatrix.count)
+    if(mesh){
       const s=this.body,w=t.w/spread[t.novi]
       s.position.set(t.x,t.y,t.z);s.rotation.set(0,t.turn,0)
+      if(t.lean)s.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(Math.cos(t.to!),0,Math.sin(t.to!)),-t.lean))
       s.scale.set(w,t.h,t.novi===HEDGE?.95:w);s.updateMatrix()
       mesh.setMatrixAt(mesh.count,s.matrix)
       mesh.instanceColor!.setXYZ(mesh.count++,...t.hue)

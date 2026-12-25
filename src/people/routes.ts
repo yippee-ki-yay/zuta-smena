@@ -1,5 +1,6 @@
 import {apron} from '../apron'
 import {customGarden} from '../landmarks/streets'
+import {footway} from '../city-trees/rows'
 import {plazaBeds} from '../gardens'
 import {underDeck} from '../motorway/crossings'
 import type { Block, City } from '../city'
@@ -140,7 +141,9 @@ export class Routes {
       if(s.elevated||s.road.tunnel||s.road.bridge||s.road.idx>9)continue
       this.crossings(s)
       if(s.road.idx<1||s.length<6)continue
-      for(const off of [s.road.width*.5+1.35,-s.road.width*.5-1.35]){
+      for(const side of [1,-1]){
+        // Behind the mown strip, on the boulevards that have one.
+        const off=side*(s.road.width*.5+footway(this.city.roads,s,side))
         this.include(onSeg(s,0,off),onSeg(s,1,off),'sidewalk')
       }
     }
