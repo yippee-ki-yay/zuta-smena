@@ -41,7 +41,7 @@ The match between a blok and its family comes from photographs of bloks 1-5, 7, 
 
 ## Small things
 
-`src/novi/props.ts` sets out sports courts, playgrounds, garages, walls and parked cars at their mapped positions (`props-sites.json`). Most benches, bins, lanterns, carpet frames and blok signs are placed by rule. The bins are the grey 1.1 m³ kind with red and white strips. Murals and graffiti (`src/novi/art.ts`) are original drawings and do not mark real ones.
+`src/novi/props.ts` sets out sports courts, playgrounds, garages, walls and parked cars at their mapped positions (`props-sites.json`, compiled by `node --import tsx scripts/novi/sites.mjs`). Most benches, bins, lanterns, carpet frames and blok signs are placed by rule. The bins are the grey 1.1 m³ kind with red and white strips. Murals and graffiti (`src/novi/art.ts`) are original drawings and do not mark real ones.
 
 ## Landmarks
 
