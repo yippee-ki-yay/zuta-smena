@@ -11,6 +11,8 @@ import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
 import type {Collider} from './physics'
 import {span} from './passages'
+import {cladding,families,NOVI} from './novi/families'
+import {noviDetails} from './novi/facade-details'
 
 // Where the Terazije cut-and-cover tunnel crosses a building outline, keep
 // both street-level wings and leave an opening the full width of the bore.
@@ -305,6 +307,9 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     const tint=actual?.tint??colorFrom(paint,tints[seed%tints.length])
     const holes:number[]=[],top:P[]=[]
     let maxL=0,preferred:Face|undefined
+    const clad=actual||paint||b[9]||ignore?undefined:cladding(outer[0].x,outer[0].z,floors,ht,style,seed)
+    const lengths=clad?outer.map((p,i)=>{const q=outer[(i+1)%outer.length];return Math.hypot(q.x-p.x,q.z-p.z)}):[]
+    const longest=Math.max(0,...lengths)
     for(let r=0;r<loops.length;r++){
       const ring=loops[r]
       if(r>0)holes.push(top.length)
@@ -337,14 +342,17 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         const story=ht/Math.max(1,floors),bands=style===8||style===9||style===10
         const usable=l>=(style===8?1.15:1.95)&&floors>0&&style<12
         const bays=actual?.bay??(style===11?6.4:style===10?7.9:style===8?8.5:style===9?7.8:9.1)
-        const repeats=style===8?Math.max(.2,Math.round(l/bays*5)/5):style===11?Math.max(.5,Math.round(l/bays*2)/2):Math.max(.3333,Math.round(l/bays*3)/3)
-        const color=usable?tint:style===8?0x7791a0:trimCol
-        const tags=usable?1+style:15
+        // The gables of a slab are blind walls of brick or bare panels.
+        const gable=!!clad&&r===0&&l>4&&l<17&&longest>l*2.4&&lengths[(i+1)%ring.length]+lengths[(i+ring.length-1)%ring.length]>longest
+        const family=clad?gable?clad.end:clad.family:-1
+        const repeats=clad?Math.max(1,Math.round(l/3))/3:style===8?Math.max(.2,Math.round(l/bays*5)/5):style===11?Math.max(.5,Math.round(l/bays*2)/2):Math.max(.3333,Math.round(l/bays*3)/3)
+        const color=clad&&usable?clad.tint:usable?tint:style===8?0x7791a0:trimCol
+        const tags=!usable?15:clad?NOVI+family:1+style
         // Whole-tile offsets keep the same atlas sampling, while giving each
         // street face a stable room grid for the window lights at every LOD.
         const key=usable?seed+i*337+r*8179:0
-        const start=key%127
-        const phase=(key%71)+(style>=4&&style!==10&&rng()<.5?.5:0)
+        const start=key%127+(clad&&usable?key%3/3:0)
+        const phase=(key%71)+(!clad&&style>=4&&style!==10&&rng()<.5?.5:0)
         const tx=tags===15?l/6:repeats
         // Keep window rows level on sloping streets. Extra plinth is sunk into terrain.
         const baseY=Math.min(y-.01,floor+base)
@@ -388,13 +396,17 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           }
         }
         if(!usable)continue
-        const residential=!actual&&hasApartmentDetails(style,story,l/tx)
+        const residential=!actual&&!clad&&hasApartmentDetails(style,story,l/tx)
         let apartment:ApartmentFace|undefined
         if(residential){
           const gaps:[number,number][]=(displays??[]).map(b=>[b.left-.12,b.right+.12])
           for(const door of units?.doors??[])gaps.push([door.at-1.02,door.at+1.02])
           apartment={...s,style,story,floor,floors,tint,stone:trimCol,start,phase,repeats:tx,gaps}
           apartments.push(apartment)
+        }
+        if(clad&&!gable){
+          noviDetails(trimBatch,s,families[family],NOVI+family,{floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
+            shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[]},random(key))
         }
         if(units&&displays){
           for(const bay of displays){
@@ -403,7 +415,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
             display(shell,trimBatch,s,bay,sheet,market)
             shopLights.push(shopLight(s,bay))
           }
-          if(!residential&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)
+          if(!residential&&!clad&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)
         }
         if(bands&&l>2.5&&special){
           for(let f=1;f<floors;f++)trim(trimBatch,s,0,l,floor+f*story,.095,.068,stripe)
@@ -415,6 +427,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
             trim(trimBatch,s,pos-.058,pos+.058,(y+floor+story)/2,ht-story,style===8?.067:.18,stripe)
           }
         }
+        if(clad)continue
         if(l>6.7&&l<55&&floors>2&&((style===5||style===10||style===6)||(!bands&&style>=3&&rng()<.17))){
           const at=l*(rng()<.5?.5:.34),w=Math.min(l*.35,style===10?4.7:2.86)
           // The concrete and brick sheets already specify their loggias.

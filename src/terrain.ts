@@ -95,7 +95,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   }
   const novi=isNovi(ox)
   for(const k of [5,2,3,1,4,7,6,8]){
-    ctx.fillStyle=novi&&k===7?ASPHALT:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
+    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
     for(const [type,s] of areas){
       if(type!==k)continue
       if(type===8)continue // fountains have their own raised pool geometry
@@ -132,9 +132,10 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.
   for(const edge of edges){
     path(ctx,edge,false)
-    ctx.lineWidth=4.4;ctx.strokeStyle='#fff300';ctx.stroke()
-    ctx.lineWidth=1.3;ctx.strokeStyle='#ffdc00';ctx.stroke()
-    ctx.lineWidth=.48;ctx.strokeStyle='#ff8100';ctx.stroke()
+    // The bloks have a narrow asphalt walk behind the kerb instead of slabs.
+    ctx.lineWidth=novi?3.7:4.4;ctx.strokeStyle=novi?ASPHALT:'#fff300';ctx.stroke()
+    ctx.lineWidth=1.3;ctx.strokeStyle=novi?'#ffd25c':'#ffdc00';ctx.stroke()
+    ctx.lineWidth=.48;ctx.strokeStyle=novi?'#ff815c':'#ff8100';ctx.stroke()
   }
   if(ox===0&&oz===-TILE){
     ctx.fillStyle='#fff600'

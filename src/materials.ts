@@ -3,6 +3,7 @@ import {RoadMirror,wetHeader} from './reflections'
 import {CityLighting,lampHeader} from './lighting'
 import {asphaltHeader,citySurfaces,coveredLighting,facadeArray,facadeNames,roomHeader,surfaceHeader} from './city-surfaces'
 import {potholeKind,potholeShader} from './potholes'
+import {families,NOVI} from './novi/families'
 import type {Batch} from './mesh'
 import type {CityCell} from './render/city-cells'
 
@@ -232,6 +233,49 @@ const wallHeaders=roomHeader+`
     return textureGrad(facadeColor,vec3(q,layer),dx,dy).rgb;
   }
 `
+// Each flat in a Novi Beograd slab closes its own rollers. The sheet only
+// holds bare windows. The storey picks one of its two rows at random and the
+// blind over every opening gets its own height and colour, so a wall of two
+// hundred flats has no repeat.
+const list=(f:(v:typeof families[number])=>number)=>families.map(v=>f(v).toFixed(3)).join(',')
+const noviHeaders=`
+  const float noviSill[${families.length}]=float[](${list(f=>f.sill/3)});
+  const float noviHead[${families.length}]=float[](${list(f=>f.head/3)});
+  const float noviWindows[${families.length}]=float[](${list(f=>f.windows)});
+  vec3 noviPanel(int family,vec3 tint,out vec3 finish,out float glazing){
+    float k=float(family),storey=floor(tex.y*2.+.0001),v=clamp(tex.y*2.-storey,0.,1.);
+    vec2 bay=vec2(floor(tex.x*3.),storey);
+    float row=step(.5,roomSeed(bay+vec2(k*7.,3.)).y);
+    vec2 at=vec2(fract(tex.x),(row+clamp(v,.004,.996))*.5);
+    vec2 cell=vec2(mod(k,2.),1.-floor(mod(k,4.)*.5)),sheet=vec2(2.);
+    vec2 q=(mix(vec2(.002),vec2(.998),at)+cell)/sheet,dx=dFdx(tex)/sheet,dy=dFdy(tex)/sheet;
+    vec4 relief=textureGrad(citySurface,vec3(q,17.+floor(k*.25)),dx,dy);
+    vec3 paint=textureGrad(facadeColor,vec3(q,8.+floor(k*.25)),dx,dy).rgb;
+    finish=unpackSurface(relief.rgb);
+    float open=smoothstep(.7,.93,relief.a),cover=1.-min(1.,2.*abs(relief.a-.5));
+    glazing=open*(1.-smoothstep(.22,.42,finish.z));
+    paint*=mix(vec3(1.),tint,cover);
+    if(open>.01&&noviHead[family]>0.){
+      float n=noviWindows[family],sill=noviSill[family],head=noviHead[family];
+      vec3 flat_=roomSeed(vec2(floor(tex.x*n),storey)+vec2(11.,k));
+      vec3 home=roomSeed(vec2(floor(tex.x*3.),storey)+vec2(5.,k+29.));
+      float drop=flat_.x<.4?0.:flat_.x<.56?1.03:.12+.8*flat_.y;
+      float edge=head-drop*(head-sill),w=max(fwidth(v),.0015);
+      float shut=open*smoothstep(edge-w,edge+w,v)*step(.001,drop);
+      if(shut>0.){
+        vec3 blind=home.z<.4?vec3(.66,.66,.63):home.z<.58?vec3(.5,.47,.39):home.z<.74?vec3(.33,.2,.12):home.z<.86?vec3(.47,.34,.16):home.z<.94?vec3(.32,.37,.4):vec3(.17,.27,.22);
+        float slat=fract(v*56.),fade=1.-smoothstep(.12,.42,w*56.);
+        blind*=.9+.16*home.x+.13*fade*(slat-.5)-.32*fade*smoothstep(.86,.95,slat);
+        blind*=1.-.42*smoothstep(head-.075,head,v);
+        blind*=1.-.5*(1.-smoothstep(edge+.008,edge+.014,v));
+        paint=mix(paint,blind,shut);
+        finish=mix(finish,vec3(0.,.26*fade*(slat-.5),.52),shut);
+        glazing*=1.-shut;
+      }
+    }
+    return paint;
+  }
+`
 const wallShader=`
   vec3 patina=vec3(1.);
   vec3 sheet=vec3(0.,0.,.79);
@@ -251,6 +295,13 @@ const wallShader=`
     vec2 cell=vec2(mod(i,2.),3.-floor(i/2.));
     patina=samplePanel(3.,tex,vec2(2.,4.),cell,sheet);
     totalEmissiveRadiance+=displayLight(patina,night*.65+.12,c);
+  }else if(c>=${NOVI}.&&c<${NOVI+families.length}.){
+    // The vertex colour is the building tint times the shade at its foot.
+    float foot=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),glazing;
+    vec3 tint=diffuseColor.rgb/max(foot,.001);
+    diffuseColor.rgb=vec3(foot);
+    patina=noviPanel(int(c)-${NOVI},tint,sheet,glazing);
+    if(night>.01&&glazing>.01)totalEmissiveRadiance+=night*windowLight(3.,glazing,patina);
   }else if(c>=32.&&c<=55.){
     float i=mod(c-32.,8.);
     vec2 cell=vec2(mod(i,2.),3.-floor(i/2.));
@@ -352,7 +403,7 @@ const groundShader=`
       float rough=texture2D(cracked,p*.31).r,patchy=texture2D(cracked,p*.021).g;
       // Mown grass is neither one colour nor one length across a blok.
       float dry=smoothstep(.13,.33,texture2D(cracked,p*.0093).r+.33*(patchy-.2));
-      vec3 lawn=turf*mix(vec3(.86,.93,.8),vec3(1.42,1.16,.86),dry)*(.74+1.35*patchy);
+      vec3 lawn=turf*mix(vec3(.7,.84,.72),vec3(1.08,.95,.74),dry)*(.66+1.3*patchy);
       cover=mix(lawn,cover,hard);
       float earth=smoothstep(.045,.115,ctrl.b+.19*(rough-.2))*(1.-smoothstep(.18,.24,ctrl.b));
       cover=mix(cover,vec3(.196,.148,.098)*(.5+2.3*rough),earth*.86);
@@ -507,7 +558,7 @@ export class Palette {
   wall(sheet?:ImageBitmap){
     const t=this.textures,signs=sheet?texture(sheet,true):t.concrete_wall_004_diff
     const m=shader('building',{...this.common(),facadeColor:{value:t.facadeColor},
-      tiles:{value:t.clay_roof_tiles_02_diff},letters:{value:signs}},wallHeaders,wallShader,false,true)
+      tiles:{value:t.clay_roof_tiles_02_diff},letters:{value:signs}},wallHeaders+noviHeaders,wallShader,false,true)
     m.userData.local=sheet?[signs]:[]
     return m
   }
