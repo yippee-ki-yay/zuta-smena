@@ -4,6 +4,7 @@ import {look,type Look} from '../people/ensemble'
 import {bodyMesh,Bone,Fabric,TopStyle} from '../people/model'
 import {outfitMaterial} from '../people/surfaces'
 import {passengerFace,replaceAtCloseRange} from './passenger-face'
+import type {CastId} from './cast'
 
 const handL=Bone.Count,handR=Bone.Count+1
 const up=new T.Vector3(0,1,0)
@@ -16,7 +17,7 @@ export const ease=(a:number,b:number,x:number)=>{
 }
 
 /** Scripted roles wear the same thing whatever the street wardrobe deals their id. */
-export type Attire='bride'|'groom'
+export type Attire='bride'|'groom'|CastId
 function outfit(id:number,female:boolean,attire?:Attire){
   // Reuse the pedestrians' wardrobe, with the accessories stowed before
   // the passenger gets into the small front bucket seat.
@@ -45,7 +46,41 @@ function outfit(id:number,female:boolean,attire?:Attire){
     const dye=(slot:Fabric,hex:number,show=true)=>data.set([...new T.Color(hex).toArray(),+show],slot*4)
     for(const slot of [Fabric.Collar,Fabric.Lapel,Fabric.Scarf,Fabric.Hat,Fabric.Fold,Fabric.Brim,Fabric.Hoodie,Fabric.Zip,Fabric.ChestPatch,Fabric.Pattern])data[slot*4+3]=0
     data[Fabric.Style*4]=TopStyle.Plain
-    if(attire==='bride'){
+    // Whatever the seed wore on its head, the hair fits this one.
+    if(attire!=='bride'&&attire!=='groom')data[Fabric.Shape*4+3]=attire==='nigel'?2:0
+    if(attire==='gane'){
+      // Yesterday's suit, open, with the tie still on and a nose that has had enough.
+      data[Fabric.Style*4]=TopStyle.Blazer
+      dye(Fabric.Top,0x5b4a3a);dye(Fabric.Sleeve,0x5b4a3a);dye(Fabric.Lapel,0x66543f);dye(Fabric.Collar,0xe9e3cf)
+      dye(Fabric.Shirt,0xe9e3cf);dye(Fabric.Tie,0x8d2430);dye(Fabric.Trousers,0x3a352f);dye(Fabric.Cuff,0x3a352f)
+      dye(Fabric.Skin,0xdf9478);dye(Fabric.Nose,0xd37a66);dye(Fabric.Lips,0x9a4a44)
+      for(const slot of [Fabric.Hair,Fabric.LongHair,Fabric.TiedHair,Fabric.Beard])dye(slot,0x6a625b,!!data[slot*4+3])
+      dye(Fabric.Beard,0x6a625b);dye(Fabric.Glasses,0,false);dye(Fabric.Lens,0,false)
+    }else if(attire==='nigel'){
+      // A sun hat, a loud shirt and a day's worth of sunburn.
+      dye(Fabric.Top,0x1f8f9a);dye(Fabric.Sleeve,0x1f8f9a);dye(Fabric.Shirt,0xf4e9c8);dye(Fabric.Collar,0xf0c04a)
+      dye(Fabric.Trousers,0xc7b48a);dye(Fabric.Cuff,0xc7b48a)
+      dye(Fabric.Hat,0xe9dcb8);dye(Fabric.Brim,0xe0d0a4);dye(Fabric.Fold,0xb0453a)
+      dye(Fabric.Skin,0xee8f78);dye(Fabric.Nose,0xe57c68);dye(Fabric.Lips,0xb05a50)
+      for(const slot of [Fabric.Hair,Fabric.LongHair,Fabric.TiedHair])dye(slot,0xd6cfc2,!!data[slot*4+3])
+      dye(Fabric.Beard,0xd6cfc2,false);dye(Fabric.Glasses,0x2a2623);dye(Fabric.Lens,0x56453c)
+    }else if(attire==='jovana'){
+      // The veil hangs where long hair would.
+      dye(Fabric.Top,0xf7f2ea);dye(Fabric.Shirt,0xf7f2ea);dye(Fabric.Sleeve,0xf7f2ea,false)
+      dye(Fabric.Trousers,0xf4eee4);dye(Fabric.Cuff,0xf4eee4);dye(Fabric.Shoe,0xf7f2ea);dye(Fabric.Belt,0xe9d9c4)
+      dye(Fabric.Hair,0x3a271d);dye(Fabric.TiedHair,0,false);dye(Fabric.LongHair,0xfbf8f2)
+      dye(Fabric.Lips,0xb0303a);dye(Fabric.Earrings,0xf3e6c8);dye(Fabric.Glasses,0,false);dye(Fabric.Lens,0,false)
+    }else if(attire==='lana'){
+      dye(Fabric.Top,0xc6f03c);dye(Fabric.Sleeve,0xc6f03c);dye(Fabric.Shirt,0x1c1c22);dye(Fabric.Hoodie,0xb4dc30)
+      dye(Fabric.Trousers,0x23232b);dye(Fabric.Cuff,0x23232b)
+      dye(Fabric.Hair,0xe85aa5);dye(Fabric.LongHair,0xe85aa5);dye(Fabric.TiedHair,0,false)
+      dye(Fabric.Lips,0xd2356e);dye(Fabric.Earrings,0xffd76a);dye(Fabric.Glasses,0,false);dye(Fabric.Lens,0,false)
+    }else if(attire==='marija'){
+      dye(Fabric.Top,0xe9a7a0);dye(Fabric.Sleeve,0xe9a7a0);dye(Fabric.Shirt,0xe9a7a0)
+      dye(Fabric.Trousers,0x4a5568);dye(Fabric.Cuff,0x4a5568)
+      dye(Fabric.Hair,0x6b442a);dye(Fabric.LongHair,0,false);dye(Fabric.TiedHair,0x6b442a)
+      dye(Fabric.Glasses,0,false);dye(Fabric.Lens,0,false)
+    }else if(attire==='bride'){
       // Sleeveless, in the cream of the dress that hangs from it.
       dye(Fabric.Top,0xf2ede5);dye(Fabric.Shirt,0xf2ede5);dye(Fabric.Sleeve,0xf2ede5,false)
     }else{
@@ -56,7 +91,7 @@ function outfit(id:number,female:boolean,attire?:Attire){
   return l
 }
 
-function clothing(l:Look,wet:T.IUniform<number>){
+function clothing(l:Look,wet:T.IUniform<number>,attire?:Attire){
   const g=bodyMesh(l.female,0),p=g.getAttribute('position')
   const rig=g.getAttribute('rig'),shade=g.getAttribute('shade')
   const colors=new Float32Array(p.count*3),weights=new Float32Array(p.count*4),joint=new Uint16Array(p.count*4)
@@ -65,6 +100,11 @@ function clothing(l:Look,wet:T.IUniform<number>){
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),slot:Fabric=rig.getW(i)
     const a=i*4,b=i*3
+    if(attire==='marija'&&(slot===Fabric.Top||slot===Fabric.Belt)&&z<.03){
+      // Nine months, near enough.
+      const round=Math.exp(-((y-1.1)**2)/.019-(x*x)/.03)*ease(.03,-.04,z)
+      p.setXYZ(i,x*(1+.3*round),y,z-.2*round)
+    }
     joint[a]=rig.getX(i)
     joint[a+1]=rig.getY(i)
     weights[a]=1-rig.getZ(i)
@@ -184,7 +224,7 @@ export class PassengerRig{
     this.pivot=pivots(female)
     this.bones=this.pivot.map(()=>new T.Bone())
     this.skeleton=new T.Skeleton(this.bones,this.pivot.map(p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z)))
-    const {g,material}=clothing(l,this.dampness)
+    const {g,material}=clothing(l,this.dampness,attire)
     this.mesh=new T.SkinnedMesh(g,material)
     this.mesh.name=name||'Taxi passenger '+id
     this.mesh.frustumCulled=false

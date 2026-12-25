@@ -1,8 +1,14 @@
 import {clip,filter,gain,smooth} from './sources'
 import {characterOf} from '../taxi/banter'
-import type words from '../taxi/dialogue.json'
+import {inCast,isEffect,type CastLine} from '../taxi/cast'
+import words from '../taxi/dialogue.json'
+import cast from '../taxi/cast.json'
 
-export type Line=keyof typeof words
+export type Line=keyof typeof words|CastLine
+/** Every line as [caption, what is said, and what a man says if that differs]. */
+export const script:Readonly<Record<Line,readonly string[]>>={...words,...cast}
+/** How long a caption stays up when there is nothing to hear. */
+export const reading=(line:Line)=>1.5+script[line][1].length/13
 export type Clip=Line|`to-${string}`
 export interface Rider {id:number;female:boolean}
 export interface Voice {
@@ -17,10 +23,10 @@ export interface Voice {
   readonly speaker?:'driver'|'rider'|undefined
 }
 type ClipData={buffer:AudioBuffer,level:Float32Array}
-type Play={driver:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
+type Play={driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
 const ofDriver=(line:Clip)=>line.startsWith('d-')
-const file=(person:Rider,line:Clip)=>ofDriver(line)?line:characterOf(person)+'-'+line
+const file=(person:Rider,line:Clip)=>ofDriver(line)||inCast(line)?line:characterOf(person)+'-'+line
 
 // Keep a short loudness contour from the decoded sound, so jaw motion
 // follows syllables and pauses even at unusually high or low frame rates.
@@ -38,6 +44,8 @@ function analyse(buffer:AudioBuffer):ClipData{
 
 export class PassengerVoices implements Voice{
   private readonly clips=new Map<string,Promise<ClipData|undefined>>()
+  /** Lines nobody has recorded yet. Asked for once. */
+  private readonly unrecorded=new Set<string>()
   private readonly out:GainNode
   private readonly pan:StereoPannerNode
   private readonly seat:GainNode
@@ -62,11 +70,14 @@ export class PassengerVoices implements Voice{
     this.seat=gain(left,.98)
   }
   private read(key:string){
+    if(this.unrecorded.has(key))return Promise.resolve(undefined)
     const old=this.clips.get(key)
     if(old){this.clips.delete(key);this.clips.set(key,old);return old}
     const decoded=fetch('./audio/dialogue/'+key+'.mp3')
       .then(response=>{
-        if(!response.ok)throw Error('Missing line')
+        // The development server answers with the page itself instead of a 404.
+        if(response.status===404||response.headers.get('content-type')?.startsWith('text/html'))this.unrecorded.add(key)
+        if(!response.ok||this.unrecorded.has(key))throw Error('Missing line')
         return response.arrayBuffer()
       })
       .then(bytes=>this.ctx.decodeAudioData(bytes)).then(analyse)
@@ -74,6 +85,9 @@ export class PassengerVoices implements Voice{
     this.clips.set(key,decoded)
     if(this.clips.size>24)this.clips.delete(this.clips.keys().next().value!)
     return decoded
+  }
+  private silence(seconds:number):ClipData{
+    return {buffer:this.ctx.createBuffer(1,Math.ceil(seconds*this.ctx.sampleRate),this.ctx.sampleRate),level:new Float32Array()}
   }
   prepare(who:Rider,lines:Clip[]){
     if(this.enabled)for(const line of lines)void this.read(file(who,line))
@@ -95,12 +109,12 @@ export class PassengerVoices implements Voice{
     return this.talking&&!(this.active??this.queue[0])?.driver
   }
   get speaker(){
-    if(this.active)return this.active.driver?'driver':'rider'
+    if(this.active&&!this.active.effect)return this.active.driver?'driver':'rider'
   }
   get mouth(){
     if(!this.enabled||!this.available)return
     const a=this.active
-    if(!a||a.driver)return 0
+    if(!a||a.driver||a.effect)return 0
     const f=Math.round((a.from+(this.ctx.currentTime-a.started)*a.rate+.027)*fps)
     const k=a.data.level
     return ((k[f-1]||0)+2*(k[f]||0)+(k[f+1]||0))*.25
@@ -118,8 +132,10 @@ export class PassengerVoices implements Voice{
       this.pending--
       this.available=buffers.some(Boolean)
       buffers.forEach((data,i)=>{
-        const driver=ofDriver(lines[i])
-        if(data)this.queue.push({driver,data,rate:driver?1:rate,from:0,started:0})
+        const line=lines[i],driver=ofDriver(line),effect=isEffect(line)
+        // Where only some of a conversation is recorded, leave time to read the rest.
+        const heard=data??(this.available&&!effect&&line in script?this.silence(reading(line as Line)):undefined)
+        if(heard)this.queue.push({driver,effect,data:heard,rate:driver||effect||inCast(line)?1:rate,from:0,started:0})
       })
       this.advance()
     })

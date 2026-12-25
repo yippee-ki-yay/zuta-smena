@@ -2,8 +2,8 @@ import {clamp,dist,inside,type Roads,type XZ} from '../geo'
 import {flatOut} from './shortcut'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
 import type {VehicleState} from '../physics'
-import words from './dialogue.json'
-import type {Line,Clip,Voice} from '../audio/voices'
+import {reading,script,type Line,type Clip,type Voice} from '../audio/voices'
+import {castFor,isEffect,perform,roles,type Act,type CastId} from './cast'
 import {CleanPass} from './clean-pass'
 import {CabTalk,characterOf} from './banter'
 import {ShiftBook} from './ledger'
@@ -20,10 +20,13 @@ type Fare=Quote&{
   via?:TaxiStop; urgent:boolean
   /** A rider the dispatcher only sends to drivers it trusts. Pays half as much again. */
   premium?:boolean
+  /** One of the riders with a story of their own. */
+  cast?:CastId
 }
 export type RideCue='request'|'accept'|'open'|'close'|'talk'|'success'|'late'|'fail'|'time'|'crash'|'bonus'
 export interface PassengerCue{
   id:number;name:string;female:boolean;x:number;z:number;heading:number
+  cast?:CastId
   stage:'offer'|'pickup'|'boarding'|'riding'|'leaving';talking:boolean;mouth?:number
 }
 
@@ -118,21 +121,27 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     if(key<score){score=key;pickup=q}
   }
   if(!pickup)return
-  const from=position(roads,pickup),urgent=rushOrder(trip)
+  const cast=castFor(id,trip),role=cast&&roles[cast]
+  const from=position(roads,pickup),urgent=!role&&rushOrder(trip),detour=!role&&hasDetour(trip)
   // Fare two uses a real shared approach through Terazije. The detour
   // branches at the square, leaving time to change lanes after the call.
   const scripted=id===2&&trip===2&&pickup.id==='dvor'
   // Drivers with a name get the long runs: two of every seven calls go far across town.
-  const far=standing.long&&trip>3?[0,0,3400,0,0,4100,0][id%7]:0
+  const far=standing.long&&trip>3&&!role?[0,0,3400,0,0,4100,0][id%7]:0
   const target=trip===2?1050:trip===3?1420:far||[1650,2450,940,1350,2600,1300,1820][id%7]
-  const premium=premiumCall(standing,trip,urgent)
+  const premium=!role&&premiumCall(standing,trip,urgent)
   const pay=standing.rate*(premium?premiumRate:1)*(far?longRate:1)
   const fee=(metres:number,stop=false)=>10*Math.round((25+metres*.023+(urgent?13:0)+(stop?11:0))*pay)
   const fit=(p:TaxiStop)=>Math.abs(target*.76-dist(p,from))+.12*dist(p,from)
-  const list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
+  let list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
+  if(role?.drops)list=list.filter(p=>role.drops!.includes(p.id))
+  if(role?.nearest)list.sort((a,b)=>dist(a,from)-dist(b,from))
+  // A rider with a story gets the time it needs.
+  const who=role?{name:role.name,female:role.female,cast}:selectName(id)
+  const wait=(brisk:number,...along:Position[])=>5*Math.round(patience(roads,brisk,urgent,...along)*(role?.time??1)/5)
   // A skipped offer always proposes a different job, including at the same rank.
   if(scripted)list.sort((a,b)=>Number(b.id==='republika')-Number(a.id==='republika'))
-  const pivot=scripted?0:(id*17)%Math.min(8,list.length)
+  const pivot=scripted||role?.nearest?0:(id*17)%Math.min(8,list.length)
   let fallback:Fare|undefined
   for(let j=0;j<Math.min(10,list.length);j++){
     const drop=list[(pivot+j)%list.length]
@@ -141,14 +150,14 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     if(direct.distance>target*2.1){
       if(!fallback||direct.distance<fallback.distance){
         const price=fee(direct.distance)
-        const duration=patience(roads,briskTime(direct),urgent,from,position(roads,drop))
-        fallback={id,...selectName(id),pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
+        const duration=wait(briskTime(direct),from,position(roads,drop))
+        fallback={id,...who,pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
       }
       continue
     }
     let via:TaxiStop|undefined,distance=direct.distance,travel=briskTime(direct)
     // Choose a physically reachable request with a meaningful detour.
-    if(hasDetour(trip)){
+    if(detour){
       const middle=direct.points[Math.max(0,Math.floor(direct.points.length*.56))]
       const options=stops.filter(p=>p!==pickup&&p!==drop&&dist(from,p)>173&&dist(drop,p)>184)
         .sort((a,b)=>dist(a,middle)-dist(b,middle))
@@ -174,8 +183,8 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     }
     const price=fee(distance,!!via)
     const end=position(roads,drop)
-    const duration=patience(roads,travel,urgent,from,...(via?[position(roads,via)]:[]),end)
-    const candidate:Fare={id,...selectName(id),pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
+    const duration=wait(travel,from,...(via?[position(roads,via)]:[]),end)
+    const candidate:Fare={id,...who,pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
     if(via){
       const original={distance:direct.distance,price:fee(direct.distance),
         duration:patience(roads,briskTime(direct),urgent,from,end)}
@@ -183,7 +192,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
       candidate.original=original
       Object.assign(candidate,original)
     }
-    if(!hasDetour(trip)||via)return candidate
+    if(!detour||via)return candidate
     if(!fallback||distance<fallback.distance)fallback=candidate
   }
   return fallback
@@ -195,6 +204,11 @@ export class TaxiShift{
   readonly rides:Navigation
   book=new ShiftBook()
   readonly story=new PassengerStory()
+  /** The ride of a rider with a story, up to the next fare. */
+  act?:Act
+  /** Those the driver has met since the game was opened. */
+  private met=new Set<CastId>()
+  private closing=false
   remaining=0
   budget=0
   elapsed=0
@@ -277,7 +291,7 @@ export class TaxiShift{
     if(stage==='off'||stage==='receipt'||stage==='missed'||stage==='wrecked')return
     const p=stage==='leaving'?this.exit??a.drop:a.pickup
     const actor=this.voice()
-    return {id:a.id,female:a.female,name:a.name,x:p.x,z:p.z,heading:p.heading,stage,
+    return {id:a.id,female:a.female,name:a.name,cast:a.cast,x:p.x,z:p.z,heading:p.heading,stage,
       talking:(actor&&'riderTalking' in actor?actor.riderTalking:actor?.talking)??(this.messageFor>0&&!this.driverSpeaking),mouth:actor?.mouth}
   }
   get distance(){return this.nearDist}
@@ -312,7 +326,7 @@ export class TaxiShift{
   get currentDuration(){return this.fare.duration-this.remaining}
   private say(line:Line,time=5,place?:TaxiStop,urgent=['keys','change','now','pension'].includes(line)){
     const clips:Clip[]=[line]
-    this.message=words[line][0]
+    this.message=script[line][0]
     if(place){
       clips.push(destinationLine(place))
       this.message+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
@@ -324,10 +338,10 @@ export class TaxiShift{
     this.sound('talk')
   }
   /** Remarks and conversations about the drive, with a caption for each turn. */
-  private converse(lines:Line[],urgent:boolean){
-    this.captions=lines.map(line=>({text:words[line][0],time:1.5+words[line][1].length/13,driver:line.startsWith('d-')}))
+  private converse(lines:readonly Line[],urgent:boolean){
+    this.captions=lines.filter(line=>!isEffect(line)).map(line=>({text:script[line][0],time:reading(line),driver:line.startsWith('d-')}))
     this.nextCaption()
-    this.voice()?.say(this.fare,lines,urgent)
+    this.voice()?.say(this.fare,[...lines],urgent)
   }
   private nextCaption(){
     const next=this.captions.shift()
@@ -341,21 +355,29 @@ export class TaxiShift{
     const wrongTurn=this.rides.detours!==this.detours
     this.detours=this.rides.detours
     this.talk.behind(this.book.car)
+    const busy=this.messageFor>0||!!this.voice()?.talking||this.locked||this.collecting
+    const act=riding&&!this.walkout?this.act:undefined,had=act?.bonus??0
+    const own=act?.update(dt,s,{busy,passed,wrongTurn,hit:metal.length>0,hole:s.impacts.some(i=>i.wheel),
+      horn:!!signals.horn,radio:!!signals.radio,ahead:this.approachDistance,calm:this.approachDistance>130&&this.remaining>12})
+    if(act&&act.spoiled&&had>act.bonus)this.sound('fail')
+    // The voices in a rider's story are their own. The driver still swears at the road.
     const said=this.talk.update(dt,s.speed,{
-      riding,wrongTurn,passed,urgent:this.fare.urgent,
+      riding:riding&&!this.act,wrongTurn,passed,urgent:this.fare.urgent,
       alone:(stage==='off'||stage==='offer'||stage==='pickup')&&Math.abs(s.speed)>3,
       hit:metal.length>0,crash:metal.some(i=>i.energy>bent),
       // A rider with a cake or a nap has something to say about bumps already.
       hole:s.impacts.some(i=>i.wheel)&&!(this.story.active&&(this.story.name==='cake'||this.story.name==='snooze')),
       rain:!!signals.rain,night:!!signals.night,
-      busy:this.messageFor>0||!!this.voice()?.talking||this.locked||this.collecting,
+      busy,
       calm:this.story.settled&&!this.via&&!(this.fare.via&&!this.asked)&&this.approachDistance>130,
       retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.remaining<20
     })
-    if(said)this.converse(said.lines,said.urgent)
+    if(own)this.converse(own.lines,own.urgent)
+    else if(said)this.converse(said.lines,said.urgent)
   }
   private enter(stage:Duty){
-    if(stage!=='riding')this.voice()?.stop()
+    // A rider with a story finishes the sentence on the pavement.
+    if(stage!=='riding'&&!(stage==='receipt'&&this.act))this.voice()?.stop()
     this.stage=stage
     this.handoff=-1
     if(stage!=='leaving'){this.walkout=false;this.exit=undefined}
@@ -474,10 +496,18 @@ export class TaxiShift{
     const path=this.guide(s,dest)
     this.budget=this.remaining=this.fare.intro&&dist(s,dest)<75?65:Math.ceil((path?timeFor(path):dist(s,dest)/6)*1.65+62)
     this.nearDist=dist(s,dest)
+    this.act=undefined
+    this.closing=false
     this.stars=5
     this.charge=this.tip=this.bakshish=0
     this.asked=this.viaDone=false
-    const {intro,urgent,drop}=this.fare
+    const {intro,urgent,drop,cast}=this.fare
+    if(cast){
+      this.act=perform(cast)
+      this.voice()?.prepare(this.fare,[...this.act.hello(this.met.has(cast))])
+      this.sound('accept')
+      return true
+    }
     this.hello=intro?'intro':this.talk.line(urgent?'rush':'greeting')
     this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,destinationLine(drop),'deadline']:[this.hello,destinationLine(drop)])
     this.sound('accept')
@@ -506,7 +536,8 @@ export class TaxiShift{
     this.approachHint=''
     this.nearDist=Infinity
     this.rides.clear()
-    this.say('pension',3.4)
+    if(this.act)this.converse(this.act.tooLate,true)
+    else this.say('pension',3.4)
   }
   private letOut(s:VehicleState){
     // Give them time to say it, even if the taxi was standing still.
@@ -515,6 +546,8 @@ export class TaxiShift{
     this.exit={id:this.fare.id,x:s.x,z:s.z,heading:s.heading,elapsed:0}
     this.sound('open')
   }
+  /** The driver's own move with a rider who allows one: a fee for the foreigner. */
+  press(){return this.stage==='riding'&&!this.locked&&!this.walkout&&!!this.act?.press()}
   cancel(){
     if(this.walkout)return
     if(this.active)this.fail('Ride cancelled')
@@ -534,6 +567,13 @@ export class TaxiShift{
     this.sound('close')
     this.nearDist=dist(s,drop)
     this.guide(s,drop)
+    if(this.act){
+      this.talk.start()
+      this.story.skip()
+      this.converse(this.act.hello(this.met.has(this.act.who)),true)
+      this.met.add(this.act.who)
+      return
+    }
     this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
     this.say(this.hello,4.5,intro?undefined:drop)
@@ -547,6 +587,12 @@ export class TaxiShift{
     // A nice cab gets a rider to round up, even after a ride that was only fair.
     const chance=this.charm()
     this.bakshish=this.stars>=3&&chance>0&&this.random()<chance?Math.max(bakshishFloor,10*Math.round(this.fare.price*bakshishShare/10)):0
+    if(this.act){
+      this.charge=Math.max(100,this.charge+this.act.extra)
+      if(this.act.spoiled)this.tip=0
+      this.tip+=this.act.bonus
+      this.closing=true
+    }
     this.tip+=this.story.bonus+this.passes.tips+this.bakshish
     if(this.tipless)this.tip=this.bakshish=0
     const before=this.book.reputation,tier=this.book.tier
@@ -598,7 +644,8 @@ export class TaxiShift{
       this.story.arrive()
       this.enter('leaving')
       this.sound('open')
-      this.say(this.stars<4?this.talk.line('rough'):this.fare.intro?'thanks':this.talk.line('thanks'),2.75,undefined,true)
+      if(this.act)this.converse(this.act.farewell,true)
+      else this.say(this.stars<4?this.talk.line('rough'):this.fare.intro?'thanks':this.talk.line('thanks'),2.75,undefined,true)
     }
   }
   private endShift(){
@@ -635,6 +682,11 @@ export class TaxiShift{
     this.react(dt,s,signals)
     if(stage==='offer')return
     if(stage==='receipt'){
+      // Alone again, the driver has the last word.
+      if(this.closing&&this.elapsed>=2.6&&!this.voice()?.talking){
+        this.closing=false
+        this.converse(this.act!.after,false)
+      }
       if(this.elapsed>=9)this.offer(s)
       return
     }

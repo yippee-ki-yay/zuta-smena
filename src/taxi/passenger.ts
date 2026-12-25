@@ -5,6 +5,7 @@ import type {VehicleState} from '../physics'
 import type {Yugo} from '../yugo'
 import {CabPath,outsideCab} from './passenger-path'
 import {PassengerDetail} from './passenger-detail'
+import type {CastId} from './cast'
 import {PassengerPose,reverseTime,seatLoad,swing} from './passenger-pose'
 import {PassengerRig,ease,V} from './passenger-rig'
 
@@ -12,6 +13,7 @@ export interface PassengerRequest {
   id:number
   female:boolean
   name?:string
+  cast?:CastId
   x:number
   z:number
   heading:number
@@ -34,6 +36,7 @@ export class TaxiPassenger{
   private stage?:PassengerRequest['stage']
   private id?:number
   private female=false
+  private cast?:CastId
   private elapsed=0
   private clock=0
   private door=0
@@ -134,8 +137,9 @@ export class TaxiPassenger{
     this.rig?.dispose()
     this.id=r.id
     this.female=r.female
+    this.cast=r.cast
     this.stage=undefined
-    this.rig=new PassengerRig(r.id,r.female,r.name)
+    this.rig=new PassengerRig(r.id,r.female,r.name,r.cast)
     this.frame.add(this.rig.mesh)
     this.preferred.copy(this.curb(r,s))
     this.wait.copy(this.preferred)
@@ -190,7 +194,9 @@ export class TaxiPassenger{
     const gaze=clamp(delta(this.face,target),-1.07,1.07)
     const attention=(1-ease(83,125,r))*(.168+.832*ease(-.884,-.29,sin(this.clock*1.639)))
     this.hail=mix(this.hail,attention,blend(5.94,dt))
-    this.pose.walk(0,0,this.face,0,0,gaze,this.hail,this.streetFloor)
+    // A man who has been drinking since yesterday does not stand quite still.
+    const sway=this.cast==='gane'?.3*sin(this.clock*1.13)+.14*sin(this.clock*2.31):0
+    this.pose.walk(0,0,this.face+sway,0,0,gaze-sway*.5,this.hail,this.streetFloor)
     this.shadow(0,0,0)
   }
   private opening(dt:number){
@@ -224,7 +230,8 @@ export class TaxiPassenger{
       this.nod=clamp(this.nod+hit.localZ*kick*.15,-.151,.097)
       this.lean=clamp(this.lean-hit.localX*kick*.12,-.124,.124)
     }
-    this.pose.ride(1,this.talk,this.lean,this.nod)
+    const loose=this.cast==='gane'?1:0
+    this.pose.ride(1,this.talk,this.lean*(1+loose*.7)+loose*.06*sin(this.clock*.9),this.nod+loose*(.035+.05*sin(this.clock*.57)))
     this.detail.belt.visible=true
   }
   private afterDoor(){
@@ -314,7 +321,7 @@ export class TaxiPassenger{
       else this.continueWalk(dt)
       return
     }
-    if(!this.rig||this.stage===undefined||this.id!==request.id||this.female!==request.female||this.post>0)this.start(s,request)
+    if(!this.rig||this.stage===undefined||this.id!==request.id||this.female!==request.female||this.cast!==request.cast||this.post>0)this.start(s,request)
     if(this.stage!==request.stage)this.enter(s,request)
     const rig=this.rig!
     this.clock+=dt

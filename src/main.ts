@@ -398,6 +398,7 @@ async function run(){
       nav.use(route);change('drive');note('Route to '+near.site.name)
       return
     }
+    if(action==='refuel'&&menuState==='drive'&&!station&&taxi.press())return
     if(action==='refuel'||action==='repair'||action==='fix'){
       // The controller's X also calls the tow when the tank is empty.
       if(menuState==='drive'&&!taxi.locked&&(action!=='refuel'||!atPump()))serve(action==='refuel')
@@ -464,6 +465,9 @@ async function run(){
         if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · '+toShop);break}
         fresh.beacon=!fresh.beacon
         note(fresh.beacon?'Blue light on · Traffic moves over':'Blue light off')
+        break
+      case 'fee':
+        if(!taxi.press()&&taxi.stage==='riding'&&taxi.act?.open)note('Let him get over the last one')
         break
       case 'portrait':
         if(Math.abs(state.speed)>.5)note('Stop to see the driver')

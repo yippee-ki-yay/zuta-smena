@@ -607,7 +607,8 @@ test('a ride needs a reckless driver, and the stock Yugo can always just make it
     for(const leg of [job,job.detour]){
       if(!leg)continue
       const pace=leg.distance/leg.duration*3.6
-      assert.ok(pace>34&&pace<110,job.drop.id+' at '+pace.toFixed(1)+' km/h')
+      // The riders with a story set a pace of their own.
+      assert.ok(pace>(job.cast?12:34)&&pace<110,job.drop.id+' at '+pace.toFixed(1)+' km/h')
       const ends=leg===job.detour?[job.pickup,job.via!,job.drop]:[job.pickup,job.drop]
       const least=ends.slice(1).reduce((n,p,i)=>n+flatOut(roads,ends[i],p)!,0)
       assert.ok(leg.duration>=least,job.drop.id+' needs '+least.toFixed(0)+' s')

@@ -55,6 +55,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | J | Open Žika's shop for parts, drinks and nitro refills. The street waits meanwhile. |
 | 5 / 6 / 7 | Drink a šljivovica, drink a coffee or offer the rider ratluk |
 | 8 | Switch the "police" light on or off |
+| 9 | Add a fee when Nigel, the English tourist, is in the cab |
 | Esc, P | Open Settings and pause the game |
 
 <details>
@@ -81,6 +82,20 @@ Money, damage, dents, fuel, nitro, completed stops and personal records are save
 The game saves the shift once the third ride is paid. Starting over goes back to that save: its last stop, the cash, the car and the parts owned then, in sound condition with a full tank. Anything bought later is gone. A driver who is wrecked before the third ride starts again with Mila, a plain Yugo and an empty pocket. Career totals and reputation are always kept.
 
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
+
+## Riders with a story
+
+From the fourth ride on, every third call is one of five riders who change how the ride is driven.
+
+| Rider | What to do |
+| --- | --- |
+| Gane, drunk | Drive gently or he is sick on the seats. Stop for air when he asks. The radio helps. |
+| Nigel, English tourist | Press 9, X on a controller, or tap the meter slip to add absurd fees. Stop before he gets suspicious. |
+| Jovana, runaway bride | Keep moving. The wedding convoy is behind you. |
+| Lana, influencer | Put on a show for her live stream. More viewers, bigger tip. |
+| Marija, in labour | Drive fast, but gently during each contraction. |
+
+Their lines play as captions until recordings are added to `public/audio/dialogue`. The characters, the full script and the file names are in [docs/new-riders.md](docs/new-riders.md).
 
 ## Žika's shop
 

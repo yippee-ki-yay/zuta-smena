@@ -4,6 +4,7 @@ import type {Minimap} from '../minimap'
 import {clock,type TaxiShift} from './dispatch'
 import {standingLine} from './reputation'
 import {handheld} from '../device'
+import {roles} from './cast'
 
 type Ink=CanvasRenderingContext2D
 const sun='#ffca36',milk='#fffdf4',dim='#64707b',ink='#111925'
@@ -109,7 +110,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     plate(c,28,553,28,28,5,'#e79500')
     text(c,a.pickup.title,77,492,36,ink,317)
     text(c,a.drop.title,77,565,36,ink,317)
-    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.urgent?'   ·   Rush':a.premium?'   ·   Premium':''),25,646,33,a.premium?'#9a6200':dim,370)
+    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.cast?'   ·   '+roles[a.cast].tag:a.urgent?'   ·   Rush':a.premium?'   ·   Premium':''),25,646,33,a.premium||a.cast?'#9a6200':dim,370)
     footer(c,'Accept',true)
     handle(c,'#929594')
   }else if(stage==='wrecked'){
@@ -126,7 +127,7 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       text(c,'★'.repeat(t.stars)+'☆'.repeat(5-t.stars),210,377,54,'#d88a02',365,'center')
       text(c,'+'+(t.charge+t.tip)+' RSD',210,467,72,ink,382,'center',true)
       text(c,'Fare '+t.charge+'  ·  Tip '+t.tip,210,548,31,dim,358,'center')
-      text(c,t.promoted?'You are now '+t.promoted:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,627,31,ink,364,'center')
+      text(c,t.promoted?'You are now '+t.promoted:t.act?t.act.result:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,627,31,ink,364,'center')
     }else{
       text(c,t.reason,210,419,36,'#b53425',360,'center')
       text(c,t.deserted?a.name+' has left':'No fare charged',210,502,32,dim,357,'center')
@@ -146,6 +147,15 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     if(t.stage==='riding'&&t.story.active){
       plate(c,12,226,W-24,62,16,ink)
       text(c,t.story.label,210,257,32,sun,364,'center',true)
+    }
+    const {act}=t
+    if(t.stage==='riding'&&act&&!t.walkout){
+      // What the ride hangs on: a stomach, a doubt, a lead, a crowd, a contraction.
+      const color=act.alarm?'#ff7552':sun
+      plate(c,12,226,W-24,84,16,ink)
+      text(c,act.hint+(act.open?handheld?'':'  ·  9':''),210,253,32,color,364,'center',true)
+      plate(c,28,283,W-56,12,6,'#434c56')
+      if(act.level>.02)plate(c,28,283,(W-56)*act.level,12,Math.min(6,(W-56)*act.level/2),color)
     }
     if(message){
       plate(c,11,392,W-22,175,26,'#fffaf0')

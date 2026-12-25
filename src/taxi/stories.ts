@@ -65,6 +65,12 @@ export class PassengerStory{
     this.value=trip===1?60:trip>=6?150:100
     this.limit=this.kind==='deadline'?duration*early:0
   }
+  /** A rider with a ride of their own asks for nothing else. */
+  skip(){
+    this.kind='off'
+    this.bonus=this.seconds=this.value=0
+    this.finished=false
+  }
   /** A detour adds time to the ride. Arriving early means early for the longer trip. */
   extend(seconds:number){
     if(this.kind!=='deadline'||this.finished||!(seconds>0))return

@@ -2,11 +2,11 @@ import { clamp } from './geo'
 import type { DriveInput, Gear, VehicleState } from './physics'
 import { ControllerFeedback } from './driver/rumble'
 
-export type Action='home'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'|'shop'|'rakija'|'coffee'|'treat'|'beacon'
+export type Action='home'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'|'shop'|'rakija'|'coffee'|'treat'|'beacon'|'fee'
 const commands:Record<string,Action>={
  KeyZ:'center',Enter:'accept',NumpadEnter:'accept',Backspace:'skip',Comma:'turnLeft',Period:'turnRight',Slash:'hazard',KeyY:'console',KeyG:'gearbox',KeyE:'upshift',KeyQ:'downshift',KeyI:'starter',KeyV:'radio',KeyK:'power',BracketRight:'tuneNext',BracketLeft:'tunePrev',
  Escape:'cancel',KeyP:'pause',KeyM:'map',KeyO:'sound',KeyC:'camera',KeyT:'time',KeyL:'lights',
- KeyU:'hud',KeyX:'photo',KeyR:'repair',KeyJ:'shop',Digit5:'rakija',Digit6:'coffee',Digit7:'treat',Digit8:'beacon',
+ KeyU:'hud',KeyX:'photo',KeyR:'repair',KeyJ:'shop',Digit5:'rakija',Digit6:'coffee',Digit7:'treat',Digit8:'beacon',Digit9:'fee',
 }
 const used=new Set(['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyB','KeyH','KeyN','KeyF','Space','ShiftLeft','ShiftRight'])
 // X fills the tank at a pump, and repairs the car with the left bumper held.

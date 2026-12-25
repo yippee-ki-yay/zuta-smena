@@ -11,6 +11,7 @@ import type {Action} from '../input'
 import {dist} from '../geo'
 import type {TaxiShift} from './dispatch'
 import {handheld} from '../device'
+import {roles} from './cast'
 import './status.css'
 
 const number=new Intl.NumberFormat('sr-Latn-RS',{maximumFractionDigits:0})
@@ -58,6 +59,7 @@ export class ShiftStatus{
     $('fareNote').onclick=()=>{
       const b=taxi.book
       if(b.dry)command('accept')
+      else if(taxi.stage==='riding'&&taxi.act?.open)command('fee')
       else if(!taxi.active&&(b.lowFuel||b.condition<=25))command('station')
     }
     over.id='totaled';over.hidden=true
@@ -188,7 +190,7 @@ export class ShiftStatus{
       label='Pick up '+a.name
       detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'
     }else if(t.stage==='offer'&&t.elapsed<6){
-      label='New ride · '+a.name;detail=a.pickup.title+' → '+a.drop.title
+      label='New ride · '+a.name+(a.cast?' · '+roles[a.cast].tag:'');detail=a.pickup.title+' → '+a.drop.title
     }else if(t.stage==='pickup'&&t.approachDistance<85){
       label=t.approachDistance<10?'Stop for '+a.name:'Pick up '+a.name
       detail=(t.approachDistance<19?t.stopText:'Yellow zone')+' · '+Math.round(t.approachDistance)+' m'
@@ -196,6 +198,8 @@ export class ShiftStatus{
       label='Collecting the keys';detail='Look to your right';symbol='person'
     }else if(t.walkout){
       label=a.name+' has had enough';detail=t.locked?'Out of time · No fare':'Out of time · '+t.stopText;symbol='person'
+    }else if(t.stage==='leaving'&&t.act&&t.messageFor>0){
+      label=a.name;detail=t.message
     }else if(t.locked){
       label=t.stage==='boarding'?a.name+' is getting in':a.name+' is getting out';detail='Wait for the door'
     }else if(t.stage==='riding'){
@@ -214,13 +218,19 @@ export class ShiftStatus{
       }else if(t.approachDistance<72){
         label='Drop off '+a.name
         detail='Green zone · '+Math.round(t.approachDistance)+' m';symbol='destination'
+      }else if(t.act&&!t.messageFor){
+        const {act}=t
+        label=a.name+' · '+act.hint+(act.open?this.pad?' · X':handheld?' · Tap here':' · 9':'')
+        detail=act.detail;symbol='car'
       }else if(t.messageFor>0){
         label=t.driverSpeaking?'You':a.name;detail=t.message;if(t.driverSpeaking)symbol='car'
       }
+    }else if(t.stage==='receipt'&&t.act&&t.messageFor>0){
+      label='You';detail=t.message;symbol='car'
     }else if(t.stage==='receipt'){
       // A new tier is the headline. Otherwise the ride's pay is, with what it did for the driver's name.
       label=(t.promoted?'Now '+t.promoted+'  ·  ':'')+'+'+amount(t.charge+t.tip)
-      detail=t.promoted?b.tier.perk:'Fare '+t.charge+'  ·  '+(t.bakshish?'Big tip ':'Tip ')+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
+      detail=t.promoted?b.tier.perk:t.act?t.act.result+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):''):'Fare '+t.charge+'  ·  '+(t.bakshish?'Big tip ':'Tip ')+t.tip+'  ·  '+'★'.repeat(t.stars)+(t.standing?'  ·  Rep '+signed(t.standing):'')
       symbol='destination'
     }else if(t.stage==='missed'){
       label=t.reason;detail=(t.deserted?a.name+(t.reason==='Time ran out'?' left without paying':' did not wait'):'Try again or find a new fare')+(t.standing?'  ·  Rep '+signed(t.standing):'');symbol='undo'
@@ -244,7 +254,7 @@ export class ShiftStatus{
       note.querySelector('small')!.textContent=detail
       note.querySelector('i')!.innerHTML=icon(symbol,21,2.35)
       note.dataset.kind=t.stage
-      note.classList.toggle('tap',symbol==='fuel'||symbol==='mechanic'&&label==='Repairs needed')
+      note.classList.toggle('tap',symbol==='fuel'||symbol==='mechanic'&&label==='Repairs needed'||t.stage==='riding'&&!!t.act?.open)
     }
   }
 }
