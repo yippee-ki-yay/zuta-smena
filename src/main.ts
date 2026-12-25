@@ -1,7 +1,8 @@
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource/barlow-condensed/700.css'
-import {Roads,clamp,inside,dist} from './geo'
-import {leavingZone,returnLane} from './zone'
+import {Roads,clamp,inside,onMap,dist} from './geo'
+import {RIM} from './area'
+import {leavingZone} from './zone'
 import {View,times} from './view'
 import {Palette} from './materials'
 import {City} from './city'
@@ -103,6 +104,8 @@ async function run(){
   let parked=true,horn=false,wetTime=0,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
+  /** Out on the old map, past the taxi zone. */
+  let abroad=false
   // The pump bay the taxi stands in, and the job the attendant is doing.
   let station:FuelSite|undefined
   let service:{site:FuelSite;sale:PumpSale;restart:boolean}|undefined
@@ -326,7 +329,10 @@ async function run(){
         if(taxi.fare.intro)void beginShift(false,true)
         else if(taxi.deserted){nav.clear();taxi.offer(state)}
         else{taxi.stage='offer';taxi.accept(state)}
-      }else if(!taxi.active){nav.clear();taxi.offer(state)}
+      }else if(!taxi.active){
+        if(taxi.outside)note('No fares on the old map · Drive back to the taxi zone')
+        else{nav.clear();taxi.offer(state)}
+      }
       return
     }
     if(action==='free'){
@@ -509,7 +515,7 @@ async function run(){
   async function go(x:number,z:number,h?:number,intro=false,y?:number,exact=false,keepRide=false){
     if(busy)return false
     const p=roads.place(x,z,h,false,y)
-    if(!p||!inside(exact?x:p.x,exact?z:p.z,keepRide?6:24)){note('Choose a street inside the taxi zone');return false}
+    if(!p||!onMap(exact?x:p.x,exact?z:p.z,RIM+6)){note('Choose a street on the map');return false}
     if(exact){
       p.x=x;p.z=z;p.y=y??roads.land.at(x,z);p.heading=h??p.heading
     }
@@ -529,7 +535,7 @@ async function run(){
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
       if(keepRide)taxi.relocated(state)
       effects.reset();wetTime=streetTimer=0
-      lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false
+      lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false;abroad=!inside(p.x,p.z)
       lastStreet=p.road.name
       view.reset(intro);view.lookingBack=false;rerender=true
       progress(first?.60:1,first?'Lighting the streets…':'Ready')
@@ -551,18 +557,9 @@ async function run(){
   }
   // Only for a taxi off the edge of the map or below its streets, which has
   // no way to drive out. There is no control for it.
-  function returnToRoad(message:string){
+  function returnToRoad(message:string,back=false){
     const p=lastSafe
-    go(p.x,p.z,p.h,false,p.y,false,true).then(ok=>{if(ok)note(message)})
-  }
-  function returnToZone(){
-    const lane=returnLane(roads,state)
-    const label='Back in the taxi zone'
-    if(!lane){returnToRoad(label);return}
-    go(lane.x,lane.z,lane.heading,false,lane.y,true,true).then(ok=>{
-      if(ok)note(label)
-      else returnToRoad(label)
-    })
+    go(p.x,p.z,back?p.h+Math.PI:p.h,false,p.y,false,true).then(ok=>{if(ok)note(message)})
   }
   syncSettings()
   physics.setTransmission(prefs.transmission)
@@ -672,7 +669,7 @@ async function run(){
     view.pipeline.surfaces.lampSpill.shelter(tunnel,dt)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
     effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars)
-    if(nav.route&&taxi.stage!=='off')taxi.off()
+    if(nav.route&&(taxi.stage!=='off'||taxi.waiting))taxi.off()
     const stage=taxi.stage
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort',rain:weather.rain>.1,night:view.time===2})
@@ -690,16 +687,25 @@ async function run(){
       const road=roads.snap(s.x,s.z,38,s.y,false,s.heading)
       lastStreet=road?.seg.road.name||'Beograd'
       streetTimer=.19
-      if(warned&&inside(s.x,s.z,185))warned=false
-      if(!warned&&!taxi.wrecked&&leavingZone(s)){
-        warned=true;hud.notify('Taxi zone ends ahead · Turn back',3000)
+      // Said once on the way out and once on the way back, however the
+      // street winds along the border.
+      if(!taxi.wrecked){
+        if(abroad?inside(s.x,s.z,30):!inside(s.x,s.z)){
+          abroad=!abroad
+          hud.notify(abroad?'Old map · No fares here, and the streets are less accurate':'Back in the taxi zone',abroad?4200:2600)
+        }
+        if(warned&&inside(s.x,s.z,185))warned=false
+        // Only a driver with a ride has a reason to turn round.
+        if(!warned&&!abroad&&taxi.active&&leavingZone(s)){
+          warned=true;hud.notify('Taxi zone ends ahead',3000)
+        }
       }
-      if(road&&s.surface==='road'&&inside(s.x,s.z,70)&&s.grounded&&!road.seg.road.tunnel&&road.seg.road.idx>=2&&dist(s,lastSafe)>30)lastSafe={x:s.x,z:s.z,y:s.y,h:s.heading}
+      if(road&&s.surface==='road'&&onMap(s.x,s.z,70)&&s.grounded&&!road.seg.road.tunnel&&road.seg.road.idx>=2&&dist(s,lastSafe)>30)lastSafe={x:s.x,z:s.z,y:s.y,h:s.heading}
     }
     if(taxi.wrecked){render(dt,true);return}
     wetTime=s.surface==='water'?wetTime+dt:0
-    if(!inside(s.x,s.z)){
-      returnToZone()
+    if(!onMap(s.x,s.z,RIM)){
+      returnToRoad('The map ends here',true)
       return
     }
     if(wetTime>.78){taxi.drown();endShift(true);render(dt,true);return}
@@ -767,7 +773,7 @@ async function run(){
       pump.show(offer)
       const b=taxi.book
       hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,
-        offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active?'':taxi.prompt)
+        offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active||taxi.outside&&taxi.stage==='off'?'':taxi.prompt)
     }
     view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
     view.draw();rerender=false

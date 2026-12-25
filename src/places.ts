@@ -1,5 +1,5 @@
 import type {Destination} from './navigation'
-import {dist,inside,read,type Roads,type XZ} from './geo'
+import {dist,inside,onMap,read,type Roads,type XZ} from './geo'
 import {landmarks} from './landmarks'
 import {stops} from './taxi/stops'
 
@@ -77,9 +77,9 @@ export class PlaceBook {
  private keys:string[]=[]
  private loading?:Promise<void>
  constructor(roads:Roads){
-   const groups=new Map<string,{x:number,z:number}[]>()
+   const groups=new Map<string,{x:number,z:number}[]>(),beyond:typeof groups=new Map()
    const add=(value:Destination)=>{
-     if(inside(value.x,value.z,26))this.primary.push({value,key:clean(value.title+' '+(value.alias||''))})
+     if(onMap(value.x,value.z,26))this.primary.push({value,key:clean(value.title+' '+(value.alias||''))})
    }
    drives.forEach(add)
    for(const lm of landmarks){
@@ -89,10 +89,14 @@ export class PlaceBook {
    for(const r of roads.roads){
      if(!r.name||r.points.length<2)continue
      const center=r.points[r.points.length>>1]
-     if(!inside(center.x,center.z,26))continue
-     if(!groups.has(r.name))groups.set(r.name,[])
-     groups.get(r.name)!.push(center)
+     if(!onMap(center.x,center.z,26))continue
+     const list=inside(center.x,center.z,26)?groups:beyond
+     if(!list.has(r.name))list.set(r.name,[])
+     list.get(r.name)!.push(center)
    }
+   // A street that reaches the taxi zone is listed there. One that does not
+   // is on the old map alone.
+   for(const [title,points] of beyond)if(!groups.has(title))groups.set(title,points)
    for(const [title,points] of groups){
      const x=points.reduce((a,b)=>a+b.x,0)/points.length,z=points.reduce((a,b)=>a+b.z,0)/points.length
      const node=points.reduce((a,b)=>dist(a,{x,z})<dist(b,{x,z})?a:b)
@@ -100,14 +104,20 @@ export class PlaceBook {
    }
  }
  load(){
-   return this.loading??=read<RawPlace[]>('./map/places.bg').then(async entries=>{
-     for(let i=0;i<entries.length;){
-       const end=Math.min(i+7200,entries.length)
-       for(;i<end;i++)this.keys.push(clean(entries[i][0]))
-       await new Promise<void>(resolve=>setTimeout(resolve,0))
-     }
-     this.entries=entries
+   return this.loading??=this.index('places').then(()=>{
+     // The old map's addresses join the search once they arrive. The city's
+     // own do not wait for them.
+     this.index('places-old').catch(console.warn)
    })
+ }
+ private async index(file:string){
+   const entries=await read<RawPlace[]>('./map/'+file+'.bg'),keys:string[]=[]
+   while(keys.length<entries.length){
+     const end=Math.min(keys.length+7200,entries.length)
+     for(let i=keys.length;i<end;i++)keys.push(clean(entries[i][0]))
+     await new Promise<void>(resolve=>setTimeout(resolve,0))
+   }
+   this.keys=this.keys.concat(keys);this.entries=this.entries.concat(entries)
  }
  search(query:string,from:XZ){
    const key=clean(query).replace(/^ul(ica)? /,'')
@@ -123,7 +133,7 @@ export class PlaceBook {
      // A long set of aliases must not penalise an exact street title.
      const rank=(at?8+Math.min(9,at*.42):0)+(exact?0:4+Math.min(.85,(k.length-key.length)*.045))
        +(primary?.landmark?-2.2:primary?-1.4:tag==='Address'?(exactNumber?-.35:1.5):.2)
-       +Math.min(2,Math.hypot(from.x-x,from.z-z)/4500)
+       +Math.min(2,Math.hypot(from.x-x,from.z-z)/4500)+(inside(x,z)?0:2.5)
      if(results.length>=16&&rank>=results[results.length-1].rank)return
      const dest=primary??{title:record![0],detail:tag,x,z}
      if(results.some(r=>r.dest.title.toLowerCase()===dest.title.toLowerCase()&&dist(r.dest,dest)<225))return

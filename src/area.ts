@@ -3,7 +3,11 @@ import area from './area.json'
 // The driving perimeter is independent of the rectangular height field.
 // Positive distance means metres remaining inside the taxi's service area.
 export const boundary=area.ring.map(([x,z])=>({x,z}))
-export const grid=area.grid
+// Everything the game can load: the city and the old, wider map around it.
+// The old map is less accurate and has no fares, but the taxi can drive there.
+export const grid=area.whole
+/** The rectangle compiled for the city itself, with its sharper distant ground. */
+export const cityGrid=area.grid
 export const extent={
   west:Math.min(...boundary.map(p=>p.x)), east:Math.max(...boundary.map(p=>p.x)),
   north:Math.min(...boundary.map(p=>p.z)), south:Math.max(...boundary.map(p=>p.z))
@@ -27,25 +31,31 @@ export function clearance(x:number,z:number,nearest?:{x:number,z:number}){
   }
   return (inZone?1:-1)*Math.sqrt(d2)
 }
-// Keep part of the playable city visible while dragging into the long
-// cutouts beside Banovo brdo or Karaburma on a zoomed-in map.
-export function mapFocus(x:number,z:number,margin:number){
-  const edge={x,z}
-  const outside=-clearance(x,z,edge)
-  if(outside<=margin)return {x,z}
-  const t=margin/outside
-  return {x:edge.x+(x-edge.x)*t,z:edge.z+(z-edge.z)*t}
-}
+/** Inside the taxi zone, where the fares are. */
 export const inside=(x:number,z:number,pad=0)=>clearance(x,z)>=pad
+/** On the map at all, the old one included. */
+export const onMap=(x:number,z:number,pad=0)=>x>=grid.west+pad&&x<grid.east-pad&&z>=grid.north+pad&&z<grid.south-pad
+/** How far the taxi keeps from the very edge of the old map. */
+export const RIM=12
 export function hasTile(tx:number,tz:number){
   const x=tx*512,z=tz*512
-  return x>=grid.west&&x<grid.east&&z>=grid.north&&z<grid.south&&inside(x+256,z+256,-975)
+  return onMap(x,z)
 }
-// Shared by the route planner and the dashboard phone. Leave the street
-// network visible past the perimeter only in the 3D view.
+// Shared by the route planner and the dashboard phone.
 export function zonePath(){
   const path=new Path2D()
   for(const {x,z} of boundary)path.lineTo(x,z)
   path.closePath()
   return path
+}
+/** Turn everything drawn so far outside the zone gray. Expects world metres. */
+export function grayOutside(c:CanvasRenderingContext2D,zone:Path2D,x:number,z:number,w:number,h:number){
+  const outside=new Path2D(zone)
+  outside.rect(x,z,w,h)
+  c.save()
+  c.globalCompositeOperation='saturation'
+  c.fillStyle='#808080';c.fill(outside,'evenodd')
+  c.globalCompositeOperation='source-over'
+  c.fillStyle='rgba(38,42,46,.3)';c.fill(outside,'evenodd')
+  c.restore()
 }

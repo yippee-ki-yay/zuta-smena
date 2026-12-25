@@ -1,6 +1,6 @@
 import {$,set} from './hud'
 import {icon,button} from './icons'
-import {asLL,dist,inside,type Roads,type XZ} from './geo'
+import {asLL,dist,inside,onMap,type Roads,type XZ} from './geo'
 import {PlaceBook,drives} from './places'
 import {lengthLabel,routeBetween,type Destination,type Navigation} from './navigation'
 import {clock,approach,type TaxiShift} from './taxi/dispatch'
@@ -11,6 +11,9 @@ import {Chart} from './chart'
 import {fuelSites} from './fuel/sites'
 import {nearestSite} from './fuel/bay'
 import './city-map.css'
+
+/** What a place is, and whether it lies out on the old map. */
+const kindOf=(d:Destination)=>d.detail+(inside(d.x,d.z)?'':' · Old map')
 
 export class CityMap {
   private root=document.createElement('section')
@@ -157,7 +160,7 @@ export class CityMap {
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
     $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'
     $('mapReject').classList.remove('confirm')
-    set('mapTip',t.active?'Finish your fare before changing routes.':'The dashed line marks your taxi zone.')
+    set('mapTip',t.active?'Finish your fare before changing routes.':'Fares stay inside the dashed line. The gray streets are the old map: free to drive, less accurate.')
   }
   private list(){
     const raw=this.input.value
@@ -177,7 +180,7 @@ export class CityMap {
       b.type='button';b.className='place-row'
       b.innerHTML=`<span class="place-icon">${icon(d.landmark?'landmark':'pin',18)}</span><span class="place-copy"><b></b><small></small></span><span class="place-away"></span>${icon('arrow',14)}`
       b.querySelector('b')!.textContent=d.title
-      b.querySelector('small')!.textContent=d.detail
+      b.querySelector('small')!.textContent=kindOf(d)
       const dx=dist(this.player,d)
       b.querySelector('.place-away')!.textContent=dx<19?'Here':lengthLabel(dx)
       b.onclick=()=>this.select(d,true)
@@ -193,8 +196,8 @@ export class CityMap {
     }
   }
   private click(p:XZ,value?:Destination){
-    if(!inside(p.x,p.z,26)){
-      set('mapTip','Choose a street inside the dashed line.')
+    if(!onMap(p.x,p.z,26)){
+      set('mapTip','Choose a street on the map.')
       return
     }
     const q=this.roads.snap(p.x,p.z,550,undefined,true)
@@ -224,7 +227,7 @@ export class CityMap {
     this.root.classList.add('has-choice')
     $('selection').hidden=false
     set('placeTitle',d.title)
-    set('placeType',d.detail)
+    set('placeType',kindOf(d))
     const point=this.roads.place(d.x,d.z,d.heading)
     const label=point?.road.name
     const access=label&&label!==d.title?' · '+label:''

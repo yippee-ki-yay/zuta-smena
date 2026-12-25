@@ -1,6 +1,6 @@
 import './minimap.css'
 import { Buckets } from './geo'
-import { inside, zonePath } from './area'
+import { grayOutside, inside, zonePath } from './area'
 
 type Point = { x: number, z: number }
 type Road = { idx: number, width: number, points: Point[] }
@@ -118,10 +118,8 @@ function raster(c: CanvasRenderingContext2D, grid: Grid, x: number, z: number) {
   drawLines(0)
   if(!inside(x,z,HALF*Math.SQRT2)){
     c.save()
-    const zone=zonePath(), outside=new Path2D(zone)
-    outside.rect(x-HALF,z-HALF,2*HALF,2*HALF)
-    c.fillStyle='rgba(8,16,26,.8)'
-    c.fill(outside,'evenodd')
+    const zone=zonePath()
+    grayOutside(c,zone,x-HALF,z-HALF,2*HALF,2*HALF)
     c.lineWidth=3.5;c.strokeStyle='#ffce50';c.setLineDash([8,5]);c.stroke(zone)
     c.restore()
   }

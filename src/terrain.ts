@@ -2,6 +2,7 @@ import boulevards from './median-beds.json'
 import {roadHardware} from './road-hardware'
 import {fortBarrier,fortGround} from './landmarks/fort.sites'
 import {grobljeBarrier} from './landmarks/groblje.sites'
+import {zemunBarrier} from './landmarks/zemun.sites'
 import {zeleniBarrier} from './landmarks/zeleni.sites'
 import {tasmajdanBarrier} from './landmarks/tasmajdan.sites'
 import {kaplariGround} from './landmarks/kaplari.sites'
@@ -444,7 +445,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
         // The Sava Promenada has a surveyed cap and open metal rails.
         // In this stretch the mapped retaining walls run down to the river.
         if(type===7&&mz>=396.6&&mz<=852.6&&mx< -1031&&mx> -1349&&Math.abs(mx+1034+(mz-396.6)*.666)<27)continue
-        if(type===6&&fortBarrier((x+u)*.5,(z+v)*.5))continue
+        if(type===6&&(fortBarrier((x+u)*.5,(z+v)*.5)||zemunBarrier((x+u)*.5,(z+v)*.5)))continue
         if(type===6&&((x+u)*.5+737.05)**2+((z+v)*.5+1460.39)**2<13.6**2)continue
         if(type<=5){
           for(const rail of [-.7,.7]){

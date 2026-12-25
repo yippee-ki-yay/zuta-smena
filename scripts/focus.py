@@ -2,6 +2,7 @@
 
    .venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/stage
    Retain the old map directory outside public/ when installing the staged one.
+   Then run scripts/old-map.mjs to put the old, wider map back around it.
    Re-run scripts/taxi/stops.mjs after changing the boundary.
 """
 import argparse, gzip, json, math, re, shutil

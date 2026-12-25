@@ -1,4 +1,4 @@
-import {clamp,dist,type Roads,type XZ} from '../geo'
+import {clamp,dist,inside,type Roads,type XZ} from '../geo'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
 import type {VehicleState} from '../physics'
 import words from './dialogue.json'
@@ -213,6 +213,10 @@ export class TaxiShift{
   /** What the last ride did to the driver's standing, and the tier it reached, if any. */
   standing=0
   promoted=''
+  /** On the old map, where nobody calls a taxi. */
+  outside=false
+  /** What the edge of the taxi zone took off the phone: an offer, or the search for one. */
+  private paused?:'offer'|'search'
   private serial=1
   private viaDone=false
   private asked=false
@@ -293,6 +297,7 @@ export class TaxiShift{
     return this.pickup?'Pick up '+this.fare.name:'Drop off '+this.fare.name
   }
   get prompt(){
+    if(this.outside&&this.free&&this.stage!=='offer')return 'No fares here'
     return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?this.deserted?'Next fare':'Try again':this.stage==='off'?'Find fare':'Map'
   }
   get currentDuration(){return this.fare.duration-this.remaining}
@@ -379,6 +384,7 @@ export class TaxiShift{
     this.serial=Math.max(1,this.book.rides,this.book.lastFare)
     this.enter(this.book.totaled?'wrecked':'off')
     if(this.wrecked)return
+    if(!inside(s.x,s.z)){this.outside=true;this.paused='search';return}
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(job){this.fare=job;this.enter('offer');this.sound('request')}
   }
@@ -415,9 +421,11 @@ export class TaxiShift{
   }
   off(){
     this.rides.clear()
+    this.paused=undefined
     this.enter('off')
   }
   offer(s:Position){
+    if(!inside(s.x,s.z)){this.off();this.outside=true;this.paused='search';return false}
     const last=this.stage==='off'?undefined:this.fare.drop
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(!job){this.off();return false}
@@ -426,6 +434,23 @@ export class TaxiShift{
     this.sound('request')
     return true
   }
+  /** No calls beyond the taxi zone. What was on the phone comes back with the taxi. */
+  private border(s:Position){
+    this.outside=!inside(s.x,s.z)
+    if(this.outside){
+      const {stage}=this
+      if(stage!=='offer'&&!(stage==='receipt'&&this.elapsed>=9))return
+      this.off()
+      this.paused=stage==='offer'?'offer':'search'
+    }else if(this.paused&&this.stage==='off'){
+      const {paused}=this
+      this.paused=undefined
+      if(paused==='search')this.offer(s)
+      else{this.enter('offer');this.sound('request')}
+    }
+  }
+  /** Whether a call will come in once the taxi is back in its zone. */
+  get waiting(){return !!this.paused}
   private guide(s:Position,target:TaxiStop){
     const path=approach(this.roads,s,target)
     this.rides.clear()
@@ -582,6 +607,7 @@ export class TaxiShift{
     if(approaching&&this.stage==='boarding')this.elapsed=0
     else this.elapsed+=dt
     this.messageFor=Math.max(0,this.messageFor-dt)
+    this.border(s)
     // Turn the caption over with the recording. The timer covers muted voices.
     const actor=this.captions.length?this.voice():undefined,speaker=actor?.speaker
     if(speaker&&(speaker==='driver')!==this.driverSpeaking)this.nextCaption()

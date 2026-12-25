@@ -11,9 +11,9 @@ import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
 import type { Potholes } from './potholes'
 
-import {grid,inside} from './area'
+import {grid,inside,onMap} from './area'
 import {cobbles} from './city-things/lists'
-export {inside}
+export {inside,onMap}
 export const TILE = 512, SEA = 71.3
 export const {west:XMIN,east:XMAX,north:ZMIN,south:ZMAX}=grid
 export const CURB = .135, GRID = 16, W = (XMAX - XMIN) / GRID + 1
@@ -132,7 +132,8 @@ export class Buckets<T> {
 }
 export const keyed=(x:number,z:number)=>Math.round(x*10)*1048576+Math.round(z*10)
 export type TurnRule = [number,number,number,number,number]
-export interface RoadNode extends XZ { routable?:boolean; rules?:TurnRule[]; key:number; links:Segment[]; signal:number; direction:number; }
+/** `zoned` nodes lie inside the taxi zone. */
+export interface RoadNode extends XZ { zoned?:boolean; rules?:TurnRule[]; key:number; links:Segment[]; signal:number; direction:number; }
 export interface Road {
   id:number; idx:number; bits:number; width:number; lanes:number; forward:number; limit:number; name:string; turns:string
   one:boolean; tunnel:boolean; bridge:boolean; points:RoadNode[]; segments:Segment[]; length:number
@@ -226,7 +227,7 @@ export class Roads {
       for(let j=id===415643948&&coords[0]===4240&&coords[1]===-8963?6:0;j<coords.length;j+=2){
         const x=coords[j]*.1,z=coords[j+1]*.1,k=keyed(x,z)
         let node=this.nodes.get(k)
-        if(!node){node={x,z,key:k,links:[],signal:0,direction:0,routable:inside(x,z,20)};this.nodes.set(k,node)}
+        if(!node){node={x,z,key:k,links:[],signal:0,direction:0,zoned:inside(x,z,20)};this.nodes.set(k,node)}
         road.points.push(node)
         if(prev){
           const dx=x-prev.x,dz=z-prev.z,length=Math.sqrt(dx*dx+dz*dz)

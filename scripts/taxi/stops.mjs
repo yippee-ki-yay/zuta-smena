@@ -121,7 +121,7 @@ function reach(anchor,incoming){
   add(anchor)
   for(let i=0;i<queue.length;i++){
     const s=queue[i],n=incoming?from(s):to(s)
-    if(n.routable===false)continue
+    if(n.zoned===false)continue
     for(const seg of n.links){
       const rev=(incoming?seg.a:seg.b)===n
       if(seg===s.seg||rev&&seg.road.one)continue
@@ -163,7 +163,7 @@ if(!process.argv.includes('--quick')){
     // Do not send the player around a turn via the scenery apron. Check
     // long diagonals between nodes too, near an inward bend of the boundary.
     for(const leg of route.legs){
-      if(leg.seg.a.routable===false||leg.seg.b.routable===false){
+      if(leg.seg.a.zoned===false||leg.seg.b.zoned===false){
         if(!inside(leg.start.x,leg.start.z,16)||!inside(leg.end.x,leg.end.z,16))
           throw Error('Route leaves the service area '+a.id+' to '+b.id)
       }

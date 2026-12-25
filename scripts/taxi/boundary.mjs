@@ -1,4 +1,4 @@
-// Exercise actual map crossings, with traffic and collisions enabled.
+// Drive over the edge of the taxi zone and on into the old map, with traffic and collisions enabled.
 import {loadRoads} from '../roads.mjs'
 import {clearance} from '../../src/area.ts'
 import {onSeg,angle,laneOffset} from '../../src/geo.ts'
@@ -52,7 +52,7 @@ try{
       if(!await g.go(q.x-dx*75,q.z-dz*75,q.heading,true,q.y))throw Error('Approach '+q.name)
       g.notes.length=0
       // Approach a few metres before the surveyed limit with no steering.
-      // The taxi should coast over it and recover with the original balance.
+      // The taxi should coast over it and stay where it is, balance unchanged.
       g.physics.reset(q.x-dx*9,q.y,q.z-dz*9,q.heading,10)
       // Reserve the actual approach for the player, as a normal new spawn does.
       g.traffic.reset(s)
@@ -60,7 +60,6 @@ try{
         g.tick(.04)
         for(const {id,energy} of s.impacts)if(energy>.014)impacts.push([i,id,energy,s.x,s.z])
         if(i%4===0||i>36)await frame()
-        if(g.notes.some(m=>m.includes('Back in the taxi zone')))break
       }
       const recovered=g.taxi.book.damage
       for(let i=0;i<22;i++)g.tick(.016)
@@ -71,10 +70,12 @@ try{
     results.push({...result,before:a,ahead:b})
     await page.screenshot({path:folder+'/'+q.id+'.jpg',quality:88})
     console.log(q.name,result.surface,Math.round(a),Math.round(b),result.notes)
-    assert.ok(a>50&&b>a&&result.surface==='road',JSON.stringify(result))
+    assert.ok(a<0&&b<a,JSON.stringify(result))
+    assert.ok(result.notes.some(m=>m.startsWith('Old map')),JSON.stringify(result.notes))
     assert.equal(result.err,0)
     assert.equal(result.credit,0)
-    assert.equal(result.approach,0)
+    // A car waiting at the lights may be in the way. Nothing fixed may be.
+    assert.deepEqual(result.impacts.filter(i=>typeof i[1]!=='number'),[])
     assert.equal(result.after,0)
     assert.deepEqual(errors,[])
   }

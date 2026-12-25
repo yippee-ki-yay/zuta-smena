@@ -52,12 +52,14 @@ import { jgdSites } from './landmarks/jgd.sites'
 import { jgsSites } from './landmarks/jgs.sites'
 import { jgwSites } from './landmarks/jgw.sites'
 import { blokSites } from './landmarks/blok.sites'
+import { zemunSites } from './landmarks/zemun.sites'
 import { site, type Landmark } from './landmarks/runtime'
 export type { Landmark } from './landmarks/runtime'
 
 export const landmarks: Landmark[] = [
   ...oldTownSites,
   ...savaHillsSites,
+  ...zemunSites,
   ...west65Sites,
   ...noviEastSites,
   ...noviWestSites,

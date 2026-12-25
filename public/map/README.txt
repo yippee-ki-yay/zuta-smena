@@ -20,10 +20,11 @@ and flags. turns.bg stores mapped turn rules. places.bg and districts.bg hold
 search and neighbourhood records. outline.bg contains water and park polygons.
 horizon.bg holds coarse outlines of tall buildings. b/ and s/ are tiled
 building and surface data. Tile names are X_Z.bg. Tiles measure 512 m on each side.
-coverage.json gives the exact service perimeter in projected metres and
-the bounds of the scenery grid. Only tiles near that zone are stored.
-A strip of scenery and roads continues past the playable boundary so
-that landmarks and moving traffic stay visible in the distance.
+coverage.json gives the exact perimeter of the taxi zone in projected metres,
+the bounds of the whole map in grid and of the city in cityGrid. Beyond the
+taxi zone lies the older, wider map. It is less accurate: its bridges and
+buildings have not been checked against recent photographs. places-old.bg
+holds its search records and terrain-old.webp its distant ground.
 
 World x increases east and z increases south. To convert a position in metres
 back to degrees, use longitude = 20.46 + x / 79100 and latitude = 44.81 - z /
@@ -68,7 +69,7 @@ https://doi.org/10.5270/ESA-c5d3d65
 The GLO-30 N44 E020 cell is filtered for buildings and vegetation, resampled
 every 16 m, and adjusted around the rivers, road structures and civic plazas.
 terrain.bin is a gzip-compressed grid of unsigned 16-bit little-endian samples
-in centimetres above 60 m, with 865 columns and 609 rows beginning in the
+in centimetres above 60 m, with 1409 columns and 1281 rows beginning in the
 northwest. terrain-far.webp uses the mapped land cover.
 
 Additional art and sound

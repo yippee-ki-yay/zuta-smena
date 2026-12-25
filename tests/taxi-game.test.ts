@@ -592,3 +592,31 @@ test('a ride leaves time for a fast driver and not for a slow one',()=>{
     last=job.drop;s=car(last)
   }
 })
+test('leaving the taxi zone takes the offer off the phone and coming back returns it',()=>{
+  const {t}=begin(),s=car(shiftStart)
+  const zemun=roads.place(-3765,-3823)!,abroad={...s,x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading}
+  assert.equal(t.stage,'offer')
+  const {id}=t.fare
+  t.update(.1,abroad)
+  assert.equal(t.stage,'off');assert.ok(t.outside)
+  assert.equal(t.offer(abroad),false)
+  assert.equal(t.stage,'off')
+  t.resume(abroad)
+  assert.equal(t.stage,'off')
+  t.update(.1,s)
+  assert.equal(t.stage,'offer');assert.ok(!t.outside)
+  const b=begin()
+  b.t.update(.1,abroad);b.t.update(.1,s)
+  assert.equal(b.t.fare.id,id)
+  // A driver who asked for free driving is left alone on the way back.
+  b.t.update(.1,abroad);b.t.off();b.t.update(.1,s)
+  assert.equal(b.t.stage,'off')
+})
+test('a rider aboard can be driven across the old map',()=>{
+  const {t}=begin()
+  board(t)
+  const zemun=roads.place(-3765,-3823)!
+  t.update(.1,{...car(t.fare.drop),x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading})
+  assert.equal(t.stage,'riding')
+  assert.ok(approach(roads,{...zemun},t.fare.drop))
+})

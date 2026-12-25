@@ -31,7 +31,7 @@ function stations(roads: Roads, r: Road) {
     const { x, z } = onSeg(s, i / n),
       key = keyed(x, z)
     if (roads.nodes.has(key)) return
-    points.push({ x, z, key, routable: s.a.routable, signal: 0, direction: 0, links: [] })
+    points.push({ x, z, key, zoned: s.a.zoned, signal: 0, direction: 0, links: [] })
   }
   points.push(s.b)
   const { grid } = roads,

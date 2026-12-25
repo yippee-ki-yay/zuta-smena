@@ -1,6 +1,6 @@
 import {
   type XZ, type XYZ, type RoadNode, type Segment, type Road, type Travel, type Snapped, type Roads,
-  angle, delta, dist, factor, inside, mix, permitted, to
+  angle, delta, dist, factor, inside, mix, onMap, permitted, to
 } from './geo'
 
 export interface Destination extends XZ {
@@ -54,10 +54,10 @@ class Queue {
   }
 }
 
-function snap(roads:Roads,p:XZ,normal:boolean,position?:Position){
+function snap(roads:Roads,p:XZ,normal:boolean,local:boolean,position?:Position){
   for(const radius of [45,145,440,960]){
     const q=roads.snap(p.x,p.z,radius,position?.y,normal,position?.heading)
-    if(q&&inside(q.x,q.z,position?1:20))return q
+    if(q&&(local?inside(q.x,q.z,position?1:20):onMap(q.x,q.z,7)))return q
   }
   return null
 }
@@ -89,7 +89,7 @@ function routeFrom(start:Snapped,end:Snapped,goal:Destination,path:Travel[]):Rou
 }
 // A* with partial start/end segments. At turn restrictions the incoming edge
 // is part of the key, so an illegal turn does not mask a different legal approach.
-function find(start:Snapped,end:Snapped,goal:Destination,heading:number){
+function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:boolean){
   const approach = (rev:boolean)=>!goal.curb||goal.heading===undefined||
     Math.cos(end.seg.angle+(rev?Math.PI:0)-goal.heading)>.25
   const forward=Math.cos(start.seg.angle-heading)*(start.t>end.t?-1:1)>-.23
@@ -100,7 +100,7 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number){
   let finish:State|undefined,distGoal=Infinity
   const offer=(prev:State|undefined,seg:Segment,rev:boolean,g:number)=>{
     const node=rev?seg.a:seg.b
-    if(node.routable===false)return
+    if(local&&node.zoned===false)return
     const d=g+Math.hypot(node.x-end.x,node.z-end.z)
     const key=seg
     const scores=rev?against:score
@@ -146,14 +146,16 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number){
   return routeFrom(start,end,goal,line.reverse())
 }
 export function routeBetween(roads:Roads,car:Position,goal:Destination){
-  if(!inside(goal.x,goal.z,20))return null
-  const start=snap(roads,car,false,car),end=goal.curb?roads.snap(goal.x,goal.z,24,undefined,true,goal.heading):snap(roads,goal,true)
+  if(!onMap(goal.x,goal.z,10))return null
+  // A trip within the taxi zone never cuts across the old map.
+  const local=inside(car.x,car.z,1)&&inside(goal.x,goal.z,20)
+  const start=snap(roads,car,false,local,car),end=goal.curb?roads.snap(goal.x,goal.z,24,undefined,true,goal.heading):snap(roads,goal,true,local)
   if(!start||!end)return null
-  const route=find(start,end,goal,car.heading)
+  const route=find(start,end,goal,car.heading,local)
   if(route)return route
   if(start.seg.road.idx<2){
-    const other=snap(roads,car,true,car)
-    if(other)return find(other,end,goal,car.heading)
+    const other=snap(roads,car,true,local,car)
+    if(other)return find(other,end,goal,car.heading,local)
   }
   return null
 }

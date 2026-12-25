@@ -56,14 +56,14 @@ function arrow(c:Ink,d:Maneuver['direction']){
   }
   c.restore()
 }
-function footer(c:Ink,primary:string,skip:boolean){
+function footer(c:Ink,primary:string,skip:boolean,color=sun){
   if(skip){
     plate(c,22,699,95,105,31,'#e3e5e4')
     stroke(c,[[58,740],[81,763]],8,'#39404a')
     stroke(c,[[58,763],[81,740]],8,'#39404a')
   }
   const x=skip?129:22,w=398-x
-  plate(c,x,699,w,105,31,sun)
+  plate(c,x,699,w,105,31,color)
   if(primary==='Accept'){
     const p=x+34
     stroke(c,[[p+29,739],[p+29,756],[p,756]],6,ink)
@@ -154,7 +154,8 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     if(stage==='off'){
       plate(c,0,588,W,276,27,milk)
       text(c,street,210,639,36,ink,366,'center')
-      footer(c,'Find a fare',false);handle(c,'#929594')
+      if(t.outside)footer(c,'No fares here',false,'#cfd2d3')
+      else footer(c,'Find a fare',false);handle(c,'#929594')
     }else{
       plate(c,0,602,W,247,27,ink)
       text(c,t.walkout?'NO FARE':t.keys?'KEYS':t.locked?stage==='boarding'?'DOOR OPEN':'ARRIVED':t.pickup?'PICKUP':t.via?'VIA':'DROP-OFF',21,640,32,sun,172,'left',true)

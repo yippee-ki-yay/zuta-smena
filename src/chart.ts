@@ -1,5 +1,5 @@
 import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,type Roads,type RawBuilding} from './geo'
-import {extent,hasTile,zonePath,mapFocus} from './area'
+import {extent,grayOutside,grid,hasTile,inside,zonePath} from './area'
 import {drives} from './places'
 import {fuelSites} from './fuel/sites'
 import {pumpStop} from './fuel/bay'
@@ -39,7 +39,8 @@ export class Chart {
   private water:Path2D[]=[]
   private green=new Path2D()
   private zone=zonePath()
-  private full=true
+  /** Showing the whole taxi zone, or the whole map with the old part around it. */
+  private full?:'zone'|'map'='zone'
   private dragStart?:XZ
   private panning=false
   private pointers=new Map<number,XZ>()
@@ -83,7 +84,7 @@ export class Chart {
       if(this.dragStart&&dist(this.dragStart,p)>4)this.panning=true
       this.pointers.set(e.pointerId,p)
       if(this.panning){
-        this.full=false
+        this.full=undefined
         this.x-=(p.x-a.x)/this.s;this.z-=(p.z-a.z)/this.s
         canvas.style.cursor='grabbing'
         this.invalidate()
@@ -113,18 +114,19 @@ export class Chart {
   private unproject(p:XZ){
     return {x:(p.x-this.px(0))/this.s,z:(p.z-this.pz(0))/this.s}
   }
-  private minScale(){
+  private scaleFor({west,east,north,south}:typeof extent){
     const margin=this.w>715?92:34
-    return Math.min(Math.max(100,this.w-this.left-margin)/(extent.east-extent.west),
-      Math.max(100,this.h-this.lower-74)/(extent.south-extent.north))
+    return Math.min(Math.max(100,this.w-this.left-margin)/(east-west),
+      Math.max(100,this.h-this.lower-74)/(south-north))
   }
+  private minScale(){return this.scaleFor(grid)}
   resize(){
     this.w=this.canvas.clientWidth;this.h=this.canvas.clientHeight
     const scale=Math.min(2,window.devicePixelRatio||1)
     this.canvas.width=this.w*scale;this.canvas.height=this.h*scale
     this.left=innerWidth>715?352:0
     this.lower=innerWidth<=715?Math.min(this.h*.5,(document.getElementById('mapShelf')?.offsetHeight??282)+12):0
-    if(this.full)this.overviewPosition()
+    if(this.full)this.overviewPosition(this.full)
     this.invalidate()
   }
   zoom(factor:number,x=(this.left+this.w)/2,z=(this.h-this.lower)/2){
@@ -132,8 +134,8 @@ export class Chart {
     this.s=clamp(this.s*factor,this.minScale(),4.2)
     const now=this.unproject({x,z})
     this.x+=focus.x-now.x;this.z+=focus.z-now.z
-    this.full=this.s<=this.minScale()+.00001
-    if(this.full)this.overviewPosition()
+    this.full=this.s<=this.minScale()+.00001?'map':undefined
+    if(this.full)this.overviewPosition(this.full)
     this.invalidate()
   }
   center(you:Position,route?:Route){
@@ -144,16 +146,17 @@ export class Chart {
     else this.overviewPosition()
     this.invalidate()
   }
-  overviewPosition(){
-    this.full=true
-    this.s=this.minScale()
-    this.x=(extent.west+extent.east)/2+(this.left?16/this.s:0)
-    this.z=(extent.north+extent.south)/2
+  overviewPosition(full:'zone'|'map'='zone'){
+    const area=full==='zone'?extent:grid
+    this.full=full
+    this.s=this.scaleFor(area)
+    this.x=(area.west+area.east)/2+(this.left?16/this.s:0)
+    this.z=(area.north+area.south)/2
     this.invalidate()
   }
-  locate(){this.full=false;this.s=Math.max(this.s,.55);this.x=this.pos.x;this.z=this.pos.z;this.invalidate()}
+  locate(){this.full=undefined;this.s=Math.max(this.s,.55);this.x=this.pos.x;this.z=this.pos.z;this.invalidate()}
   fit(points:XZ[]){
-    this.full=false
+    this.full=undefined
     let xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity
     for(const {x,z} of points){
       xmin=Math.min(x,xmin);xmax=Math.max(x,xmax);zmin=Math.min(z,zmin);zmax=Math.max(z,zmax)
@@ -196,9 +199,7 @@ export class Chart {
     const c=this.c,w=this.w,h=this.h,dpr=this.canvas.width/w
     this.s=Math.max(this.s,this.minScale())
     const s=this.s
-    const margin=Math.max(0,Math.min(w-this.left,h-this.lower)*.13/s)
-    const centre=mapFocus(clamp(this.x,extent.west,extent.east),clamp(this.z,extent.north,extent.south),margin)
-    this.x=centre.x;this.z=centre.z
+    this.x=clamp(this.x,XMIN,XMAX);this.z=clamp(this.z,ZMIN,ZMAX)
     const offX=this.px(0),offZ=this.pz(0)
     c.setTransform(dpr,0,0,dpr,0,0)
     c.fillStyle='#121e29';c.fillRect(0,0,w,h)
@@ -207,7 +208,7 @@ export class Chart {
     c.save()
     c.translate(offX,offZ);c.scale(s,s)
     c.save()
-    c.clip(this.zone)
+    c.beginPath();c.rect(XMIN,ZMIN,XMAX-XMIN,ZMAX-ZMIN);c.clip()
     c.fillStyle='#273845';c.fillRect(XMIN,ZMIN,XMAX-XMIN,ZMAX-ZMIN)
     c.fillStyle='#285648';c.fill(this.green)
     c.fillStyle='#1b6685';c.strokeStyle='#4291a5';c.lineWidth=1/s
@@ -235,6 +236,8 @@ export class Chart {
       c.lineWidth=pass?width:width+.95/s;c.strokeStyle=pass?colors[j]:'#1a252c'
       c.stroke(lines[j])
     }
+    // The old map, where there are no fares. A route across it keeps its colour.
+    grayOutside(c,this.zone,XMIN,ZMIN,XMAX-XMIN,ZMAX-ZMIN)
     if(this.future){
       const path=new Path2D()
       trace(path,this.future.points)
@@ -279,8 +282,8 @@ export class Chart {
     }
     if(s<.63){
       for(const [i,[n,x,z,k]] of this.zones.entries()){
-        const big=k==='suburb'||k==='town'
-        if(k==='neighbourhood'&&s<.23||!big&&s<(k==='quarter'?.064:.111)||small&&i>6)continue
+        const big=k==='suburb'||k==='town',old=!inside(x,z)
+        if(k==='neighbourhood'&&s<.23||!big&&s<(k==='quarter'?.064:.111)||small&&i>6&&!old)continue
         const u=this.px(x),v=this.pz(z)
         const title=small&&n==='Stari grad'?'CENTAR':big?n.toUpperCase():n
         const size=small?10:big?clamp(10+s*35,10,16):11,bold=big?800:700
@@ -290,7 +293,7 @@ export class Chart {
         const offsets=i<9?[0,-18,18,-34,34]:[0]
         if(Math.abs(cx-u)>(small?32:4))continue
         for(const off of offsets)if(block(cx,v+off,width,size*.57)){
-          label(title,cx,v+off,size,bold,big?'#f6f7ec':'#d3dce3e8','#152731e8')
+          label(title,cx,v+off,size,bold,old?big?'#b9bdc0':'#a2a7abe8':big?'#f6f7ec':'#d3dce3e8',old?'#26292ce8':'#152731e8')
           break
         }
       }
@@ -327,7 +330,8 @@ export class Chart {
         const dx=Math.abs(seg.dx)*width+7,dz=Math.abs(seg.dz)*width+8
         if(!block(u,v,dx,dz))continue
         c.save();c.translate(u,v);c.rotate(Math.atan2(seg.dz,seg.dx)+(seg.dx<0?Math.PI:0))
-        label(r.name,0,0,size,690,'#e6ebef','#17242bee')
+        if(inside(seg.a.x,seg.a.z))label(r.name,0,0,size,690,'#e6ebef','#17242bee')
+        else label(r.name,0,0,size,690,'#b4b8bb','#26292cee')
         c.restore();seen.add(r.name)
         if(seen.size>115)break
       }
