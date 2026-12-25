@@ -9,6 +9,7 @@ import {hasSites} from './waterfront/ground'
 import {isWaterfrontFace,waterfrontHeaders,waterfrontShade} from './waterfront/facades'
 import {footwayShader,stoneHeader} from './city-things/surface'
 import type {Batch} from './mesh'
+import {fit} from './device'
 import type {CityCell} from './render/city-cells'
 
 function attributes(b:Batch){
@@ -640,7 +641,7 @@ export class Palette {
       }
       if(name==='citySurface')this.textures[name]=await citySurfaces()
       else {
-        const tex=await loader.loadAsync('./textures/'+name+'.webp')
+        const tex=fit(await loader.loadAsync('./textures/'+name+'.webp'),1024)
         if(!name.endsWith('_surface'))tex.colorSpace=T.SRGBColorSpace
         tex.anisotropy=8
         tex.wrapS=tex.wrapT=T.RepeatWrapping

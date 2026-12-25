@@ -6,6 +6,7 @@ import {CURB,d2Seg,mix,heading,type XYZ} from '../geo'
 import type {Block,City} from '../city'
 import {buildIsland,signUV,signRows} from './platform'
 import {railDist,type TramNetwork,type Edge} from './network'
+import {fit} from '../device'
 
 const iron=0x465257, bronze=0x51483c
 const position=(p:XYZ,dy:number):P=>[p.x,p.y+dy,p.z]
@@ -42,7 +43,7 @@ function makeSigns(network:TramNetwork){
     })
     ctx.restore()
   })
-  const texture=new T.CanvasTexture(page)
+  const texture=fit(new T.CanvasTexture(page),1152)
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
   return coat(new T.MeshStandardMaterial({
     map:texture,emissiveMap:texture,emissive:0x797a70,roughness:.48,metalness:.04

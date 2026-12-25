@@ -7,6 +7,7 @@ import {enamel} from '../city-surfaces'
 import type {AddCollider} from '../spans/sections'
 import {crossings,pipes} from './crossings'
 import {place} from './cut'
+import {fit} from '../device'
 
 // Direction signs of the motorway through Novi Beograd. Texts and places were
 // read from Panoramax street views: westbound in March 2026, eastbound in 2024.
@@ -219,7 +220,7 @@ export function motorwaySigns(scene:T.Scene,roads:Roads,palette:Palette){
       board(limit,(r,h)=>{const o=place(u,-k*(8+r));return [o.x,top+h,o.z]})
     }
   }
-  const map=new CanvasTexture(sheet);map.colorSpace=SRGBColorSpace;map.anisotropy=8
+  const map=fit(new CanvasTexture(sheet),1024);map.colorSpace=SRGBColorSpace;map.anisotropy=8
   const material=enamel(palette,map,true);material.alphaTest=.4
   const mesh=addBatch(scene,b.finish(),material)
   if(mesh)mesh.name='Putokazi autoputa'

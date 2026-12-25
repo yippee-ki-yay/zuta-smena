@@ -8,7 +8,7 @@ import {canopyOutlines} from './novi/stairwells'
 import {terrain} from './terrain'
 import {partitionCity, type CityCell} from './render/city-cells'
 
-let land:Heights,remove:Set<number>,base:string
+let land:Heights,remove:Set<number>,base:string,compact=false
 export interface TileResult {
   key:string; tx:number;tz:number
   buildings:ReturnType<typeof architecture>
@@ -18,7 +18,7 @@ export interface TileResult {
 const worker=self as unknown as DedicatedWorkerGlobalScope
 worker.onmessage=async({data})=>{
   if(data.heights){
-    base=data.base
+    base=data.base;compact=data.compact
     land=new Heights(data.heights,data.levels)
     remove=new Set<number>(data.remove)
     return
@@ -30,7 +30,7 @@ worker.onmessage=async({data})=>{
     // Branko’s masonry pier has an OSM building outline but ends below the deck.
     const bodies=passages(key,b.filter(v=>v[0]!==824633146&&!canopyOutlines.has(v[0])))
     const plots=await surroundings(tx,tz,data.wear,data.foot,bodies,base)
-    const buildings=architecture(ox,oz,land,bodies,remove,false,plots)
+    const buildings=architecture(ox,oz,land,bodies,remove,false,plots,compact)
     const ground=terrain(ox,oz,land,s,bodies,data.wear,data.streets,data.verges)
     const cells={
       shell:partitionCity(buildings.shell,ox,oz,TILE),

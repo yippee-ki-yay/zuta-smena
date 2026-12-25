@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {ironwork} from './render/ironwork'
 import type {Palette} from './materials'
+import {halve,handheld,uploadOnce} from './device'
 
 // A single WebGL 2 array keeps filtering inside each layer and leaves room for
 // shadows, the light atlas, sky and local reflection probe on 16-sampler GPUs.
@@ -31,7 +32,9 @@ export async function citySurfaces(){
     }
   }
   canvas.width=canvas.height=1
-  const tex=new T.DataArrayTexture(packed,width,width,height/width+1+sheets)
+  const layers=height/width+1+sheets,side=handheld?width/2:width
+  const tex=new T.DataArrayTexture(handheld?halve(packed,width,layers):packed,side,side,layers)
+  uploadOnce(tex)
   tex.name='Belgrade · tangent normal XY + roughness'
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.minFilter=T.LinearMipmapLinearFilter
@@ -46,24 +49,25 @@ const reliefNames=['novi1','novi2','novi3','quarter1','quarter2','quarter3','qua
 export const facadeNames=['hist','apartments','offices','shops','services','retail','food','entries',...reliefNames]
 // Match the first eight normal map layers (the painted sheets of both
 // banks have theirs after the ironwork, from layer 17), keeping the original 1254 px
-// color resolution. Reuse one staging canvas as each sheet decodes. A single
+// color resolution, or half of it on a phone. Reuse one staging canvas as each sheet decodes. A single
 // sampler leaves room for sky, local probe and the headlight shadow maps.
 export async function facadeArray(onLayer:()=>void){
   const loader=new T.ImageLoader()
-  const size=1254,layer=size*size*4
+  const full=1254,size=handheld?full/2:full,layer=size*size*4
   const pixels=new Uint8Array(layer*facadeNames.length)
   const canvas=new OffscreenCanvas(size,size)
   const ctx=canvas.getContext('2d',{willReadFrequently:true})!
   ctx.setTransform(1,0,0,-1,0,size)
   await Promise.all(facadeNames.map(async(name,index)=>{
     const image=await loader.loadAsync('./textures/'+name+'.webp')
-    if(image.width!==size||image.height!==size)throw Error('Wrong façade dimensions for '+name)
-    ctx.drawImage(image,0,0)
+    if(image.width!==full||image.height!==full)throw Error('Wrong façade dimensions for '+name)
+    ctx.drawImage(image,0,0,size,size)
     pixels.set(ctx.getImageData(0,0,size,size).data,index*layer)
     onLayer()
   }))
   canvas.width=canvas.height=1
   const tex=new T.DataArrayTexture(pixels,size,size,facadeNames.length)
+  uploadOnce(tex)
   tex.name='Belgrade · façades, displays and entrances'
   tex.colorSpace=T.SRGBColorSpace
   tex.magFilter=T.LinearFilter

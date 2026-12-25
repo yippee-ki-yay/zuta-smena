@@ -26,6 +26,7 @@
   user-select:none;
   -webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -195,6 +196,8 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .touch-gears #gear:has(~ #clutch:not([hidden])){grid-column:1}
 }
 
+/* No keyboard, no key caps on the slips and panels. */
+@media(pointer:coarse){#totaled kbd,#pump kbd{display:none}#pump button:not(.busy){grid-template-columns:1fr auto}}
 #keytips [data-key=Enter]{background:linear-gradient(#e85a45,#c02a19 18%,#b32414 82%,#7d1409)}
 
 @media(pointer:coarse) and (max-width:342px){

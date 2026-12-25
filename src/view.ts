@@ -13,6 +13,7 @@ import {cabinGain,DriverInertia} from './driver/inertia'
 import {shotRange,shotRise} from './taxi/wreck'
 import type {Stage} from './garage/showroom'
 import {cab} from './cars/shape'
+import {handheld,uploadOnce} from './device'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
@@ -28,6 +29,15 @@ const stormFog=colors(0x8b9cab,0x8b9cab,0x273449)
 /** An outside camera pulling back from the car, whichever view was in use.
  * Yaw is a compass angle, so the picture holds while the car spins. */
 export interface Shot {yaw:number;turn:number;progress:number}
+/** A sky at half the size, each texel the mean of four. */
+function smaller(from:Uint16Array,w:number,h:number){
+  const {fromHalfFloat,toHalfFloat}=T.DataUtils,width=w>>1,height=h>>1,data=new Uint16Array(width*height*4)
+  for(let y=0,to=0;y<height;y++)for(let x=0;x<width;x++)for(let k=0;k<4;k++,to++){
+    const i=(y*2*w+x*2)*4+k,j=i+w*4
+    data[to]=toHalfFloat((fromHalfFloat(from[i])+fromHalfFloat(from[i+4])+fromHalfFloat(from[j])+fromHalfFloat(from[j+4]))/4)
+  }
+  return {data,width,height}
+}
 export class View {
   renderer:T.WebGLRenderer
   readonly pipeline:Pipeline
@@ -139,7 +149,7 @@ export class View {
   resize(){
     this.pipeline.budget.reset(this.quality)
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
-    const limit=[1140000,2290000,3840000][this.quality]
+    const limit=[handheld?820000:1140000,2290000,3840000][this.quality]
     const ratio=Math.min(devicePixelRatio*this.resolution,
       Math.sqrt(limit/(w*h)),[1460,2120,2760][this.quality]/Math.max(w,h))
     this.renderer.setDrawingBufferSize(w,h,Math.max(ratio,1/Math.min(w,h)))
@@ -149,7 +159,9 @@ export class View {
     const name=['kloofendal_38d_partly_cloudy_puresky_2k','kloppenheim_06_puresky_2k'][index]
     const bytes=await binaryAsset('./textures/'+name+'.hdr')
     const raw=new HDRLoader().setDataType(T.HalfFloatType).parse(bytes)
-    const hdr=new T.DataTexture(raw.data,raw.width,raw.height,T.RGBAFormat,T.HalfFloatType)
+    const sky=handheld?smaller(raw.data as unknown as Uint16Array,raw.width,raw.height):raw
+    const hdr=new T.DataTexture(sky.data,sky.width,sky.height,T.RGBAFormat,T.HalfFloatType)
+    uploadOnce(hdr)
     hdr.wrapS=T.RepeatWrapping
     hdr.flipY=true
     hdr.colorSpace=T.LinearSRGBColorSpace

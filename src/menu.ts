@@ -4,6 +4,7 @@ import {times,type View} from './view'
 import type {Transmission} from './physics'
 import type {Action} from './input'
 import './panels.css'
+import {handheld} from './device'
 
 export interface Preferences {
   transmission:Transmission
@@ -26,10 +27,11 @@ const extraKeys=[
  ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
  ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
+const touchHelp='Hold the arrows on the left to steer and the pedals on the right to brake and drive. Use − and + to shift or tap the gear display to change transmission mode. Drag a finger across the view to look around. A tap works the cab controls. Tap the phone for directions.'
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
-export const defaults:Preferences={transmission:'auto',quality:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
+export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
@@ -68,9 +70,8 @@ export class Menu {
         <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}</div>
       </div>
       <div class="tab-page" hidden>
-        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. Tap F for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
-        ${keys(driving)}
-        <details><summary>More shortcuts</summary>${keys(extraKeys)}</details>
+        <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. ${handheld?'Tap the headlight button':'Tap F'} for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
+        ${handheld?'<p>'+touchHelp+'</p>':keys(driving)+`<details><summary>More shortcuts</summary>${keys(extraKeys)}</details>`}
         <details><summary>Driving the Yugo</summary>
           <p>Hold a mouse button and drag to look around. The pointer stays free to click the cab controls and the phone. Press Z to face forward or Y to inspect the console when parked. Click the shifter to shift up, right-click to shift down. Press the Yugo badge to honk.</p>
           <p>In Manual, the clutch is assisted. Press Q twice from first for reverse and W to accelerate. In Automatic, hold S for reverse.</p>
@@ -82,7 +83,7 @@ export class Menu {
         </details>
         <details><summary>Radio</summary><p>Press V and the music starts. Pick Narodna, Turbo, Rap or Tape and use the arrows or the bracket keys to change songs. K switches the radio on or off without opening it. In the cab, click the left knob for power, the right knob to tune or the display for stations, and scroll a knob to adjust it. Your own files${import.meta.env.MODE==='patch'?' are':' and live FM, which connects to the broadcaster over the internet, are'} at the bottom of the radio.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
-          <p>Hold the arrows to drive. Use − and + to shift or tap the gear display to change transmission mode. Drag a finger across the view to look around. A tap works the cab controls. Tap the phone for directions.</p>
+          ${handheld?'':`<p>${touchHelp}</p>`}
           <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake and B for the camera. Hold the left bumper and press Y to take a fare. At a gas station press X to refuel, or hold the left bumper and press X to repair. Press X again to stop early. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
         </details>
       </div>
@@ -143,7 +144,7 @@ export class Menu {
     }
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))
-    $('gearHelp').textContent=['Hold the brake to reverse.','Clutch assist is on. Q shifts down and E shifts up.','Hold Shift to change gear. Ease off as you accelerate.'][mode]
+    $('gearHelp').textContent=['Hold the brake to reverse.','Clutch assist is on. '+(handheld?'− shifts down and + shifts up.':'Q shifts down and E shifts up.'),'Hold '+(handheld?'Clutch':'Shift')+' to change gear. Ease off as you accelerate.'][mode]
     for(const [id,n] of [['timeChoices',this.view.time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality]] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(n===i)))
     }

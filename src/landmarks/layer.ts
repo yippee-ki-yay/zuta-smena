@@ -7,8 +7,9 @@ import {addSlavijaSwInteriors} from './slavija-sw.sites'
 import {addSlavijaInteriors} from './slavija-east.sites'
 import {lightDetail} from './lighting'
 import {skylineArchive} from './runtime'
+import {handheld} from '../device'
 
-const viewRange=2550, buffer=190
+const viewRange=handheld?1500:2550, buffer=190
 export class LandmarkLayer {
   readonly places=new Map<string,T.Object3D>()
   private pending=new Map<string,Promise<void>>()

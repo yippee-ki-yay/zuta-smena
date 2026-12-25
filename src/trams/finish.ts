@@ -2,6 +2,7 @@ import * as T from 'three'
 import {random} from '../geo'
 import {shadeVehicle,vehicleLayer} from '../driver/surface'
 import type {Schedule} from './network'
+import {fit} from '../device'
 
 function atlas(services:Schedule[]){
   const canvas=document.createElement('canvas')
@@ -153,7 +154,7 @@ function atlas(services:Schedule[]){
   poly([1200,1092,1434,1092,1690,1834,1494,1834],'#a8c3de0c')
   poly([1458,1092,1524,1092,1792,1834,1722,1834],'#a8c3de0a')
   rect(1200,1078,804,51,'#202b38')
-  const map=new T.CanvasTexture(canvas)
+  const map=fit(new T.CanvasTexture(canvas),1024)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
   return map
 }

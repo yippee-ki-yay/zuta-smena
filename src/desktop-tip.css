@@ -1,0 +1,8 @@
+/* A ticket out of the same dashboard, over the title while the city loads. */
+#desktopTip{position:fixed;z-index:20;inset:0;display:grid;place-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:#070d15b8}
+#desktopTip>div{width:min(400px,100%);padding:20px 20px 28px;border-radius:7px;background:var(--checks) bottom/16px 8px repeat-x,linear-gradient(#2f3133,#1c1e1f 90px,#131415);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff47,0 18px 60px #000a}
+#desktopTip h2{display:flex;align-items:center;gap:11px;margin:0;font:italic 800 28px/1 var(--display);color:#ffc21c}
+#desktopTip p{margin:12px 0 0;font-size:14.5px;line-height:1.5;color:#e4dfd0;text-wrap:pretty}
+#desktopTip button{width:100%;min-height:50px;margin-top:18px;border-radius:3px;font:800 21px/1 var(--display);color:#16181a;background:linear-gradient(#ffd14d,#ffc21c 47%,#eda900 53%,#f7b70e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #fff9,inset 0 -2px 0 #0004}
+#desktopTip button:focus-visible{outline-color:#fff}
+@media(max-height:430px){#desktopTip>div{width:min(560px,100%);padding:14px 20px 22px}#desktopTip p{margin-top:8px;font-size:14px}#desktopTip button{min-height:44px;margin-top:12px}}

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {XMIN,XMAX,ZMIN,ZMAX, type Heights} from './geo'
 import {cityGrid as city} from './area'
+import {fit} from './device'
 
 // A single draped mesh under the high-detail tiles keeps distant shorelines
 // and the skyline together. Re-centre on 512 m steps so texels stay fixed.
@@ -49,7 +50,7 @@ export class Horizon {
     scene.add(this.root)
   }
   private load(name:string,ready?:(t:T.Texture)=>void){
-    const tex=new T.TextureLoader().load('./map/'+name+'.webp',ready)
+    const tex=new T.TextureLoader().load('./map/'+name+'.webp',t=>{fit(t,1536);ready?.(t)})
     tex.colorSpace=T.SRGBColorSpace
     tex.anisotropy=2
     return tex

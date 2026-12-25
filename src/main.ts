@@ -52,6 +52,8 @@ import {Glovebox,Shop} from './garage/shop'
 import {StartScreen,type Career,type Controls} from './start-screen'
 import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
+import {handheld,toShop} from './device'
+import {desktopTip} from './desktop-tip'
 
 const splash=$('splash')
 function progress(n:number,label:string){
@@ -59,7 +61,16 @@ function progress(n:number,label:string){
   set('status',label)
   set('pct',Math.round(n*100)+'%')
 }
+/** The game cannot go on. Say why, and offer to load it again. */
+function stopped(reason:string){
+  splash.hidden=false;set('status',reason)
+  if(splash.querySelector('button'))return
+  const button=document.createElement('button')
+  button.textContent='Try again';button.className='subtle';button.onclick=()=>location.reload()
+  splash.append(button)
+}
 async function run(){
+  const tip=desktopTip()
   const canvas=$<HTMLCanvasElement>('world')
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
   const palette=new Palette(),view=new View(palette,canvas)
@@ -438,7 +449,7 @@ async function run(){
       case 'rakija':case 'coffee':{
         if(fresh.left(action)>.9)break
         const rakija=action==='rakija'
-        if(!taxi.book.use(action)){note((rakija?'No šljivovica left':'No coffee left')+' · J for Žika’s shop');break}
+        if(!taxi.book.use(action)){note((rakija?'No šljivovica left':'No coffee left')+' · '+toShop);break}
         fresh.take(action)
         audio.cue('bonus');note(rakija?'Živeli! The car feels lighter':'Strong coffee · Sharper hands')
         break
@@ -446,11 +457,11 @@ async function run(){
       case 'treat':
         if(fresh.treat)note(taxi.fare.name+' already has a ratluk')
         else if(taxi.stage!=='riding')note('Ratluk is for a rider in the cab')
-        else if(!taxi.book.use('treat'))note('No ratluk left · J for Žika’s shop')
+        else if(!taxi.book.use('treat'))note('No ratluk left · '+toShop)
         else{fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
         break
       case 'beacon':
-        if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · J for the shop');break}
+        if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · '+toShop);break}
         fresh.beacon=!fresh.beacon
         note(fresh.beacon?'Blue light on · Traffic moves over':'Blue light off')
         break
@@ -504,7 +515,7 @@ async function run(){
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
   const priceTag=(n:number)=>taxi.book.trial?'Free':rsd(n)
-  const dryNote=()=>'Out of fuel · '+(input.onPad?'X':'Enter')+' to call a tow'
+  const dryNote=()=>'Out of fuel · '+(input.onPad?'X':handheld?'Tap the note':'Enter')+' to call a tow'
   // Enter at the pump. True when the key was used here.
   function atPump(){
     const b=taxi.book
@@ -739,7 +750,7 @@ async function run(){
     const s=physics.step(dt,controls,taxi.book.nitro)
     if(physics.nitroUsed>0){
       taxi.book.spendNitro(physics.nitroUsed)
-      if(!taxi.book.nitro)note('Nitro empty · J for a refill at Žika’s')
+      if(!taxi.book.nitro)note('Nitro empty · '+toShop)
     }else taxi.book.flush()
     // The engine drinks from the tank, and stops when it is dry.
     const tank=taxi.book,had=tank.fuel
@@ -794,7 +805,7 @@ async function run(){
       if(taxi.book.rides===savedRides&&!test)hud.notify('Saved · Get rekt and you start again from here',3600)
       else if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
       // Say once that there is something to spend it on.
-      else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify('J opens Žika’s shop · Rims, jelkice, rakija',3600)
+      else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify((handheld?'Tap the shop button':'J opens Žika’s shop')+' · Rims, jelkice, rakija',3600)
     }
     if(taxi.wrecked&&!wreck.playing){fresh.clear();car.writeOff();endShift(false)}
     markers.update(dt,taxi,s,hud.clean)
@@ -895,6 +906,12 @@ async function run(){
     view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
     view.draw();rerender=false
   }
+  // A phone short of memory takes the graphics away, and may not give them back.
+  if(handheld)canvas.addEventListener('webglcontextlost',()=>{
+    release();cloud.flush()
+    busy=true;audio.pause(true);radio.pause(true)
+    stopped('The phone stopped the graphics. Your last stop is saved.')
+  })
   let prev=performance.now()
   document.addEventListener('visibilitychange',()=>{
     focusLost=document.hidden
@@ -915,8 +932,9 @@ async function run(){
   busy=true
   progress(.96,'Starting your shift…')
   await view.pipeline.ready()
-  busy=false
   progress(1,'Ready')
+  await tip
+  busy=false
   prev=performance.now()
   // The scripts that drive the game during development go straight to the wheel.
   if(!(import.meta.env.DEV&&navigator.webdriver)){change('start');render(0,true)}
@@ -925,9 +943,6 @@ async function run(){
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{
-  splash.hidden=false;set('status',String(e))
+  stopped(String(e))
   console.error(e)
-  const button=document.createElement('button')
-  button.textContent='Try again';button.className='subtle';button.onclick=()=>location.reload()
-  splash.append(button)
 })

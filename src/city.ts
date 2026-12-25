@@ -20,6 +20,7 @@ import {groundPaths} from './city-things/streets'
 import {verges} from './city-trees/rows'
 import {Pavement} from './pavement'
 import {silhouette} from './waterfront/towers'
+import {handheld,uploadGeometryOnce} from './device'
 
 export class Block{
   root=new T.Group()
@@ -56,11 +57,12 @@ export class Block{
     this.root.name='Block '+result.key
     this.shell=addBuildings(this.root,buildings.shell,result.cells.shell,stone)
     this.ornaments=addBuildings(this.root,buildings.details,result.cells.details,stone)
-    addBatch(this.root,ground.floor,surface)
-    addBatch(this.root,ground.edge,palette.streets)
-    addBatch(this.root,ground.water,palette.water)
+    const floors=[addBatch(this.root,ground.floor,surface),addBatch(this.root,ground.edge,palette.streets),addBatch(this.root,ground.water,palette.water)]
     this.samples=ground.samples;this.asphalt=ground.tarmac;this.props=ground.props
     for(const w of buildings.walls)this.addWall(w)
+    // The streets of Novi Beograd read the blind gables back from the walls.
+    for(const mesh of this.shell)uploadGeometryOnce(mesh.geometry,['position','kind'])
+    for(const mesh of [...this.ornaments,...floors])uploadGeometryOnce(mesh?.geometry)
     this.pavement=new Pavement(this.root,ox,oz,roads,palette,w=>this.addWall(w),this.lamps,this.props.street)
   }
   addWall(w:Collider){
@@ -108,11 +110,11 @@ export class City{
   private refresh=true
   private horizon=new Map<string,T.Object3D>()
   private terrain:Horizon
-  radius=560
+  radius=handheld?360:560
   constructor(public scene:T.Scene,public roads:Roads,public palette:Palette){
-    for(let i=0;i<Math.min(3,Math.max(1,navigator.hardwareConcurrency-2));i++){
+    for(let i=0;i<Math.min(handheld?2:3,Math.max(1,navigator.hardwareConcurrency-2));i++){
       const w=new Worker(new URL('./tile.worker.ts',import.meta.url),{type:'module'})
-      w.postMessage({heights:roads.land.data,levels:roads.land.levels,remove:[...this.exclude],base:new URL('./',document.baseURI).href})
+      w.postMessage({heights:roads.land.data,levels:roads.land.levels,remove:[...this.exclude],base:new URL('./',document.baseURI).href,compact:handheld})
       w.onmessage=({data})=>{
         if(data.error){
           console.error(data.error)
@@ -232,11 +234,12 @@ export class City{
     const nearby=this.models.prepare(x,z)
     this.plan(x,z,225)
     const count=this.jobs.size+this.backlog.length
-    const start=performance.now()
+    // A slow phone or connection may need a while. Only give up when nothing arrives any more.
+    let start=performance.now()
     while(this.jobs.size||this.backlog.length||this.completed.length){
       if(this.queueErrors.size)throw new Error([...this.queueErrors.values()][0])
       if(performance.now()-start>45000)throw new Error('Local map took too long to load')
-      if(this.completed.length)this.attach(x,z)
+      if(this.completed.length){this.attach(x,z);start=performance.now()}
       onProgress?.(1-(this.jobs.size+this.backlog.length)/Math.max(1,count))
       await new Promise(resolve=>setTimeout(resolve,8))
     }

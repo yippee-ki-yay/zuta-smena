@@ -20,3 +20,9 @@
 #pump .busy:hover{background:none}
 #pump .busy:hover em{background:linear-gradient(#df4634,#b9281a)}
 @media(max-width:900px){#pump{right:auto;left:50%;top:auto;bottom:calc(var(--minimap-bottom) + 96px);transform:translateX(-50%);min-width:232px}}
+/* A phone held sideways: beside the road, clear of the Restart button and the pedals. */
+@media(max-width:900px) and (max-height:500px){
+  #pump{left:auto;right:max(8px,env(safe-area-inset-right));top:62px;bottom:auto;transform:none;padding-bottom:4px}
+  #pump header{margin-bottom:0;padding:7px 12px 6px;font-size:20px}
+  #pump button{padding:6px 12px}
+}

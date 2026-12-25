@@ -6,6 +6,7 @@ import dimensions from '../scripts/fleet/dimensions.json'
 import { InstanceBounds } from './render/instance-bounds'
 import { roadShadow } from './fleet-shadow'
 import {loadVehicleSurfaces,shadeVehicle,vehicleLayer} from './driver/surface'
+import {fit} from './device'
 
 /** Same order as the model and LOD chunks in fleet/vehicles.bin.gz. */
 export const fleetDimensions = dimensions
@@ -337,7 +338,7 @@ function vehicleAtlas() {
     rect(648,y-1,240,8,'#ff4133')
     for(let x=650;x<884;x+=12)rect(x,y,9,4,'#ffb177')
   }
-  const map=new THREE.CanvasTexture(sheet)
+  const map=fit(new THREE.CanvasTexture(sheet),1024)
   map.colorSpace=THREE.SRGBColorSpace
   map.anisotropy=4
   return map

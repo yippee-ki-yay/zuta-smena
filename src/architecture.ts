@@ -76,6 +76,16 @@ class SignSheet {
     this.canvas=new OffscreenCanvas(1024,rows*56)
     this.ctx=this.canvas.getContext('2d')!
   }
+  /** The finished sheet, at half the size for a phone. */
+  picture(compact:boolean){
+    const {canvas}=this
+    if(!compact)return canvas.transferToImageBitmap()
+    const small=new OffscreenCanvas(canvas.width/2,canvas.height/2),c=small.getContext('2d')!
+    c.imageSmoothingQuality='high'
+    c.drawImage(canvas,0,0,small.width,small.height)
+    canvas.width=canvas.height=1
+    return small.transferToImageBitmap()
+  }
   write(label:string,cat:number,aspect=5):UV{
     const [bg,fg,txt]=livery(label,cat)
     const id=this.used++,x=id%4*256,y=(id>>2)*56
@@ -285,7 +295,7 @@ const derived=(floors:number,style:number,ht:number)=>{
   const h=floors*(style<4||style===8||style===9?3.55:2.96)+(floors===1?.2:.85)
   return [0,.12,.24].some(d=>Math.abs(ht-h-d)<.06)
 }
-export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false,plots=new Plots()){
+export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false,plots=new Plots(),compact=false){
   const shell=new Builder(),trimBatch=new Builder()
   const walls:Collider[]=[]
   const apartments:ApartmentFace[]=[]
@@ -520,5 +530,5 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     }
   }
   if(!low)scenery(shell,trimBatch,walls,ox,oz,land)
-  return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.canvas.transferToImageBitmap()}
+  return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.picture(compact)}
 }

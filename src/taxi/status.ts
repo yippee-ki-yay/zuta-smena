@@ -10,6 +10,7 @@ import type {VehicleState} from '../physics'
 import type {Action} from '../input'
 import {dist} from '../geo'
 import type {TaxiShift} from './dispatch'
+import {handheld} from '../device'
 import './status.css'
 
 const number=new Intl.NumberFormat('sr-Latn-RS',{maximumFractionDigits:0})
@@ -182,7 +183,7 @@ export class ShiftStatus{
     const pump=this.pump?this.pump.name+' · '+Math.round(this.pump.distance/10)*10+' m':'Find a gas station'
     if(b.dry&&!t.locked){
       label='Out of fuel';symbol='fuel'
-      detail=this.pump&&this.pump.distance<9?'Fill up at the pump':(this.pad?'X':'Enter')+' · Tow to '+(this.pump?.name??'a pump')+' · '+amount(Math.min(b.dinars,towPrice))
+      detail=this.pump&&this.pump.distance<9?'Fill up at the pump':(this.pad?'X':handheld?'Tap here':'Enter')+' · Tow to '+(this.pump?.name??'a pump')+' · '+amount(Math.min(b.dinars,towPrice))
     }else if(t.stage==='offer'&&a.intro){
       label='Pick up '+a.name
       detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'

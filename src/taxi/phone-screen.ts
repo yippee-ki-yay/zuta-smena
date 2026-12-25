@@ -3,6 +3,7 @@ import type {VehicleState} from '../physics'
 import type {Minimap} from '../minimap'
 import {clock,type TaxiShift} from './dispatch'
 import {standingLine} from './reputation'
+import {handheld} from '../device'
 
 type Ink=CanvasRenderingContext2D
 const sun='#ffca36',milk='#fffdf4',dim='#64707b',ink='#111925'
@@ -64,7 +65,7 @@ function footer(c:Ink,primary:string,skip:boolean,color=sun){
   }
   const x=skip?129:22,w=398-x
   plate(c,x,699,w,105,31,color)
-  if(primary==='Accept'){
+  if(primary==='Accept'&&!handheld){
     const p=x+34
     stroke(c,[[p+29,739],[p+29,756],[p,756]],6,ink)
     stroke(c,[[p+10,745],[p,756],[p+10,767]],6,ink)
@@ -170,6 +171,6 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
   // Opening the top third always expands the same phone into map view.
   if(offer||stage==='off'&&!nav.step){
     plate(c,334,118,67,62,18,ink)
-    text(c,'M',367,150,33,milk,45,'center')
+    text(c,handheld?'Map':'M',367,150,handheld?26:33,milk,55,'center')
   }
 }

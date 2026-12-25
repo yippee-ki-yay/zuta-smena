@@ -1,3 +1,4 @@
+import { toShop } from '../device'
 import type { DriveInput } from '../physics'
 
 /** Brief taps must survive a slow frame or the space between two physics ticks.
@@ -37,7 +38,7 @@ export class RoadControls {
     this.burstTime = cut || !remaining ? 0 : pressed ? 0.55 : Math.max(0, this.burstTime - dt)
     input.nitro = !cut && remaining > 0 && (this.heldNitro || this.burstTime > 0)
     if (pressed && !locked) {
-      if (!remaining) return 'Nitro empty · J for a refill at Žika’s'
+      if (!remaining) return 'Nitro empty · ' + toShop
       if (cut) return 'Accelerate to use nitro'
     }
   }

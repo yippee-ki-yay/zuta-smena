@@ -88,7 +88,8 @@ export class Input {
     window.addEventListener('keyup',ev=>this.keys.delete(ev.code))
     window.addEventListener('blur',()=>this.clear())
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clear()})
-    window.addEventListener('pointerdown',()=>this.unlock(),{passive:true,capture:true})
+    // A browser takes a finger as permission for sound when it lifts, and a mouse when it presses.
+    for(const type of ['pointerdown','pointerup','touchend','click'])window.addEventListener(type,()=>this.unlock(),{passive:true,capture:true})
     canvas.addEventListener('contextmenu',e=>e.preventDefault())
     // Some systems open the menu on release, and a right-button look can
     // end over the phone or the meter instead of the canvas.

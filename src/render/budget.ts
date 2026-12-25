@@ -1,3 +1,5 @@
+import {handheld} from '../device'
+
 // Sample actual animation-frame intervals, never simulation steps. Hysteresis
 // avoids reallocating buffers on one-off asset loads or short camera cuts.
 // The canvas, UI, controls and physics timestep stay at their native sizes.
@@ -32,7 +34,7 @@ export class ResolutionBudget{
     const limit=this.quality===2?(this.level?29.4:23.8):23.8
     this.pressured=mean>limit?this.pressured+this.elapsed:0
     this.elapsed=this.intervals=0
-    const max=this.quality===1?3:2
+    const max=this.quality===1||handheld?3:2
     if(this.pressured>1690&&this.level<max){
       this.level++
       this.cooldown=1600

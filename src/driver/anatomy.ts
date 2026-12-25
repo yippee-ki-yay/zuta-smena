@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { fit } from '../device'
 import { gunzipSync } from 'fflate'
 import { smoothNormals } from '../render/normals'
 import { coat } from './surface'
@@ -25,6 +26,7 @@ export async function loadHands(): Promise<DriverAssets> {
     fetch(import.meta.env.BASE_URL + 'yugo/hands.yg'),
     new T.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'yugo/forearms.webp'),
   ])
+  fit(forearms, 1024)
   forearms.colorSpace = T.SRGBColorSpace
   forearms.anisotropy = 6
   if (!res.ok) {
