@@ -9,7 +9,7 @@ export type Category='cars'|'wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'dri
 /** Parts that go in the same place. Only one of them is on the car at a time. */
 export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'|'paint'
 /** Where the showroom camera stands to look at a part. */
-export type Angle='car'|'wheel'|'rear'|'front'|'roof'|'side'|'mirror'|'dash'|'lever'|'shelf'|'seats'|'hands'
+export type Angle='car'|'wheel'|'rear'|'front'|'roof'|'side'|'mirror'|'dash'|'middle'|'lever'|'shelf'|'seats'|'hands'
 
 export interface Perks{
   /** Chance of a big tip on a decent ride, 0 to 1. */
@@ -169,6 +169,10 @@ export const items:readonly Item[]=[
     about:'They swing through the corners. Double six, always.'},
   {id:'dog',category:'cabin',angle:'dash',name:'Nodding dog',local:'Kuca klimavac',price:450,perks:{tips:.05},
     about:'Agrees with everything the rider says.'},
+  {id:'icon',category:'cabin',angle:'middle',name:'Icon of Saint Nicholas',local:'Ikona Svetog Nikole',price:400,perks:{tips:.05},
+    about:'He looks after travellers. In this traffic he works overtime.'},
+  {id:'cross',category:'cabin',angle:'mirror',name:'Hanging cross',local:'Krst na brojanici',price:250,perks:{tips:.04},
+    about:'A gold cross on a knotted black prayer rope. Hangs from the mirror, next to whatever else is there.'},
   {id:'leopard',category:'cabin',angle:'seats',name:'Leopard seat covers',local:'Leopard presvlake',price:1300,perks:{tips:.08},
     about:'Pure polyester. Nobody has ever complained.'},
 

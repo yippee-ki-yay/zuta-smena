@@ -316,6 +316,105 @@ function dog(){
   base.position.set(.33,.814,-.54);base.rotation.y=-.55
   return {base,nod}
 }
+/** A gold cross with budded ends, on a brojanica: a loop of knotted black wool. */
+function cross(){
+  const f=new Forge(),wool:Look=[0x16130f,.95,0],bead:Look=[0x7d1420,.3,.1],drop=.062,knots=23
+  f.rod([0,0,0],[0,-.012,0],.0008,wool,.0008,5)
+  for(let i=0;i<knots;i++){
+    // A narrow drop shape, pulled down by the weight of the cross.
+    const a=(i+.5)*TAU/knots,x=.0125*sin(a)*(1-.35*cos(a)),y=-(.012+drop)/2+(drop-.012)/2*cos(a)
+    f.ball(.0029,.0029,.0029,x,y,0,i%6===2?bead:wool,8)
+  }
+  f.ball(.0038,.0038,.0038,0,-drop-.001,0,bead,10)
+  const y=-drop-.026,t=.0032
+  f.add(new RoundedBoxGeometry(.0062,.042,t,2,.0012),gold,g=>g.translate(0,y-.003,0))
+  f.add(new RoundedBoxGeometry(.03,.0062,t,2,.0012),gold,g=>g.translate(0,y+.004,0))
+  for(const [ex,ey,ux,uy] of [[0,y+.018,0,1],[0,y-.024,0,-1],[.015,y+.004,1,0],[-.015,y+.004,-1,0]]){
+    f.ball(.0031,.0031,.0021,ex+ux*.002,ey+uy*.002,0,gold,10)
+    for(const k of [-1,1])f.ball(.0027,.0027,.0019,ex+k*uy*.0036-ux*.001,ey+k*ux*.0036-uy*.001,0,gold,10)
+  }
+  f.ball(.0026,.0026,.0028,0,y+.004,0,[0xa30d1c,.12,.2],10)
+  return f.mesh('Hanging cross',false)
+}
+/** Saint Nicholas, painted the old way: flat, on gold, and looking straight at the driver. */
+function saint(c:CanvasRenderingContext2D){
+  const ink='#3a1a0c',shape=(fill:string,draw:()=>void,line=3)=>{
+    c.beginPath();draw();c.fillStyle=fill;c.fill()
+    if(line){c.strokeStyle=ink;c.lineWidth=line;c.stroke()}
+  }
+  const cross=(x:number,y:number,r:number,hue:string)=>{c.fillStyle=hue;c.fillRect(x-r*.28,y-r,r*.56,2*r);c.fillRect(x-r,y-r*.28,2*r,r*.56)}
+  const leaf=c.createRadialGradient(192,190,30,192,240,330)
+  leaf.addColorStop(0,'#f6d47a');leaf.addColorStop(.6,'#dfa93d');leaf.addColorStop(1,'#b97f22')
+  c.fillStyle='#7c1712';c.fillRect(0,0,384,512)
+  c.fillStyle=leaf;c.fillRect(16,16,352,480)
+  c.save();c.beginPath();c.rect(16,16,352,480);c.clip()
+  // Halo, then the red phelonion and the white omophorion with its crosses.
+  shape('#f3c95c',()=>c.arc(192,172,112,0,TAU),0)
+  c.strokeStyle='#8e1b14';c.lineWidth=5;c.stroke()
+  shape('#9a1f1c',()=>{c.moveTo(20,512);c.bezierCurveTo(26,380,66,312,146,284);c.lineTo(238,284);c.bezierCurveTo(318,312,358,380,364,512);c.closePath()},4)
+  c.strokeStyle='#d9a03a';c.lineWidth=3
+  for(const k of [-1,1])for(let i=0;i<3;i++){c.beginPath();c.moveTo(192+k*(98+i*22),322+i*20);c.quadraticCurveTo(192+k*(112+i*24),410,192+k*(96+i*30),500);c.stroke()}
+  shape('#f2ead6',()=>{c.moveTo(126,292);c.quadraticCurveTo(192,372,258,292);c.lineTo(286,310);c.quadraticCurveTo(250,366,216,382);c.lineTo(216,512);c.lineTo(168,512);c.lineTo(168,382);c.quadraticCurveTo(134,366,98,310);c.closePath()})
+  cross(132,322,13,'#7c1712');cross(252,322,13,'#7c1712');cross(192,402,17,'#7c1712')
+  // Ears, a long face with a high forehead, then white hair and a round beard.
+  for(const x of [134,250])shape('#c08650',()=>c.ellipse(x,178,10,20,0,0,TAU))
+  shape('#d49c63',()=>c.ellipse(192,168,58,78,0,0,TAU))
+  c.fillStyle='rgba(255,226,170,.55)';c.beginPath();c.ellipse(192,124,34,24,0,0,TAU);c.fill()
+  for(const x of [166,218]){c.beginPath();c.ellipse(x,196,13,9,0,0,TAU);c.fill()}
+  shape('#ece6d8',()=>{c.moveTo(134,178);c.bezierCurveTo(134,262,160,298,192,300);c.bezierCurveTo(224,298,250,262,250,178)
+    c.bezierCurveTo(242,204,226,212,192,210);c.bezierCurveTo(158,212,142,204,134,178);c.closePath()})
+  for(const k of [-1,1])shape('#ece6d8',()=>{c.moveTo(192+k*60,176);c.bezierCurveTo(192+k*74,140,192+k*60,98,192+k*30,92);c.bezierCurveTo(192+k*46,116,192+k*50,140,192+k*50,166);c.closePath()})
+  shape('#ece6d8',()=>c.ellipse(192,100,15,11,0,0,TAU),2)
+  c.lineCap='round';c.strokeStyle='#a99f8b';c.lineWidth=3
+  for(let i=-4;i<=4;i++){c.beginPath();c.moveTo(192+i*11,236);c.quadraticCurveTo(192+i*12,264,192+i*7,288-abs(i)*4);c.stroke()}
+  // Moustache and mouth, nose, brows, and the big eyes of an icon.
+  shape('#f6f1e4',()=>{c.moveTo(192,206);c.quadraticCurveTo(164,202,150,226);c.quadraticCurveTo(174,226,192,217);c.quadraticCurveTo(210,226,234,226);c.quadraticCurveTo(220,202,192,206)},2)
+  c.strokeStyle='#97342a';c.lineWidth=5;c.beginPath();c.moveTo(181,227);c.lineTo(203,227);c.stroke()
+  c.strokeStyle=ink;c.lineWidth=3.5
+  c.beginPath();c.moveTo(184,154);c.lineTo(182,192);c.quadraticCurveTo(192,204,202,192);c.stroke()
+  c.lineWidth=2.5
+  for(const y of [118,130]){c.beginPath();c.moveTo(170,y);c.quadraticCurveTo(192,y-8,214,y);c.stroke()}
+  for(const k of [-1,1]){
+    c.lineWidth=6;c.beginPath();c.moveTo(192+k*11,151);c.quadraticCurveTo(192+k*28,138,192+k*47,152);c.stroke()
+    shape('#f8f0dd',()=>c.ellipse(192+k*28,165,15,8,0,0,TAU))
+    c.fillStyle='#21100a';c.beginPath();c.arc(192+k*27,164,7,0,TAU);c.fill()
+  }
+  // The Gospel in his left hand, and the right one raised in blessing.
+  shape('#c98a1f',()=>c.roundRect(254,382,84,104,6),4)
+  c.strokeStyle='#7c1712';c.lineWidth=4;c.strokeRect(264,392,64,84);cross(296,434,24,'#7c1712')
+  shape('#d49c63',()=>c.roundRect(242,440,42,17,8));shape('#d49c63',()=>c.roundRect(242,460,40,17,8))
+  shape('#d9a03a',()=>{c.moveTo(66,512);c.lineTo(74,462);c.lineTo(126,462);c.lineTo(134,512);c.closePath()})
+  shape('#d49c63',()=>c.roundRect(78,414,46,52,14))
+  for(const [x,y,h,a] of [[82,360,62,-.05],[97,354,66,.03]]){c.save();c.translate(x+6,y+h);c.rotate(a);shape('#d49c63',()=>c.roundRect(-7,-h,14,h,7));c.restore()}
+  shape('#d49c63',()=>c.roundRect(108,394,14,34,7));shape('#d49c63',()=>{c.ellipse(108,426,17,8,-.5,0,TAU)})
+  c.fillStyle='#7c1712';c.textAlign='center';c.textBaseline='middle';c.font='700 34px Georgia,"Times New Roman",serif'
+  c.fillText('СВЕТИ',72,52,96);c.fillText('НИКОЛА',308,52,104)
+  c.restore()
+  c.strokeStyle='#f3cf73';c.lineWidth=4;c.strokeRect(16,16,352,480)
+}
+/** A small icon in a gilt frame, propped up on the dashboard. */
+function icon(s:Shape){
+  const w=.072,h=.096,f=new Forge(),wood:Look=[0x4a2412,.55,.05]
+  f.add(new RoundedBoxGeometry(w+.014,h+.014,.009,2,.0025),wood,g=>g.translate(0,h/2+.007,-.0055))
+  for(const k of [-1,1])f.box(.005,h+.01,.004,k*(w/2+.0025),h/2+.007,.0005,gold).box(w+.01,.005,.004,0,h/2+.007+k*(h/2+.0025),.0005,gold)
+  f.rod([0,.06,-.009],[0,.012,-.034],.0022,steel,.0022,6)
+  const frame=f.mesh('Icon frame',false)
+  const face=new T.Mesh(new T.PlaneGeometry(w,h),print(384,512,saint))
+  face.name='Icon';face.receiveShadow=true
+  face.position.set(0,h/2+.007,-.0005)
+  frame.add(face)
+  // Left of the phone, where the driver sees it on the road.
+  frame.position.set(.065,.813,-.565);frame.rotation.set(-.2,-.42,0,'YXZ')
+  // The newer cars have a screen standing there. A smaller one is clipped to its top edge.
+  const map=s.screens?.find(d=>d.kind==='map')
+  if(map){
+    // The Giulia has a leather bar over its screen, so there it stands on the bar.
+    const bar=s.id==='giulia'
+    frame.position.set(map.at[0]-.01,map.at[1]+map.size[1]/2+(bar?.024:.004),map.at[2]+(bar?-.011:.002))
+    frame.rotation.set(-.1,-.3,0,'YXZ');frame.scale.setScalar(.72)
+  }
+  return frame
+}
 function can(){
   const f=new Forge()
   f.rod([0,0,0],[0,.112,0],.0205,[0x1f7fc4,.3,.6],.0205,24).rod([0,.03,0],[0,.082,0],.0207,white,.0207,24)
@@ -452,6 +551,8 @@ export class Kit{
       case 'tree':return {parts:[this.hang([pine(0x1f8a3c,.034,.25)],0)]}
       case 'trees':return {parts:[this.hang([pine(0x1f8a3c,.03,.15,0,.006),pine(0xf2c22b,.052,.5,-.034,-.004),pine(0xd64a8f,.044,-.4,.034,-.01)],0)]}
       case 'dice':return {parts:[this.hang([dice()],.075)]}
+      case 'cross':return {parts:[this.hang([cross()],-.082,1.163)]}
+      case 'icon':return {parts:[icon(s)]}
       case 'deodorant':return {parts:[can()]}
       case 'dog':{const d=dog();this.head=d.nod;return {parts:[d.base]}}
       case 'leopard':return {set:on=>{leopard.value=on?1:0}}
@@ -489,10 +590,10 @@ export class Kit{
     let first:PartMesh|undefined
     return ()=>first?first.clone():first=build()
   }
-  private hang(things:T.Object3D[],x:number){
+  private hang(things:T.Object3D[],x:number,y=1.178){
     const pivot=new T.Group()
     pivot.name='Mirror charm'
-    pivot.position.set(x,1.178,-.3)
+    pivot.position.set(x,y,-.3)
     pivot.add(...things)
     this.hanging.push(pivot)
     return pivot

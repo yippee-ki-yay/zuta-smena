@@ -17,6 +17,7 @@ const outside={
 }
 const inside={
   mirror:{eye:v(-.2,1.08,.12),aim:v(.02,1.12,-.3),fov:42},dash:{eye:v(-.12,1.08,.06),aim:v(.3,.84,-.56),fov:44},
+  middle:{eye:v(-.14,1.06,.02),aim:v(.075,.87,-.56),fov:40},
   lever:{eye:v(-.2,1.02,.3),aim:v(.02,.47,-.06),fov:44},shelf:{eye:v(.06,1.2,.5),aim:v(0,.87,1.27),fov:48},
   seats:{eye:v(-.33,1.17,-.42),aim:v(.33,.66,.42),fov:66},hands:{eye:v(-.3,1.12,.2),aim:v(-.34,.86,-.3),fov:58}
 }

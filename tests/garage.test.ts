@@ -60,6 +60,13 @@ test('parts that share a place replace each other and the old one waits in the g
   assert.ok(perksOf(all).tips<=bestChance&&perksOf(all).tips>.6)
 })
 
+test('the icon and the cross go in beside everything else in the cabin',()=>{
+  const b=rich(),cabin=['trees','dice','dog','deodorant','smokes','icon','cross']
+  for(const id of cabin)assert.ok(b.buy(id),id)
+  assert.deepEqual(b.fitted,cabin)
+  assert.ok(b.fit('icon',false)&&b.owns('icon')&&b.fitted.includes('cross'))
+})
+
 test('the till takes the price once, and refuses a poor driver, a wreck and a full glovebox',()=>{
   const b=rich(300)
   assert.ok(!b.buy('beacon')&&!b.buy('nothing'))
