@@ -6,6 +6,7 @@ import {railway} from './rail/ground'
 import {apron} from './apron'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles,cuts} from './spans/profiles'
+import {onWalkway,VERGE,walkways} from './spans/walkways'
 import {applyLevels,flares,Relief,type LevelData} from './spans/levels'
 import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
@@ -144,6 +145,8 @@ export interface Segment {
   /** Extra half width of a deck at a and b, where a wider road narrows to it,
    * and the length over which each one tapers away. */
   flare?:[number,number,number]
+  /** Width of the walkway on the right of a river bridge. */
+  walk?:number
 }
 export interface Snapped extends XYZ { seg:Segment; t:number; distance:number; angle:number }
 export interface Travel {seg:Segment; rev:boolean}
@@ -252,6 +255,7 @@ export class Roads {
     adjustProfiles(this)
     if(land.levels)applyLevels(this,land.levels)
     flares(this,s=>s.road.tunnel||cuts.has(s))
+    walkways(this)
   }
   static async load(){
     const [h,r,o,turns,levels]=await Promise.all([packed('./map/terrain.bin'),read<RoadData>('./map/roads.bg'),read<Outline>('./map/outline.bg'),read<TurnRule[]>('./map/turns.bg'),read<LevelData>('./map/levels.bg')])
@@ -295,7 +299,7 @@ export class Roads {
     for(const s of this.grid.at(x,z)){
       const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
       if(s.elevated){
-        if(d>(s.road.bridge?1.65:1.15))continue
+        if(d>(s.road.bridge?VERGE:1.15)&&!onWalkway(s,x,z,d))continue
         const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5
         if(Math.abs(base-refY)<.3&&Math.abs(h-refY)>1.6)continue
         // Past an endpoint, another segment may continue the carriageway at

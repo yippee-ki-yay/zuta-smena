@@ -4,35 +4,12 @@ import {cuts} from './profiles'
 import {follows} from './levels'
 import {bank,banks} from './autokomanda'
 import {overpass} from './brankova'
+import {extents,family,type Span} from './walkways'
 import {overpass as boulevard} from '../motorway/crossings'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {tunnel} from './tunnels'
 
-export type Span='ada'|'branko'|'gazela'|'pancevo'|'pupin'|'ostruz'|'local'
-export function family(s:Segment):Span{
-  switch(s.road.name){
-    case 'Most na Adi':return 'ada'
-    case 'Brankov most':return 'branko'
-    case 'Most Gazela':return 'gazela'
-    case 'Pančevački most':return 'pancevo'
-    case 'Pupinov most':return 'pupin'
-  }
-  switch(s.road.id){
-    case 973137675:case 973137676:case 705363889:return 'branko'
-    case 919864847:case 919864848:return 'pancevo'
-    case 162252947:case 705814578:return 'ostruz'
-  }
-  return 'local'
-}
-/** Width of the slab beside each edge of the carriageway: the walkway on the
- * right, and the reserve on the left of a one-way deck. */
-export function extents(s:Segment){
-  const kind=family(s)
-  const right=kind==='branko'?3.35:kind==='ada'?3.03:kind==='pancevo'?1.89:kind==='pupin'?2.7:1.32
-  // The two carriageways of Brankova lie .8 m apart, with a low kerb between.
-  const inner=overpass.has(s.road.id)?.4:kind==='local'?1.17:kind==='branko'?.48:kind==='gazela'?1.8:kind==='pancevo'?1.32:1.65
-  return {left:s.road.one?inner:right,right}
-}
+export {extents,family,type Span} from './walkways'
 const paint={ada:0xadb3b3,branko:0x53738b,gazela:0xb95231,pancevo:0x587871,pupin:0xc2b7a4,ostruz:0x807d76,local:0xa59f97}
 /** A flat box girder, as on most local bridges of the city: thin side slabs
  * reach out over it, and its columns carry it without a crosshead. */
@@ -303,7 +280,11 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
         const col=s.road.idx===10?s.a.x>-2300?0xc0663b:0xb4b8b8:0x9aa0a2
         rail.tube(f(0,off+k*.05,1.16),f(length,off+k*.05,1.16),.065,col,6)
         run(piece,2,d=>rail.box(...f(d,off+k*.05,1),.07,.36,.07,col,s.angle))
-      }else if((!median||local)&&Math.min(q.u,q.v)>.7)fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName)
+      }else if((!median||local)&&Math.min(q.u,q.v)>.7){
+        fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName)
+        // A walkway wide enough for a car needs an outer rail that holds one.
+        if(k>0&&s.walk)blocks(f,side-k*.08,length,.12,1.3)
+      }
       if(!median&&(familyName==='ada'||familyName==='pupin'||pancevo)){
         rail.tube(f(0,off,1.057),f(length,off,1.057),.053,0x888783,6)
         run(piece,2.96,d=>rail.tube(f(d,off,.8),f(d,off,1.063),.035,0x888783,4))

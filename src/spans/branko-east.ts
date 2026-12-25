@@ -4,6 +4,40 @@ import type { SpanModel } from './model'
 
 // OSM 824633146 is the old stone anchorage, not a four-storey building
 // above the carriageway. The two outer towers project over the pavements.
+// Past the end of the deck a masonry parapet carries on from the blue railing
+// until the bank beside it is gentle: on the south as far as the corner house.
+// Panoramax, 9 July 2023 and 2 September 2025. Height and course are estimates.
+export const landing: [number, number][][] = [
+  [[656.7, 13.5], [660, 12.9], [667, 13.1], [671.5, 14], [674.8, 15]],
+  [[657.7, -13.2], [660.5, -12.9], [668, -13.2], [676, -15], [682, -17.5]],
+]
+// The bank narrows to a wedge between the abutment and the corner house, where
+// a car from Crnogorska used to jam. This low wall across its foot is invented.
+const bank: [number, number][] = [[661, 15], [671.8, 20]]
+function parapets(m: SpanModel) {
+  const at = (d: number, r: number): P => {
+    const a = m.point(d, r, 0)
+    a[1] = m.roads.land.at(a[0], a[2])
+    return a
+  }
+  for (const line of [...landing, bank])
+    for (let i = 1; i < line.length; i++) {
+      const [d0, r0] = line[i - 1], [d1, r1] = line[i]
+      const n = Math.ceil(Math.hypot(d1 - d0, r1 - r0) / 2.5)
+      for (let j = 0; j < n; j++) {
+        const on = (t: number): [number, number] => [d0 + (d1 - d0) * t, r0 + (r1 - r0) * t]
+        const p = on(j / n), q = on((j + 1) / n), a = at(...p), b = at(...q)
+        const l = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], a[2] - b[2])
+        // The pavement, not the bank that falls away behind the wall.
+        const inner = Math.sign(p[1])
+        const y = Math.max(a[1], b[1], at(p[0], p[1] - inner * 0.7)[1], at(q[0], q[1] - inner * 0.7)[1])
+        const x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2, foot = Math.min(a[1], b[1]) - 1.2
+        m.body.box(x, (foot + y + 1.02) / 2, z, 0.42, y + 1.02 - foot, l + 0.06, 0x9f9382, yaw, 3)
+        m.body.box(x, y + 1.08, z, 0.56, 0.12, l + 0.08, 0xc4b79f, yaw, 3)
+        m.solidFace(p[0], p[1], q[0], q[1], foot, y + 1.14, 0.42)
+      }
+    }
+}
 export function savamalaPylon(m: SpanModel) {
   const { body: b, detail: f, lamps, point: p } = m
   const stone = 0x918575,
@@ -157,6 +191,12 @@ export function savamalaPylon(m: SpanModel) {
     box(f, d, end - k * 2.98, 88.63, 88.83, 16.3, 6.32, pale)
     box(f, d, end - k * 2.98, 89.25, 89.45, 16.36, 6.38, shadow)
     box(f, d, end - k * 3, 76.02, 77.15, 16.15, 6.4, 0x635b50)
+    // The south tower reaches into the walkway of the bridge.
+    if (k > 0) {
+      const face = end - 6.04
+      m.solidFace(d - 7.95, face, d + 7.95, face, 84.5, 89.4)
+      for (const e of [-7.95, 7.95]) m.solidFace(d + e, face, d + e, end, 84.5, 89.4)
+    }
     facade(d, end, true, k)
     facade(edge, r, false, k)
     m.solidFace(d - 7.77, end + k * 0.32, d + 7.77, end + k * 0.32, 74, 89.3, 0.67)
@@ -181,6 +221,7 @@ export function savamalaPylon(m: SpanModel) {
       box(f, 637.31 + 4.25 * j, 15.29 * k, 77.3, 86.57, 0.72, 0.38, stone)
     }
   }
+  parapets(m)
   // Stiffeners and warm light fittings over the two roads.
   for (const [start, end] of [
     [565, 593],
