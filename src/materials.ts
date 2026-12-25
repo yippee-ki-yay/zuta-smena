@@ -345,7 +345,26 @@ const groundShader=`
     slope=mix(field.xy,slab.xy,hard)*(1.-.49*rain*hard);
     roughnessFactor=mix(field.z*.85+.176,slab.z*(1.-rain*(.35+.32*stain)),hard);
     film=rain*hard*(.32+.4*stain);
-    diffuseColor.rgb*=mix(turf,pave*(1.09-(.18+.137*rain)*stain),hard)*ctrl.g*mix(1.,.68,rain);
+    vec3 cover=mix(turf,pave*(1.09-(.18+.137*rain)*stain),hard);
+    if(origin.x<-1500.){
+      // Novi Beograd. Weathered asphalt on the paths and car parks, painted
+      // courts, and tracks of bare earth with a ragged edge in the lawns.
+      float rough=texture2D(cracked,p*.31).r,patchy=texture2D(cracked,p*.021).g;
+      // Mown grass is neither one colour nor one length across a blok.
+      float dry=smoothstep(.13,.33,texture2D(cracked,p*.0093).r+.33*(patchy-.2));
+      vec3 lawn=turf*mix(vec3(.86,.93,.8),vec3(1.42,1.16,.86),dry)*(.74+1.35*patchy);
+      cover=mix(lawn,cover,hard);
+      float earth=smoothstep(.045,.115,ctrl.b+.19*(rough-.2))*(1.-smoothstep(.18,.24,ctrl.b));
+      cover=mix(cover,vec3(.196,.148,.098)*(.5+2.3*rough),earth*.86);
+      float lot=smoothstep(.2,.3,ctrl.b+.1*(rough-.2));
+      if(lot>.01){
+        vec2 bump;float grit,water;
+        vec3 tar=lanePaving(p,rain,seconds,0.,bump,grit,water)*(1.56+.7*patchy);
+        cover=mix(cover,tar,lot);
+        slope=mix(slope,bump,lot);roughnessFactor=mix(roughnessFactor,grit,lot);film=mix(film,water,lot);
+      }
+    }
+    diffuseColor.rgb*=cover*ctrl.g*mix(1.,.68,rain);
   }
 `
 

@@ -11,6 +11,7 @@ import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
 import {onBank,steep} from './spans/underpass'
 import {brankovaSteep,onBrankovaBank} from './spans/brankova'
+import {ASPHALT,aprons,isNovi,lawns,playgrounds} from './novi/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
@@ -92,14 +93,18 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     const plaza=[388,773,448,714,474,693,513,775,493,804,465,821,432,819]
     path(ctx,plaza.map((a,i)=>(a-(i%2?oz:ox))*10));ctx.fill()
   }
+  const novi=isNovi(ox)
   for(const k of [5,2,3,1,4,7,6,8]){
-    ctx.fillStyle=k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
+    ctx.fillStyle=novi&&k===7?ASPHALT:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
     for(const [type,s] of areas){
       if(type!==k)continue
       if(type===8)continue // fountains have their own raised pool geometry
       path(ctx,s);ctx.fill('evenodd')
     }
+    // Before the parks, car parks and squares surveyed on top of them.
+    if(k===5)lawns(ctx,ox,oz)
   }
+  aprons(ctx,ox,oz,buildings,shape=>path(ctx,shape))
   if((ox===0||ox===TILE)&&oz===TILE){
     ctx.fillStyle='#fff500'
     const milutina=[476,676,539,602,552,610,486,685]
@@ -118,9 +123,10 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   for(const [type,width,line] of data[3]){
     if(type>3)continue
     ctx.lineWidth=width*.1
-    ctx.strokeStyle=type===1?'#ffab00':type===3?'#c0e100':'#fff900'
+    ctx.strokeStyle=type===1?'#ffab00':type===3?'#c0e100':novi&&type===0?ASPHALT:'#fff900'
     path(ctx,line,false);ctx.stroke()
   }
+  playgrounds(ctx,ox,oz)
   hramGround(ctx,ox,oz)
   fortGround(ctx,ox,oz)
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.

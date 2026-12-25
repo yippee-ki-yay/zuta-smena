@@ -1,0 +1,77 @@
+import {bloksIn,noviEast} from './bloks'
+import courts from './courts.json'
+import {random,rings,type RawBuilding} from '../geo'
+
+// The land between the buildings of Novi Beograd. The survey only tags a
+// blok as "residential", which elsewhere in the city means a paved yard.
+// Here it is lawn, crossed by asphalt paths, with asphalt car parks, sports
+// courts and the bare tracks people have worn into the grass.
+//
+// In the control map red is paving and green is contact shade. On these
+// tiles blue adds two more finishes, see the ground shader in materials.ts:
+export const LAWN='#0df000',ASPHALT='#ffe85c',TRACK='#4ae424',SLABS='#fff700'
+const COURT=['#ffee74','#ffee74','#ffee8c','#0df800','#ffee8c']
+type Ctx=OffscreenCanvasRenderingContext2D
+export const isNovi=(ox:number)=>ox+512<=noviEast
+
+function outline(ctx:Ctx,ring:number[],ox:number,oz:number){
+  ctx.beginPath()
+  for(let i=0;i<ring.length;i+=2)ctx.lineTo(ring[i]-ox,ring[i+1]-oz)
+  ctx.closePath()
+}
+/** Replaces the paved ground of the residential polygons. */
+export function lawns(ctx:Ctx,ox:number,oz:number){
+  if(!isNovi(ox))return
+  for(const b of bloksIn(ox,oz)){
+    outline(ctx,b.ring,ox,oz)
+    ctx.fillStyle=b.yard?ASPHALT:LAWN
+    ctx.fill()
+  }
+}
+/** A concrete walk hugs each building. Shops keep a wider paved front. */
+export function aprons(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace:(shape:RawBuilding[5])=>void){
+  if(!isNovi(ox))return
+  const near=bloksIn(ox,oz)
+  if(!near.length)return
+  const rng=random(ox*7+oz*3)
+  ctx.save()
+  ctx.lineJoin='round'
+  // Straight tracks from the entrances to the closest road or path.
+  ctx.setLineDash([5,1.1,9,.7]);ctx.lineCap='round'
+  for(const b of buildings){
+    if(b[1]<4||b[4]&8||!b[10]?.length)continue
+    const ring=rings(b[5])[0]
+    for(const [edge,at] of b[10]){
+      const i=edge*2,j=(i+2)%ring.length
+      if(i+1>=ring.length||rng()>.45)continue
+      const ax=ring[i]*.1,az=ring[i+1]*.1,dx=ring[j]*.1-ax,dz=ring[j+1]*.1-az,l=Math.hypot(dx,dz)
+      if(l<1)continue
+      const x=ax+dx*at*.001,z=az+dz*at*.001,bend=(rng()-.5)*14,far=16+rng()*22
+      ctx.beginPath();ctx.moveTo(x,z)
+      ctx.quadraticCurveTo(x+dz/l*far*.5+dx/l*bend,z-dx/l*far*.5+dz/l*bend,x+dz/l*far+dx/l*bend*2.4,z-dx/l*far+dz/l*bend*2.4)
+      ctx.strokeStyle=TRACK;ctx.lineWidth=.75+rng()*.5;ctx.stroke()
+    }
+  }
+  ctx.setLineDash([])
+  for(const b of buildings){
+    if(b[4]&8)continue
+    const shops=!!b[7]
+    trace(b[5])
+    ctx.strokeStyle=shops||b[3]===8||b[3]===9?SLABS:b[1]<3?ASPHALT:SLABS
+    ctx.lineWidth=shops?11:b[1]<3?4:3.2
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+/** Basketball, small football and tennis courts, and playground surfacing. */
+export function playgrounds(ctx:Ctx,ox:number,oz:number){
+  if(!isNovi(ox))return
+  for(const [,kind,...ring] of courts){
+    let inside=false
+    for(let i=0;i<ring.length&&!inside;i+=2)inside=ring[i]>ox-20&&ring[i]<ox+532&&ring[i+1]>oz-20&&ring[i+1]<oz+532
+    if(!inside)continue
+    outline(ctx,ring,ox,oz)
+    ctx.fillStyle=COURT[kind];ctx.fill()
+    if(kind===3){ctx.strokeStyle=TRACK;ctx.lineWidth=.5;ctx.stroke()}
+  }
+}
