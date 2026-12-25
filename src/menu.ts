@@ -57,7 +57,7 @@ export class Menu {
       <div class="resume-row"><button id="resume" class="primary">${icon('play',16)} Resume</button>
         <button id="showMap" class="subtle">${icon('map',18)} City map</button>
         <button id="showShop" class="subtle">${icon('shop',18)} Žika’s shop</button></div>
-      <div id="career" hidden><i>${icon('person',19,2.1)}</i><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button></div>
+      <div id="career" hidden><i>${icon('person',19,2.1)}</i><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button><button id="goHome" class="subtle"></button></div>
       <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
       <div class="tab-page">
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
@@ -109,7 +109,7 @@ export class Menu {
     }
     document.addEventListener('fullscreenchange',fullscreen)
     fullscreen()
-    for(const [id,k] of Object.entries({full:'fullscreen',resume:'pause',closeMenu:'pause',showMap:'map',showShop:'shop'})){
+    for(const [id,k] of Object.entries({full:'fullscreen',resume:'pause',closeMenu:'pause',showMap:'map',showShop:'shop',goHome:'home'})){
       $(id).addEventListener('click',()=>command(k as Action))
     }
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})
@@ -124,7 +124,7 @@ export class Menu {
     }
   }
   /** The driver's standing, and the offer to keep it on an account, where there is one to make. */
-  career?:()=>{title:string;detail:string;keep?:()=>void}
+  career?:()=>{title:string;detail:string;keep?:()=>void;home:string}
   private chooseTab(index:number){
     this.tab=index
     this.root.querySelectorAll('.tabs button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)))
@@ -139,6 +139,7 @@ export class Menu {
       $('career').querySelector('small')!.textContent=career.detail
       $('keepProgress').hidden=!career.keep
       $('keepProgress').onclick=career.keep??null
+      $('goHome').textContent=career.home
     }
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))

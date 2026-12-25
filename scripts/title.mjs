@@ -1,5 +1,6 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
+import {beginShift} from './start.mjs'
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-webgl','--ignore-gpu-blocklist']})
 const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'})
 const errors=[]
@@ -34,6 +35,7 @@ try{
   }
   resume()
   await page.locator('#splash').waitFor({state:'hidden'})
+  await beginShift(page)
   assert.equal(await page.locator('#pct').textContent(),'100%')
   await page.waitForTimeout(710)
   await shot('cab')

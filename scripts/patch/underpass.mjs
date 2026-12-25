@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import {beginShift} from '../start.mjs'
 const base = new URL(process.argv[2] || 'http://127.0.0.1:5173/'),
   expected = process.env.EXPECT_RELEASE
 const browser = await chromium.launch({
@@ -35,6 +36,7 @@ try {
     const shot = name => tab.screenshot({ path: dir + '/' + mode + '-' + name + '.jpg', quality: 94 })
     await tab.goto(base.href, { waitUntil: 'domcontentloaded' })
     await tab.locator('#splash').waitFor({ state: 'hidden', timeout: 55000 })
+    await beginShift(tab)
     await tab.locator('.vozi-phone[data-state="offer"]').waitFor({ state: 'attached' })
     const placed = await tab.evaluate(async () => {
       const g = window.game
@@ -47,6 +49,7 @@ try {
     })
     assert.ok(placed, 'only a development build can place the taxi on Karađorđeva')
     await tab.locator('#splash').waitFor({ state: 'hidden', timeout: 55000 })
+    await beginShift(tab)
     await tab.locator('.vozi-phone[data-state="offer"]').waitFor({ state: 'attached' })
     await tab.keyboard.press('Enter')
     await tab.locator('.vozi-phone[data-state="pickup"]').waitFor({ state: 'attached' })

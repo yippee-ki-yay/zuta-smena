@@ -4,6 +4,7 @@
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {beginShift} from '../start.mjs'
 const url=new URL(process.argv[2])
 const out='artifacts/patch/fare',cache='.cache/patch-fare'
 for(const dir of [out,cache])mkdirSync(dir,{recursive:true})
@@ -159,6 +160,7 @@ try{
   const result=await page.goto(url.href,{waitUntil:'domcontentloaded'})
   assert.ok(result?.ok(),'HTTP '+result?.status())
   await page.locator('#splash').waitFor({state:'hidden'})
+  await beginShift(page)
   await waitStage('offer')
   console.log('Ready in',now(),'ms')
   await frame(520)
@@ -226,6 +228,7 @@ try{
   assert.ok(records.some(r=>r[7]==='M2'))
   await page.reload({waitUntil:'domcontentloaded'})
   await page.locator('#splash').waitFor({state:'hidden'})
+  await beginShift(page)
   await waitStage('offer')
   await frame(570)
   const second=await mark('10-reloaded')
@@ -271,6 +274,7 @@ try{
     assert.equal(+full.money.replace(/\D/g,''),paid-cost)
     await page.reload({waitUntil:'domcontentloaded'})
     await page.locator('#splash').waitFor({state:'hidden'})
+    await beginShift(page)
     await waitStage('offer')
     await frame(1000)
     const saved=await mark('15-saved')

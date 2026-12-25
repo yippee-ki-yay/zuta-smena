@@ -54,7 +54,11 @@ export class ShiftBook{
   at=0
   /** Called after each write that is worth keeping somewhere else too. */
   onSave?:()=>void
-  constructor(){
+  readonly #kept:boolean
+  /** A book that is not `kept` starts empty, and nothing in it is ever written down. */
+  constructor(kept=true){
+    this.#kept=kept
+    if(!kept)return
     try{this.read(JSON.parse(localStorage.getItem(record)||'null'))}
     catch{/* The shift works in private browsing too. */}
   }
@@ -97,6 +101,7 @@ export class ShiftBook{
   /** Write the shift down. `keep` marks a moment worth a copy off this device. */
   private save(keep=false){
     this.savedNitro=this.nitro;this.savedFuel=this.fuel
+    if(!this.#kept)return
     this.at=Date.now()
     try{localStorage.setItem(record,JSON.stringify(this.snapshot()))}
     catch{/* Session only */}
@@ -108,6 +113,10 @@ export class ShiftBook{
     this.save()
     return true
   }
+  /** A test drive's book, where everything is free. */
+  get trial(){return false}
+  /** What the driver is charged for something at this price. */
+  protected charge(price:number){return price}
   /** Put exactly these parts on the car, one to a slot. */
   private wear(ids:readonly string[]){
     this.fitted=ids.reduce<string[]>((on,id)=>refit(on,id,true),[])
@@ -125,7 +134,7 @@ export class ShiftBook{
     return 10*Math.round(worth*(1-.5*this.damage/durability)/10)
   }
   /** The difference to pay for another car. Below zero when there is cash back. */
-  swapPrice(id:string){return (carOf(id)?.price??0)-this.tradeIn}
+  swapPrice(id:string){return this.charge((carOf(id)?.price??0)-this.tradeIn)}
   canSwap(id:string){return !!carOf(id)&&id!==this.car&&!this.totaled&&this.dinars>=this.swapPrice(id)}
   /** Sell the car, pay the difference and drive away in the other one. The parts move over. */
   swap(id:string){
@@ -146,19 +155,19 @@ export class ShiftBook{
   /** What an item costs now. A refill is charged by what is missing from the bottle. */
   priceOf(id:string){
     const item=itemOf(id)
-    return item?.refill?this.refillPrice:item?.price??0
+    return item?.refill?this.refillPrice:this.charge(item?.price??0)
   }
   canBuy(id:string){
     const item=itemOf(id)
     if(item?.refill)return this.canRefill
-    return !!item&&!this.totaled&&this.dinars>=item.price&&(item.supply?this.stock(id)<pocket:!this.owns(id))
+    return !!item&&!this.totaled&&this.dinars>=this.priceOf(id)&&(item.supply?this.stock(id)<pocket:!this.owns(id))
   }
   /** Pay for something and fit it, or put it in the glovebox. */
   buy(id:string){
     const item=itemOf(id)
     if(!item||!this.canBuy(id))return false
     if(item.refill)return this.refill()
-    this.dinars-=item.price
+    this.dinars-=this.priceOf(id)
     if(item.supply)this.pantry[id]=this.stock(id)+1
     else{
       const nitro=this.nitroSize
@@ -169,10 +178,13 @@ export class ShiftBook{
     this.save(true)
     return true
   }
+  /** Whether a part stays on the car once it is fitted. */
+  isFixed(id:string){return !!itemOf(id)?.permanent}
   /** Fit a part from the garage or take it off. */
   fit(id:string,on:boolean){
-    if(!this.owns(id)||this.fitted.includes(id)===on||!on&&itemOf(id)!.permanent)return false
+    if(!this.owns(id)||this.fitted.includes(id)===on||!on&&this.isFixed(id))return false
     this.wear(refit(this.fitted,id,on))
+    this.nitro=Math.min(this.nitro,this.nitroSize);this.fuel=Math.min(this.fuel,this.tankSize)
     this.save(true)
     return true
   }
@@ -189,9 +201,10 @@ export class ShiftBook{
   get condition(){return Math.ceil(100*this.health/durability)}
   // The glass, engine smoke and repair shop use the old 0–1000 scale.
   get severity(){return 1000*this.damage/durability}
-  get repairPrice(){return this.damage?Math.ceil((95+this.severity*.98)/10)*10:0}
-  get refillPrice(){return Math.ceil((this.nitroSize-this.nitro)*refillRate-1e-7)||0}
-  get canRefill(){return !this.totaled&&this.refillPrice>0&&this.dinars>=this.refillPrice}
+  get repairPrice(){return this.damage?this.charge(Math.ceil((95+this.severity*.98)/10)*10):0}
+  get refillPrice(){return this.charge(Math.ceil((this.nitroSize-this.nitro)*refillRate-1e-7)||0)}
+  get bottleFull(){return this.nitroSize-this.nitro<1e-7}
+  get canRefill(){return !this.totaled&&!this.bottleFull&&this.dinars>=this.refillPrice}
   refill(){
     if(!this.canRefill)return false
     this.dinars-=this.refillPrice
@@ -241,7 +254,7 @@ export class ShiftBook{
   settle(){this.save(true)}
   /** A tow to the nearest pump takes what the driver has, up to the fee. */
   tow(){
-    const cost=Math.min(this.dinars,towPrice)
+    const cost=Math.min(this.dinars,this.charge(towPrice))
     this.dinars-=cost
     this.save(true)
     return cost

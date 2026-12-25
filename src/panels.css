@@ -106,7 +106,7 @@
   .settings-panel .primary{font-size:18px}
   #career{margin:12px 4px 0;gap:9px;flex-wrap:wrap}
   #career span{flex:1}
-  #career .subtle{flex:1 0 100%;margin-bottom:3px}
+  #career .subtle{flex:1 1 40%;margin-bottom:3px;padding:0 4px;font-size:15px}
   .tabs{margin:18px 0 10px}
   .tab-page{font-size:12.5px}
   .setting{display:block;margin:0 0 11px}

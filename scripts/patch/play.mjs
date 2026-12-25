@@ -3,6 +3,7 @@
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {beginShift} from '../start.mjs'
 const url=new URL(process.argv[2])
 const guest=process.argv.includes('--guest')
 const cover=!guest&&process.argv.includes('--covers')
@@ -28,6 +29,7 @@ try{
   const result=await page.goto(url.href,{waitUntil:'domcontentloaded'})
   assert.ok(result?.ok(),'HTTP '+result?.status())
   await page.locator('#splash').waitFor({state:'hidden'})
+  await beginShift(page)
   await stage('offer')
   const ready=Date.now()-start
   assert.equal(await page.locator('#time span').textContent(),'22:00')

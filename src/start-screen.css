@@ -1,0 +1,65 @@
+/* The start screen stands where Žika's shop does, with the driver's car beside it. */
+#start{
+  position:fixed;z-index:9;top:0;right:0;bottom:0;width:min(480px,48vw);display:flex;flex-direction:column;
+  background:var(--checks) left/12px 12px repeat-y,linear-gradient(100deg,#26282a,#17181a 30%,#121314);
+  box-shadow:-12px 0 45px #0008;padding:max(20px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) 34px
+}
+#start h1{margin:10px 0 0;font:italic 800 32px/1 var(--display);color:#ffc21c}
+#start .wordmark{font-size:27px}
+.start-body{flex:1 1 0;min-height:0;overflow:auto;margin:14px -8px 0 0;padding-right:8px;scrollbar-width:thin;scrollbar-color:#5a5d60 transparent}
+#start h2{margin:16px 0 4px;font:700 18px/1 var(--display);color:var(--lit)}
+#start :is(ol,ul){list-style:none;margin:0;padding:0;display:grid}
+#start ol{gap:10px}
+#start ol li{display:flex;align-items:center;gap:12px}
+#start ol svg{box-sizing:content-box;padding:7px;border:2px solid;border-radius:50%;color:#ffc21c}
+#start ol b{display:block;font:700 20px/1.1 var(--display)}
+#start ol span,#start ul span{font-size:13.5px;line-height:1.4;color:#d3cebf;text-wrap:pretty}
+#start ul{gap:7px;margin-top:8px}
+#start ul li{display:flex;gap:10px}
+#start ul svg{margin-top:1px;color:var(--lit)}
+#start .key-list{margin:0;gap:0 22px}
+#start footer{display:grid;gap:9px;padding-top:14px}
+.start-choice{width:100%;min-height:62px;padding:9px 15px;justify-content:space-between;text-align:left;border-radius:4px;color:#f6f3ea;background:linear-gradient(#3a3c3e,#292b2c 47%,#161718 53%,#1e2021);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff38,inset 0 -2px 0 #0009}
+.start-choice b{display:block;font:800 22px/1.05 var(--display)}
+.start-choice small{display:block;margin-top:3px;font-size:12.5px;line-height:1.3;color:#d3cebf}
+.start-choice:hover{background:linear-gradient(#484a4c,#343637 47%,#1d1e1f 53%,#27292a)}
+.start-choice.shift{color:#16181a;background:linear-gradient(#ffd14d,#ffc21c 47%,#eda900 53%,#f7b70e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #fff9,inset 0 -2px 0 #0004}
+.start-choice.shift small{color:#3a2e0c}
+.start-choice.shift:hover{background:linear-gradient(#ffdc75,#ffce45 47%,#f8b715 53%,#ffc52b)}
+#start .start-choice:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.start-choice kbd{flex:none;font:700 15px/1 var(--display);border:0;border-radius:3px;color:#1a1c1e;background:linear-gradient(#fffaf0,var(--cream) 30%,#dccfae);box-shadow:inset 0 -2px 0 #a8987299,0 1px 1px #000a}
+.start-problem{margin:0;font-size:13px;color:#ffb39a}
+.start-slip{position:relative;padding:16px 18px 14px;color:#1b2326;background:linear-gradient(-3deg,#efe8d3,#fffcef 65%,#f8efdc)}
+#start .start-slip h2{margin:6px 0 2px;color:#b5321f}
+#start .start-slip h2:not(:first-child){margin-top:16px;padding-top:14px;border-top:2px dashed #2829216b}
+.start-slip .slip-line b{white-space:nowrap}
+.start-slip p{margin:16px 0 0;font-size:13px;line-height:1.45;color:#4c5146;text-wrap:pretty}
+/* The clock of a test drive, on the same lit glass as the fare. */
+#testClock{position:absolute;top:max(calc(var(--pad) - 3px),env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:baseline;gap:9px;padding:9px 13px 8px;border-radius:4px;color:var(--lit);font:700 16px/1 var(--display);background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:0 0 0 1px #000,inset 0 2px 5px #000,0 5px 12px #0007;white-space:nowrap}
+#testClock b{font-size:25px;font-variant-numeric:tabular-nums}
+#testClock.low b{color:#ff7552}
+/* Between the meter and the switches there is no room for it on a smaller screen. */
+@media(max-width:950px){#testClock{top:calc(max(12px,env(safe-area-inset-top)) + 50px);font-size:14px;padding:6px 10px 5px}#testClock b{font-size:20px}}
+@media(max-width:560px){
+  #testClock{left:var(--minimap-left);top:max(12px,env(safe-area-inset-top));transform:none;height:39px;align-items:center}
+  #testClock span{display:none}
+}
+@media(max-width:760px){
+  #start{top:auto;left:0;width:auto;height:72dvh;padding:18px 16px max(12px,env(safe-area-inset-bottom));background:var(--checks) top/10px 10px repeat-x,linear-gradient(#232527,#141516)}
+  #start h1{font-size:25px;margin-top:6px}
+  #start .wordmark{font-size:21px}
+  .start-body{margin-top:10px}
+  #start ol b{font-size:18px}
+  #start :is(ol,ul) span{font-size:13px}
+  #start footer{gap:7px;padding-top:10px}
+  .start-choice{min-height:54px;padding:7px 12px}
+  .start-choice b{font-size:20px}
+}
+@media(max-height:560px) and (min-width:761px){
+  #start h1{font-size:25px;margin-top:4px}
+  #start footer{grid-template-columns:1fr 1fr}
+  .start-choice{min-height:54px;padding:7px 11px}
+  .start-choice b{font-size:18px}
+  .start-choice small{font-size:11px}
+  .start-choice kbd{display:none}
+}

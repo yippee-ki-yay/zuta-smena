@@ -21,9 +21,20 @@ npm run dev
 
 Open [the local game](http://127.0.0.1:5173/). For the optimized local build, run `npm run build`, then `npm run preview -- --port 4173 --strictPort` and open [the preview](http://127.0.0.1:4173/). Serve the folder over HTTP. Opening `index.html` as a file prevents the browser from loading the city worker and compressed tiles.
 
+## Start screen
+
+After loading, the game explains a ride in three steps and the main controls, and offers two ways to play. **Esc**, then **Start screen**, brings it back during a shift.
+
+- **Start your shift**, or **Continue your shift** when there is a save. Rides earn dinars, dinars buy cars and parts, and progress is saved.
+- **Test drive**: ten minutes in any car with any parts, all free at Žika's shop, where it starts. The clock runs only while driving. Fares work as usual and their pay is shown, but it counts for nothing. A wrecked car is replaced on the spot. The drive ends with a list of the cars and parts tried and what they cost in a real shift. **Esc**, then **End test drive**, stops it early.
+
+A test drive has its own books (`src/taxi/test-drive.ts`) that are never written to the browser or to a Patch account. The real shift's cash, car, parts, damage and reputation are untouched. Starting one in the middle of a ride ends that ride, as reloading the page does, and the shift resumes at its last completed stop.
+
+On a dev server, browsers driven by scripts skip the start screen. `game.command('home')` opens it there.
+
 ## First trip
 
-1. Start at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
+1. Press **Enter** on **Start your shift**. It begins at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
 3. After she boards, you have 50 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
@@ -320,6 +331,7 @@ node scripts/driver/check.mjs
 node scripts/driver/cabin.mjs
 node scripts/dynamics/controls.mjs
 node scripts/taxi/first-fare.mjs
+node scripts/taxi/test-drive.mjs http://127.0.0.1:4173/ # plays a build
 node scripts/taxi/journey.mjs --shots
 node scripts/taxi/journey.mjs --resume --shots
 node scripts/taxi/crash.mjs

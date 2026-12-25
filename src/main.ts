@@ -19,7 +19,7 @@ import {loadTrams} from './trams'
 import {DriveAudio} from './audio'
 import {CabinInput} from './driver/interact'
 import {Radio} from './radio'
-import {TaxiShift,shiftStart} from './taxi/dispatch'
+import {TaxiShift,clock,shiftStart} from './taxi/dispatch'
 import {heldUp} from './taxi/banter'
 import {ShiftStatus} from './taxi/status'
 import {CabMarkers} from './taxi/marker'
@@ -27,7 +27,7 @@ import {DashboardPhone} from './taxi/phone'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
 import {CloudSave,type PatchApi} from './taxi/cloud'
-import {rebuildPrice,savedRides} from './taxi/ledger'
+import {rebuildPrice,savedRides,type ShiftBook} from './taxi/ledger'
 import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
@@ -45,10 +45,12 @@ import {PumpPanel,type PumpOffer} from './fuel/panel'
 import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
 import {burnRate,reserveLitres} from './fuel/tank'
-import {bestChance,setupOf} from './garage/catalogue'
+import {bestChance,carOf,setupOf} from './garage/catalogue'
 import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
+import {StartScreen,type Career,type Controls} from './start-screen'
+import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
 
 const splash=$('splash')
@@ -97,7 +99,7 @@ async function run(){
   roads.potholes=new Potholes(roads)
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
-  let busy=false,first=true,menuState:'drive'|'pause'|'map'|'shop'='drive',focusLost=false
+  let busy=false,first=true,menuState:'start'|'drive'|'pause'|'map'|'shop'='drive',focusLost=false
   // Standing where the game put the taxi: at the start of a shift, or at
   // the kerb for a fare, until it first drives off. Nobody honks at that.
   let settled=true
@@ -115,10 +117,16 @@ async function run(){
   const nav=new Navigation(roads,note)
   const extras=new RoadControls()
   const taxi=new TaxiShift(roads,cue=>audio.cue(cue),()=>audio.voices)
+  // The driver's own books. A test drive puts others in the taxi for a while,
+  // and these wait untouched: only they are ever saved.
+  const shift=taxi.book
+  let test:TestDrive|undefined
+  /** The real shift is out on the street, not put away for a test drive. */
+  let onShift=true
   // Where Patch serves the game, a signed-in player's shift follows them
   // from one device to the next. Everyone else plays from this browser's copy.
   let accountChanged=()=>{}
-  const cloud=new CloudSave((window as {patch?:PatchApi}).patch,taxi.book,()=>accountChanged())
+  const cloud=new CloudSave((window as {patch?:PatchApi}).patch,shift,()=>accountChanged())
   await cloud.connect()
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
@@ -185,6 +193,11 @@ async function run(){
     refused:()=>audio.till(false),
     close:()=>change('drive')
   })
+  const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()})
+  const testClock=document.createElement('div')
+  testClock.id='testClock';testClock.hidden=true
+  testClock.innerHTML='<span>Test drive</span><b></b>'
+  hud.root.append(testClock)
   const glovebox=new Glovebox(hud.root,command)
   const wreck=new WreckScene(view,canvas,()=>wreck.skip())
   const shiftStatus=new ShiftStatus(hud.root,taxi,command)
@@ -198,17 +211,18 @@ async function run(){
   const menu=new Menu(prefs,view,command,edit)
   shiftStatus.account=cloud
   menu.career=()=>{
+    if(test)return {title:'Test drive · '+clock(test.left)+' left',detail:'Nothing here is saved. Your own shift is waiting.',home:'End test drive'}
     const b=taxi.book,state=cloud.state
     const saved=state==='saved'?'Saved to '+cloud.label:state==='offline'?'Saved in this browser · Patch is out of reach':state==='guest'?'Saved in this browser':''
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
-      keep:state==='guest'?()=>void cloud.signIn():undefined}
+      keep:state==='guest'?()=>void cloud.signIn():undefined,home:'Start screen'}
   }
   accountChanged=()=>{shiftStatus.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
   }
-  window.addEventListener('pagehide',()=>{taxi.book.flush(true);cloud.flush()})
+  window.addEventListener('pagehide',()=>{shift.flush(true);cloud.flush()})
   const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
@@ -230,6 +244,11 @@ async function run(){
     }
     syncSettings()
   }
+  const controlsInUse=():Controls=>input.onPad?'pad':matchMedia('(pointer:coarse)').matches?'touch':'keys'
+  function greet(){
+    const career:Career={rides:shift.rides,dinars:shift.dinars,car:carOf(shift.car)?.name??'',busy:onShift&&taxi.active}
+    if(test)start.report(test,career,controlsInUse());else start.welcome(career,controlsInUse())
+  }
   function change(next:typeof menuState){
     const before=menuState
     if(before===next)return
@@ -240,8 +259,18 @@ async function run(){
       canvas.focus({preventScroll:true})
     }
     menu.visible(next==='pause')
+    if(next==='start'){
+      greet()
+      display={angle:'car',lamp:false,turn:0}
+    }else if(before==='start'){
+      start.hide();display=undefined
+      view.present()
+    }
     if(next==='map')atlas.open();else if(before==='map')atlas.hide()
-    if(next==='shop')shop.open()
+    if(next==='shop'){
+      if(test)shop.clock=clock(test.left)+' left'
+      shop.open()
+    }
     else if(before==='shop'){
       shop.hide();display=undefined
       view.present();fitOut()
@@ -270,8 +299,75 @@ async function run(){
     const error=physics.shift(gear,input.clutch)
     if(error)note(error)
   }
+  function toggleFullscreen(){
+    const f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
+    f?.catch(()=>note('Full screen unavailable'))
+  }
+  let switching=false
+  /** The driver has been at the wheel since the page opened. */
+  let started=false
+  /** Put these books in the taxi, with the car they own, where their shift begins or left off. */
+  async function takeOver(book:ShiftBook){
+    if(busy||switching)return false
+    switching=true;start.wait(true)
+    try{
+      finishService();taxi.off()
+      onShift=false
+      taxi.book=book;shop.serve(book)
+      fresh.clear();shiftStatus.reset()
+      adopt();tune();swapped=false
+      await showCar(book.car,book.fitted)
+      const stop=book.rides?taxi.resumeStop:undefined
+      if(!await go(stop?.x??shiftStart.x,stop?.z??shiftStart.z,stop?.heading??shiftStart.h,true,undefined,true))return false
+      nav.clear();wreck.clear()
+      car.repair();dentCar()
+      view.automaticLights=true;view.setTime(2)
+      view.mode=1
+      // Mila's ride teaches the game. A driver who has had her aboard gets somebody else.
+      if(book.rides||book.lastFare)taxi.resume(state)
+      else taxi.first()
+      return true
+    }finally{switching=false;start.wait(false)}
+  }
+  /** Leave the start screen for the driver's own shift. */
+  async function toShift(){
+    if(busy||switching)return
+    if(!onShift){
+      if(!await takeOver(shift)){start.problem('Unable to load the street. Try again.');return}
+      onShift=true;test=undefined
+    }
+    started=true
+    testClock.hidden=true
+    change('drive')
+    view.reset(true)
+    if(taxi.stage==='offer')audio.cue('request')
+  }
+  /** Ten minutes in any car. It opens at Žika's, with the clock standing still. */
+  async function toTest(){
+    if(busy||switching)return
+    shift.flush(true)
+    const next=new TestDrive()
+    if(shift.career)next.book.lastFare=1+Math.floor(Math.random()*500)
+    if(!await takeOver(next.book)){
+      // Whatever is in the taxi now, the way back to the shift is through its own books.
+      taxi.book=shift;shop.serve(shift);test=undefined
+      start.problem('Unable to load the street. Try again.')
+      return
+    }
+    test=next
+    testClock.hidden=false
+    view.reset(true)
+    change('shop')
+  }
   function command(action:Action){
-    if(busy)return
+    if(busy||switching)return
+    if(menuState==='start'){
+      if(action==='fullscreen')toggleFullscreen()
+      else if(action==='accept'||action==='pause'||action==='cancel'&&started&&onShift)void toShift()
+      else if(action==='refuel')void toTest()
+      return
+    }
+    if(action==='home'){if(test)endTest();else change('start');return}
     if(taxi.wrecked){
       if(wreck.playing){if(action==='accept')wreck.skip()}
       // Enter takes the offer on the slip: a life, or the rebuild when the cash covers it.
@@ -309,8 +405,7 @@ async function run(){
     }
     if(action==='map'){change(menuState==='map'?'drive':'map');return}
     if(action==='fullscreen'){
-      const f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
-      f?.catch(()=>note('Full screen unavailable'));return
+      toggleFullscreen();return
     }
     if(action==='photo'){if(menuState!=='map')photo();return}
     if(action==='accept'||action==='skip'){
@@ -408,6 +503,7 @@ async function run(){
     }
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
+  const priceTag=(n:number)=>taxi.book.trial?'Free':rsd(n)
   const dryNote=()=>'Out of fuel · '+(input.onPad?'X':'Enter')+' to call a tow'
   // Enter at the pump. True when the key was used here.
   function atPump(){
@@ -454,7 +550,7 @@ async function run(){
       // An automatic that ran dry starts again by itself once there is fuel.
       if(restart&&state.stalled&&!b.dry&&!physics.start(1))car.switches.ignition()
       const litres=(sale.amount<9.95?sale.amount.toFixed(1):Math.round(sale.amount))+' L'
-      note(cost?(b.fuel>b.tankSize-.5?'Tank full':'Topped up')+' · +'+litres+cost:'The attendant spots you '+litres)
+      note(cost||b.trial?(b.fuel>b.tankSize-.5?'Tank full':'Topped up')+' · +'+litres+cost:'The attendant spots you '+litres)
     }
     audio.cue('bonus');hud.showHints()
   }
@@ -509,6 +605,7 @@ async function run(){
     car.repair()
     view.reset(true)
     radio.pause(false);audio.pause(false)
+    if(test){note('A fresh car from Žika · The clock is running');return}
     const {lives}=taxi.book
     audio.cue('bonus');note('Back on the road · '+(lives?lives+(lives>1?' lives':' life')+' left':'No lives left'))
   }
@@ -576,18 +673,37 @@ async function run(){
   busy=false
   first=false
   audio.pause(!canDrive());radio.pause(!canDrive())
+  function endTest(){
+    wreck.clear();taxi.off()
+    change('start')
+  }
   function tick(dt:number){
     if(busy||focusLost)return
     const controls=input.poll(dt,physics.willStep(dt))
     if(!canDrive()){
-      if(menuState==='shop'&&!busy&&!first)render(dt,true)
+      if(menuState==='start'&&!switching&&start.how!==controlsInUse())greet()
+      if((menuState==='shop'||menuState==='start')&&!busy&&!first)render(dt,true)
       else if(rerender&&menuState==='pause')render(0,false)
       return
+    }
+    if(test){
+      const warn=test.run(dt,state.speed)
+      testClock.lastElementChild!.textContent=clock(test.left)
+      testClock.classList.toggle('low',test.left<=60)
+      if(warn)hud.notify(warn>=60?'One minute of the test drive left':warn+' seconds left',2600)
+      // A last crash plays out before the drive ends.
+      if(!wreck.playing&&(test.over||taxi.wrecked)){endTest();return}
     }
     if(taxi.wrecked&&!wreck.playing){if(rerender)render(0,true);return}
     if(wreck.playing){
       dt=wreck.advance(dt)
-      if(!wreck.playing){audio.pause(true);render(0,true);return}
+      if(!wreck.playing){
+        audio.pause(true)
+        if(!test)render(0,true)
+        else if(test.over)endTest()
+        else void reviveTaxi()
+        return
+      }
       Object.assign(controls,{throttle:0,brake:.4,steer:0,clutch:1,brakeOnly:true,handbrake:false,
         horn:false,flash:false,nitro:false,lookBack:false})
     }
@@ -675,7 +791,7 @@ async function run(){
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort',rain:weather.rain>.1,night:view.time===2})
     if(taxi.stage==='receipt'&&stage!=='receipt'){
-      if(taxi.book.rides===savedRides)hud.notify('Saved · Get rekt and you start again from here',3600)
+      if(taxi.book.rides===savedRides&&!test)hud.notify('Saved · Get rekt and you start again from here',3600)
       else if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
       // Say once that there is something to spend it on.
       else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify('J opens Žika’s shop · Rims, jelkice, rakija',3600)
@@ -725,17 +841,17 @@ async function run(){
     if(service){
       const {sale,site}=service
       return {station:site.name,tank,pad,busy:{repair:sale.repair,label:sale.repair?'Repairing':'Filling up',
-        detail:sale.repair?'Condition '+b.condition+'%':'+'+sale.amount.toFixed(1)+' L',price:rsd(sale.paid),done:sale.done}}
+        detail:sale.repair?'Condition '+b.condition+'%':'+'+sale.amount.toFixed(1)+' L',price:priceTag(sale.paid),done:sale.done}}
     }
     if(!station||Math.abs(speed)>1.6||taxi.locked||taxi.wrecked)return
     const room=b.tankSize-b.fuel,litres=Math.round(b.fuelOffer)
     return {station:station.name,tank,pad,
-      fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':' · stop any time'),price:rsd(b.fuelPrice),enabled:true}
-        :b.fuelOnTheSlate?{label:'Refuel',detail:'A few litres on the slate',price:rsd(0),enabled:true}
-        :room>=2?{label:'Refuel',detail:'Not enough cash',price:rsd(Math.ceil(room*b.litre)),enabled:false}
+      fuel:b.fuelOffer>=1?{label:'Refuel',detail:'+'+litres+' L'+(b.fuelOffer<room-.5?' · all the cash covers':' · stop any time'),price:priceTag(b.fuelPrice),enabled:true}
+        :b.fuelOnTheSlate?{label:'Refuel',detail:'A few litres on the slate',price:priceTag(0),enabled:true}
+        :room>=2?{label:'Refuel',detail:'Not enough cash',price:priceTag(Math.ceil(room*b.litre)),enabled:false}
         :{label:'Tank full',detail:Math.round(b.fuel)+' of '+b.tankSize+' L',price:'',enabled:false},
       repair:b.damage?{label:'Repair',detail:!b.canRepair?'Not enough cash':b.condition+'% → '+Math.ceil(100*(b.health+b.repairOffer)/b.capacity)+'%'+(b.repairOffer<b.damage?' · all the cash covers':' · stop any time'),
-        price:rsd(b.canRepair?b.repairOfferPrice:b.repairPrice),enabled:b.canRepair}
+        price:priceTag(b.canRepair?b.repairOfferPrice:b.repairPrice),enabled:b.canRepair}
         :{label:'No repairs needed',detail:'Condition 100%',price:'',enabled:false}}
   }
   function render(dt:number,handbrake:boolean){
@@ -750,7 +866,7 @@ async function run(){
       phone.stow()
     }
     // Nobody gets in or out while the driver is at the counter.
-    const passing=menuState==='shop'?0:dt
+    const passing=menuState==='shop'||menuState==='start'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
     car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:car.shape.id===driven?taxi.book.severity:0,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
     curbside.update(passing,taxi,s)
@@ -802,8 +918,10 @@ async function run(){
   busy=false
   progress(1,'Ready')
   prev=performance.now()
+  // The scripts that drive the game during development go straight to the wheel.
+  if(!(import.meta.env.DEV&&navigator.webdriver)){change('start');render(0,true)}
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

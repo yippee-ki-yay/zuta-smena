@@ -4,6 +4,7 @@
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {beginShift} from '../start.mjs'
 const url=new URL(process.argv[2]),id=process.argv[3]||'load'
 assert.match(id,/^[a-zA-Z0-9-]+$/)
 const browser=await chromium.launch({channel:'chrome',headless:true,args:[
@@ -30,6 +31,8 @@ try{
  for(const step of ['cold','warm']){
    const result=await page.goto(url.toString(),{waitUntil:'domcontentloaded',timeout:45000})
    assert.ok(result.ok())
+   await page.locator('#splash').waitFor({state:'hidden',timeout:60000})
+   await beginShift(page)
    await page.locator('.vozi-phone[data-state="offer"]').waitFor({state:'visible',timeout:60000})
    const fps=await page.evaluate(async()=>{
      const frames=[]

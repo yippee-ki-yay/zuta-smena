@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {beginShift} from './start.mjs'
 const chrome=await chromium.launch({channel:'chrome',headless:true,args:['--enable-webgl','--ignore-gpu-blocklist','--disable-renderer-backgrounding','--disable-background-timer-throttling']})
 const url=process.env.GAME_URL||'http://127.0.0.1:4173'
 const failures=[]
@@ -19,6 +20,7 @@ async function run(mobile=false,landscape=false){
  const start=Date.now()
  await page.goto(url,{waitUntil:'domcontentloaded'})
  await page.locator('#splash').waitFor({state:'hidden',timeout:29000})
+ await beginShift(page)
  await page.locator('.vozi-phone[data-state="offer"]').waitFor({state:'visible'})
  assert.equal(await page.locator('#speed').getAttribute('aria-label'),'Speed in kilometres per hour')
  assert.ok(await page.locator('#speed').evaluate(el=>el.classList.contains('assistive'))) 

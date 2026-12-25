@@ -27,7 +27,9 @@ export class Shop{
   private picked:Item=catalogue[0]
   private list:HTMLElement
   private detail:HTMLElement
-  constructor(private book:ShiftBook,private front:ShopWindow){
+  /** The clock of a test drive, for the sign where the cash is shown. */
+  clock=''
+  constructor(public book:ShiftBook,private front:ShopWindow){
     this.root.id='shop';this.root.hidden=true
     this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','Kod Žike, cars and parts')
     this.root.innerHTML=`<header>
@@ -48,7 +50,7 @@ export class Shop{
       const step={ArrowDown:1,ArrowUp:-1}[ev.code],side={ArrowRight:1,ArrowLeft:-1}[ev.code]
       if(step)this.move(step)
       else if(side)this.shift(side)
-      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!ev.repeat&&!(ev.target as HTMLElement).closest('nav,header'))this.act()
+      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!ev.repeat&&!(ev.target as HTMLElement).closest('nav,header,footer'))this.act()
       else return
       ev.preventDefault();ev.stopPropagation()
     })
@@ -59,6 +61,12 @@ export class Shop{
     this.turn(this.tab,this.picked)
   }
   hide(){this.root.hidden=true}
+  /** Serve another driver, starting from the yard. */
+  serve(book:ShiftBook){
+    this.book=book
+    this.tab='cars';this.picked=catalogue[0]
+    this.root.classList.toggle('trial',book.trial)
+  }
   /** The controller's buttons arrive as driving commands. True when the shop used it. */
   command(action:Action){
     if(action==='upshift')this.move(-1)
@@ -70,7 +78,10 @@ export class Shop{
     else return false
     return true
   }
-  private get shelf(){return catalogue.filter(i=>i.category===this.tab)}
+  private get shelf(){
+    // A test drive gets a fresh car after every wreck, so it has no use for a life.
+    return catalogue.filter(i=>i.category===this.tab&&!(this.book.trial&&i.supply==='life'))
+  }
   private move(by:number){
     const shelf=this.shelf,i=shelf.indexOf(this.picked)
     this.pick(shelf[(i+by+shelf.length)%shelf.length])
@@ -116,19 +127,20 @@ export class Shop{
   }
   /** What the button does now: buy it, fit it, take it off, or nothing. */
   private get offer(){
-    const b=this.book,i=this.picked,on=b.fitted.includes(i.id)
+    const b=this.book,i=this.picked,on=b.fitted.includes(i.id),free=b.trial
     if(i.car){
       if(i.car===b.car)return {label:'This is your car',can:false}
       const tied=this.front.tied()
       if(tied)return {label:tied,can:false}
+      if(free)return {label:'Take this one',can:b.canSwap(i.car)}
       return {label:b.swapPrice(i.car)<0?'Trade down · cash back':'Trade in and drive away',can:b.canSwap(i.car)}
     }
-    if(i.supply)return b.stock(i.id)>=pocket?{label:i.supply==='life'?'Even a cat has only nine':'The glovebox is full',can:false}:{label:'Buy one',can:b.canBuy(i.id)}
-    if(i.refill)return b.refillPrice?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
+    if(i.supply)return b.stock(i.id)>=pocket?{label:i.supply==='life'?'Even a cat has only nine':'The glovebox is full',can:false}:{label:free?'Take one':'Buy one',can:b.canBuy(i.id)}
+    if(i.refill)return !b.bottleFull?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
     if(i.colour&&b.owns(i.id))return {label:on?'Back to taxi yellow':'Paint it again',can:true}
-    if(on)return i.permanent?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
+    if(on)return b.isFixed(i.id)?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
     if(b.owns(i.id))return {label:'Fit it again',can:true}
-    return {label:i.colour?'Buy and paint':'Buy and fit',can:b.canBuy(i.id)}
+    return {label:free?i.colour?'Paint it':'Fit it':i.colour?'Buy and paint':'Buy and fit',can:b.canBuy(i.id)}
   }
   private act(){
     const b=this.book,i=this.picked
@@ -148,7 +160,7 @@ export class Shop{
   }
   refresh(){
     const b=this.book,i=this.picked
-    this.root.querySelector('#shopCash')!.textContent=rsd(b.dinars)
+    this.root.querySelector('#shopCash')!.textContent=b.trial?'All free · '+this.clock:rsd(b.dinars)
     for(const row of this.list.querySelectorAll<HTMLElement>('.shop-item')){
       const item=itemOf(row.dataset.id!)!,tag=row.querySelector('em')!,n=b.stock(item.id)
       const price=item.car?item.price:b.priceOf(item.id)
@@ -156,7 +168,7 @@ export class Shop{
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
       row.classList.toggle('dear',state==='sale'&&b.dinars<(item.car?b.swapPrice(item.car):price))
-      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour?'Paid for':'In the garage':item.refill&&!price?'Full':(n?n+(item.supply==='life'?' to spend · ':' in the glovebox · '):'')+rsd(price)
+      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour&&!b.trial?'Paid for':'In the garage':item.refill&&b.bottleFull?'Full':(n?n+(item.supply==='life'?' to spend · ':' in the glovebox · '):'')+(item.refill&&b.trial?'Free':rsd(item.refill?price:item.price))
     }
     const {label,can}=this.offer,price=i.car?i.car===b.car?0:b.swapPrice(i.car):b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.
@@ -164,8 +176,9 @@ export class Shop{
     this.detail.innerHTML=`<h2></h2><p></p><small></small><button type="button" class="shop-buy"><span></span><b></b></button>`
     this.detail.querySelector('h2')!.textContent=i.local
     this.detail.querySelector('p')!.textContent=i.about
-    this.detail.querySelector('small')!.textContent=i.colour?rival?'Goes over the '+rival.name.toLowerCase().replace('danube','Danube')+'. You can have either back for free.':b.fitted.includes(i.id)?'':'You can go back to taxi yellow for free.':rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.owns(i.id)?'Fitted for good.':''
-    if(i.car){
+    this.detail.querySelector('small')!.textContent=i.colour?rival?'Goes over the '+rival.name.toLowerCase().replace('danube','Danube')+'. You can have either back for free.':b.fitted.includes(i.id)?'':'You can go back to taxi yellow for free.':rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.trial&&!b.owns(i.id)?'Fitted for good.':''
+    if(b.trial)this.detail.querySelector('small')!.textContent=i.car==='yugo'?'Every shift starts in this one.':i.refill?'':rsd(i.price)+' in a real shift.'
+    else if(i.car){
       const now=carOf(b.car)!
       this.detail.querySelector('small')!.textContent=i.car===b.car?'Worth '+rsd(b.tradeIn)+' to Žika as it stands'+(b.damage?', dents and all.':'.')
         :'Žika takes your '+now.name+' for '+rsd(b.tradeIn)+(b.fitted.length?'. Your parts move over.':'.')
@@ -173,10 +186,13 @@ export class Shop{
     const buy=this.detail.querySelector<HTMLButtonElement>('.shop-buy')!
     buy.disabled=!can
     buy.querySelector('span')!.textContent=!can&&sale&&short>0&&!(i.car&&this.front.tied())?'Earn '+rsd(short)+' more':label
-    buy.querySelector('b')!.textContent=sale&&price?price<0?'+'+rsd(-price):rsd(price):''
+    buy.querySelector('b')!.textContent=sale&&b.trial&&can?'Free':sale&&price?price<0?'+'+rsd(-price):rsd(price):''
     buy.onclick=()=>this.act()
-    const p=b.perks
-    this.root.querySelector('footer')!.textContent=p.tips?'Your cab gets a big tip on about '+Math.round(p.tips*100)+' of 100 good rides.':'A big tip is 60% of the fare on top. A nicer cab gets more of them.'
+    const p=b.perks,footer=this.root.querySelector('footer')!
+    if(b.trial){
+      footer.innerHTML=`<button type="button" class="shop-go">${icon('car',21,2.2)}<span>Start driving</span><kbd>J</kbd></button>`
+      footer.querySelector('button')!.onclick=()=>this.front.close()
+    }else footer.textContent=p.tips?'Your cab gets a big tip on about '+Math.round(p.tips*100)+' of 100 good rides.':'A big tip is 60% of the fare on top. A nicer cab gets more of them.'
   }
 }
 

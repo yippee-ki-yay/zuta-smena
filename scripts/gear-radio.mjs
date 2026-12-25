@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {beginShift} from './start.mjs'
 
 const base=process.env.GAME_URL||'http://127.0.0.1:4173'
 const flags=process.argv.slice(2)
@@ -31,6 +32,7 @@ const playing=async(label)=>{
 try{
   await page.goto(base,{waitUntil:'domcontentloaded'})
   await page.locator('#splash').waitFor({state:'hidden',timeout:28000})
+  await beginShift(page)
   await page.locator('#speed').waitFor()
   await page.waitForTimeout(330)
   if(!flags.includes('--live-only')){

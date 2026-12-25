@@ -35,6 +35,11 @@
 .shop-buy:hover:enabled{background:linear-gradient(#ffdc75,#ffce45 47%,#f8b715 53%,#ffc52b)}
 .shop-buy:disabled{opacity:1;color:#5c5645;background:#ddd4bb;box-shadow:none}
 #shop footer{margin-top:10px;font-size:12px;color:#c8c1ae;min-height:1.4em}
+/* A test drive ends its visit with a way back to the street. */
+.shop-go{width:100%;min-height:45px;border-radius:3px;font:800 20px/1 var(--display);color:#fff;background:linear-gradient(#2c9a64,#1f7a4d 47%,#17633d 53%,#1d7148);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff66}
+.shop-go:hover{background:linear-gradient(#37ad73,#268b59 47%,#1c7348 53%,#238254)}
+.shop-go kbd{font:700 15px/1 var(--display);height:22px;min-width:22px;padding:0 5px;border:0;border-radius:3px;color:#1a1c1e;background:linear-gradient(#fffaf0,var(--cream) 30%,#dccfae);box-shadow:inset 0 -2px 0 #a8987299}
+@media(pointer:coarse){.shop-go kbd{display:none}}
 
 #glovebox{position:absolute;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(calc(var(--pad) - 3px),env(safe-area-inset-top)) + 58px);display:grid;gap:6px;justify-items:stretch}
 #glovebox button{position:relative;justify-content:flex-start;gap:7px;height:32px;padding:0 10px 0 5px;border-radius:3px;overflow:hidden;color:var(--cream);font:700 16px/1 var(--display);background:linear-gradient(#36383b,#1b1c1f 18%,#17181a 82%,#0b0c0d);box-shadow:0 0 0 1px #000,0 3px 8px #0006}
@@ -47,7 +52,9 @@
   #shop{top:auto;left:0;width:auto;height:62dvh;padding:14px 14px max(10px,env(safe-area-inset-bottom));background:var(--checks) top/10px 10px repeat-x,linear-gradient(#232527,#141516)}
   #shop header{margin-top:4px;gap:8px}
   .shop-sign b{font-size:28px}
-  .shop-sign span,#shop footer{display:none}
+  .shop-sign span,#shop:not(.trial) footer{display:none}
+  #shop footer{margin-top:7px}
+  .shop-go{min-height:40px;font-size:18px}
   #shopCash{font-size:19px;padding:8px}
   #shop nav{margin:10px 0 4px}
   #shop nav button{font-size:15px;padding:8px 2px}

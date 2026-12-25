@@ -86,6 +86,8 @@ export class ShiftStatus{
   }
   /** The account changed while the slip was up. */
   refresh(){if(!this.receipt.hidden)this.choices()}
+  /** Another driver's books: show their cash as it is, without counting up to it. */
+  reset(){this.last=-1}
   /** The slip's choices follow the cash in hand and who is signed in. */
   private choices(){
     const b=this.taxi.book,cloud=this.account
@@ -128,7 +130,7 @@ export class ShiftStatus{
       this.receipt.hidden=true
       $('hud').classList.remove('knockout')
       $('world').focus({preventScroll:true})
-    }
+    }else if(!t.wrecked)$('hud').classList.remove('knockout')
     root.hidden=t.wrecked
     if(root.hidden)return
     if(b.dinars!==this.last){
