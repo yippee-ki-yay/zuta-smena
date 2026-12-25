@@ -258,6 +258,8 @@ Every shift starts at 22:00. The first shower builds after 45–65 seconds of ac
 
 The gray part of the map around the taxi zone is the old map: the wider city of the first versions, from Zemun and Borča to Železnik and Kaluđerica. You can drive there, search it and set routes to it, but it is less accurate and no rides start or end there. An open offer leaves the phone at the border and comes back with the taxi. A rider already aboard stays in the car. The old map has no gas stations of its own, so an empty tank means a tow back to the zone. At the very edge of the map the game puts the taxi back on its last street, facing inward where the street allows.
 
+A dotted white line in the gray part marks 4.56 km² around Medaković I, II and III, Konjarnik, Braće Jerković and TC Stadion, up to the taxi zone. It stays gray: no rides, stops or gas stations. Its streets, bridges and facades are at the level of the city. The overpass of Vojislava Ilića now clears the motorway, side streets fit between the houses, Medaković III has its long shared gables and TC Stadion its football ground on the roof. The line is `next` in `src/area.json`.
+
 ## Graphics
 
 The shift starts at night. Every 90 seconds of active play the light changes, cycling through afternoon, golden hour and night. Choose a time in **Settings** or press **T** to start a fresh 90 seconds at that time.
@@ -374,6 +376,8 @@ node scripts/taxi/area.mjs
 node --import tsx scripts/landmarks/streets-drive.mjs
 node --import tsx scripts/landmarks/streets-clearance.mjs
 node --import tsx scripts/landmarks/streets-clearance.mjs --near bajloni,tasmajdan,autokomanda
+node --import tsx scripts/landmarks/streets-clearance.mjs --next # every lane around Medaković
+node --import tsx scripts/spans/drive-next.mjs # 31 km through the same part
 node --import tsx scripts/taxi/boundary.mjs
 node --import tsx scripts/taxi/stops-drive.mjs --all --depart
 node scripts/render/weather.mjs --complete

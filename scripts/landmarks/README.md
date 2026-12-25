@@ -12,6 +12,10 @@ These places were chosen because recent photographs or videos confirm how they l
 
 Roofs, awnings, paving, planting and shop windows at these places use the tiling images described in [finishes.md](finishes.md).
 
+### Outside the taxi zone
+
+[TC Stadion](medakovic.md) stands in the improved part of the old map around Medaković.
+
 ### Jurija Gagarina in version 0.7.0
 
 The 34 new models replace 170 mapped outlines. They share the same street, terrain and collision data as the taxi.

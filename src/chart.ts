@@ -1,5 +1,5 @@
 import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,type Roads,type RawBuilding} from './geo'
-import {extent,grayOutside,grid,hasTile,inside,zonePath} from './area'
+import {extent,grayOutside,grid,hasTile,inside,nextPath,zonePath} from './area'
 import {drives} from './places'
 import {fuelSites} from './fuel/sites'
 import {pumpStop} from './fuel/bay'
@@ -39,6 +39,7 @@ export class Chart {
   private water:Path2D[]=[]
   private green=new Path2D()
   private zone=zonePath()
+  private next=nextPath()
   /** Showing the whole taxi zone, or the whole map with the old part around it. */
   private full?:'zone'|'map'='zone'
   private dragStart?:XZ
@@ -254,6 +255,8 @@ export class Chart {
     }
     c.restore()
     c.lineJoin='round'
+    c.strokeStyle='#0e1824';c.lineWidth=3.4/s;c.stroke(this.next)
+    c.strokeStyle='#d5dade';c.lineWidth=1.3/s;c.setLineDash([2/s,4/s]);c.stroke(this.next);c.setLineDash([])
     c.strokeStyle='#0e1824';c.lineWidth=4/s;c.stroke(this.zone)
     c.strokeStyle='#f5c95e';c.lineWidth=1.65/s;c.setLineDash([7/s,5/s]);c.stroke(this.zone)
     c.restore()

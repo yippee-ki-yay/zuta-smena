@@ -22,6 +22,8 @@ export interface Quarter {
   soot:number
   /** Families which take a stronger set of colours here. */
   bright?:boolean
+  /** An estate: every apartment house from this many floors comes from one kit of parts. */
+  estate?:{from:number;skins:string[];tints:number[];end:string;endTint:number}
 }
 const F6:Shares={F6:1}
 export const quarters:Quarter[]=[
@@ -57,6 +59,23 @@ export const quarters:Quarter[]=[
     mix:[[1,{F13:100}],[2,{F13:50,F14:30,F1:20}],[4,{F3:40,F2:25,F9:25,F1:10}],[6,{F3:45,F4:40,F9:15}],[9,{F4:55,F5:35,F10:10}]]},
   {name:'karaburma',soot:1,ring:[2300,-2600,5200,-2600,5200,640,1900,640,2100,300,2373,-400],bright:true,
     mix:[[2,{F15:75,F13:25}],[4,{F9:45,F15:30,F4:25}],[6,{F4:60,F5:40}],[9,{F4:45,F12:30,F6:25}]]},
+  // Orange parapets between pale piers, seen in a photograph of May 2021.
+  {name:'medakovic-3',soot:1,ring:[3255,3800,3420,3780,4290,4080,4290,4290,3960,4290,3720,4160,3420,4260,3255,4000],bright:true,
+    mix:[[2,{F15:75,F13:10,F14:15}],[4,{F9:55,F15:35,F4:10}],[6,{F9:60,F4:40}],[9,{F4:60,F5:40}]],
+    estate:{from:7,skins:['brickgrid'],tints:[0xf0e4d2,0xe8dccb,0xf2dfc8],end:'brickend',endTint:0xe9dfd2}},
+  // The curved rows between Ustanička and the cemetery. No photograph from the
+  // street was found: beige panels with brick ends, as on the blocks beside them.
+  {name:'medakovic-1',soot:1,ring:[2420,3450,2760,3420,3110,3660,3110,3960,2990,4170,2830,4100,2760,3850,2420,3560],bright:true,
+    mix:[[2,{F15:70,F13:10,F14:20}],[4,{F9:55,F15:35,F4:10}],[6,{F9:55,F4:45}],[9,{F4:60,F5:40}]],
+    estate:{from:6,skins:['loggia50'],tints:[0xf0e2c8,0xe9dabf,0xf3e8d4],end:'brickend',endTint:0xd9c4ae}},
+  // Beige fronts and brown brick ends, May 2021.
+  {name:'brace-jerkovic',soot:1,ring:[1960,4150,2620,4200,2850,4400,2990,4640,2860,4960,2380,4960,2130,4600],bright:true,
+    mix:[[2,{F15:70,F13:10,F14:20}],[4,{F9:60,F4:40}],[6,{F4:60,F9:40}],[9,{F4:60,F5:40}]],
+    estate:{from:5,skins:['loggia50','tv28'],tints:[0xf0e0c4,0xe9d8bb,0xf0e6d6],end:'brickend',endTint:0xc9ac94}},
+  // Long pale slabs with flat roofs on both sides of Ustanička, May 2021.
+  {name:'konjarnik',soot:1,ring:[3070,2850,4120,3000,4300,3110,4200,3330,3100,3090],bright:true,
+    mix:[[2,{F15:70,F13:15,F14:15}],[4,{F9:55,F15:25,F4:20}],[6,{F4:70,F9:30}],[9,{F4:60,F5:40}]],
+    estate:{from:5,skins:['ribbon','panel'],tints:[0xeeeae0,0xe4e1d8,0xf2f0ea],end:'panelend',endTint:0xd6d2c8}},
   {name:'vozdovac',soot:1,ring:[475,3001,1266,3001,1266,2450,1700,2700,2000,2100,1700,1950,3000,2000,5200,1000,5200,5700,475,5700],bright:true,
     mix:[[2,{F15:60,F13:30,F14:10}],[4,{F9:60,F15:25,F4:15}],[6,{F9:45,F12:30,F4:25}],[9,{F4:40,F12:35,F9:25}]]}
 ]

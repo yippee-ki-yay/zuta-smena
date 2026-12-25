@@ -31,6 +31,7 @@ import { tasmajdanSites } from './landmarks/tasmajdan.sites'
 import { autokomandaSites } from './landmarks/autokomanda.sites'
 import { dorcolSites } from './landmarks/dorcol.sites'
 import { vozdovacSites } from './landmarks/vozdovac.sites'
+import { medakovicSites } from './landmarks/medakovic.sites'
 import { royalSites } from './landmarks/royal.sites'
 import { bulevarSites } from './landmarks/bulevar.sites'
 import { eastSites } from './landmarks/terazije-east.sites'
@@ -84,6 +85,7 @@ export const landmarks: Landmark[] = [
   ...jgsSites,
   ...jgwSites,
   ...vozdovacSites,
+  ...medakovicSites,
   ...vracarSites,
   ...kalenicSites,
   ...marakanaSites,

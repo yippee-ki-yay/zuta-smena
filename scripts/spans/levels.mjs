@@ -10,6 +10,7 @@
 // and everything else stays as close to the map as it can.
 import {gunzipSync,gzipSync} from 'node:zlib'
 import {readFileSync,writeFileSync} from 'node:fs'
+import {improved} from '../../src/area.ts'
 import {Roads,Heights,inside,onSeg,closestT,d2Seg,mix} from '../../src/geo.ts'
 import {cuts} from '../../src/spans/profiles.ts'
 import {family} from '../../src/spans/decks.ts'
@@ -47,7 +48,7 @@ const unknown=(x,z,y,deck)=>{vars.push({x,z,deck,base:land.at(x,z)});X0.push(y);
 const deckCells=new Set()
 const cell=(x,z)=>Math.floor(x/16)*65536+Math.floor(z/16)
 const decks=[]
-for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)){
+for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&(inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)||improved((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2))){
   decks.push(s)
   for(let d=0;d<=s.length;d+=8){const p=onSeg(s,d/s.length);deckCells.add(cell(p.x,p.z))}
 }

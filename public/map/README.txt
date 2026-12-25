@@ -24,7 +24,9 @@ coverage.json gives the exact perimeter of the taxi zone in projected metres,
 the bounds of the whole map in grid and of the city in cityGrid. Beyond the
 taxi zone lies the older, wider map. It is less accurate: its bridges and
 buildings have not been checked against recent photographs. places-old.bg
-holds its search records and terrain-old.webp its distant ground.
+holds its search records and terrain-old.webp its distant ground. In the part
+around Medaković the bridges have been levelled again and side streets
+narrowed to fit between the mapped houses.
 
 World x increases east and z increases south. To convert a position in metres
 back to degrees, use longitude = 20.46 + x / 79100 and latitude = 44.81 - z /

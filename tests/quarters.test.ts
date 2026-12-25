@@ -74,6 +74,20 @@ test('garden walls stay off carriageways, footpaths and other gardens',()=>{
   for(const w of [...a,...b])assert.ok(w.kind==='wall'&&w.z1>94+2.2&&w.z1<100)
   assert.ok(row(true).flatMap(ends).every(t=>Math.abs(t-112)>1.3))
 })
+test('the stairwells of Medaković III share their gables',()=>{
+  const peak=(id:number,x:number,z:number)=>{
+    const look=lookOf({id,x,z,floors:8,style:6,area:330,street:true,corner:false})!,m=new Builder()
+    assert.equal(look.roof,'ridge');assert.equal(kits[look.skin].name,'brickgrid')
+    crown(m,{ring:box(x-9,z-7,18,14),sides:[STREET,PARTY,YARD,PARTY],y:23,story:2.85,look,seed:id})
+    assert.ok(m.pos.every(Number.isFinite)&&m.indices.length/3<120)
+    const ys=m.pos.filter((_,i)=>i%3===1);assert.ok(Math.min(...ys)>22)
+    return [look.ridge!,Math.max(...ys)] as const
+  }
+  // Two in the middle of a row of four, and one at its end.
+  const [a,top]=peak(271835304,3469,4205),[b]=peak(271835305,3491,4197),[c,low]=peak(271835306,3512,4189)
+  assert.deepEqual(a,b);assert.deepEqual(a,c)
+  assert.ok(top>30&&top<34&&low<top-1,top+' '+low)
+})
 test('roofs and wall parts are finite and light',()=>{
   const names=new Set<string>()
   for(const q of quarters){

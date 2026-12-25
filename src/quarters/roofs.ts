@@ -6,7 +6,7 @@ import {NOVI} from '../novi/families'
 import type {Look} from './looks'
 import {inset,PARTY,STREET,type Side} from './plots'
 
-export interface Crown {ring:XZ[];sides:Side[];y:number;story:number;look:Look;seed:number}
+export interface Crown {ring:XZ[];sides:Side[];y:number;story:number;look:Look;seed:number;floors?:number}
 const TILES=28,CONCRETE=29
 const at=(p:XZ,y:number):P=>[p.x,y,p.z]
 function cap(m:Builder,ring:XZ[],y:number,col:number,kind:number){
@@ -82,10 +82,48 @@ function dormers(m:Builder,{ring,sides,y,look,seed}:Crown,slope:number,rise:numb
     }
   }
 }
+/** One slope of a gable which several stairwells share, with flats up to its edge. */
+function shared(m:Builder,{ring,sides,y,story,look,seed,floors=8}:Crown){
+  const [cx,cz,turn,half,rise]=look.ridge!,ux=Math.cos(turn),uz=Math.sin(turn)
+  const along=(p:XZ)=>(p.x-cx)*ux+(p.z-cz)*uz,top=(p:XZ)=>y+Math.max(0,rise*(1-Math.abs(along(p))/half))
+  const cut=(a:XZ,b:XZ)=>{const u=along(a),v=along(b),t=u/(u-v);return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t}}
+  for(const s of [-1,1]){
+    const part=ring.flatMap((a,i)=>{const b=ring[(i+1)%ring.length],u=along(a)*s,v=along(b)*s;return [...(u>=0?[a]:[]),...(u*v<0?[cut(a,b)]:[])]})
+    if(part.length<3)continue
+    const idx=earcut(part.flatMap(p=>[p.x,p.z]))
+    for(let j=0;j<idx.length;j+=3)m.tri(at(part[idx[j]],top(part[idx[j]])),at(part[idx[j+2]],top(part[idx[j+2]])),at(part[idx[j+1]],top(part[idx[j+1]])),look.tiles,TILES,undefined,3.4)
+  }
+  const beam=0xcdc6ba
+  for(let i=0;i<ring.length;i++){
+    const p=ring[i],q=ring[(i+1)%ring.length],l=dist(p,q)
+    if(l<.05)continue
+    const open=sides[i]!==PARTY,[col,kind]=open?[look.tint,NOVI+look.skin]:[look.partyTint,NOVI+look.party]
+    // The same lattice of windows as the wall below.
+    const key=seed+i*337,u0=key%127+key%3/3,n=Math.max(1,Math.round(l/(open?axisOf(kits[look.skin]):3)))/3,v0=32*look.soot+floors*.5
+    const steps=along(p)*along(q)<0?[p,cut(p,q),q]:[p,q],ox=(q.z-p.z)/l,oz=-(q.x-p.x)/l
+    for(let j=1;j<steps.length;j++){
+      const a=steps[j-1],b=steps[j],ha=top(a),hb=top(b),ua=u0+n*dist(p,a)/l,ub=u0+n*dist(p,b)/l
+      // Cut along the slope: a rectangle below the lower end and a triangle over it.
+      const low=Math.min(ha,hb),v=(h:number)=>v0+(h-y)/story*.5
+      if(low>y+.02)m.quad(at(a,y),at(a,low),at(b,low),at(b,y),col,kind,[ua,v0,ub,v(low)])
+      if(Math.abs(ha-hb)>.05){
+        const peak=ha>hb?a:b,high=Math.max(ha,hb)
+        m.wedge(at(a,low),at(peak,high),at(b,low),col,kind,[ua,v(low)],[ha>hb?ua:ub,v(high)],[ub,v(low)])
+      }
+      if(!open)continue
+      const e=(r:XZ,h:number,d:number):P=>[r.x+ox*d,h,r.z+oz*d]
+      m.quad(e(a,ha-.75,.34),e(a,ha+.28,.34),e(b,hb+.28,.34),e(b,hb-.75,.34),beam)
+      m.quad(e(a,ha+.28,.34),e(a,ha+.28,-.2),e(b,hb+.28,-.2),e(b,hb+.28,.34),colorScale(beam,1.06))
+      m.quad(e(a,ha-.75,0),e(a,ha-.75,.34),e(b,hb-.75,.34),e(b,hb-.75,0),colorScale(beam,.6))
+      m.quad(e(b,hb-.1,-.2),e(b,hb+.28,-.2),e(a,ha+.28,-.2),e(a,ha-.1,-.2),colorScale(beam,.8))
+    }
+  }
+}
 /** The part of a house above its cornice. */
 export function crown(m:Builder,c:Crown){
   const {ring,sides,y,story,look,seed}=c,open=(i:number)=>sides[i]!==PARTY
   if(look.roof==='hip'||look.roof==='gable'){tiled(m,c);return}
+  if(look.ridge&&look.roof==='ridge'){shared(m,c);return}
   const party=(tint:number):[number,number]=>[tint,NOVI+look.party]
   if(look.roof==='mansard'){
     // Dunavski kej has brown shingles, the investors took clay tiles.

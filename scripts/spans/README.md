@@ -22,6 +22,8 @@ The result is `public/map/levels.bg`. It holds the height of every deck and tram
 
 A few places cannot meet every rule, because the map draws a service lane into the side of a ramp or leaves too little room to climb. The largest are the lanes under the Mostar interchange near Bulevar vojvode Putnika, up to 0.9 m short of the full 4.3 m, and the service bridge 1109041787 in New Belgrade, 1.1 m short. The car park lane 732611222 still runs into the side of the ramp above it. `--report` lists them all.
 
+The solution also covers the part of the old map around Medaković (`next` in `src/area.json`). The underpass of Vladimira Tomanovića beneath Stefana Prvovenčanog stays 1.7 m short of the full headroom, about 2.7 m clear: a car fits, a lorry would touch the deck.
+
 ## The motorway through Novi Beograd
 
 The road is built from the map, but its body follows photographs. It runs on one long straight, so [cut.ts](../../src/motorway/cut.ts) gives it a frame of its own: `u` metres toward Zagreb from the Sava, `v` metres across toward Zemun.
@@ -61,6 +63,8 @@ Panoramax street views were used for visual reference. The distribution contains
 Run these commands from the project root.
 
 - `node --import tsx scripts/spans/levels.mjs` rebuilds `public/map/levels.bg` in a few seconds. Run it after a change to the road graph, the terrain, a graded profile, a deck's width or the `late` list, and before the checks below. It reads the way tags in `.cache/ways.ndjson` from the main map build. `node --import tsx --test tests/levels.test.ts` then checks every deck for steps, overlaps and ground that shows through.
+- `.venv/bin/python scripts/spans/narrow.py` fits the side streets around Medaković between the houses, before `levels.mjs`. It moves the axis by up to 1.1 m and turns 50 streets into a single lane of 3 to 4.5 m. The widths are estimates from the footprints. A second run changes nothing.
+- `node --import tsx scripts/spans/drive-next.mjs [url] [--photos]` drives the Yugo 31 km through that part, against the loaded walls. It fails where the car gets stuck, falls or leaves the ground.
 - `node --import tsx scripts/spans/portals.mjs` regenerates the terrain worker's compact mouth mask after a terrain, graph or tunnel profile change.
 - `node --import tsx scripts/spans/check.mjs` samples every lane and drives a Rapier Yugo along 33 deterministic routes. This isolates static barriers, grades and the wheel model from ambient vehicles.
 - `node --import tsx scripts/spans/lanes.mjs` checks that no pier, railing, sign leg or stair stands on a lane near the motorway.

@@ -160,7 +160,7 @@ export class CityMap {
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
     $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'
     $('mapReject').classList.remove('confirm')
-    set('mapTip',t.active?'Finish your fare before changing routes.':'Fares stay inside the dashed line. The gray streets are the old map: free to drive, less accurate.')
+    set('mapTip',t.active?'Finish your fare before changing routes.':'Fares stay inside the yellow line. The gray streets are free to drive. The white line marks the part around Medaković that is as detailed as the city.')
   }
   private list(){
     const raw=this.input.value

@@ -4,10 +4,11 @@ Every generic house east of the Sava takes its look from its neighbourhood, floo
 
 ## Files
 
-- `src/quarters/rings.ts`: 17 neighbourhoods with the share of each family by number of floors. Beograd na vodi is left out.
+- `src/quarters/rings.ts`: 21 neighbourhoods with the share of each family by number of floors. An `estate` dresses all its apartment houses in one kit of parts. Beograd na vodi is left out.
 - `src/quarters/looks.ts`: colours, houses placed at an address, rules by year and the choice itself (`lookOf`).
 - `src/quarters/families.ts`: the painted cells and the 19 wall skins cut from them. Their material kinds follow those of Novi Beograd.
 - `src/quarters/plots.ts` and `surroundings.ts`: which wall faces a street, a yard or a neighbour, also across the seam of two map tiles.
+- `src/quarters/gables.json`: the gable each stairwell of Medaković III shares with its row, from `scripts/quarters/gables.py`.
 - `src/quarters/roofs.ts`, `details.ts` and `fences.ts`: roofs, balconies and garden walls.
 - `weather()` in `src/materials.ts`: soot, streaks, ground floor finish, fallen plaster, window bars and tags.
 
@@ -41,6 +42,7 @@ A garden wall is only built where the house leaves room for it, at least 2.2 m f
 ```
 node --import tsx scripts/quarters/facades.mjs   # public/textures/quarter*.webp
 node --import tsx scripts/quarters/survey.mjs    # src/quarters/known.json, needs .cache/areas.ndjson
+.venv/bin/python scripts/quarters/gables.py      # src/quarters/gables.json
 node --import tsx --test tests/quarters.test.ts
 ```
 
@@ -51,4 +53,6 @@ Both facade scripts paint with `scripts/novi/relief.mjs`. A change there changes
 - The shares are estimates from about 100 street pictures, not a survey. Only footprints, front lengths and part of the floor counts are mapped.
 - No open recent picture was found for the side streets of upper Dorćol, Kalenić, Požeška and inner Banovo brdo, the villa streets of Senjak and Kotež Neimar, and the workers' housing in Karaburma. Their rules are carried over from similar streets.
 - Cara Dušana was seen in 2020. Three pictures of Profesorska kolonija are from 2020 and one from 2016.
+- Medaković III follows [a photograph of May 2021](https://commons.wikimedia.org/wiki/File:Медаковић_III.jpg): orange brick between pale piers and one long gable for each row. The slope of a third and the rise of at most 9.6 m are read from that picture. The map gives every stairwell eight floors.
+- Konjarnik follows [a view of May 2021](https://commons.wikimedia.org/wiki/File:Konjarnik_2021.jpg) and Braće Jerković the foreground of [the stadium picture](https://commons.wikimedia.org/wiki/File:Стадион_Вождовац.jpg) from the same month. No photograph of Medaković I and II was found: their beige panels and brick ends are carried over from the blocks beside them. The colours of single blocks are drawn.
 - Window sizes, storey heights and the position of garden walls and gates are typical values, not measurements.

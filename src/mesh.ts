@@ -47,6 +47,12 @@ export class Builder {
     this.vert(a,m,a[0]/scale,a[2]/scale,col,k);this.vert(b,m,b[0]/scale,b[2]/scale,col,k);this.vert(c,m,c[0]/scale,c[2]/scale,col,k)
     this.indices.push(i,i+1,i+2)
   }
+  /** A triangle of a facade: every corner with its place on the sheet. */
+  wedge(a:P,b:P,c:P,col:number,k:number,ua:[number,number],ub:[number,number],uc:[number,number]){
+    const i=this.size,m=normal(a,b,c)
+    this.vert(a,m,ua[0],ua[1],col,k);this.vert(b,m,ub[0],ub[1],col,k);this.vert(c,m,uc[0],uc[1],col,k)
+    this.indices.push(i,i+1,i+2)
+  }
   box(x:number,y:number,z:number,w:number,h:number,d:number,col:number,yaw=0,k=0,bottom=true,ao=1) {
     const ux=Math.cos(yaw),uz=Math.sin(yaw),a=w*.5,b=d*.5,t=y+h*.5,l=y-h*.5
     const pt=(r:number,s:number,v:number):P=>[x+r*ux-s*uz,v,z+r*uz+s*ux]

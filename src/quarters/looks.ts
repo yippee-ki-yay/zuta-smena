@@ -3,8 +3,9 @@ import {blokAt} from '../novi/bloks'
 import {kit} from './families'
 import {quarterAt,shares,type Family} from './rings'
 import {estate} from '../waterfront/kej'
+import lines from './gables.json'
 
-export type Roof='flat'|'hip'|'gable'|'mansard'|'setback'
+export type Roof='flat'|'hip'|'gable'|'mansard'|'setback'|'ridge'
 export interface Look {
   family:Family
   /** Index of the facade system, or -1 where the ornate sheets of the old styles serve. */
@@ -15,6 +16,8 @@ export interface Look {
   /** Style number the doors, shops and ornate sheets go by. */
   style:number
   roof:Roof;tiles:number
+  /** The gable which a row of stairwells shares: x and z of its peak, direction, half length and rise. */
+  ridge?:number[]
   /** Dirt: 0 to 3 on top of what the family gathers by itself. */
   soot:number
   /** Radius of a rounded street corner, or 0. */
@@ -25,6 +28,7 @@ export interface Look {
   garden?:'iron'|'stone'|'hedge'
 }
 export interface Plot {id:number;x:number;z:number;floors:number;style:number;area:number;street:boolean;corner:boolean}
+const gables=lines as Record<string,number[]>
 const known=facts as unknown as Record<string,[year:number,roof:number]>
 /** Two independent stable draws per house. */
 const draw=(id:number,salt:number)=>{
@@ -128,6 +132,12 @@ export function lookOf(p:Plot):Look|undefined{
       look.garden=r(11)<.35?'hedge':'iron'
   }
   if(mapped)look.roof=look.roof==='setback'&&mapped===1?'setback':(['flat','gable','hip','mansard'] as const)[mapped-1]
+  const kitOf=q.estate
+  if(kitOf&&floors>=kitOf.from&&area>150&&area<800&&!fixed){
+    look.family='F6';wear(pick(kitOf.skins,draw(kitOf.skins.length>1?Math.round(x/90)*1013+Math.round(z/90):1,12)));look.tint=pick(kitOf.tints,draw(Math.round(x/70)*1013+Math.round(z/70),13))
+    look.party=kit(kitOf.end);look.partyTint=kitOf.endTint;look.storey=2.85;look.style=6;look.roof='flat';look.corner=0;look.garden=undefined
+    if(gables[id]){look.roof='ridge';look.ridge=gables[id];look.tiles=0x9a5f4b}
+  }
   if(fixed){
     const {tint,skin,roof,corner:round,style:doors,tiles}=fixed
     Object.assign(look,tint!==undefined&&{tint},skin&&{skin:kit(skin)},roof&&{roof},round!==undefined&&{corner:round},doors!==undefined&&{style:doors},tiles!==undefined&&{tiles})

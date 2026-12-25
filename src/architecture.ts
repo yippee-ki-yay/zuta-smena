@@ -521,7 +521,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       cornerBalconies(trimBatch,arc.map(({x,z}):P=>[x,0,z]),arc.map(p=>[(p.x-round.centre.x)/look!.corner,0,(p.z-round.centre.z)/look!.corner]),{floor,story,floors,tint})
     }
     if(look?.garden&&!shops)walls.push(...garden(trimBatch,plots,land,{id,ring:outer,sides:sides!,look,doors,seed}))
-    if(look&&!holes.length)crown(shell,{ring:outer,sides:sides!,y,story,look,seed})
+    if(look&&!holes.length)crown(shell,{ring:outer,sides:sides!,y,story,look,seed,floors})
     else addRoof(shell,top,holes,y,pitched&&!low,colorScale(tiled[seed%tiled.length],1.04),concrete[seed%concrete.length],seed)
     if(!low&&!pitched&&(!look||look.roof==='flat')&&maxL>10&&ht>7&&seed%3>0){
       const x=outer.reduce((n,p)=>n+p.x,0)/outer.length,z=outer.reduce((n,p)=>n+p.z,0)/outer.length
