@@ -309,7 +309,10 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     let maxL=0,preferred:Face|undefined
     const clad=actual||paint||b[9]||ignore?undefined:cladding(outer[0].x,outer[0].z,floors,ht,style,seed)
     const lengths=clad?outer.map((p,i)=>{const q=outer[(i+1)%outer.length];return Math.hypot(q.x-p.x,q.z-p.z)}):[]
-    const longest=Math.max(0,...lengths)
+    const longest=Math.max(0,...lengths),main=outer[lengths.indexOf(longest)],mainEnd=outer[(lengths.indexOf(longest)+1)%outer.length]
+    // The square towers of bloks 45 and 70 have two faces of windows and two
+    // of brick with a white line at every floor.
+    const tower=!!clad&&families[clad.family].name==='band45'&&families[clad.end].name==='brickend'&&floors>7
     for(let r=0;r<loops.length;r++){
       const ring=loops[r]
       if(r>0)holes.push(top.length)
@@ -343,7 +346,8 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         const usable=l>=(style===8?1.15:1.95)&&floors>0&&style<12
         const bays=actual?.bay??(style===11?6.4:style===10?7.9:style===8?8.5:style===9?7.8:9.1)
         // The gables of a slab are blind walls of brick or bare panels.
-        const gable=!!clad&&r===0&&l>4&&l<17&&longest>l*2.4&&lengths[(i+1)%ring.length]+lengths[(i+ring.length-1)%ring.length]>longest
+        const across=tower&&Math.abs((dx*(mainEnd.x-main.x)+dz*(mainEnd.z-main.z))/(l*longest))<.5
+        const gable=!!clad&&r===0&&(across&&l<27||l>4&&l<17&&longest>l*2.4&&lengths[(i+1)%ring.length]+lengths[(i+ring.length-1)%ring.length]>longest)
         const family=clad?gable?clad.end:clad.family:-1
         const repeats=clad?Math.max(1,Math.round(l/3))/3:style===8?Math.max(.2,Math.round(l/bays*5)/5):style===11?Math.max(.5,Math.round(l/bays*2)/2):Math.max(.3333,Math.round(l/bays*3)/3)
         const color=clad&&usable?clad.tint:usable?tint:style===8?0x7791a0:trimCol

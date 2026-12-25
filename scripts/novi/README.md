@@ -22,15 +22,15 @@ The shader picks one of two rows per flat and lowers a roller shutter of its own
 
 | Family | Seen in | Look |
 |---|---|---|
-| ribbon | 1, 3, 19, 22, 33, 37, 38 | strips of windows between clad parapets |
-| brickgrid | 8, 9a, 11 | concrete frame with brick parapets |
-| brickrib | 2, 4, 21 | red brick piers on pale towers |
+| ribbon | 1, 3, 19, 21, 33, 37, 38 | strips of windows between clad parapets |
+| brickgrid | 8, 9a, 11, 29 | concrete frame with brick parapets |
+| brickrib | towers of 2, 4 and 21 | red brick piers on pale towers |
 | ribs61 | 61, 62, 64 | ribbed concrete, tall windows with steel rails |
-| raw23 | 23 | raw concrete, timber shutters, boxed balconies |
+| raw23 | 22, 23 | raw concrete, timber shutters, boxed balconies |
 | tv28 | 28 | pebbledash and the bevelled "television" window frames |
-| panel | 24, 25, 29, 44, 63, 71, 72 | white storey-high panels |
+| panel | 19a, 24, 25, 44, 63, 71, 72 | white storey-high panels |
 | band45 | 30, 45, 70, 70a | stained parapets and brick gables |
-| modern | 12, 19a, 20, 32, 65, 67, A Blok, West 65 | render, brown brick, tall windows |
+| modern | 12, 20, 32, 65, 67, A Blok, West 65 | render, brown brick, tall windows |
 | loggia50 | 7, 7a, 34 | rendered houses with painted loggias |
 
 The match between a blok and its family comes from photographs of bloks 1-5, 7, 8, 11, 21-24, 28-30, 33, 34, 37, 38, 44, 45, 61, 63, 64, 70 and 70a. The other bloks use the closest family by age and height and are a guess. Which flat has a closed shutter, a glazed loggia or an air conditioner is invented.
