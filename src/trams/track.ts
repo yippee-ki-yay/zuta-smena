@@ -137,7 +137,7 @@ export class Trackside {
         road.quad(p(-ext,o-w,h),p(-ext,o+w,h),p(1+ext,o+w,h),p(1+ext,o-w,h),c,k,[a.d*.608,0,b.d*.608,w*1.2],1,UP)
       }
       const ground=roads.land.at(x,z)
-      const raised=!!(flags&1)&&y>ground+.43
+      const raised=y>ground+.43
       const yard=!!(flags&4)
       let reserved=true
       if(!raised){

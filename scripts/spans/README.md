@@ -12,6 +12,14 @@ The [Savamala anchorage](../../src/spans/branko-east.ts) follows [OSM way 824633
 
 Use `node scripts/spans/branko.mjs` to launch an isolated local Vite and Chrome session. It exercises the Yugo on both levels and checks buses, sedans and headroom against the loaded scenery. `node --import tsx scripts/spans/check.mjs` runs the broader driving checks without Chrome. Run `node scripts/patch/underpass.mjs URL` against a built game to drive through with the radio on in both camera modes using only player inputs. The [capture guide](../landmarks/README.md) documents the comparison.
 
+## One set of levels
+
+The 16 m height map averages the levels of an interchange, and each deck was once graded on its own. Carriageways that join ended up to two metres apart, and short overpasses lay flat on the street they cross. `levels.mjs` now solves the heights of all decks and nearby streets together. Lanes that join or run side by side meet at one height, crossing roads keep a lorry's headroom, grades stay drivable, and everything else stays close to the map. OpenStreetMap's `layer` tag decides which road is on top. The tram viaducts at Mostar, Radnička, Ada and Autokomanda are part of the same solution, so trams clear the streets below them and the decks above.
+
+The result is `public/map/levels.bg`. It holds the height of every deck and tram viaduct, and a correction to the ground on a 2 m grid, only around bridges. [levels.ts](../../src/spans/levels.ts) applies both. It also carries a deck on where the map starts the bridge after the street below; those places are listed in `late`. The ground at Brankova stays as shaped by hand, and so does the motorway cut at Autokomanda. The junction beside the cut rises by up to 0.3 m to meet its decks. Levels are estimated from headroom and grade, not surveyed.
+
+A few places cannot meet every rule, because the map draws a service lane into the side of a ramp or leaves too little room to climb. The largest are the lanes under the Mostar interchange near Bulevar vojvode Putnika, up to 0.9 m short of the full 4.3 m, and the service bridge 1109041787 in New Belgrade, 1.1 m short. The car park lane 732611222 still runs into the side of the ramp above it. `--report` lists them all.
+
 ## Map and engineering references
 
 Road axes, names, approaches, portals and water crossings use [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the Open Database License. The local street graph and the terrain model come from the main map build. Bridge outlines consulted include ways 540062894, 540062890, 692644526, 41170049, 662893894, 816463575, 540062893 and 931130775. The construction site follows ways 1418627883 and 1418627885.
@@ -35,6 +43,7 @@ Panoramax street views were used for visual reference. The distribution contains
 
 Run these commands from the project root.
 
+- `node --import tsx scripts/spans/levels.mjs` rebuilds `public/map/levels.bg` in a few seconds. Run it after a change to the road graph, the terrain, a graded profile, a deck's width or the `late` list, and before the checks below. It reads the way tags in `.cache/ways.ndjson` from the main map build. `node --import tsx --test tests/levels.test.ts` then checks every deck for steps, overlaps and ground that shows through.
 - `node --import tsx scripts/spans/portals.mjs` regenerates the terrain worker's compact mouth mask after a terrain, graph or tunnel profile change.
 - `node --import tsx scripts/spans/check.mjs` samples every lane and drives a Rapier Yugo along 33 deterministic routes. This isolates static barriers, grades and the wheel model from ambient vehicles.
 - `node --import tsx scripts/spans/clearance.mjs` checks the permanent three-dimensional structures for faces intruding into the Yugo's clearance envelope at lane centres.

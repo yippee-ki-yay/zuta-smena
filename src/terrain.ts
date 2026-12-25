@@ -9,8 +9,9 @@ import {hramGround} from './landmarks/hram.sites'
 import {flowerGarden,plazaBeds,sivBasin} from './gardens'
 import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
-import {onBank,steep} from './spans/underpass'
-import {brankovaSteep,onBrankovaBank} from './spans/brankova'
+import {onBank} from './spans/underpass'
+import {onBrankovaBank} from './spans/brankova'
+import {gridStep,sharp} from './ground-grid'
 import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,playgrounds} from './novi/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
@@ -257,8 +258,8 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
 function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
   // Subdivide long edges so islands follow the same smooth surface as the wheel probes.
   let d=(a[0]-b[0])**2+(a[2]-b[2])**2,e=(b[0]-c[0])**2+(b[2]-c[2])**2,f=(c[0]-a[0])**2+(c[2]-a[2])**2
-  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,sharp=onBrankovaBank(cx,cz),bank=sharp||onBank(cx,cz)
-  if(depth<(bank?18:10)&&Math.max(d,e,f)>(sharp?2:bank?3:121)){
+  const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),fine=!bank&&!!heights.relief?.uneven(cx-1,cz-1,true)
+  if(depth<(bank?18:fine?14:10)&&Math.max(d,e,f)>(edge?2:bank?3:fine?12:121)){
     if(e>d&&e>f){const v=a;a=b;b=c;c=v}
     else if(f>d){const v=c;c=b;b=a;a=v}
     const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2,m:P=[x,heights.at(x,z)+CURB,z]
@@ -279,11 +280,34 @@ function addLot(shape:Shape,ox:number,oz:number,heights:Heights,m:Builder){
   const idx=earcut(flat,holes)
   for(let i=0;i<idx.length;i+=3)upper(p[idx[i]],p[idx[i+2]],p[idx[i+1]],heights,m)
 }
-function square(ox:number,oz:number,step:number,type:number,heights:Heights,m:Builder){
+// On a steep bank the asphalt below a verge would show through it, since the
+// two are cut into different triangles. Sink it wherever the verge covers it.
+function covered(ox:number,oz:number,parts:Shape[],tx:number,tz:number){
+  const n=33,inside=new Uint8Array(n*n)
+  for(const part of parts){
+    const lines=rings(part)
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const x=(ox+i-tx)*10,z=(oz+j-tz)*10
+      let odd=false
+      for(const a of lines)for(let k=0,q=a.length-2;k<a.length;q=k,k+=2)
+        if(a[k+1]>z!==a[q+1]>z&&x<(a[q]-a[k])*(z-a[k+1])/(a[q+1]-a[k+1])+a[k])odd=!odd
+      if(odd)inside[j*n+i]=1
+    }
+  }
+  return (i:number,j:number)=>{
+    // Every corner of the six triangles that meet here, in this square.
+    for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]){
+      const u=i+a,v=j+b
+      if(u>=0&&v>=0&&u<n&&v<n&&!inside[v*n+u])return false
+    }
+    return true
+  }
+}
+function square(ox:number,oz:number,step:number,type:number,heights:Heights,m:Builder,sunk?:(i:number,j:number)=>boolean){
   const n=32/step
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const x=ox+i*step,z=oz+j*step,k=m.size
-    m.vert([x,heights.at(x,z)+(type?CURB:0),z],UP,x,z,0xffffff,type)
+    m.vert([x,heights.at(x,z)+(type?CURB:sunk?.(i,j)?-.8:0),z],UP,x,z,0xffffff,type)
     if(i>0&&j>0)m.indices.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
   }
 }
@@ -293,7 +317,7 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
     const x0=ox+a[j-2]/10,z0=oz+a[j-1]/10,x1=ox+a[j]/10,z1=oz+a[j+1]/10
     const l=Math.hypot(x1-x0,z1-z0)
     if(l<.02)continue
-    const segs=Math.ceil(l/4),ux=-(z1-z0)/l*.102,uz=(x1-x0)/l*.102
+    const segs=Math.ceil(l/(heights.relief?.uneven(x0-1,z0-1,true)?2:4)),ux=-(z1-z0)/l*.102,uz=(x1-x0)/l*.102
     for(let s=0;s<segs;s++){
       const x=mix(x0,x1,s/segs),z=mix(z0,z1,s/segs),u=mix(x0,x1,(s+1)/segs),v=mix(z0,z1,(s+1)/segs)
       if(isMouth((x+u)*.5,(z+v)*.5))continue
@@ -315,11 +339,11 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   for(const [idx,...s] of data[0])cut.set(idx,s)
   for(let i=0;i<256;i++){
     const x=ox+(i%16)*32,z=oz+(i>>4)*32
-    const parts=cut.get(i)
+    const parts=cut.get(i),step=gridStep(heights,x,z,!!parts)
     if(parts){
-      square(x,z,steep(x,z,32)||brankovaSteep(x,z,32)?1:4,0,heights,m)
+      square(x,z,step,0,heights,m,sharp(heights,x,z)?covered(x,z,parts,ox,oz):undefined)
       for(const s of parts)addLot(s,ox,oz,heights,m)
-    }else square(x,z,steep(x,z,32)||brankovaSteep(x,z,32)?1:8,1,heights,m)
+    }else square(x,z,step,1,heights,m)
   }
   const islands=medians[ox/TILE+'_'+oz/TILE]
   if(islands){

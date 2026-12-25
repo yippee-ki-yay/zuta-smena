@@ -103,7 +103,7 @@ export class City{
   constructor(public scene:T.Scene,public roads:Roads,public palette:Palette){
     for(let i=0;i<Math.min(3,Math.max(1,navigator.hardwareConcurrency-2));i++){
       const w=new Worker(new URL('./tile.worker.ts',import.meta.url),{type:'module'})
-      w.postMessage({heights:roads.land.data,remove:[...this.exclude],base:new URL('./',document.baseURI).href})
+      w.postMessage({heights:roads.land.data,levels:roads.land.levels,remove:[...this.exclude],base:new URL('./',document.baseURI).href})
       w.onmessage=({data})=>{
         if(data.error){
           console.error(data.error)

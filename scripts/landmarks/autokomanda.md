@@ -4,13 +4,13 @@ The model adds the sign gantry over the northbound flyover and three kiosk cabin
 
 ## Survey
 
-* The gantry stands at 547, 2187.6 on the deck of OpenStreetMap way 195144117, which is at 97.77 m there. The legs are outside the guard rails and the beam clears the lanes by 5.7 m.
+* The gantry stands at 547, 2187.6 on the deck of OpenStreetMap way 195144117, which was at 97.77 m there when it was placed. The legs are outside the guard rails and the beam clears the lanes by 5.7 m.
 * The cabins replace outlines 1316056089, 1316056090 and 1357826651.
 * The game already draws the shelter of the stop "Franše d'Eperea", so the model leaves it alone.
 
 ## Road levels
 
-The 16 m height map averages the motorway with the decks and the junction above it. `src/spans/underpass.ts` lowers the motorway to 90.05 m under the decks, with a retaining wall on the junction side and grass slopes elsewhere. `src/spans/autokomanda.ts` holds the flyover level past the southern link, which is signed for 4.2 m, and adds the rails along the exposed deck edges. Street View from August 2026 shows both underpasses. The motorway's level is estimated from the headroom, not surveyed.
+The 16 m height map averages the motorway with the decks and the junction above it. `src/spans/underpass.ts` lowers the motorway to 90.05 m under the decks, with a retaining wall on the junction side and grass slopes elsewhere. `src/spans/autokomanda.ts` holds the flyover level past the southern link, which is signed for 4.2 m, and adds the rails along the exposed deck edges. Street View from August 2026 shows both underpasses. The heights of the decks between them come from `scripts/spans/levels.mjs`, which also dips the slip road on the far side below them. The motorway's level is estimated from the headroom, not surveyed.
 
 ## Is it current?
 

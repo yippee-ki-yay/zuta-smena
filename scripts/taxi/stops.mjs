@@ -11,7 +11,7 @@ import {targets} from './stops-anchors.mjs'
 const read=file=>gunzipSync(readFileSync('public/'+file))
 const json=name=>JSON.parse(read(name+'.bg'))
 const terrain=read('map/terrain.bin')
-const roads=new Roads(new Heights(new Uint16Array(terrain.buffer,terrain.byteOffset,terrain.byteLength/2)),
+const roads=new Roads(new Heights(new Uint16Array(terrain.buffer,terrain.byteOffset,terrain.byteLength/2),json('map/levels')),
   json('map/roads'),json('map/outline'),json('map/turns'))
 const trams=new TramNetwork(roads,json('trams/network'))
 const tau=Math.PI*2

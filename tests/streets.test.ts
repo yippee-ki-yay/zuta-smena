@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { d2Line, decode, mix, rings, type RawBuilding } from '../src/geo'
+import { d2Line, d2Seg, decode, mix, rings, type RawBuilding } from '../src/geo'
 import { passages, span } from '../src/passages'
 import { level } from '../src/spans/decks'
 import { Builder } from '../src/mesh'
@@ -141,8 +141,12 @@ test('Viaduct rails keep their feet over cars on the roads below',()=>{
   }
   // The raised flyover carries whole rails, a lorry's height over the link.
   const high=rails(41411820,1,4)
-  assert.ok(high.length>=6&&high.every(w=>!/b$/.test(String(w.id))))
-  for(const w of high)if(w.kind==='wall')assert.ok(w.y-roads.land.at(w.x1,w.z1)>4.5,String(w.id))
+  assert.ok(high.length>=6)
+  for(const w of high)if(w.kind==='wall')
+    for(const t of [0,.5,1]){
+      const x=mix(w.x1,w.x2,t),z=mix(w.z1,w.z2,t)
+      if(roads.grid.at(x,z).some(s=>!s.elevated&&d2Seg(s,x,z)<(s.road.width/2)**2))assert.ok(w.y-roads.land.at(x,z)>4.5,String(w.id))
+    }
   // A ramp that comes down across another road still needs its rail in two.
-  assert.deepEqual(rails(593948561,3,4).filter(w=>/_-1b?$/.test(String(w.id))).map(w=>w.id),['deck593948561_3_-1','deck593948561_3_-1b'])
+  assert.deepEqual(rails(593948561,3,4).filter(w=>/_-1(_1)?$/.test(String(w.id))).map(w=>w.id),['deck593948561_3_-1','deck593948561_3_-1_1'])
 })

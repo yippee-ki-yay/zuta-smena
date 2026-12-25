@@ -1,5 +1,6 @@
 import {prepareWest,westHeight} from './branko-west'
 import {eastHeight} from './savamala'
+import {extendDecks} from './levels'
 import {brankovaHeight,overpass} from './brankova'
 import {joinAutokomanda,raiseAutokomanda} from './autokomanda'
 import {closestT,d2Seg,mix,type Roads,type Road,type RoadNode,type Segment,type XYZ} from '../geo'
@@ -70,6 +71,7 @@ function bore(roads:Roads,r:Road) {
 }
 /** Grade corrections run once after all graph edges are linked. */
 export function adjustProfiles(roads:Roads){
+  extendDecks(roads)
   // The dry connection between the Pančevo trusses and the Krnjača ramps
   // provides the length for the southern descent. Keep it in the same spline.
   for(const [id,other] of [[23428571,919864848],[23428586,919864847]]){

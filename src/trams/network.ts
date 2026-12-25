@@ -10,8 +10,8 @@ export interface Edge {a:RailPoint;b:RailPoint;id:number;flags:number;rightA:XZ;
 export interface Platform extends XZ {label:string;code:string;refs:string[];island?:Island}
 export interface Schedule {id:number; ref:string; destination:string; display:number}
 export interface Marker {d:number;stop?:string;speed?:number;signal?:number}
-const ada=new Set([144000331,503600613])
-const viaduct=new Map([
+export const ada=new Set([144000331,503600613])
+export const viaduct=new Map([
   // Relative grade to each rail route. Ramps join the outside ends of the
   // 920 m Ada Bridge and merge at the southern grade-separated junction.
   [404212270,[0,90.25,4.2]],[404212576,[90.25,0,4.2]],
@@ -26,6 +26,8 @@ const viaduct=new Map([
   [392188116,[0,0,1.75]],[41411849,[0,0,1.75]],
   [41311042,[0,0,1.41]],[390494780,[0,0,1.41]]
 ])
+// Grades solved with the decks and streets they cross. The table above is the
+// starting point for scripts/spans/levels.mjs.
 function height(roads:Roads,p:XZ){
   return roads.land.at(p.x,p.z)+.028
 }
@@ -36,7 +38,7 @@ function at(points:RailPoint[],s:number):XYZ{
   const a=points[i],b=points[j],u=clamp((s-a.d)/(b.d-a.d||1))
   return {x:mix(a.x,b.x,u),y:mix(a.y,b.y,u),z:mix(a.z,b.z,u)}
 }
-function buildPath(roads:Roads,id:number,raw:number[]) {
+export function buildPath(roads:Roads,id:number,raw:number[]) {
   const points:RailPoint[]=[]
   // Tangents are capped on long straights to keep the tracks centred in
   // their surveyed reservation, including short S bends on triangular wyes.
@@ -62,8 +64,9 @@ function buildPath(roads:Roads,id:number,raw:number[]) {
       emit(curve('x'),curve('z'))
     }
   }
-  const profile=viaduct.get(id)
-  if(profile){
+  const profile=viaduct.get(id),solved=roads.land.levels?.trams?.[id]
+  if(solved)points.forEach((p,i)=>{p.y=Math.max(p.y,solved[i]/100)})
+  else if(profile){
     const a=points[0],b=points[points.length-1]
     for(const p of points){
       const t=p.d/b.d

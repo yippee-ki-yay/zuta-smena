@@ -36,7 +36,7 @@ export function pack(out){
 
   // Kick off the heaviest downloads while the browser parses the JS.
   const html=join(out,'index.html')
-  const start=['map/terrain.bin','map/roads.bg','yugo/yugo45.glb.gz','yugo/hands.yg',
+  const start=['map/terrain.bin','map/roads.bg','map/levels.bg','yugo/yugo45.glb.gz','yugo/hands.yg',
     'textures/kloofendal_38d_partly_cloudy_puresky_2k.hdr.gz','trams/network.bg']
   const preload=start.map(path=>'<link rel="preload" as="fetch" href="./'+path+'" crossorigin>').join('\n')
   const index=readFileSync(html,'utf8')

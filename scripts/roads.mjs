@@ -6,7 +6,7 @@ const bytes=path=>gunzipSync(readFileSync('public/map/'+path))
 export const loadRoads=()=>{
  const terrain=bytes('terrain.bin')
  const json=path=>JSON.parse(bytes(path+'.bg').toString())
- return new Roads(new Heights(new Uint16Array(terrain.buffer,terrain.byteOffset,terrain.length/2)),json('roads'),json('outline'),json('turns'))
+ return new Roads(new Heights(new Uint16Array(terrain.buffer,terrain.byteOffset,terrain.length/2),json('levels')),json('roads'),json('outline'),json('turns'))
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const r=loadRoads(),[x,z,rad=35]=process.argv.slice(2).map(Number)

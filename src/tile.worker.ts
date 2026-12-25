@@ -17,7 +17,7 @@ const worker=self as unknown as DedicatedWorkerGlobalScope
 worker.onmessage=async({data})=>{
   if(data.heights){
     base=data.base
-    land=new Heights(data.heights)
+    land=new Heights(data.heights,data.levels)
     remove=new Set<number>(data.remove)
     return
   }

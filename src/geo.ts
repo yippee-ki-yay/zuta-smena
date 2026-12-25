@@ -3,7 +3,8 @@ import {underpass} from './spans/underpass'
 import {brankova} from './spans/brankova'
 import {apron} from './apron'
 import {decodeHeightfield} from './heightfield'
-import {adjustProfiles} from './spans/profiles'
+import {adjustProfiles,cuts} from './spans/profiles'
+import {applyLevels,flares,Relief,type LevelData} from './spans/levels'
 import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
 import type { Potholes } from './potholes'
@@ -47,8 +48,14 @@ export async function packed(url:string) {
 }
 export async function read<T>(url:string):Promise<T> { return JSON.parse(new TextDecoder().decode(await packed(url))) }
 export class Heights {
-  constructor(public data:Uint16Array){}
+  readonly relief?:Relief
+  constructor(public data:Uint16Array,readonly levels?:LevelData){
+    if(levels)this.relief=new Relief(levels)
+  }
   at(x:number,z:number) {
+    return this.relief?this.base(x,z)+this.relief.at(x,z):this.base(x,z)
+  }
+  private base(x:number,z:number) {
     const a=clamp((x-XMIN)/GRID,0,W-1.0001),b=clamp((z-ZMIN)/GRID,0,(ZMAX-ZMIN)/GRID-.0001)
     const i=a|0,j=b|0,t=a-i,k=b-j,n=j*W+i,d=this.data
     const y=60+.01*mix(mix(d[n],d[n+1],t),mix(d[n+W],d[n+W+1],t),k)
@@ -125,6 +132,9 @@ export interface Road {
 export interface Segment {
   road:Road; i:number; a:RoadNode; b:RoadNode; length:number; along:number
   dx:number; dz:number; angle:number; ya:number; yb:number; elevated:boolean
+  /** Extra half width of a deck at a and b, where a wider road narrows to it,
+   * and the length over which each one tapers away. */
+  flare?:[number,number,number]
 }
 export interface Snapped extends XYZ { seg:Segment; t:number; distance:number; angle:number }
 export interface Travel {seg:Segment; rev:boolean}
@@ -167,6 +177,11 @@ export function closestT(seg:Segment,x:number,z:number){
 }
 export function d2Seg(seg:Segment,x:number,z:number,t=closestT(seg,x,z)){
   return (x-mix(seg.a.x,seg.b.x,t))**2+(z-mix(seg.a.z,seg.b.z,t))**2
+}
+
+export function flareAt(s:Segment,d:number){
+  const f=s.flare
+  return f?Math.max(0,f[0]*(1-d/f[2]),f[1]*(1-(s.length-d)/f[2])):0
 }
 
 export class Roads {
@@ -226,10 +241,12 @@ export class Roads {
       if(node)(node.rules??=[]).push(rule)
     }
     adjustProfiles(this)
+    if(land.levels)applyLevels(this,land.levels)
+    flares(this,s=>s.road.tunnel||cuts.has(s))
   }
   static async load(){
-    const [h,r,o,turns]=await Promise.all([packed('./map/terrain.bin'),read<RoadData>('./map/roads.bg'),read<Outline>('./map/outline.bg'),read<TurnRule[]>('./map/turns.bg')])
-    return new Roads(new Heights(decodeHeightfield(h,W*((ZMAX-ZMIN)/GRID+1))), r,o,turns)
+    const [h,r,o,turns,levels]=await Promise.all([packed('./map/terrain.bin'),read<RoadData>('./map/roads.bg'),read<Outline>('./map/outline.bg'),read<TurnRule[]>('./map/turns.bg'),read<LevelData>('./map/levels.bg')])
+    return new Roads(new Heights(decodeHeightfield(h,W*((ZMAX-ZMIN)/GRID+1)),levels), r,o,turns)
   }
   isWater(x:number,z:number) {
     for(const p of this.hydro.at(x,z))if(inRing(x,z,p[0])&&!p.slice(1).some(h=>inRing(x,z,h)))return true
@@ -267,7 +284,7 @@ export class Roads {
     const base=this.land.at(x,z)
     let edge=1e6,deck=0,match=1e6,best=1e6,pad=0,roadGrip=1,covered=false
     for(const s of this.grid.at(x,z)){
-      const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5
+      const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
       if(s.elevated){
         if(d>(s.road.bridge?1.65:1.15))continue
         const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5

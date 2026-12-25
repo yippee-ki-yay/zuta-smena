@@ -1,6 +1,7 @@
 import {type Heights, type Shape, CURB, TILE, inRing, mix, random, rings} from './geo'
 import {type Builder, type P, UP} from './mesh'
 import {isMouth} from './spans/portals'
+import {gridStep} from './ground-grid'
 
 /** Fit dry utilities to the actual carriageway cuts, including curved
  * islands. No changes to the triangles used by tyre or pedestrian tests. */
@@ -24,9 +25,10 @@ export function roadHardware(batch:Builder, land:Heights, ox:number, oz:number,
   // Match the diagonal split in the road mesh, even when a drain
   // straddles adjacent height-field cells with slightly different grades.
   const floor=(x:number,z:number)=>{
-    const x0=Math.floor(x*.25)*4,z0=Math.floor(z*.25)*4,u=(x-x0)*.25,v=(z-z0)*.25
-    const a=land.at(x0,z0),b=land.at(x0+4,z0+4)
-    return a*(1-Math.max(u,v))+b*Math.min(u,v)+(u>v?land.at(x0+4,z0):land.at(x0,z0+4))*Math.abs(u-v)
+    const n=gridStep(land,Math.floor(x/32)*32,Math.floor(z/32)*32,true)
+    const x0=Math.floor(x/n)*n,z0=Math.floor(z/n)*n,u=(x-x0)/n,v=(z-z0)/n
+    const a=land.at(x0,z0),b=land.at(x0+n,z0+n)
+    return a*(1-Math.max(u,v))+b*Math.min(u,v)+(u>v?land.at(x0+n,z0):land.at(x0,z0+n))*Math.abs(u-v)
   }
   const place=(x:number,z:number,dx:number,dz:number,w:number,d:number,kind:number)=>{
     const walk=kind===42||kind===43
@@ -34,6 +36,10 @@ export function roadHardware(batch:Builder, land:Heights, ox:number, oz:number,
       const a=x+w*u*dx-d*v*dz,b=z+w*u*dz+d*v*dx
       return [a,walk?land.at(a,b)+CURB+.017:floor(a,b)+.014,b]
     }
+    // A flat cover does not lie on the foot of a bank.
+    const middle=land.at(x,z)
+    for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]])
+      if(Math.abs(land.at(x+u,z+v)-middle)>.22)return
     batch.quad(p(-.5,-.5),p(-.5,.5),p(.5,.5),p(.5,-.5),kind===41?0x777675:0x8d8c89,kind,[0,0,1,1],1,UP)
   }
   const rng=random(337+ox*53+oz*151)

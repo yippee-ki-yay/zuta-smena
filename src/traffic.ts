@@ -809,6 +809,8 @@ export class Traffic {
     const ax=Math.sin(heading),az=-Math.cos(heading)
     a.pitch=Math.atan2(land.at(x+ax,z+az)-land.at(x-ax,z-az),2)
     a.roll=Math.atan2(land.at(x-az,z+ax)-land.at(x+az,z-ax),2)
+    // Nobody parks on the bank beside an underpass.
+    if(Math.max(Math.abs(a.pitch),Math.abs(a.roll))>.2)return
     if(this.cars.some(v=>overlaps(a,v,.7)))return
     if(this.city.obstacles(x,z,3.5).some(w=>obstacleGap(a,w)<.17))return
     this.cars.push(a);this.slots.add(slot)
