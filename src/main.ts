@@ -27,6 +27,7 @@ import {DashboardPhone} from './taxi/phone'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
 import {CloudSave,type PatchApi} from './taxi/cloud'
+import {Boards,type BoardApi} from './taxi/boards'
 import {rebuildPrice,savedRides,type ShiftBook} from './taxi/ledger'
 import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
@@ -137,8 +138,10 @@ async function run(){
   // Where Patch serves the game, a signed-in player's shift follows them
   // from one device to the next. Everyone else plays from this browser's copy.
   let accountChanged=()=>{}
-  const cloud=new CloudSave((window as {patch?:PatchApi}).patch,shift,()=>accountChanged())
+  const patch=(window as {patch?:PatchApi&Partial<BoardApi>}).patch
+  const cloud=new CloudSave(patch,shift,()=>accountChanged())
   await cloud.connect()
+  const boards=new Boards(patch,shift,cloud,()=>shiftStatus.refresh())
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
   const fresh=new Refreshments(()=>tune())
@@ -220,7 +223,8 @@ async function run(){
   markers.root.userData.omitFromProbe=true
   const phone=new DashboardPhone(hud.root,car,roads,view,taxi,nav,command)
   const menu=new Menu(prefs,view,command,edit)
-  shiftStatus.account=cloud
+  shiftStatus.account=cloud;shiftStatus.boards=boards
+  void boards.send()
   menu.career=()=>{
     if(test)return {title:'Test drive · '+clock(test.left)+' left',detail:'Nothing here is saved. Your own shift is waiting.',home:'End test drive'}
     const b=taxi.book,state=cloud.state
@@ -228,7 +232,7 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined,home:'Start screen'}
   }
-  accountChanged=()=>{shiftStatus.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{void boards.send();shiftStatus.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)

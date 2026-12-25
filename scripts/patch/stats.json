@@ -1,0 +1,4 @@
+[
+  {"key":"best-shift","name":"Best shift (RSD)","order":"desc","keep":"best","period":"none","format":"number","writes":"players"},
+  {"key":"earned-this-week","name":"Earned this week (RSD)","order":"desc","keep":"sum","period":"week","format":"number","writes":"players"}
+]

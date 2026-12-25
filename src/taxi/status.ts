@@ -2,6 +2,7 @@ import {rebuildPrice,savedRides} from './ledger'
 import {itemOf} from '../garage/catalogue'
 import {standingLine} from './reputation'
 import type {CloudSave} from './cloud'
+import type {Boards,Place} from './boards'
 import {towPrice} from '../fuel/tank'
 import {icon} from '../icons'
 import {dial,segments} from '../segments'
@@ -16,6 +17,7 @@ import './status.css'
 
 const number=new Intl.NumberFormat('sr-Latn-RS',{maximumFractionDigits:0})
 export const amount=(n:number)=>number.format(n)+' RSD'
+const ranked=(p?:Place)=>p?' · #'+number.format(p.rank)+' of '+number.format(p.total):''
 const signed=(n:number)=>(n>0?'+':'−')+Math.abs(n)
 
 export class ShiftStatus{
@@ -37,6 +39,8 @@ export class ShiftStatus{
   pad=false
   /** The player's Patch account, where the game is served by Patch. */
   account?:CloudSave
+  /** Where the player stands among Patch's drivers. */
+  boards?:Boards
   private slip=''
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
@@ -73,13 +77,14 @@ export class ShiftStatus{
       <p>Your car is totaled.</p>
       <div class="slip-line"><span>Fares completed</span><b id="endCount"></b></div>
       <div class="slip-line"><span>Expenses</span><b id="endCosts"></b></div>
-      <div class="slip-line"><span>Best gross</span><b id="endBest"></b></div>
+      <div class="slip-line"><span>Best shift</span><b id="endBest"></b></div>
+      <div class="slip-line" id="endWeekLine" hidden><span>Earned this week</span><b id="endWeek"></b></div>
       <div class="slip-line"><span>Reputation</span><b id="endRep"></b></div>
       <div class="slip-line end-pay"><span id="endMoneyLabel">Take-home pay</span><b id="endMoney"></b></div>
       <button id="rebuild">${icon('mechanic',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <button id="newShift">${icon('undo',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <small id="endNote"></small>
-      <button id="keepCareer" hidden>Keep this career on your Patch account</button>
+      <button id="keepCareer" hidden>Sign in to join the leaderboard and keep this career</button>
       <small id="endAccount" hidden></small>
       </div>`
     document.body.append(over)
@@ -93,8 +98,8 @@ export class ShiftStatus{
   reset(){this.last=-1}
   /** The slip's choices follow the cash in hand and who is signed in. */
   private choices(){
-    const b=this.taxi.book,cloud=this.account
-    const code=[b.canRebuild,b.lives,b.dinars,b.reputation,cloud?.state,cloud?.label].join()
+    const b=this.taxi.book,cloud=this.account,best=this.boards?.best,week=this.boards?.week
+    const code=[b.canRebuild,b.lives,b.dinars,b.reputation,cloud?.state,cloud?.label,best?.rank,best?.total,week?.rank,week?.total,week?.value].join()
     if(code===this.slip)return false
     this.slip=code
     // A life beats a rebuild: it is paid for, and the ride goes on too.
@@ -111,6 +116,9 @@ export class ShiftStatus{
     set('endNote',(life?'A life puts you back on the same street with your ride, cash and parts. '
       :pay?'Rebuilding keeps your parts and the rest of your cash. '
       :'A rebuild costs '+amount(rebuildPrice)+'. A life from Žika costs '+amount(itemOf('life')!.price)+', bought before you need it. ')+over)
+    set('endBest',amount(b.best)+ranked(best))
+    $('endWeekLine').hidden=!week
+    if(week)set('endWeek',amount(week.value)+ranked(week))
     $('keepCareer').hidden=cloud?.state!=='guest'
     const kept=cloud?.state==='saved'||cloud?.state==='offline'
     $('endAccount').hidden=!kept
@@ -124,8 +132,9 @@ export class ShiftStatus{
     if(t.wrecked&&!crashing&&this.receipt.hidden){
       set('endCount',String(b.rides))
       set('endCosts',amount(b.gross-b.dinars))
-      set('endBest',amount(b.best));set('endMoney',amount(b.dinars))
+      set('endMoney',amount(b.dinars))
       this.slip='';this.choices()
+      void this.boards?.look()
       this.receipt.hidden=false
       $(b.canRevive||b.canRebuild?'rebuild':'newShift').focus({preventScroll:true})
     }else if(t.wrecked&&!this.receipt.hidden)this.choices()

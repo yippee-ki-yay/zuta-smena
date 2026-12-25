@@ -54,6 +54,8 @@ export class ShiftBook{
   at=0
   /** Called after each write that is worth keeping somewhere else too. */
   onSave?:()=>void
+  /** Called with the pay of each completed ride. */
+  onEarn?:(amount:number)=>void
   readonly #kept:boolean
   /** A book that is not `kept` starts empty, and nothing in it is ever written down. */
   constructor(kept=true){
@@ -95,7 +97,7 @@ export class ShiftBook{
   }
   /** Everything a save holds, as plain data. */
   snapshot(){
-    const {savedNitro,savedFuel,onSave,...data}=this
+    const {savedNitro,savedFuel,onSave,onEarn,...data}=this
     return JSON.parse(JSON.stringify(data)) as Record<string,unknown>&{career:number;best:number;reputation:number;at:number;rides:number}
   }
   /** Write the shift down. `keep` marks a moment worth a copy off this device. */
@@ -307,6 +309,7 @@ export class ShiftBook{
     this.reputation=adjust(this.reputation,earned(stars))
     if(this.rides===savedRides)this.mark()
     this.save(true)
+    this.onEarn?.(amount)
   }
   private mark(){
     const {rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare}=this

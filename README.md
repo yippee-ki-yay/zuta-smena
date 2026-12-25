@@ -116,6 +116,8 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
+Patch also ranks signed-in players on two leaderboards: **Best shift**, the most ever grossed in one shift, and **Earned this week**, which adds up every fare and starts again on Monday (UTC). The end-of-shift slip shows the player's place on both, and the game's Patch page is where to see the top ten. What a guest earns this week waits in their browser and counts if they sign in before the week is over. Test drives never count. The game reports its own scores (`src/taxi/boards.ts`), so a determined cheat can fake one. Take it down with `pch game leaderboard yippee/zuta-smena <board> --remove <player>`.
+
 ### Cars
 
 Žika takes the car you drive as part of the price: 60% of what it costs new, less up to half of that for damage. The parts move over to the next car. Trading down pays the difference back. A car bought after the save is lost by starting over. Cars cannot be changed with a rider on board.
@@ -315,6 +317,8 @@ PCH_VERSION=0.17.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
+
+The two leaderboards are defined in `scripts/patch/stats.json` and the text of the game's Patch page in `scripts/patch/listing.md`. Send changes with `pch game settings yippee/zuta-smena --stats scripts/patch/stats.json` and `pch project update yippee/zuta-smena --description-file scripts/patch/listing.md`. A board's order and how it keeps scores are fixed once it has any. `pch dev yippee/zuta-smena artifacts/patch/game` plays a build against Patch's sandbox, where `?test=1` is a signed-in test player whose scores never reach the real boards.
 
 Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **unlisted** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. This release uses the closed-source repository setting and unlisted channel. The deployment contains the browser distribution only. The direct Patch game address works for guests. Patch’s version-specific play page requires sign-in. An unlisted link can be forwarded to others.
 
