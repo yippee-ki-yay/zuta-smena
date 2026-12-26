@@ -275,6 +275,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.20.1 repairs the roads. Lane lines run on through every street without jumps, kerbs ease over where a street changes width, and nothing stands in the lanes any more: no houses, and no loose kerbs where a bridge meets the street. Bridge ends are smooth, railings show from further off, and oncoming traffic no longer locks up as often where the two halves of a street join.
+
 Version 0.20.0 draws the distant city in far fewer steps, with the same picture. Low graphics are new, for computers on which even Economy crawls: under half the pixels of Balanced, a shorter view and simpler people, cars and trees. When the game stays under 15 frames a second for 20 seconds of driving it asks once whether to switch to Low, and changes nothing until the driver answers. A Leaderboard button on the start screen and the end-of-shift slip opens the top hundred of both boards.
 
 Version 0.19.1 asks whether to switch to Economy graphics when the game stays under 15 frames a second for 20 seconds of driving. Nothing changes until the driver answers, and it does not ask again.
@@ -322,7 +324,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.20.0 npm run build:patch
+PCH_VERSION=0.20.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
