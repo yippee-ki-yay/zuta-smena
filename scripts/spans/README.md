@@ -63,6 +63,7 @@ Panoramax street views were used for visual reference. The distribution contains
 Run these commands from the project root.
 
 - `node --import tsx scripts/spans/levels.mjs` rebuilds `public/map/levels.bg` in a few seconds. Run it after a change to the road graph, the terrain, a graded profile, a deck's width or the `late` list, and before the checks below. It reads the way tags in `.cache/ways.ndjson` from the main map build. `node --import tsx --test tests/levels.test.ts` then checks every deck for steps, overlaps and ground that shows through.
+- `node --import tsx scripts/spans/landings.mjs` runs once after every `levels.mjs`. It eases the ground where Bulevar Arsenija Čarnojevića climbs onto its bridges near Bežanijska kosa, over 64 m instead of 8. It starts from the ground as it is, so do not repeat it.
 - `.venv/bin/python scripts/spans/narrow.py` fits the side streets around Medaković between the houses, before `levels.mjs`. It moves the axis by up to 1.1 m and turns 50 streets into a single lane of 3 to 4.5 m. The widths are estimates from the footprints. A second run changes nothing.
 - `node --import tsx scripts/spans/drive-next.mjs [url] [--photos]` drives the Yugo 31 km through that part, against the loaded walls. It fails where the car gets stuck, falls or leaves the ground.
 - `node --import tsx scripts/spans/portals.mjs` regenerates the terrain worker's compact mouth mask after a terrain, graph or tunnel profile change.

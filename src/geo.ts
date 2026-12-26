@@ -8,7 +8,7 @@ import {kerbAt,tapers,type Ease} from './kerbs'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles,cuts} from './spans/profiles'
 import {onWalkway,VERGE,walkways} from './spans/walkways'
-import {applyLevels,flares,Relief,type LevelData} from './spans/levels'
+import {applyLevels,flares,landfalls,Relief,type LevelData} from './spans/levels'
 import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
 import type { Potholes } from './potholes'
@@ -148,6 +148,8 @@ export interface Segment {
   /** Extra half width of a deck at a and b, where a wider road narrows to it,
    * and the length over which each one tapers away. */
   flare?:[number,number,number]
+  /** Ends of a deck (1 is a, 2 is b) that come down to a street. */
+  ashore:number
   /** Width of the walkway on the right of a river bridge. */
   walk?:number
 }
@@ -239,7 +241,7 @@ export class Roads {
           const dx=x-prev.x,dz=z-prev.z,length=Math.sqrt(dx*dx+dz*dz)
           if(length<.03)continue
           const seg:Segment={road,i:j/2-1,a:prev,b:node,along:road.length,dx:dx/length,dz:dz/length,length,
-            angle:Math.atan2(dx,-dz),ya:profile?profile[j/2-1]*.01:0,yb:profile?profile[j/2]*.01:0,elevated:!!profile}
+            angle:Math.atan2(dx,-dz),ya:profile?profile[j/2-1]*.01:0,yb:profile?profile[j/2]*.01:0,elevated:!!profile,ashore:0}
           prev.links.push(seg);node.links.push(seg)
           this.grid.insert(seg,prev.x,prev.z,x,z,road.width*.5+4.1)
           road.length+=length;road.segments.push(seg)
@@ -259,6 +261,7 @@ export class Roads {
     if(land.levels)applyLevels(this,land.levels)
     flares(this,s=>s.road.tunnel||cuts.has(s))
     walkways(this)
+    landfalls(this)
     tapers(this)
   }
   static async load(){
@@ -305,6 +308,8 @@ export class Roads {
         -(s.road.kerbs?kerbAt(s.road,(z-s.a.z)*s.dx-(x-s.a.x)*s.dz>0?1:0,s.along+t*s.length):0)
       if(s.elevated){
         if(d>(s.road.bridge?VERGE:1.15)&&!onWalkway(s,x,z,d))continue
+        // Beyond its end the deck has no say: the street there may climb or fall.
+        if(s.ashore&&(t===0&&s.ashore&1?(x-s.a.x)*s.dx+(z-s.a.z)*s.dz<0:t===1&&!!(s.ashore&2)&&(x-s.b.x)*s.dx+(z-s.b.z)*s.dz>0))continue
         const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5
         if(Math.abs(base-refY)<.3&&Math.abs(h-refY)>1.6)continue
         // Past an endpoint, another segment may continue the carriageway at

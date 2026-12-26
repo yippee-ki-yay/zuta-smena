@@ -12,7 +12,7 @@ export const across=(x:number,z:number)=>(z-Z)*EX-(x-X)*EZ
 /** Level of the lanes at some distances along. Between two cuts there is
  * nothing: the lanes lie on the ground of the height map. */
 const floors:[number,number][][]=[
-  [[205,74.7],[325,71.1],[372,71.1],[520,74.2]],              // Milentija Popovića
+  [[205,74.7],[325,71.1],[372,71.1],[520,74.6]],              // Milentija Popovića
   [[1795,75.2],[1922,71.1],[1970,71.1],[2100,74.7]],          // Bulevar umetnosti
   [[2205,74.1],[2320,70.9],[2372,70.9],[2490,73.6],[2640,73.9],[2732,72],[2776,72],[2925,76.2]], // Omladinskih, Narodnih heroja
   [[3400,79.2],[3549,83.8],[3700,88.4],[3860,93.2],[3910,94.1],[4010,96.3]]  // Bežanijska kosa

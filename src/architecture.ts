@@ -505,8 +505,10 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       }
     }
     if(ignore)continue
-    if(cut){
-      const bottom=top.map(([x,_,z]):P=>[x,floor+cut,z])
+    // Below a house on legs, or the storeys over a street from scripts/setbacks.py.
+    const under=cut??(id<0&&b[9]?base:0)
+    if(under){
+      const bottom=top.map(([x,_,z]):P=>[x,floor+under,z])
       const tris=earcut(bottom.flatMap(p=>[p[0],p[2]]),holes)
       for(let i=0;i<tris.length;i+=3)shell.tri(bottom[tris[i]],bottom[tris[i+1]],bottom[tris[i+2]],0x817969,15,[0,-1,0],5)
     }

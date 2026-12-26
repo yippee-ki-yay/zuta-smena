@@ -176,3 +176,12 @@ export function flares(roads:Roads,buried:(s:Segment)=>boolean){
     if(Math.max(a,b)>.12)s.flare=[a,b,Math.min(s.length,Math.max(6,Math.max(a,b)*9))]
   }
 }
+/** Mark the ends of decks where a street on the ground carries on. */
+export function landfalls(roads:Roads){
+  for(const r of roads.roads)for(const s of r.segments){
+    if(!s.elevated)continue
+    const meets=(n:RoadNode,y:number)=>n.links.some(q=>!q.elevated)&&Math.abs(roads.land.at(n.x,n.z)-y)<.4
+    const ends=(meets(s.a,s.ya)?1:0)+(meets(s.b,s.yb)?2:0)
+    if(ends)s.ashore=ends
+  }
+}
