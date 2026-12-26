@@ -100,7 +100,7 @@ export class Leaderboard{
     return note
   }
   private row(to:Element,rank:number,name:string,value:number,mine:boolean){
-    const el=add(to,'li','',mine?'mine':'')
+    const el=add(to,'li','',(mine?'mine ':'')+(rank<4?'top':''))
     add(el,'i',String(rank));add(el,'span',name)
     if(mine)add(el,'em','You')
     add(el,'b',number.format(value)+' RSD')
@@ -108,18 +108,16 @@ export class Leaderboard{
   }
   private fill(page:Page){
     const {body,foot}=this,{about}=lists[this.chosen]
+    let mine:HTMLElement|undefined
     if(!page.entries.length)this.say('Nobody is on this board yet. Finish a ride to be the first.')
     else{
       body.replaceChildren();foot.replaceChildren()
       const list=add(body,'ol')
-      let mine:HTMLElement|undefined
       for(const e of page.entries){
         const own=e.player.id===this.account.player?.id
         const el=this.row(list,e.rank,e.player.name||e.player.handle||'Driver',e.value,own)
         if(own)mine=el
       }
-      body.scrollTop=0
-      mine?.scrollIntoView({block:'nearest'})
       // Too far down for the list: the driver's own line stays in sight below it.
       if(!mine&&page.me)this.row(add(foot,'ol'),page.me.rank,this.account.label,page.me.value,true)
     }
@@ -128,5 +126,8 @@ export class Leaderboard{
       const join=add(foot,'button','Sign in to get on the board')
       join.onclick=()=>void this.account.signIn()
     }else if(page.entries.length&&this.account.player&&!page.me)add(foot,'p','You are not on it yet. Finish a ride to get on.')
+    // The list has its final height only now that the lines below it are in.
+    body.scrollTop=0
+    mine?.scrollIntoView({block:'center'})
   }
 }
