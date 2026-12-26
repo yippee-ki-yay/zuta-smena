@@ -41,6 +41,8 @@ export class ShiftStatus{
   account?:CloudSave
   /** Where the player stands among Patch's drivers. */
   boards?:Boards
+  /** Opens the leaderboard. */
+  board?:()=>void
   private slip=''
   constructor(container:HTMLElement,private taxi:TaxiShift,command:(action:Action)=>void){
     const el=this.panel,over=this.receipt
@@ -84,12 +86,14 @@ export class ShiftStatus{
       <button id="rebuild">${icon('mechanic',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <button id="newShift">${icon('undo',19,2.5)} <span></span> <kbd>Enter</kbd></button>
       <small id="endNote"></small>
+      <button id="slipBoard" hidden>${icon('trophy',18,2.3)} See the leaderboard</button>
       <button id="keepCareer" hidden>Sign in to join the leaderboard and keep this career</button>
       <small id="endAccount" hidden></small>
       </div>`
     document.body.append(over)
     $('rebuild').onclick=()=>command('accept')
     $('newShift').onclick=()=>command('restartShift')
+    $('slipBoard').onclick=()=>this.board?.()
     $('keepCareer').onclick=()=>void this.account?.signIn()
   }
   /** The account changed while the slip was up. */
@@ -119,6 +123,7 @@ export class ShiftStatus{
     set('endBest',amount(b.best)+ranked(best))
     $('endWeekLine').hidden=!week
     if(week)set('endWeek',amount(week.value)+ranked(week))
+    $('slipBoard').hidden=!this.board
     $('keepCareer').hidden=cloud?.state!=='guest'
     const kept=cloud?.state==='saved'||cloud?.state==='offline'
     $('endAccount').hidden=!kept

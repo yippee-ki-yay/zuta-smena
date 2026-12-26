@@ -34,6 +34,8 @@ export class StartScreen{
   private busy=false
   /** The controls it explains. */
   how:Controls='keys'
+  /** Opens the leaderboard, where there is one. */
+  board?:()=>void
   constructor(private go:{shift():void;test():void}){
     this.root.id='start';this.root.hidden=true
     this.root.setAttribute('role','dialog');this.root.setAttribute('aria-labelledby','startTitle')
@@ -71,6 +73,13 @@ export class StartScreen{
   }
   private fill(html:string){
     this.root.innerHTML=html
+    if(this.board){
+      const button=document.createElement('button')
+      button.type='button';button.className='start-board'
+      button.innerHTML=icon('trophy',19,2.3)+'Leaderboard'+(this.how==='pad'?'<kbd>B</kbd>':'')
+      button.onclick=()=>this.board!()
+      this.root.querySelector('header')!.append(button)
+    }
     this.busy=false;this.root.classList.remove('waiting')
     this.root.querySelector<HTMLElement>('.shift')!.onclick=()=>this.go.shift()
     this.root.querySelector<HTMLElement>('.test')!.onclick=()=>this.go.test()

@@ -52,6 +52,7 @@ import {bestChance,carOf,gearsOf,setupOf} from './garage/catalogue'
 import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
+import {Leaderboard} from './leaderboard'
 import {StartScreen,type Career,type Controls} from './start-screen'
 import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
@@ -210,7 +211,9 @@ async function run(){
     refused:()=>audio.till(false),
     close:()=>change('drive')
   })
+  const leaderboard=new Leaderboard(boards,cloud)
   const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()})
+  if(leaderboard.available)start.board=()=>leaderboard.show()
   const testClock=document.createElement('div')
   testClock.id='testClock';testClock.hidden=true
   testClock.innerHTML='<span>Test drive</span><b></b>'
@@ -226,7 +229,7 @@ async function run(){
   markers.root.userData.omitFromProbe=true
   const phone=new DashboardPhone(hud.root,car,roads,view,taxi,nav,command)
   const menu=new Menu(prefs,view,command,edit)
-  shiftStatus.account=cloud;shiftStatus.boards=boards
+  shiftStatus.account=cloud;shiftStatus.boards=boards;shiftStatus.board=start.board
   void boards.send()
   menu.career=()=>{
     if(test)return {title:'Test drive · '+clock(test.left)+' left',detail:'Nothing here is saved. Your own shift is waiting.',home:'End test drive'}
@@ -235,7 +238,7 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined,home:'Start screen'}
   }
-  accountChanged=()=>{void boards.send();shiftStatus.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{void boards.send();shiftStatus.refresh();leaderboard.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
@@ -392,11 +395,14 @@ async function run(){
     change('shop')
   }
   function command(action:Action){
+    if(leaderboard.open){leaderboard.command(action);return}
     if(busy||switching)return
     if(menuState==='start'){
       if(action==='fullscreen')toggleFullscreen()
       else if(action==='accept'||action==='pause'||action==='cancel'&&started&&onShift)void toShift()
       else if(action==='refuel')void toTest()
+      // B on a controller. The C key has nothing to do here.
+      else if(action==='camera'&&input.onPad)start.board?.()
       return
     }
     if(action==='home'){if(test)endTest();else change('start');return}

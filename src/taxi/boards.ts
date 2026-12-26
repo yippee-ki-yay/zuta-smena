@@ -1,4 +1,4 @@
-import type {CloudSave,PatchApi} from './cloud'
+import type {CloudSave,PatchApi,PatchPlayer} from './cloud'
 import type {ShiftBook} from './ledger'
 
 // Patch ranks its signed-in players on two boards, set up in the game's
@@ -8,9 +8,14 @@ export const bestShift='best-shift',thisWeek='earned-this-week'
 const record='zuta-smena.week.v1'
 
 type Row={rank:number;value:number}
+export type Entry=Row&{player:PatchPlayer}
+/** The top of a board, and the driver's own place on it, which may be further down. */
+export interface Page{entries:Entry[];total:number;me?:Row}
+/** The most Patch hands out at once. */
+const pageSize=100
 export interface BoardApi{
   score(stat:string,value:number):Promise<unknown>
-  leaderboard(stat:string,options?:{around?:'me';limit?:number}):Promise<{total:number;me?:Row|null}>
+  leaderboard(stat:string,options?:{around?:'me';limit?:number}):Promise<{total:number;entries:Entry[];me?:Row|null}>
 }
 export type Place=Row&{total:number}
 
@@ -43,6 +48,7 @@ export class Boards{
     }catch{/* Nothing is owed. */}
     book.onEarn=amount=>{this.owe(amount);void this.send()}
   }
+  get available(){return !!this.api}
   private owe(amount:number,week=isoWeek(this.now())){
     if(!(amount>0))return
     // Last week's board is closed. What was not posted by then is let go.
@@ -78,6 +84,16 @@ export class Boards{
         catch{if(isoWeek(this.now())===week)this.owe(owed,week);return}
       }
     }
+  }
+  /** The top of a board, for guests too. Throws when Patch cannot be reached. */
+  async page(stat:string):Promise<Page>{
+    if(!this.api)throw Error('no boards')
+    await this.send()
+    const {entries,total}=await this.api.leaderboard(stat,{limit:pageSize}),id=this.account.player?.id
+    let me:Row|null|undefined=id?entries.find(e=>e.player.id===id):undefined
+    // The list is worth showing without the driver's own place.
+    if(id&&!me&&total>entries.length)me=await this.api.leaderboard(stat,{around:'me',limit:1}).then(p=>p.me,()=>undefined)
+    return {entries,total,me:me?{rank:me.rank,value:me.value}:undefined}
   }
   /** Look up where the driver stands, once everything is posted. Without an answer the last one stays. */
   async look(){

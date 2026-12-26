@@ -1,0 +1,40 @@
+/* The board hangs in front of whatever opened it, out of the same dashboard as Settings. */
+#leaderboard{
+  box-sizing:border-box;width:min(480px,calc(100vw - 24px));height:min(680px,calc(100dvh - 24px));max-width:none;max-height:none;
+  margin:auto;padding:18px 20px 22px;border:0;border-radius:7px;color:#f6f3ea;
+  background:var(--checks) bottom/16px 8px repeat-x,linear-gradient(#2f3133,#1c1e1f 90px,#131415);
+  box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff47,0 18px 60px #000a
+}
+#leaderboard[open]{display:flex;flex-direction:column}
+#leaderboard::backdrop{background:#0b0c0db8}
+#leaderboard :focus-visible{outline:2px solid #ffc21c;outline-offset:2px}
+#leaderboard header{display:flex;align-items:center;justify-content:space-between}
+#leaderboard h2{display:flex;align-items:center;gap:10px;margin:0;font:italic 800 32px/1 var(--display);color:#ffc21c}
+#leaderboard header button{width:38px;height:38px;border-radius:3px;color:var(--cream);background:linear-gradient(#3a3c3e,#292b2c 47%,#161718 53%,#1e2021);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff38}
+.board-tabs{display:flex;margin-top:14px;border-bottom:2px solid #ffc21c}
+.board-tabs button{flex:1;min-height:42px;border-radius:3px 3px 0 0;font:700 20px/1 var(--display);color:#c8c1ae}
+.board-tabs button:hover{color:#fff}
+.board-tabs button[aria-pressed=true]{color:#15171a;background:#ffc21c}
+.board-list{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;margin:6px -8px 0 0;padding-right:8px;scrollbar-width:thin;scrollbar-color:#5a5d60 transparent}
+#leaderboard ol{list-style:none;margin:0;padding:0}
+#leaderboard li{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 10px 0 4px;border-bottom:1px solid #ffffff1a}
+#leaderboard li i{flex:none;width:38px;text-align:center;font:700 19px/1 var(--display);font-variant-numeric:tabular-nums;color:#a8a294}
+#leaderboard .board-list li:nth-child(-n+3) i{color:#ffc21c;font-size:23px}
+#leaderboard li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;font-weight:650}
+#leaderboard li em{flex:none;padding:3px 6px 2px;border-radius:3px;font:800 14px/1 var(--display);color:#16181a;background:#ffc21c}
+#leaderboard li b{flex:none;margin-left:auto;font:700 19px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--lit)}
+#leaderboard li.mine{background:#ffc21c26;box-shadow:inset 3px 0 0 #ffc21c}
+#leaderboard footer{padding-top:10px}
+#leaderboard footer ol{margin-bottom:10px;border-top:2px dashed #ffffff40}
+#leaderboard footer p{margin:0 0 6px;font-size:13px;line-height:1.4;color:#d3cebf}
+#leaderboard :is(footer,.board-note)>button{min-height:46px;padding:0 18px;border-radius:3px;font:800 20px/1 var(--display);color:#16181a;background:linear-gradient(#ffd14d,#ffc21c 47%,#eda900 53%,#f7b70e);box-shadow:0 0 0 1px #000,inset 0 1px 0 #fff9,inset 0 -2px 0 #0004}
+#leaderboard footer>button{width:100%;margin-top:4px}
+.board-note{display:grid;justify-items:center;align-content:center;gap:14px;height:100%;text-align:center}
+.board-note p{margin:0;font-size:15px;color:#d3cebf}
+@media(max-height:560px){
+  #leaderboard{padding:10px 16px 16px}
+  #leaderboard h2{font-size:25px}
+  .board-tabs{margin-top:6px}
+  .board-tabs button{min-height:34px}
+  #leaderboard li{min-height:36px}
+}

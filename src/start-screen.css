@@ -6,6 +6,10 @@
 }
 #start h1{margin:10px 0 0;font:italic 800 32px/1 var(--display);color:#ffc21c}
 #start .wordmark{font-size:27px}
+#start header{position:relative}
+.start-board{position:absolute;top:-5px;right:0;min-height:38px;padding:0 12px 0 10px;gap:7px;border-radius:3px;font:700 18px/1 var(--display);color:#f6f3ea;background:linear-gradient(#3a3c3e,#292b2c 47%,#161718 53%,#1e2021);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff38,inset 0 -2px 0 #0009}
+.start-board svg{color:#ffc21c}
+.start-board:hover{background:linear-gradient(#484a4c,#343637 47%,#1d1e1f 53%,#27292a)}
 .start-body{flex:1 1 0;min-height:0;overflow:auto;margin:14px -8px 0 0;padding-right:8px;scrollbar-width:thin;scrollbar-color:#5a5d60 transparent}
 #start h2{margin:16px 0 4px;font:700 18px/1 var(--display);color:var(--lit)}
 #start :is(ol,ul){list-style:none;margin:0;padding:0;display:grid}

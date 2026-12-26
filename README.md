@@ -116,7 +116,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
-Patch also ranks signed-in players on two leaderboards: **Best shift**, the most ever grossed in one shift, and **Earned this week**, which adds up every fare and starts again on Monday (UTC). The end-of-shift slip shows the player's place on both, and the game's Patch page is where to see the top ten. What a guest earns this week waits in their browser and counts if they sign in before the week is over. Test drives never count. The game reports its own scores (`src/taxi/boards.ts`), so a determined cheat can fake one. Take it down with `pch game leaderboard yippee/zuta-smena <board> --remove <player>`.
+Patch also ranks signed-in players on two leaderboards: **Best shift**, the most ever grossed in one shift, and **Earned this week**, which adds up every fare and starts again on Monday (UTC). **Leaderboard** on the start screen and on the end-of-shift slip lists the top hundred of each with the player's own line marked, for guests too, and the slip shows the player's place on both. What a guest earns this week waits in their browser and counts if they sign in before the week is over. Test drives never count. The game reports its own scores (`src/taxi/boards.ts`), so a determined cheat can fake one. Take it down with `pch game leaderboard yippee/zuta-smena <board> --remove <player>`.
 
 ### Cars
 

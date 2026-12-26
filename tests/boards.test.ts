@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
-import {Boards,bestShift,isoWeek,thisWeek,type BoardApi} from '../src/taxi/boards'
+import {Boards,bestShift,isoWeek,thisWeek,type BoardApi,type Entry} from '../src/taxi/boards'
 import {CloudSave,type PatchApi} from '../src/taxi/cloud'
 import {ShiftBook} from '../src/taxi/ledger'
 import {TestDrive} from '../src/taxi/test-drive'
@@ -18,7 +18,7 @@ async function withStorage(run:(items:Map<string,string>)=>Promise<void>){
 /** Patch as the game sees it: one board keeps the best, the other adds up. */
 function patch(signedIn:boolean){
   const api={
-    signedIn,down:false,values:{[bestShift]:0,[thisWeek]:0} as Record<string,number>,posts:[] as [string,number][],
+    signedIn,down:false,total:37,entries:[] as Entry[],values:{[bestShift]:0,[thisWeek]:0} as Record<string,number>,posts:[] as [string,number][],
     getPlayer:async():Promise<{id:string;name:string}|null>=>api.signedIn?{id:'p1',name:'Mila'}:null,
     signIn:async()=>{api.signedIn=true;return {id:'p1',name:'Mila'}},
     saves:{get:async()=>null,update:async(_:string,change:(now:unknown)=>unknown)=>change(null)},
@@ -28,9 +28,12 @@ function patch(signedIn:boolean){
       api.posts.push([stat,value])
       return api.values[stat]=stat===bestShift?Math.max(api.values[stat],value):api.values[stat]+value
     },
-    leaderboard:async(stat:string):Promise<{total:number;me:{rank:number;value:number}|null}>=>{
+    leaderboard:async(stat:string,options?:{around?:'me';limit?:number}):Promise<{total:number;entries:Entry[];me?:{rank:number;value:number}|null}>=>{
       if(api.down)throw Error('unreachable')
-      return {total:37,me:api.values[stat]?{rank:4,value:api.values[stat]}:null}
+      // Patch says where the player stands only when it is asked to look around them.
+      if(!options?.around)return {total:api.total,entries:api.entries}
+      assert.ok(api.signedIn,'a guest has no place to look around')
+      return {total:api.total,entries:[],me:api.values[stat]?{rank:4,value:api.values[stat]}:null}
     }
   } satisfies PatchApi&BoardApi&Record<string,unknown>
   return api
@@ -90,6 +93,27 @@ test('fares paid while Patch is out of reach are posted later, but not to anothe
   api.down=false;now+=7*864e5
   await boards.send()
   assert.deepEqual(api.values,{[bestShift]:1500,[thisWeek]:600})
+}))
+test('the leaderboard lists the drivers for everyone, and finds the player\'s own place',()=>withStorage(async()=>{
+  const row=(rank:number,id:string,value:number)=>({rank,value,player:{id,name:id}})
+  const guestApi=patch(false),book=new ShiftBook(),guest=new CloudSave(guestApi,book,undefined,0)
+  await guest.connect()
+  guestApi.entries=[row(1,'p2',900),row(2,'p1',500)]
+  assert.deepEqual(await new Boards(guestApi,book,guest).page(bestShift),{entries:guestApi.entries,total:37,me:undefined})
+  const api=patch(true),b=new ShiftBook(),cloud=new CloudSave(api,b,undefined,0)
+  await cloud.connect()
+  const boards=new Boards(api,b,cloud,undefined,()=>monday)
+  api.entries=guestApi.entries
+  assert.deepEqual((await boards.page(bestShift)).me,{rank:2,value:500},'on the list')
+  // Off the end of the list, Patch is asked. The latest fare is posted first.
+  api.entries=[row(1,'p2',900)]
+  b.credit(300,5)
+  assert.deepEqual((await boards.page(thisWeek)).me,{rank:4,value:300})
+  api.total=1;api.values[bestShift]=0
+  assert.equal((await boards.page(bestShift)).me,undefined,'all are listed, and the player is not among them')
+  api.down=true
+  await assert.rejects(boards.page(bestShift))
+  assert.equal(new Boards(undefined,b,cloud).available,false)
 }))
 test('a test drive, and a page without boards, post nothing',()=>withStorage(async()=>{
   const b=new ShiftBook(),api=patch(true),cloud=new CloudSave(api,b,undefined,0)
