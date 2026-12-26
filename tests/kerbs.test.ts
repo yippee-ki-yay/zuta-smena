@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {raw,roads} from './roads'
-import {CURB,d2Line,d2Seg,decode,inRing,inside,rings,TILE,type RawSurface} from '../src/geo'
+import {CURB,d2Line,d2Seg,decode,inRing,inside,random,rings,TILE,type RawSurface} from '../src/geo'
 import {kerbAt,widened} from '../src/kerbs'
 import {lanesOf} from '../src/lanes'
+import {Course} from '../src/traffic'
 
 const lanes=lanesOf(roads),tiles=new Map<string,RawSurface>()
 /** Whether the map tiles draw a carriageway here. */
@@ -55,4 +56,39 @@ test('the wheels meet the eased kerbs where the tiles draw them',()=>{
   }
   assert.ok(points>5000,String(points))
   assert.ok(wrong.length<points*.01,`${wrong.length} of ${points}: `+wrong.slice(0,40).join('\n'))
+})
+test('an eased kerb is never felt where the street is drawn, nor stands in the way of traffic',()=>{
+  const land=roads.land,raised=(x:number,z:number)=>{const y=land.at(x,z);return roads.ground(x,z,y).y>y+.06}
+  /** Within the plain width of a way that gave some of it to its kerb. */
+  const given=(x:number,z:number)=>roads.grid.at(x,z).some(s=>!s.elevated&&!!s.road.kerbs&&d2Seg(s,x,z)<(s.road.width/2-.05)**2)
+  let points=0,poses=0
+  for(const r of eased)for(const side of [0,1] as const)for(const e of r.kerbs![side])if(e.by<0)for(let u=.5;u<e.length;u+=1){
+    const d=e.atStart?u:r.length-u,edge=r.width/2+kerbAt(r,side,d)
+    for(let off=edge+.3;off<r.width/2-.1;off+=.3){
+      const p=lanes.at(r,d,(side?1:-1)*off)
+      if(!raised(p.x,p.z))continue
+      points++
+      assert.ok(![[0,0],[.3,0],[-.3,0],[0,.3],[0,-.3]].every(([a,b])=>asphalt(p.x+a,p.z+b)),`${r.name} ${r.id} at ${p.x.toFixed()},${p.z.toFixed()}`)
+    }
+  }
+  for(const r of eased)r.segments.forEach((s,i)=>{
+    if(s.elevated)return
+    for(const rev of r.one?[false]:[false,true]){
+      // Join from the way before, as cars do.
+      if(r.segments.length>1&&i===(rev?r.segments.length-1:0))continue
+      for(let lane=0;lane<Math.max(1,rev?r.lanes-r.forward:r.forward||r.lanes);lane++){
+        const c=new Course(roads,s,.02,rev,lane,random(r.id%1e6+lane),false)
+        for(let d=c.line[1].d+3;d<Math.min(c.line[1].d+30,c.remaining);d+=1.5){
+          const p=c.target(d),q=c.target(d+.6),a=Math.atan2(q.x-p.x,p.z-q.z)
+          if(p.elevated)continue
+          for(const w of [-.75,.75]){
+            const x=p.x+Math.cos(a)*w,z=p.z+Math.sin(a)*w
+            poses++
+            assert.ok(Math.abs(p.y-land.at(x,z))>.6||!given(x,z)||!raised(x,z),`${r.name} ${r.id} lane ${lane} at ${x.toFixed()},${z.toFixed()}`)
+          }
+        }
+      }
+    }
+  })
+  assert.ok(points>1000&&poses>50000,`${points} ${poses}`)
 })

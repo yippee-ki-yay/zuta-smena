@@ -6,6 +6,7 @@ import {slavijaEastParking} from './landmarks/slavija-east.sites'
 import {jgsParking} from './landmarks/jgs.sites'
 import {jgwParking} from './landmarks/jgw.sites'
 import {dorcolParking} from './landmarks/dorcol.sites'
+import {widened} from './kerbs'
 import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
 import {shove,slide} from './traffic/impact'
 import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply,type TrafficHonk} from './traffic/drivers'
@@ -797,6 +798,8 @@ export class Traffic {
           const slot=-((r.id%1000000000)*10000+seg.i*200+Math.floor(d)+70*(side+1))
           if(rand()<.22||this.slots.has(slot))continue
           const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
+          // The street is wider here than its lanes, so this is carriageway.
+          if(widened(seg,pos.x,pos.z)>.3)continue
           const aHeading=seg.angle+(side<0&&!r.one?Math.PI:0)
           this.park(slot,pos,aHeading,rand,s,seg)
         }
