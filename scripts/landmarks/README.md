@@ -45,7 +45,7 @@ Outputs are local in `artifacts/Jurija-Gagarina.html` and `artifacts/Brankov-mos
 
 ### Streets in version 0.4.0
 
-The 118 additions replace 333 outlines. For this count the five groups on Kralja Petra north of Uzun Mirkova belong to Dorćol. The [offline comparison](../../artifacts/Belgrade-streets.html) pairs day and night views of 0.3.0 and 0.4.0. The 82 viewpoints are in-engine renders. Links to [Google Maps](https://developers.google.com/maps/documentation/urls/get-started#street-view-action) specify a requested eye location and direction computed from the game's camera coordinates. Maps selects the available panorama independently. No Google images, textures or derived geometry are packaged.
+The 118 additions replace 333 outlines. For this count the five groups on Kralja Petra north of Uzun Mirkova belong to Dorćol. The offline comparison, `artifacts/Belgrade-streets.html`, pairs day and night views of 0.3.0 and 0.4.0. The 82 viewpoints are in-engine renders. Links to [Google Maps](https://developers.google.com/maps/documentation/urls/get-started#street-view-action) specify a requested eye location and direction computed from the game's camera coordinates. Maps selects the available panorama independently. No Google images, textures or derived geometry are packaged.
 
 | Area | Sites | Outlines | Street references |
 |---|---:|---:|---|
@@ -65,7 +65,7 @@ BEFORE=before AFTER=after node --import tsx scripts/landmarks/streets-guide.mjs
 node scripts/landmarks/streets-guide-check.mjs
 ```
 
-Run `node --import tsx scripts/landmarks/streets-index.mjs` to rebuild the [address and source index](../../artifacts/Belgrade-buildings.md) from the registry. To record the [street preview](../../artifacts/Zuta-Smena-streets.mp4), serve the development build on port 5173 and run the commands below. The first pass checks the camera paths for collisions. The second captures the actual simulation in seven takes with the HUD hidden. FFmpeg mixes the recorded engine and street sounds with the original Dorćol 7 cassette. The weather and light are staged independently for each take using in-game settings.
+Run `node --import tsx scripts/landmarks/streets-index.mjs` to rebuild the address and source index, `artifacts/Belgrade-buildings.md`, from the registry. To record the street preview, `artifacts/Zuta-Smena-streets.mp4`, serve the development build on port 5173 and run the commands below. The first pass checks the camera paths for collisions. The second captures the actual simulation in seven takes with the HUD hidden. FFmpeg mixes the recorded engine and street sounds with the original Dorćol 7 cassette. The weather and light are staged independently for each take using in-game settings.
 
 ```sh
 node --import tsx scripts/landmarks/streets-film.mjs --proof

@@ -15,20 +15,6 @@
       "port": 5199
     },
     {
-      "name": "zuta-smena-baseline",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "vite",
-        "/private/tmp/claude-501/s/661270553709/scratchpad/base",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "5198",
-        "--strictPort"
-      ],
-      "port": 5198
-    },
-    {
       "name": "zuta-smena-drive",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -40,34 +26,6 @@
         "--strictPort"
       ],
       "port": 5187
-    },
-    {
-      "name": "zuta-smena-novi",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "vite",
-        "/private/tmp/claude-501/s/466290491972/scratchpad/novi",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "5186",
-        "--strictPort"
-      ],
-      "port": 5186
-    },
-    {
-      "name": "zuta-smena-city",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "vite",
-        "/private/tmp/claude-501/s/466290491972/scratchpad/city",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "5188",
-        "--strictPort"
-      ],
-      "port": 5188
     }
   ]
 }
