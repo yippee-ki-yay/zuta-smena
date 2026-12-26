@@ -1,13 +1,9 @@
 import boulevards from './median-beds.json'
 import {roadHardware} from './road-hardware'
-import {fortBarrier,fortGround} from './landmarks/fort.sites'
-import {grobljeBarrier} from './landmarks/groblje.sites'
-import {zemunBarrier} from './landmarks/zemun.sites'
-import {zeleniBarrier} from './landmarks/zeleni.sites'
-import {tasmajdanBarrier} from './landmarks/tasmajdan.sites'
+import {fortGround} from './landmarks/fort.sites'
 import {kaplariGround} from './landmarks/kaplari.sites'
 import {hramGround} from './landmarks/hram.sites'
-import {flowerGarden,plazaBeds,sivBasin} from './gardens'
+import {mappedWalls,streetRows} from './mapped-walls'
 import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
 import {onBank} from './spans/underpass'
@@ -418,7 +414,7 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
     }
   }
 }
-export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array){
+export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array,foot?:Float32Array){
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
   const {edges,fast}=fastEdges(bankCurbs(data[1],lakes),wear)
@@ -444,52 +440,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   for(const edge of edges)curbs(edge,ox,oz,heights,street)
   edgeStrip(fast,ox,oz,heights,street)
   const water=addWater(ox,oz,heights,lakes,street)
-  for(const [type,w,a] of data[3]){
-    if(type<5||type===11)continue
-    // The railway lays its own track.
-    if(type===5&&onRailway(heights,ox+(a[0]+a[2])*.05,oz+(a[1]+a[3])*.05))continue
-    // Keep the detailed open railing and low stone plinth at Sveti
-    // Dimitrije and the steps around Njegoš in the baked geometry.
-    if(w===18&&(
-      type===10&&ox===-4096&&oz===-1536&&a.length===12&&a[0]===2598&&a[1]===3856||
-      type===7&&ox===-512&&oz===-1024&&a.length===6&&a[0]===3395&&a[1]===1131
-    ))continue
-    // The two L-shaped abutment outlines lie below Brankova. Their upper
-    // edges are modelled with the bridge, never across the travel lanes.
-    if(type===10&&ox===-1024&&oz===-1024&&a.length===8&&
-      ((a[0]===3206&&a[1]===4641)||(a[0]===3209&&a[1]===4683)))continue
-    const p=decode(a,ox,oz)
-    for(let j=1;j<p.length;j++){
-      const a=p[j-1],b=p[j],l=Math.hypot(a.x-b.x,a.z-b.z),n=Math.ceil(l/5)
-      if(!n)continue
-      const vx=(b.z-a.z)/l,vz=(a.x-b.x)/l
-      for(let k=0;k<n;k++){
-        const x=mix(a.x,b.x,k/n),z=mix(a.z,b.z,k/n),u=mix(a.x,b.x,(k+1)/n),v=mix(a.z,b.z,(k+1)/n)
-        if(isMouth((x+u)*.5,(z+v)*.5))continue
-        const mx=(x+u)*.5,mz=(z+v)*.5
-        if(type===10&&(sivBasin(mx,mz)||plazaBeds(mx,mz)||plazaBeds(mx-.4,mz+.4)||plazaBeds(mx+.4,mz-.4)))continue
-        if(type===10&&((mx-262.57)**2+(mz-35.7)**2<23**2||(mx-220.63)**2+(mz+31.51)**2<7**2))continue
-        if(type===10&&(grobljeBarrier(mx,mz)||zeleniBarrier(mx,mz)||tasmajdanBarrier(mx,mz)))continue
-        if(type===8&&flowerGarden(mx,mz))continue
-        if(type===8&&((x+u)*.5-285)**2+((z+v)*.5+133)**2<38**2)continue
-        // The Sava Promenada has a surveyed cap and open metal rails.
-        // In this stretch the mapped retaining walls run down to the river.
-        if(type===7&&mz>=396.6&&mz<=852.6&&mx< -1031&&mx> -1349&&Math.abs(mx+1034+(mz-396.6)*.666)<27)continue
-        if(type===6&&(fortBarrier((x+u)*.5,(z+v)*.5)||zemunBarrier((x+u)*.5,(z+v)*.5)))continue
-        if(type===6&&((x+u)*.5+737.05)**2+((z+v)*.5+1460.39)**2<13.6**2)continue
-        if(type<=5){
-          for(const rail of [-.7,.7]){
-            const a=heights.at(x+rail*vx,z+rail*vz)+.18,b=heights.at(u+rail*vx,v+rail*vz)+.18
-            street.quad([x+vx*(rail-.066),a,z+vz*(rail-.066)],[x+vx*(rail+.066),a,z+vz*(rail+.066)],[u+vx*(rail+.066),b,v+vz*(rail+.066)],[u+vx*(rail-.066),b,v+vz*(rail-.066)],0x444241,14,[0,0,l/n,1],1,UP)
-          }
-        }else{
-          const h=w*.1,ya=heights.at(x,z),yb=heights.at(u,v),f=type===9?.58:0
-          const col=type===8?0x496128:type===9?0x96979a:0xccc0ab
-          street.quad([x,ya+f,z],[x,ya+h,z],[u,yb+h,v],[u,yb+f,v],col,3,[0,0,l/n/3,h/3],.58)
-        }
-      }
-    }
-  }
+  const walls=mappedWalls(data[3],ox,oz,heights,streetRows(wear,foot),street)
   const floor=m.finish()
   // Use the same height samples on both sides of tile boundaries and every
   // duplicated vertex. The road grade now affects wet reflections as well as
@@ -502,5 +453,5 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
     floor.norm[i+1]=Math.round(12*k)
     floor.norm[i+2]=Math.round(dz*k)
   }
-  return {floor,edge:street.finish(),water,mask,samples,tarmac:tarmac(cut,islands?.[0]??[]),props}
+  return {floor,edge:street.finish(),water,mask,samples,tarmac:tarmac(cut,islands?.[0]??[]),props,walls}
 }

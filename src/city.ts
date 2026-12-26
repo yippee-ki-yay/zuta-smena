@@ -19,6 +19,8 @@ import type {TerrainProps} from './terrain'
 import {addSpans} from './spans'
 import {groundPaths} from './city-things/streets'
 import {verges} from './city-trees/rows'
+import {underLanes} from './mapped-walls'
+import {wearPaths} from './motorway/edges'
 import {Pavement} from './pavement'
 import {silhouette} from './waterfront/towers'
 import {handheld,uploadGeometryOnce} from './device'
@@ -61,6 +63,7 @@ export class Block{
     const floors=[addBatch(this.root,ground.floor,surface),addBatch(this.root,ground.edge,palette.streets),addBatch(this.root,ground.water,palette.water)]
     this.samples=ground.samples;this.asphalt=ground.tarmac;this.props=ground.props
     for(const w of buildings.walls)this.addWall(w)
+    for(const w of ground.walls)if(!underLanes(w,roads))this.addWall(w)
     // The streets of Novi Beograd read the blind gables back from the walls.
     for(const mesh of this.shell)uploadGeometryOnce(mesh.geometry,['position','kind'])
     for(const mesh of [...this.ornaments,...floors])uploadGeometryOnce(mesh?.geometry)
@@ -148,25 +151,12 @@ export class City{
     }
     return out
   }
-  // Send only lane endpoints, widths and class to the surface worker. A small bleed
-  // covers the outer lanes of divided roads on the opposite side of a seam.
-  // With `foot` it sends the footpaths and alleys instead, which no garden wall may close.
-  private wearPaths(job:Request,foot=false){
-    const ox=job.tx*TILE,oz=job.tz*TILE,half=TILE*.5
-    const paths:number[]=[]
-    for(const s of this.roads.grid.within(ox+half,oz+half,half+22)){
-      const r=s.road
-      if(s.elevated||foot!==r.idx<2||!foot&&r.lanes<1||s.length<.15)continue
-      paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes,r.idx,+r.one)
-    }
-    return new Float32Array(paths)
-  }
   private dispatch(){
     while(this.workers.length&&this.backlog.length){
       const job=this.backlog.shift()!
       if(this.jobs.has(job.key)||this.tiles.has(job.key))continue
       this.jobs.set(job.key,job)
-      const wear=this.wearPaths(job),foot=this.wearPaths(job,true),streets=groundPaths(this.roads,job.tx*TILE,job.tz*TILE),strips=verges(this.roads,job.tx*TILE,job.tz*TILE)
+      const wear=wearPaths(this.roads,job.tx,job.tz),foot=wearPaths(this.roads,job.tx,job.tz,true),streets=groundPaths(this.roads,job.tx*TILE,job.tz*TILE),strips=verges(this.roads,job.tx*TILE,job.tz*TILE)
       this.workers.pop()!.postMessage({...job,wear,foot,streets,verges:strips},[wear.buffer,foot.buffer,streets.buffer,strips.buffer])
     }
   }

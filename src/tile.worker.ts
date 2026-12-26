@@ -31,7 +31,7 @@ worker.onmessage=async({data})=>{
     const bodies=passages(key,b.filter(v=>v[0]!==824633146&&!canopyOutlines.has(v[0])))
     const plots=await surroundings(tx,tz,data.wear,data.foot,bodies,base)
     const buildings=architecture(ox,oz,land,bodies,remove,false,plots,compact)
-    const ground=terrain(ox,oz,land,s,bodies,data.wear,data.streets,data.verges)
+    const ground=terrain(ox,oz,land,s,bodies,data.wear,data.streets,data.verges,data.foot)
     const cells={
       shell:partitionCity(buildings.shell,ox,oz,TILE),
       details:partitionCity(buildings.details,ox,oz,TILE)

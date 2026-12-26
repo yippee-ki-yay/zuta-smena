@@ -1,14 +1,27 @@
-import {CURB,TILE,type Heights} from '../geo'
+import {CURB,TILE,type Heights,type Roads} from '../geo'
 import {UP,type Builder,type P} from '../mesh'
 import {isMouth} from '../spans/portals'
 
 // The edge of the motorway has no kerb and no footway. A strip of concrete
 // slabs runs out into grass, or the lane into a hard shoulder. Worker code:
-// it knows the lanes only from the rows City.wearPaths sends along.
+// it knows the lanes only from the rows wearPaths sends along.
 
 /** Numbers to a row: both ends, width, lanes, class of road, one-way. */
 export const ROW=8
 export const FAST=10
+/** Send only lane endpoints, widths and class to the surface worker. A small bleed
+ * covers the outer lanes of divided roads on the opposite side of a seam.
+ * With `foot` it sends the footpaths and alleys instead, which no garden wall may close. */
+export function wearPaths(roads:Roads,tx:number,tz:number,foot=false){
+  const ox=tx*TILE,oz=tz*TILE,half=TILE*.5
+  const paths:number[]=[]
+  for(const s of roads.grid.within(ox+half,oz+half,half+22)){
+    const r=s.road
+    if(s.elevated||foot!==r.idx<2||!foot&&r.lanes<1||s.length<.15)continue
+    paths.push(s.a.x-ox,s.a.z-oz,s.b.x-ox,s.b.z-oz,r.width,r.lanes,r.idx,+r.one)
+  }
+  return new Float32Array(paths)
+}
 /** Paved width beside the outer lane where there is no third lane. */
 export const SHOULDER=2.7
 export interface FastEdge {
