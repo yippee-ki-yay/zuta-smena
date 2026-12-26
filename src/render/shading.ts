@@ -39,6 +39,9 @@ export const contacts=sampling+`
     float z=texture2D(motionTex,uv).a;
     vec4 mat=texture2D(faces,uv);
     float fade=1.-smoothstep(39.,95.,z);
+    #ifdef BARE
+    fade=0.;
+    #endif
     if(z<=.02||mat.a<.01||fade<=0.){
       gl_FragColor=vec4(1.,abs(z),0.,0.);
       return;

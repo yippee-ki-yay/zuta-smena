@@ -1,3 +1,4 @@
+import {lowGraphics} from '../render/low'
 import * as T from 'three'
 import {landmarks,type Landmark} from '../landmarks'
 import {packed,type Roads} from '../geo'
@@ -7,25 +8,28 @@ import {addSlavijaSwInteriors} from './slavija-sw.sites'
 import {addSlavijaInteriors} from './slavija-east.sites'
 import {lightDetail} from './lighting'
 import {skylineArchive} from './runtime'
+import {Skyline} from './skyline'
 import {handheld} from '../device'
 
-const viewRange=handheld?1500:2550, buffer=190
+const buffer=190
 export class LandmarkLayer {
   readonly places=new Map<string,T.Object3D>()
   private pending=new Map<string,Promise<void>>()
   private local=new WeakMap<T.Object3D,Set<T.Material>>()
-  private detail=new Set<string>()
-  private skyline?:ReturnType<typeof skylineArchive>
+  private archive?:ReturnType<typeof skylineArchive>
+  private skyline:Skyline
+  private get range(){return lowGraphics.on?1000:handheld?1500:2550}
   private x=Infinity
   private z=Infinity
-  private distant:Landmark[]=[]
   private ready=false
-  constructor(private scene:T.Scene,private roads:Roads,private palette:Palette){}
+  constructor(private scene:T.Scene,private roads:Roads,private palette:Palette){
+    this.skyline=new Skyline(scene,landmarks,id=>this.archive?.(id),(x,z)=>roads.land.at(x,z),palette)
+  }
   private detach(l:Landmark){
     const root=this.places.get(l.name)
     if(!root)return
     this.places.delete(l.name)
-    this.detail.delete(l.name)
+    this.skyline.show(l,true)
     root.removeFromParent()
     root.traverse(c=>{
       if(c instanceof T.Mesh||c instanceof T.Points)c.geometry.dispose()
@@ -35,7 +39,7 @@ export class LandmarkLayer {
     this.local.get(root)?.forEach(m=>m.dispose())
     this.local.delete(root)
   }
-  private attach(l:Landmark,obj:T.Object3D,detail:boolean){
+  private attach(l:Landmark,obj:T.Object3D){
     lightDetail(obj,l.id,this.palette)
     const own=new Set<T.Material>()
     obj.traverse(c=>{
@@ -45,23 +49,23 @@ export class LandmarkLayer {
       }
     })
     this.local.set(obj,own)
-    if(detail&&l.id.startsWith('slavija-east-'))addSlavijaInteriors(obj,l.id,this.palette)
-    if(detail&&l.id.startsWith('waterfront-'))addWaterfrontInteriors(obj,l.id,this.palette)
-    if(detail&&l.id.startsWith('slavija-sw-'))addSlavijaSwInteriors(obj,l.id,this.palette)
+    if(l.id.startsWith('slavija-east-'))addSlavijaInteriors(obj,l.id,this.palette)
+    if(l.id.startsWith('waterfront-'))addWaterfrontInteriors(obj,l.id,this.palette)
+    if(l.id.startsWith('slavija-sw-'))addSlavijaSwInteriors(obj,l.id,this.palette)
     obj.position.set(l.x,this.roads.land.at(l.x,l.z)+.115,l.z)
     this.detach(l)
     this.places.set(l.name,obj)
-    if(detail)this.detail.add(l.name)
     this.scene.add(obj)
+    this.skyline.show(l,false)
   }
   private distance(l:Landmark){return Math.hypot(this.x-l.x,this.z-l.z)}
   private request(l:Landmark){
-    if(this.detail.has(l.name))return Promise.resolve()
+    if(this.places.has(l.name))return Promise.resolve()
     const inflight=this.pending.get(l.id)
     if(inflight)return inflight
     const p=l.build().then(obj=>{
-      if(this.distance(l)>viewRange+buffer)return
-      this.attach(l,obj,true)
+      if(this.distance(l)>this.range+buffer)return
+      this.attach(l,obj)
     }).finally(()=>this.pending.delete(l.id))
     this.pending.set(l.id,p)
     return p
@@ -75,7 +79,7 @@ export class LandmarkLayer {
   }
   async begin(){
     try {
-      this.skyline=skylineArchive(await packed('./landmarks/distant.bg'))
+      this.archive=skylineArchive(await packed('./landmarks/distant.bg'))
     }catch(err){
       console.warn('Loading the skyline directly from the individual models',err)
     }
@@ -83,31 +87,16 @@ export class LandmarkLayer {
     this.plan(this.x,this.z)
   }
   plan(x:number,z:number){
+    const viewRange=this.range
     this.x=x;this.z=z
     if(!this.ready)return
-    this.distant=[]
     for(const l of landmarks){
       const d=this.distance(l)
-      if(d>viewRange+buffer){
-        this.detach(l)
-        continue
-      }
-      if(d<l.radius+buffer){
-        this.request(l).catch(console.warn)
-      }else if(d<=viewRange&&(!this.places.has(l.name)||(this.detail.has(l.name)&&d>l.radius+buffer+183))){
-        this.distant.push(l)
-      }
+      // Without the archive every site in view has to be its own model.
+      if(d<(this.archive?l.radius+buffer:viewRange))this.request(l).catch(console.warn)
+      else if(d>(this.archive?l.radius+buffer+183:viewRange+buffer))this.detach(l)
     }
-    this.distant.sort((a,b)=>this.distance(b)-this.distance(a))
+    if(this.archive)this.skyline.plan(x,z,viewRange,buffer)
   }
-  update(){
-    if(!this.ready||!this.distant.length)return
-    const start=performance.now()
-    do{
-      const l=this.distant.pop()!
-      const obj=this.skyline?.(l.id)
-      if(obj)this.attach(l,obj,false)
-      else this.request(l).catch(console.warn)
-    }while(this.distant.length&&performance.now()-start<1.4)
-  }
+  update(){if(this.ready)this.skyline.update()}
 }

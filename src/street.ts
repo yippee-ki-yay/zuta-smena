@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
 import * as T from 'three'
@@ -471,7 +472,7 @@ export class StreetLife {
         if(!step.done)continue
         detail=step.value;this.populated.set(b,detail);this.started.delete(b)
       }
-      detail.root.visible=b.distance<265
+      detail.root.visible=b.distance<(lowGraphics.on?120:265)
       detail.fixtures.update(dt,p,this.city.roads.ground)
       for(const bin of detail.bins){
         if((p.x-bin.x)**2+(p.z-bin.z)**2>160**2)continue

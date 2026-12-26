@@ -11,6 +11,8 @@ export interface Preferences {
   quality:number
   /** The driver chose the graphics, or was asked and kept them. The game does not ask again. */
   graphicsPicked:boolean
+  /** The game asked about Low graphics, and got an answer. */
+  lowAsked:boolean
   motionBlur:boolean
   hints:boolean
   muted:boolean
@@ -18,7 +20,9 @@ export interface Preferences {
 }
 export const modes:Transmission[]=['auto','manual','clutch']
 export const modeNames=['Automatic','Manual','Manual + clutch']
-export const profiles=['Economy','Balanced','High']
+/** The graphics from the simplest up. The setting counts from Economy, so Low is -1. */
+export const profiles=['Low','Economy','Balanced','High']
+export const profileName=(quality:number)=>profiles[quality+1]
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
  ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Settings','Esc','P']
@@ -33,7 +37,7 @@ const touchHelp='Hold the arrows on the left to steer and the pedals on the righ
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
-export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
+export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,lowAsked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
@@ -42,9 +46,10 @@ export function settings():Preferences{
     // Saves from before automatic became the default hold 'manual' whether or
     // not anyone picked it. Those start in automatic once.
     if(modes.includes(v.transmission)&&(v.gearbox||v.transmission!=='manual'))clean.transmission=v.transmission
-    if([0,1,2].includes(v.quality))clean.quality=v.quality
+    if([-1,0,1,2].includes(v.quality))clean.quality=v.quality
     // Older saves do not say who chose, but anything other than the default was picked by hand.
     clean.graphicsPicked=v.graphicsPicked===true||clean.quality!==defaults.quality
+    clean.lowAsked=v.lowAsked===true
     return clean
   }catch{return {...defaults}}
 }
@@ -121,7 +126,7 @@ export class Menu {
     this.root.querySelectorAll('.tabs button').forEach((el,i)=>el.addEventListener('click',()=>this.chooseTab(i)))
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit('transmission',modes[i]);this.sync()}))
     for(const [id,f] of [['timeChoices','time'],['viewChoices','camera'],['qualityChoices','quality']] as const){
-      $(id).querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit(f,i);this.sync()}))
+      $(id).querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit(f,f==='quality'?i-1:i);this.sync()}))
     }
     for(const [id,k] of [['motionBlur','motionBlur'],['muteAudio','muted'],['voices','voices'],['toggleTips','hints']] as const){
       const el=$<HTMLInputElement>(id)
@@ -149,7 +154,7 @@ export class Menu {
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))
     $('gearHelp').textContent=['Hold the brake to reverse.','Clutch assist is on. '+(handheld?'− shifts down and + shifts up.':'Q shifts down and E shifts up.'),'Hold '+(handheld?'Clutch':'Shift')+' to change gear. Ease off as you accelerate.'][mode]
-    for(const [id,n] of [['timeChoices',this.view.time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality]] as const){
+    for(const [id,n] of [['timeChoices',this.view.time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality+1]] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(n===i)))
     }
     $<HTMLInputElement>('motionBlur').checked=this.prefs.motionBlur&&this.view.pipeline.hdr

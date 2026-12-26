@@ -1,3 +1,4 @@
+import {lowGraphics} from './low'
 import * as T from 'three'
 import type {Palette} from '../materials'
 import {LampScatter} from './scatter'
@@ -47,6 +48,8 @@ export class Pipeline{
   readonly stats={hdr:false,slots:0,width:0,height:0,history:0,cuts:0,calls:0,triangles:0,shutter:0}
   motionBlur=true
   rearPass=false
+  /** Low graphics go without the shade in corners and where things touch. */
+  private bare=false
   private world=target('Scene radiance',3)
   private indirect=target('Contact visibility')
   private history=[target('Film A'),target('Film B')]
@@ -108,7 +111,7 @@ export class Pipeline{
     this.stats.cuts++
   }
   private configure(w:number,h:number,q:number){
-    if(this.quality===q&&this.world.width===w&&this.world.height===h)return
+    if(this.quality===q&&this.bare===lowGraphics.on&&this.world.width===w&&this.world.height===h)return
     this.reset()
     this.world.setSize(w,h)
     this.stats.width=w;this.stats.height=h
@@ -121,9 +124,10 @@ export class Pipeline{
       const scale=(q===0?4:2)*(1<<i)
       target.setSize(Math.ceil(w/scale),Math.ceil(h/scale))
     })
-    if(this.quality!==q){
+    if(this.quality!==q||this.bare!==lowGraphics.on){
       this.quality=q
-      this.ao.defines={AO_TAPS:[5,9,15][q],SUN_TAPS:[3,5,8][q]}
+      this.bare=lowGraphics.on
+      this.ao.defines={AO_TAPS:[5,9,15][q],SUN_TAPS:[3,5,8][q],...(this.bare?{BARE:1}:{})}
       this.resolve.defines=q?{CUBIC_HISTORY:1}:{}
       this.present.defines={BLUR_SAMPLES:[4,6,9][q]}
       this.ao.needsUpdate=this.resolve.needsUpdate=this.present.needsUpdate=true

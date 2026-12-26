@@ -1,3 +1,4 @@
+import {lowGraphics} from '../render/low'
 import * as T from 'three'
 import { clamp, mix, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
@@ -692,7 +693,7 @@ export class Ensemble {
   draw(people:Figure[],clock:number,eye:{x:number,z:number,heading?:number},rain=0,deliveries:readonly Figure[]=[],food:readonly Food[]=[]){
     this.weather.value=rain
     this.frame++
-    for(const m of this.groups)m.count=0
+    this.groups.forEach((m,i)=>{m.count=0;m.castShadow=i%3<2&&!lowGraphics.on})
     let n=0
     const t=this.temp
     this.contact.count=0
@@ -711,17 +712,18 @@ export class Ensemble {
     for(const list of this.ordered)list.length=0
     const sn=Math.sin(eye.heading??0),cs=Math.cos(eye.heading??0)
     let admitted=0
+    const reach=lowGraphics.on?75:210,plain=lowGraphics.on?.2:1
     for(let i=0;i<people.length+deliveries.length&&admitted<capacity;i++){
       const a=i<deliveries.length?deliveries[i]:people[i-deliveries.length]
       const dx=a.x-eye.x,dz=a.z-eye.z
-      if(!a.delivery&&dx*dx+dz*dz>210**2)continue
+      if(!a.delivery&&dx*dx+dz*dz>reach**2)continue
       const ahead=dx*sn-dz*cs,side=Math.abs(dx*cs+dz*sn)
       this.ordered[side<ahead*.75?0:side<ahead*1.14?1:2].push(a)
       admitted++
     }
     for(const list of this.ordered)for(const a of list){
       const d=(a.x-eye.x)**2+(a.z-eye.z)**2
-      const look=a.appearance,mesh=this.groups[(look.female?3:0)+(d<14**2?0:d<43**2?1:2)]
+      const look=a.appearance,mesh=this.groups[(look.female?3:0)+(d<14**2*plain?0:d<43**2*plain?1:2)]
       let motion=this.history.get(a)
       if(!motion){
         motion={id:++this.serial,frame:-1,bones:new Float32Array(Bone.Count*12)}

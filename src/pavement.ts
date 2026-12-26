@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import * as T from 'three'
 import {slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
 import {level} from './spans/decks'
@@ -167,5 +168,5 @@ export class Pavement{
     addBatch(this.fine,rail.finish(),mat.streets,true)
     parent.add(this.fine)
   }
-  update(d:number){this.fine.visible=d<360}
+  update(d:number){this.fine.visible=d<(lowGraphics.on?120:360)}
 }

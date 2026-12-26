@@ -251,10 +251,19 @@ const luminaire=`
   diffuseColor.rgb*=dusk?(1.-.66*night)*(1.-.9*smoothstep(.12,.4,tint)):.34;
 `
 
+// A site of its own hands these two over as uniforms. In the joined skyline
+// they come with each vertex, next to the place of the site it belongs to.
+const joinedHeader=header.replace('uniform float night,scheme,pane,finishKind,basin,rain,seconds;',`uniform float night,pane,finishKind,rain,seconds;
+  flat varying vec2 siteKind;
+  #define scheme siteKind.x
+  #define basin siteKind.y`)
+const basinOf=(id:string)=>lamplit.has(id)?2:pools.has(id)?1:0
+/** How a site is lit, in one number for the vertices of the skyline. */
+export const siteCode=(id:string)=>blockType(id)+32*basinOf(id)
+
 // Kept separate from the baked data so every LOD sees the same pattern and
 // the detailed and distant materials can still share renderer programs.
 export function lightDetail(obj:T.Object3D,id:string,palette:Palette){
-  const scheme=blockType(id)
   obj.traverse(o=>{
     if((o instanceof T.Mesh||o instanceof T.Points)&&o.material instanceof T.ShaderMaterial&&o.material.name==='Fountain show'){
       o.material.uniforms.night=palette.night
@@ -265,40 +274,49 @@ export function lightDetail(obj:T.Object3D,id:string,palette:Palette){
     const m=o.material
     if(!(m instanceof T.MeshStandardMaterial))return
     if(m.name==='Fountain pool')return lightPool(m,palette)
-    const kind=m.userData.landmarkFinish
-    if(kind===undefined)return
-    const pane=kind===1?1:0
-    const key=pane?'glazing':kind===8?'lights':'masonry'
-    m.name='Landmark · '+key
-    m.customProgramCacheKey=()=>'landmark-standard-'+key
-    m.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{...palette.common(),facadeColor:{value:palette.textures.facadeColor},
-        scheme:{value:scheme},pane:{value:pane},
-        finishKind:{value:kind},basin:{value:lamplit.has(id)?2:pools.has(id)?1:0}})
-      shader.vertexShader=(pane?'attribute vec4 windowData; ':'')+
-        'varying vec3 modelLocal; varying vec3 modelNorm; varying vec3 modelWorld; varying vec4 bay;\n'+
-        shader.vertexShader.replace('#include <begin_vertex>',`
-          #include <begin_vertex>
-          modelLocal=position;
-          bay=${pane?'windowData':'vec4(0.)'};
-          modelNorm=normal;
-          modelWorld=(modelMatrix*vec4(position,1.)).xyz;
-        `)
-      shader.fragmentShader=header+shader.fragmentShader
-        .replace('#include <normal_fragment_maps>',`
-          #include <normal_fragment_maps>
-          bool pool=basin>.5&&pane>.5&&modelNorm.y>.95&&modelLocal.y<2.7;
-          ${pane?glazing:kind===8?luminaire:masonry}
-        `)
-        .replace('#include <lights_physical_fragment>',`
-          #include <lights_physical_fragment>
-          if(pool)material.specularColor=vec3(.02037);
-        `)
-        .replace('#include <opaque_fragment>',`
-          if(night>.01&&finishKind!=8.&&!pool)outgoingLight+=architectural(diffuseColor.rgb)*(pane>.5?night:1.);
-          if(pool&&basin>1.5)outgoingLight+=night*diffuseColor.rgb*vec3(.5,.62,.72);
-          #include <opaque_fragment>
-        `)
-    }
+    if(m.userData.landmarkFinish!==undefined)dress(m,palette,id)
   })
+}
+
+/** The material of one finish for the far landmarks, many sites to a mesh. */
+export function skylineMaterial(m:T.MeshStandardMaterial,palette:Palette){
+  dress(m,palette)
+  return m
+}
+
+function dress(m:T.MeshStandardMaterial,palette:Palette,id?:string){
+  const kind=m.userData.landmarkFinish as number,joined=id===undefined
+  const pane=kind===1?1:0
+  const key=pane?'glazing':kind===8?'lights':'masonry'
+  m.name=(joined?'Skyline · ':'Landmark · ')+key
+  m.customProgramCacheKey=()=>'landmark-'+(joined?'joined-':'standard-')+key
+  m.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{...palette.common(),facadeColor:{value:palette.textures.facadeColor},
+      pane:{value:pane},finishKind:{value:kind}},joined?{}:{scheme:{value:blockType(id)},basin:{value:basinOf(id)}})
+    shader.vertexShader=(pane?'attribute vec4 windowData; ':'')+(joined?'attribute vec4 site; flat varying vec2 siteKind;\n':'')+
+      'varying vec3 modelLocal; varying vec3 modelNorm; varying vec3 modelWorld; varying vec4 bay;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        modelLocal=position${joined?'-site.xyz':''};
+        ${joined?'siteKind=vec2(mod(site.w,32.),floor(site.w/32.));':''}
+        bay=${pane?'windowData':'vec4(0.)'};
+        modelNorm=normal;
+        modelWorld=(modelMatrix*vec4(position,1.)).xyz;
+      `)
+    shader.fragmentShader=(joined?joinedHeader:header)+shader.fragmentShader
+      .replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        bool pool=basin>.5&&pane>.5&&modelNorm.y>.95&&modelLocal.y<2.7;
+        ${pane?glazing:kind===8?luminaire:masonry}
+      `)
+      .replace('#include <lights_physical_fragment>',`
+        #include <lights_physical_fragment>
+        if(pool)material.specularColor=vec3(.02037);
+      `)
+      .replace('#include <opaque_fragment>',`
+        if(night>.01&&finishKind!=8.&&!pool)outgoingLight+=architectural(diffuseColor.rgb)*(pane>.5?night:1.);
+        if(pool&&basin>1.5)outgoingLight+=night*diffuseColor.rgb*vec3(.5,.62,.72);
+        #include <opaque_fragment>
+      `)
+  }
 }

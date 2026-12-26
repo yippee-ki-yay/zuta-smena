@@ -1,3 +1,4 @@
+import {lowGraphics} from '../render/low'
 import * as T from 'three'
 import {lampHeader} from '../lighting'
 import {Builder,add,mul,sub,unit,cross,type P} from '../mesh'
@@ -296,6 +297,7 @@ export class NoviGrove{
   /** Returns true for a plant close enough to deserve its contact shade. */
   put(t:Plant,d:number){
     const small=t.novi===HEDGE||t.novi===BUSH
+    if(lowGraphics.on)d*=4
     if(d>(small?low:far))return false
     const level=d<near?0:small||d<middle?1:2
     // A full batch hands its plants to the next plainer model.

@@ -218,6 +218,16 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   }
   geometry.computeBoundingSphere()
+  const mesh = new THREE.Mesh(geometry, finishMaterial(kind))
+  // The curtain walls are opaque glass. They also have to cast shadows or
+  // the upper balcony rings of the Waterfront tower appear on the ground.
+  // Paving, planting, stock and fruit would only add passes, not visible shade.
+  mesh.castShadow = detailed && !flat.has(kind)
+  mesh.receiveShadow = true
+  return { mesh, finish }
+}
+
+export function finishMaterial(kind: number) {
   // Keep the baked surface class separate from the Three material class.
   // All three kinds now share the same lighting model and reflection probes.
   const material = new THREE.MeshStandardMaterial({
@@ -226,13 +236,7 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
     metalness:kind===1?.074:0
   })
   material.userData.landmarkFinish=kind
-  const mesh = new THREE.Mesh(geometry, material)
-  // The curtain walls are opaque glass. They also have to cast shadows or
-  // the upper balcony rings of the Waterfront tower appear on the ground.
-  // Paving, planting, stock and fruit would only add passes, not visible shade.
-  mesh.castShadow = detailed && !flat.has(kind)
-  mesh.receiveShadow = true
-  return { mesh, finish }
+  return material
 }
 
 async function load(id: string, radius: number) {

@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import type {Fall} from './traffic/tumble'
 import * as THREE from 'three'
 import { binaryAsset } from './transport'
@@ -643,7 +644,7 @@ export class Fleet {
       if(!dim)continue
       const d=observer?(car.x-observer.x)**2+(car.z-observer.z)**2 : i*100
       // Rows of cars standing in the blok car parks pass on coarser models.
-      const scale=car.id<-1.99e9?.18:car.type===4?2.4:1
+      const scale=(car.id<-1.99e9?.18:car.type===4?2.4:1)*(lowGraphics.on?.16:1)
       const level=d<484*scale?0:d<4356*scale?1:2
       const mesh=this.batches[car.type*3+level].mesh
       if(mesh.count>=capacity) continue
@@ -681,6 +682,8 @@ export class Fleet {
       batch.update()
       const {mesh}=batch
       mesh.visible=mesh.count>0
+      // The dark patch under each car has to do.
+      mesh.castShadow=!lowGraphics.on
       if(!mesh.visible)continue
       upload(mesh.instanceMatrix,mesh.count)
       upload(mesh.instanceColor!,mesh.count)

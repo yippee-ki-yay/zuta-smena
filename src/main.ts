@@ -96,6 +96,7 @@ async function run(){
   ])
   progress(.39,'Preparing the taxi…')
   if(prefs.quality!==1)view.setQuality(prefs.quality)
+  if(prefs.quality<0)car.lighten(true)
   const city=new City(view.scene,roads,palette)
   const grove=new Grove(palette)
   const props=new StreetLife(city)
@@ -256,21 +257,25 @@ async function run(){
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
-      if(key==='quality'){prefs.graphicsPicked=true;view.setQuality(prefs.quality)}
+      if(key==='quality'){prefs.graphicsPicked=true;view.setQuality(prefs.quality);car.lighten(prefs.quality<0);city.replan()}
       persist(prefs)
     }
     syncSettings()
   }
-  // A game that crawls asks once whether to go down to Economy. It never does so on its own.
+  // A game that crawls asks once whether to go down to Low. It never does so on its own.
   const slowPlay=new SlowPlay()
-  const graphicsOffer=new GraphicsOffer(hud.root,economy=>{
-    if(economy)edit('quality',0)
+  const graphicsOffer=new GraphicsOffer(hud.root,yes=>{
+    prefs.lowAsked=true
+    if(yes)edit('quality',-1)
     else{prefs.graphicsPicked=true;persist(prefs)}
     offerGraphics()
     canvas.focus({preventScroll:true})
-    hud.notify(economy?'Economy graphics on · Change it in Settings':'Graphics stay as they are · Change it in Settings',3000)
+    hud.notify(yes?'Low graphics on · Change it in Settings':'Graphics stay as they are · Change it in Settings',3000)
   })
-  function offerGraphics(){graphicsOffer.show(slowPlay.offer&&!prefs.graphicsPicked&&prefs.quality>0,prefs.quality)}
+  // Someone who picked Balanced or High keeps it unasked. Economy was picked to get rid of the crawl, so there Low is news.
+  function offerGraphics(){
+    graphicsOffer.show(slowPlay.offer&&!prefs.lowAsked&&(prefs.quality===0||prefs.quality>0&&!prefs.graphicsPicked),prefs.quality)
+  }
   const controlsInUse=():Controls=>input.onPad?'pad':matchMedia('(pointer:coarse)').matches?'touch':'keys'
   function greet(){
     const career:Career={rides:shift.rides,dinars:shift.dinars,car:carOf(shift.car)?.name??'',busy:onShift&&taxi.active}

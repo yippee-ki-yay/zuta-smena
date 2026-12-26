@@ -42,8 +42,8 @@ async function check(label,want={}){
     const saved=JSON.parse(localStorage.getItem('bg45.settings')||'{}')
     return {
       paused:!menu.root.hidden,cabin:v.inCabin,orbit:v.orbit,time:v.time,auto:v.automaticLights,
-      lights:v.lights,beams:v.headlights.map(h=>h.intensity>0),lit:car.head.emissiveIntensity>1,
-      quality:v.quality,profile:p.quality,pref:prefs.quality,savedQuality:saved.quality,
+      lights:v.lights,beams:v.headlights.map(h=>h.intensity>0),lit:car.root.getObjectByName('Headlamps').material.emissiveIntensity>1,
+      quality:v.sun.shadow.camera.right<79?-1:v.quality,profile:p.quality,pref:prefs.quality,savedQuality:saved.quality,
       beamMaps:v.headlights.map(h=>[h.shadow.intensity>0,h.shadow.map?.width||0]),
       reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
       blur:p.motionBlur,prefBlur:prefs.motionBlur,savedBlur:saved.motionBlur,shutter,cuts,
@@ -59,7 +59,7 @@ async function check(label,want={}){
   assert.deepEqual(s.beams,[s.lights,s.lights],label+' headlights')
   assert.equal(s.lit,s.lights,label+' lamp material')
   assert.equal(s.quality,s.pref,label+' quality preference')
-  assert.equal(s.profile,s.quality,label+' render profile')
+  assert.equal(s.profile,Math.max(0,s.quality),label+' render profile')
   assert.equal(s.prefBlur,s.blur,label+' blur preference')
   assert.equal(s.aspect,s.size[0]/s.size[1],label+' camera aspect')
   assert.ok(s.canvas.every(n=>n>0),label+' drawing buffer')
@@ -70,8 +70,9 @@ async function check(label,want={}){
 }
 async function quality(paused){
   let cuts=await page.evaluate(()=>game.view.pipeline.stats.cuts)
-  for(const q of [0,2,1]){
-    const button=page.locator(`#qualityChoices [data-index="${q}"]`)
+  // Low is the first button and -1 in the settings.
+  for(const q of [0,-1,2,1]){
+    const button=page.locator(`#qualityChoices [data-index="${q+1}"]`)
     // The menu is hidden during a live drive. Dispatch its ordinary handler
     // without opening the menu or touching renderer state directly.
     if(paused)await button.click()
@@ -81,10 +82,10 @@ async function quality(paused){
     assert.ok(s.cuts>cuts,'Changing quality should invalidate temporal history')
     for(const [shadow,width] of s.beamMaps){
       assert.equal(shadow,q>0)
-      assert.equal(width,[0,640,1024][q])
+      assert.equal(width,[0,640,1024][Math.max(0,q)])
     }
     cuts=s.cuts
-    assert.deepEqual(s.canvas,s.size.map(n=>Math.floor(n*[.76,1,1.18][q])))
+    assert.deepEqual(s.canvas,s.size.map(n=>Math.floor(n*(q<0?.62:[.76,1,1.18][q]))))
   }
 }
 async function photo(canvas){

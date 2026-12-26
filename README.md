@@ -270,11 +270,14 @@ As you drive, the map workers group dense buildings into smaller areas within ea
 
 | Setting | What changes |
 | --- | --- |
+| Low | For computers on which even Economy crawls. Under half the pixels, a shorter view, shadows only near the taxi, simpler people, cars, trees and hands, no contact shading and empty mirrors. |
 | Economy | Lower display resolution, 1024 px directional shadows, lighter contact shading and sky reflections. Skips live street probes, headlight shadows and planar reflections. |
 | Balanced · default | 2048 px shadows, shadowed low beams, a local street cubemap and projected wet-road or river reflections. |
 | High | Up to 3.84 million output pixels, 3072 px directional shadows, 1024 px headlamp shadows, denser contact sampling and sharper reflections. |
 
-Changing Graphics reuses compiled lighting programs. Economy releases both headlight shadow buffers. The renderer measures sustained frame times and can scale the 3D buffers while keeping the interface and driving controls at their standard resolution. The resolution gradually recovers when the load drops. If the game still runs under 15 frames a second for 20 seconds of driving in a row, it asks whether to switch to Economy. It never switches by itself, and it does not ask a driver who has already chosen a setting. The phone and instrument displays are protected from shutter blur. The cabin and chase view share the same lighting and exposure.
+Changing Graphics reuses compiled lighting programs. Economy releases both headlight shadow buffers. The renderer measures sustained frame times and can scale the 3D buffers while keeping the interface and driving controls at their standard resolution. The resolution gradually recovers when the load drops. If the game still runs under 15 frames a second for 20 seconds of driving in a row, it asks once whether to switch to Low. It never switches by itself, and it does not ask a driver who picked Balanced or High.
+
+Landmarks farther than the detailed models are joined into parts of 768 m, one mesh for each finish (`src/landmarks/skyline.ts`). A view down a long street takes two to three times fewer draws than with every site drawn by itself. A site steps out of its part while its detailed model is up. The phone and instrument displays are protected from shutter blur. The cabin and chase view share the same lighting and exposure.
 
 The renderer filters HDR skies for ambient light and glossy reflections. Night uses a moonlit treatment of the cloud panorama. Normal, roughness and cavity data describe materials from street level to the Yugo’s instruments, skin and clothes. A local cubemap samples the surrounding city. A planar pass handles wet streets and water. Belgrade’s slopes, the number of light sources, and the refresh rate make those reflections approximate. Contact shadows combine shadow maps with short screen-space rays and depth-based occlusion. The final image uses atmospheric scattering, temporal reprojection, bloom, per-pixel velocity blur and an ACES filmic display transform. The game does not require ray-tracing hardware.
 

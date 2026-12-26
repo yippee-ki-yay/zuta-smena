@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import {binaryAsset} from './transport'
@@ -109,6 +110,7 @@ export class View {
   private ready=false
   private previousFov=0
   resolution=1
+  /** Economy, balanced or high. Low graphics are economy with `lowGraphics` on. */
   quality=1
   constructor(public palette:Palette,canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
@@ -149,7 +151,7 @@ export class View {
   resize(){
     this.pipeline.budget.reset(this.quality)
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
-    const limit=[handheld?820000:1140000,2290000,3840000][this.quality]
+    const limit=lowGraphics.on?640000:[handheld?820000:1140000,2290000,3840000][this.quality]
     const ratio=Math.min(devicePixelRatio*this.resolution,
       Math.sqrt(limit/(w*h)),[1460,2120,2760][this.quality]/Math.max(w,h))
     this.renderer.setDrawingBufferSize(w,h,Math.max(ratio,1/Math.min(w,h)))
@@ -236,10 +238,14 @@ export class View {
     this.sky.overcast(cover)
     if(this.pipeline.hdr)this.scene.environment=this.sky.environment(this.renderer)
   }
-  setQuality(q:number){
+  setQuality(choice:number){
     this.pipeline.reset(true)
-    this.quality=q
-    const size=[1024,2048,3072][q]
+    lowGraphics.on=choice<0
+    const q=this.quality=Math.max(0,choice)
+    // Shadows on the street around the taxi only, as sharp as on Economy.
+    const size=lowGraphics.on?512:[1024,2048,3072][q],reach=this.shadowReach
+    Object.assign(this.sun.shadow.camera,{left:-reach,right:reach,bottom:-reach,top:reach})
+    this.sun.shadow.camera.updateProjectionMatrix()
     this.sun.shadow.mapSize.set(size,size)
     for(const light of this.headlights){
       // Keep the two spot slots constant across all profiles. Removing
@@ -255,8 +261,9 @@ export class View {
       light.shadow.map=null
     }
     this.sun.shadow.map?.dispose();this.sun.shadow.map=null
-    this.resolution=[.76,1,1.18][q];this.resize()
+    this.resolution=lowGraphics.on?.62:[.76,1,1.18][q];this.resize()
   }
+  private get shadowReach(){return lowGraphics.on?40:79}
   shake(n:number){
     this.pendingImpact=Math.min(1,this.pendingImpact+n)
   }
@@ -457,8 +464,8 @@ export class View {
     const forwardX=Math.sin(s.heading),forwardZ=-Math.cos(s.heading)
     // Snap perpendicular to sunlight in shadow texels, not in world axes.
     // This keeps roof lines and branch shadows still as the driver creeps.
-    const centre=this.centre.set(s.x+forwardX*23,s.y,s.z+forwardZ*23)
-    const texel=158/this.sun.shadow.mapSize.x
+    const ahead=lowGraphics.on?16:23,centre=this.centre.set(s.x+forwardX*ahead,s.y,s.z+forwardZ*ahead)
+    const texel=2*this.shadowReach/this.sun.shadow.mapSize.x
     for(const axis of [this.shadowSide,this.shadowUp]){
       const d=centre.dot(axis)
       centre.addScaledVector(axis,Math.round(d/texel)*texel-d)

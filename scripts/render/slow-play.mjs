@@ -1,4 +1,4 @@
-// Slow the page down on purpose and check that Economy is offered, never chosen, by the game.
+// Slow the page down on purpose and check that Low is offered, never chosen, by the game.
 import {chromium} from 'playwright-core'
 import {mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ const page=await browser.newPage({viewport:{width:1280,height:800}})
 const errors=[]
 page.on('pageerror',e=>errors.push(String(e)))
 await page.addInitScript(()=>{if(!localStorage.getItem('bg45.settings'))localStorage.setItem('bg45.settings',JSON.stringify({muted:true}))})
-const state=()=>page.evaluate(()=>({offer:game.slowPlay.offer,slow:game.slowPlay.slow,scale:game.view.pipeline.budget.scale,quality:game.view.quality,
+const state=()=>page.evaluate(()=>({offer:game.slowPlay.offer,slow:game.slowPlay.slow,scale:game.view.pipeline.budget.scale,quality:game.prefs.quality,low:game.view.sun.shadow.camera.right<79,asked:game.prefs.lowAsked,
   picked:game.prefs.graphicsPicked,saved:JSON.parse(localStorage.getItem('bg45.settings')),shown:!!document.querySelector('#graphicsOffer button')}))
 try{
   await page.goto(url)
@@ -43,8 +43,8 @@ try{
   await page.waitForTimeout(700)
   s=await state()
   console.log(keep?'kept':'accepted',s)
-  assert.equal(s.quality,keep?1:0);assert.equal(s.saved.quality,keep?1:0)
-  assert.ok(s.picked&&s.saved.graphicsPicked&&!s.shown)
+  assert.equal(s.quality,keep?1:-1);assert.equal(s.saved.quality,keep?1:-1);assert.equal(s.low,!keep)
+  assert.ok(s.picked&&s.saved.graphicsPicked&&s.saved.lowAsked&&!s.shown)
   await page.screenshot({path:out+'/after.png'})
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

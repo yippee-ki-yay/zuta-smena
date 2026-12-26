@@ -7,7 +7,7 @@ const run=(play:SlowPlay,seconds:number,fps:number,lowest=true)=>{
 }
 const warm=()=>{const play=new SlowPlay();run(play,31,60,false);return play}
 
-test('a game that crawls is offered Economy only after 20 seconds in a row',()=>{
+test('a game that crawls is offered Low only after 20 seconds in a row',()=>{
   const play=warm()
   run(play,17,5)
   assert.equal(play.offer,false)

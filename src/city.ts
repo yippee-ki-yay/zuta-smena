@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import * as T from 'three'
 import type {Lamp} from './lighting'
 import {ApartmentLayer} from './apartment-layer'
@@ -76,10 +77,10 @@ export class Block{
     for(const mesh of this.ornaments){
       const box=mesh.geometry.boundingBox
       const range=box?Math.hypot(Math.max(0,box.min.x-x,x-box.max.x),Math.max(0,box.min.z-z,z-box.max.z)):d
-      mesh.visible=range<310
-      mesh.castShadow=range<140
+      mesh.visible=range<(lowGraphics.on?170:310)
+      mesh.castShadow=range<(lowGraphics.on?60:140)
     }
-    for(const mesh of this.shell)mesh.castShadow=d<180
+    for(const mesh of this.shell)mesh.castShadow=d<(lowGraphics.on?60:180)
     this.pavement.update(d)
   }
   sample(x:number,z:number){return this.samples[Math.floor(z-this.oz)*512+Math.floor(x-this.ox)]}
@@ -110,7 +111,9 @@ export class City{
   private refresh=true
   private horizon=new Map<string,T.Object3D>()
   private terrain:Horizon
-  radius=handheld?360:560
+  private get radius(){return handheld||lowGraphics.on?360:560}
+  /** Look again at what is in range, after a change of graphics. */
+  replan(){this.refresh=true}
   constructor(public scene:T.Scene,public roads:Roads,public palette:Palette){
     for(let i=0;i<Math.min(handheld?2:3,Math.max(1,navigator.hardwareConcurrency-2));i++){
       const w=new Worker(new URL('./tile.worker.ts',import.meta.url),{type:'module'})
@@ -208,7 +211,7 @@ export class City{
       if(d>this.radius+195){b.dispose();this.tiles.delete(k)}
       else b.update(d,x,z)
     }
-    for(const [key,b] of this.horizon)b.visible=!this.tiles.has(key)&&distanceToTile(b.userData.tx,b.userData.tz,x,z)<2400
+    for(const [key,b] of this.horizon)b.visible=!this.tiles.has(key)&&distanceToTile(b.userData.tx,b.userData.tz,x,z)<(lowGraphics.on?1500:2400)
     this.lastX=x;this.lastZ=z
     this.models.plan(x,z)
     this.terrain.update(x,z)

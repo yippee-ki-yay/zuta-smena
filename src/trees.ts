@@ -1,3 +1,4 @@
+import {lowGraphics} from './render/low'
 import * as T from 'three'
 import {groundPlants,pit,soil} from './tree-beds'
 import {plantCity} from './city-trees/plant'
@@ -37,6 +38,7 @@ export class Grove{
   private x=Infinity
   private z=Infinity
   private n=-1
+  private low=false
   private body=new T.Object3D()
   private shade=rootContact()
   private beds:Record<Bed,T.InstancedMesh>
@@ -51,7 +53,8 @@ export class Grove{
     this.root.add(this.shade,...Object.values(this.beds),this.plants.root)
   }
   update(city:City,x:number,z:number){
-    if(Math.abs(this.x-x)+Math.abs(this.z-z)<6&&this.n===city.tiles.size)return
+    if(Math.abs(this.x-x)+Math.abs(this.z-z)<6&&this.n===city.tiles.size&&this.low===lowGraphics.on)return
+    this.low=lowGraphics.on
     this.x=x;this.z=z;this.n=city.tiles.size
     this.plants.clear()
     this.shade.count=0

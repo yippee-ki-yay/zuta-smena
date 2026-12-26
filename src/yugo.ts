@@ -1,3 +1,4 @@
+import {lighten, whole} from './render/low'
 import * as THREE from 'three'
 import {binaryAsset} from './transport'
 import {Exhaust} from './driver/exhaust'
@@ -149,6 +150,8 @@ function cutLip(part: Part): Part {
 }
 
 const doorParts = ['DoorLacquer','DoorCabin','DoorChrome','DoorRubber','DoorGlass','DoorMirrors']
+/** What the mirrors show in Low graphics. */
+const dull = new THREE.Scene()
 const unshaded = ['Seatcloth','Glass','Cabin','DoorGlass','DoorCabin','Steering','Speed','Tach','Dials','Mirrors','Lens','Ambient']
 
 /** One car around the driver: its model, the shaders on it and the parts fitted to it. */
@@ -396,6 +399,13 @@ export class Yugo {
   }
 
   get shape() { return this.body.shape }
+  private light = false
+  /** Low graphics: fewer triangles in the cabin and the driver, and nothing in the mirrors but the sky. */
+  lighten(on: boolean) {
+    this.light = on
+    this.rearView.updated = -Infinity
+    lighten(this.root, on)
+  }
   get switches() { return this.body.switches }
   private outfit() {
     const car = this, { body } = this
@@ -426,6 +436,7 @@ export class Yugo {
     this.arms.refit(this.part('Gearstick'), this.part('Tuning'), this.part('Volume'), this.switches, gearsOf(shape.id))
     this.kit = this.outfit()
     this.root.add(model)
+    if (this.light) lighten(model, true)
     old.root.removeFromParent()
     // Keep the old shaders until the new body has been drawn with them.
     setTimeout(() => { kit.dispose(); old.dispose() }, 1200)
@@ -584,7 +595,7 @@ export class Yugo {
       }
       if (dirty) {
         out.needsUpdate = true
-        geo.computeVertexNormals()
+        whole(geo,()=>geo.computeVertexNormals())
         geo.computeBoundingSphere()
       }
     }
@@ -642,9 +653,17 @@ export class Yugo {
       this.rearView.target.texture.type=THREE.UnsignedByteType
     }
     const now = performance.now()
-    if (now - this.rearView.updated < (occupied?108:1000/12)) return false
+    if (now - this.rearView.updated < (this.light?1000:occupied?108:1000/12)) return false
     const { camera, target } = this.rearView
     this.rearView.updated = now
+    if (this.light) {
+      const before = renderer.getRenderTarget()
+      dull.background = (scene.fog as THREE.FogExp2).color
+      renderer.setRenderTarget(target)
+      renderer.render(dull, camera)
+      renderer.setRenderTarget(before)
+      return false
+    }
     camera.position.set(0,1.12,this.shape.stern-.18)
     this.root.localToWorld(camera.position)
     this.root.getWorldQuaternion(camera.quaternion)
