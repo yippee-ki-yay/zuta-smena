@@ -275,6 +275,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.20.3 gives riders about 10% more time. That covers ordinary, rush and story rides and those with an added stop. Mila's opening ride goes from 58 to 64 seconds. The time to reach a waiting rider is unchanged.
+
 Version 0.20.2 tidies up the road paint and the bridges. Lane lines no longer double up or break off at bridges, slip roads and merges, and zebras, stop lines and turn arrows keep clear of each other. The bridge junction by Ada is one level surface with no railings in the middle of it, and the railing round the ovals at the Arena is closed. Motorway guardrails end cleanly at slip roads, and asphalt no longer shows through the grass on most banks.
 
 Version 0.20.1 repairs the roads. Lane lines run on through every street without jumps, kerbs ease over where a street changes width, and nothing stands in the lanes any more: no houses, and no loose kerbs where a bridge meets the street. Bridge ends are smooth, railings show from further off, and oncoming traffic no longer locks up as often where the two halves of a street join.
@@ -326,7 +328,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.20.2 npm run build:patch
+PCH_VERSION=0.20.3 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
