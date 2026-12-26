@@ -6,16 +6,18 @@ export type Section=(d:number,r:number,h:number)=>P
 
 // A mitre through the node, rather than two unrelated rectangles, keeps the
 // kerb, parapet and tunnel face joined even on curved interchange ramps.
+// Where a side street joins, the deck goes on into the one of its own width.
 function normal(s:Segment,n:RoadNode){
-  let x=-s.dz,z=s.dx,score=.72
+  let x=-s.dz,z=s.dx,score=-1
   for(const q of n.links){
     if(q===s||!q.elevated)continue
     const f=(q.a===n)===(s.a===n)?-1:1
     const dot=(s.dx*q.dx+s.dz*q.dz)*f
-    if(dot>score){
+    const fit=dot-Math.abs(q.road.width-s.road.width)*.02
+    if(dot>.72&&fit>score){
       x=(-s.dz-q.dz*f)/(1+dot)
       z=(s.dx+q.dx*f)/(1+dot)
-      score=dot
+      score=fit
     }
   }
   return [x,z]

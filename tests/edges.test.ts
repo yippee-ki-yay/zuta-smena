@@ -56,3 +56,21 @@ test('asphalt sinks below every verge that covers it, up to the sides of its squ
   const half=covered(0,0,2,[[0,0,315,0,315,320,0,320]],0,0)
   assert.ok(half(14,8));assert.ok(!half(16,8))
 })
+test('the railing round both ovals at the Arena has no gap a car fits through',()=>{
+  const b=new Builder(),walls:{road:string;p:number[];q:number[]}[]=[]
+  const near=(x:number,z:number)=>x>-3365&&x<-2900&&z>-435&&z<-85
+  for(const r of roads.roads)if(!r.tunnel)for(const s of r.segments)if(s.elevated&&near(s.a.x,s.a.z))
+    level(s,roads,b,b,b,b,w=>{if(w.kind==='wall'&&String(w.id).startsWith('deck'))walls.push({road:String(w.id),p:[w.x1,w.z1],q:[w.x2,w.z2]})})
+  const reach=([x,z]:number[],w:typeof walls[0])=>{
+    const u=w.q[0]-w.p[0],v=w.q[1]-w.p[1],t=Math.max(0,Math.min(1,((x-w.p[0])*u+(z-w.p[1])*v)/(u*u+v*v||1)))
+    return Math.hypot(w.p[0]+u*t-x,w.p[1]+v*t-z)
+  }
+  // The corners on the outside, where the slip roads join the ovals.
+  for(const [x,z] of [[-3013,-120],[-3014,-130],[-2964,-207],[-2961,-100],[-2918,-190],[-2950,-210],[-2915,-176],[-3289,-313],[-3292,-420],[-3280,-423],[-3247,-405],[-3245,-390],[-3342,-332],[-3345,-345]]){
+    const ends=walls.flatMap(w=>[w.p,w.q].filter(p=>Math.hypot(p[0]-x,p[1]-z)<4).map(p=>[w,p] as const))
+    for(const [w,p] of ends){
+      const gap=Math.min(...walls.filter(o=>o!==w).map(o=>reach(p,o)))
+      assert.ok(gap<.7,`${w.road} ends ${gap.toFixed(2)} m from the next rail at ${p.map(n=>n.toFixed(1))}`)
+    }
+  }
+})

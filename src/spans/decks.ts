@@ -134,17 +134,19 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
   if(!near.length&&!s.flare)return [{d:0,e:s.length,u:w,v:w,open:false}]
   const n=Math.max(1,Math.ceil(s.length/1.5)),list:Edge[]=[]
   const [ox,,oz]=p(0,0,0),[kx,,kz]=p(0,k,0),nx=kx-ox,nz=kz-oz
+  // A lane that widens into the street it leaves can swing over that one.
+  const parents=s.flare?[...new Set([...s.a.links,...s.b.links])].filter(q=>q.road!==s.road&&q.elevated&&follows(s,q)):[]
   const local=(d:number)=>{
     // Clear width beyond the edge of the carriageway, and whether another
     // carriageway continues it.
     const base=flareAt(s,d),full=base+w
     const pocket=pocketAt(s,k,d)
     if(pocket)return {clear:base+pocket,open:true}
-    let clear=full,open=false,fill=.12
-    for(let off=.12;;off=Math.min(full,off+.3)){
+    let clear=full,open=false,fill=base+.12
+    for(let off=base+.12;;off=Math.min(full,off+.3)){
       const [x,y,z]=p(d,k*(half+off),0)
       for(const q of near){
-        const t=closestT(q,x,z),gap=Math.sqrt(d2Seg(q,x,z,t))-q.road.width/2
+        const t=closestT(q,x,z),gap=Math.sqrt(d2Seg(q,x,z,t))-q.road.width/2-flareAt(q,t*q.length)
         if(gap>4)continue
         // A deck that starts or ends short of this point is not beside it.
         const run=(x-q.a.x)*q.dx+(z-q.a.z)*q.dz
@@ -158,9 +160,9 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
           if(same&&off<base+1){open=true;fill=Math.max(fill,off+.15)}
           clear=Math.min(clear,Math.max(0,off-.3))
         }else if(!outward)continue
-        else if(off<.5&&off+gap<contact(s)+contact(q)&&same&&q.elevated&&s.road.one&&q.road.one&&dot>.8){
+        else if(off<base+.5&&off-base+gap<contact(s)+contact(q)&&same&&q.elevated&&s.road.one&&q.road.one&&dot>.8){
           // Lanes of one direction that fork or merge: pave the narrow gap.
-          open=true;fill=Math.max(fill,Math.min(contact(s),(off+gap)/2+.2))
+          open=true;fill=Math.max(fill,Math.min(base+contact(s),(off+base+gap)/2+.2))
         }else if(gap<w&&q.elevated&&same&&Math.abs(dot)>.9){
           // Two shoulders share the reserve between parallel decks.
           clear=Math.min(clear,Math.max(.24,(off+gap)/2))
@@ -168,17 +170,45 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
       }
       if(off>=full||open)break
     }
+    if(!open&&parents.length){
+      const [x,,z]=p(d,k*(half+base+.41),0)
+      if(parents.some(q=>{
+        const run=(x-q.a.x)*q.dx+(z-q.a.z)*q.dz
+        return run>0&&run<q.length&&d2Seg(q,x,z)<(q.road.width/2-.1)**2
+      })){open=true;fill=base+.12}
+    }
     return {clear:open?fill:Math.min(full,Math.max(.24,clear)),open}
   }
   let last=local(0)
   for(let i=0;i<n;i++){
     const d=s.length*i/n,e=s.length*(i+1)/n,next=local(e)
-    const edge={d,e,u:last.clear,v:next.clear,open:last.open||next.open}
-    const prev=list.at(-1)
-    // Straight runs stay in one piece.
-    if(prev&&prev.open===edge.open&&Math.abs((prev.v-prev.u)/(prev.e-prev.d)-(edge.v-edge.u)/(e-d))<1e-3)Object.assign(prev,{e,v:edge.v})
-    else list.push(edge)
+    const add=(edge:Edge)=>{
+      const prev=list.at(-1)
+      // Straight runs stay in one piece.
+      if(prev&&prev.open===edge.open&&Math.abs((prev.v-prev.u)/(prev.e-prev.d)-(edge.v-edge.u)/(edge.e-edge.d))<1e-3)Object.assign(prev,{e:edge.e,v:edge.v})
+      else list.push(edge)
+    }
+    if(last.open===next.open)add({d,e,u:last.clear,v:next.clear,open:last.open})
+    else{
+      // The rail runs right up to where the other lanes begin.
+      let a=d,b=e,from=last,to=next
+      while(b-a>.1){
+        const m=(a+b)/2,mid=local(m)
+        if(mid.open===last.open){a=m;from=mid}else{b=m;to=mid}
+      }
+      const at=last.open?b:a,rest=last.open?to:from
+      if(at-d>.02)add({d,e:at,u:last.clear,v:last.open?from.clear:rest.clear,open:last.open})
+      if(e-at>.02)add({d:at,e,u:last.open?rest.clear:to.clear,v:next.clear,open:next.open})
+    }
     last=next
+  }
+  // Nothing stands on a sliver between two openings, nor on the last bit of a
+  // lane that widens into another.
+  const open=(i:number)=>i<0||i>=list.length?!!s.flare:list[i].open
+  for(let i=0;i<list.length&&list.length>1;i++)if(!list[i].open&&list[i].e-list[i].d<1.5&&open(i-1)&&open(i+1)){
+    // The slab reaches as far as wheels do, over the slit between the decks.
+    const q=list[i],reach=flareAt(s,(q.d+q.e)/2)+contact(s)
+    q.open=true;q.u=Math.max(q.u,reach);q.v=Math.max(q.v,reach)
   }
   return list
 }
