@@ -12,11 +12,16 @@ import {closestT,mix,type Road,type RoadNode,type Roads,type Segment,type XZ} fr
 
 /** Lines moved at one end of a way: by how much each, over what length. */
 interface Shift {atStart:boolean;by:number[];length:number;done:number;even:boolean}
+/** Lanes of a one-way half kept off those that come the other way: how far each
+ * lane is moved over, every few metres from the node where the halves meet. */
+interface Aside {atStart:boolean;by:number[][];done:number}
 interface Join {road:Road;/** Drawn in the opposite direction. */ flip:boolean}
 type Span=[from:number,to:number]
 export interface Course {
   start?:Join; end?:Join
   shifts:Shift[]
+  /** For traffic alone. The paint has its own way of giving out where halves overlap. */
+  asides:Aside[]
   /** Where junctions and crossings interrupt every line. */
   gaps:Span[]
   /** Where a side street joins and a solid line turns into a broken one. */
@@ -24,6 +29,14 @@ export interface Course {
   /** Position along the whole street, so that dashes keep their rhythm. */
   phase:number; dir:1|-1; street:number
 }
+/** From the middle of a street to the middle of the nearest car. */
+const BERTH=1.4
+/** What two cars need to pass each other. */
+const ROOM=2.7
+/** Between the middles of two cars side by side. */
+const SIDE=2.3
+/** How far the halves are followed, and how closely. */
+const REACH=80,STEP=4
 const LINKS=new Set([5,7,9,11,13])
 /** A slip road gives way to the streets it joins. */
 const rank=(r:Road)=>(LINKS.has(r.idx)?r.idx-2.5:r.idx)+r.lanes*.01
@@ -123,7 +136,7 @@ export class Lanes {
     const listed=new Set<Road>()
     while(road&&!listed.has(road)){
       listed.add(road);chain.push([road,dir])
-      this.courses.set(road,{start:this.join(road,true),end:this.join(road,false),shifts:[],gaps:[],open:[],
+      this.courses.set(road,{start:this.join(road,true),end:this.join(road,false),shifts:[],asides:[],gaps:[],open:[],
         phase:dir?at:at+road.length,dir:dir?1:-1,street:head.id})
       at+=road.length
       const j:Join|undefined=this.join(road,!dir)
@@ -131,7 +144,7 @@ export class Lanes {
       road=j?.road
     }
     for(const [q] of chain)this.interrupt(q)
-    for(const [q] of chain)for(const atStart of [true,false])this.settle(q,atStart)
+    for(const [q] of chain)for(const atStart of [true,false]){this.settle(q,atStart);this.keepOff(q,atStart)}
     return this.courses.get(r)!
   }
   private interrupt(r:Road){
@@ -239,7 +252,7 @@ export class Lanes {
     return k<-.8?more:0
   }
   /** One of two ways into which a wider street parts: keep to its own half. */
-  part(r:Road,atStart:boolean):{by:number[];length:number;/** Half the width of the street that parts. */half:number;right:boolean}|undefined{
+  part(r:Road,atStart:boolean):{by:number[];length:number;/** Half the width of the street that parts. */half:number;right:boolean;/** The other half, if it comes the other way. */opposed?:Road;/** The middle of the street that parts, and how far our lanes are from halfway to its own. */edge:number;aims:number[]}|undefined{
     if(!r.one||r.bits&8)return
     const n=nodeAt(r,atStart),s=segAt(r,atStart)
     for(const w of n.links){
@@ -263,8 +276,83 @@ export class Lanes {
         const p=this.at(r,atStart?d:r.length-d,0),e=(p.x-n.x)*rx+(p.z-n.z)*rz
         if(Math.sign(need)*e>=Math.abs(need)){length=d;break}
       }
-      return {by,half:W.width/2,right:need>0,length:Math.max(6,length||Math.min(40,Math.abs(need)*10))}
+      // Halfway to the lane that carries it on.
+      const there=W.one?r.lanes:flip?W.lanes-W.forward:W.forward,wide=W.width/W.lanes
+      const aims=Array.from({length:r.lanes},(_,i)=>
+        (W.width/2-(Math.min(r.lanes-1-i,there-1)+.5)*wide-base(r,i+.5))/2)
+      return {by,aims,edge,half:W.width/2,right:need>0,opposed:W.one?undefined:other.road,length:Math.max(6,length||Math.min(40,Math.abs(need)*10))}
     }
+  }
+  /** A way and those that carry it on, with the distance to the start of each. */
+  private onward(r:Road,atStart:boolean,same:boolean){
+    const run:[Road,number][]=[]
+    let road=r,done=0
+    for(;;){
+      run.push([road,done]);done+=road.length
+      const far=this.join(road,!atStart)
+      if(done>=REACH||!far||far.flip||run.some(q=>q[0]===far.road))break
+      if(same&&(far.road.lanes!==r.lanes||Math.abs(far.road.width-r.width)>.05))break
+      road=far.road
+    }
+    return run
+  }
+  private keepOff(r:Road,atStart:boolean){
+    const p=this.part(r,atStart)
+    if(!p?.opposed)return
+    const there=first(p.opposed).a===nodeAt(r,atStart)
+    const ours=this.onward(r,atStart,true),theirs=this.onward(p.opposed,there,false)
+    const spot=(run:[Road,number][],atStart:boolean,d:number)=>{
+      const [q,done]=run.filter(q=>q[1]<=d).at(-1)!,at=atStart?d-done:q.length-d+done
+      return d-done>q.length?undefined:{q,at,p:this.at(q,at,0)}
+    }
+    const w=r.width/r.lanes,easing=Math.max(8,Math.abs(p.edge)*12),opening=segAt(r,atStart).length
+    const by:number[][]=Array.from({length:r.lanes},()=>[])
+    let widest=0
+    for(let d=0;d<=REACH;d+=STEP){
+      const a=spot(ours,atStart,d),b=spot(theirs,there,d)
+      if(!a||!b)break
+      const s=a.q.segments.find(s=>s.along+s.length>=a.at)??last(a.q)
+      // Halfway between the halves, the line that neither side may cross. It
+      // starts from the middle of the street, which need not be on its axis.
+      const between=((b.p.x-a.p.x)*s.dz-(b.p.z-a.p.z)*s.dx)/2
+      // Some halves cross over on the map. Others soon run together again,
+      // which is for the node at that end to settle.
+      if(d&&d<=8&&between<0)return
+      if(between<widest-.15){
+        for(const f of [.6,.25])for(const o of by)o.push(o[o.length-1]*f)
+        break
+      }
+      widest=Math.max(widest,between)
+      const line=p.edge*Math.max(0,1-d/easing)-between,room=mix(BERTH,ROOM/2,Math.min(1,d/12))
+      const inner=line+room-base(r,.5)
+      if(inner<=0&&d>opening)break
+      by.forEach((o,i)=>o.push(Math.max(0,inner-i*(w-SIDE),p.aims[i]*(1-d/opening))))
+    }
+    if(by[0].every((o,k)=>Math.abs(o-Math.max(0,p.aims[0]*(1-k*STEP/opening)))<.05))return
+    for(const [q,done] of ours)if(done<by[0].length*STEP)this.of(q).asides.push({atStart,by,done})
+  }
+  /** How far a lane is moved over to stay clear of the lanes that come the
+   * other way, where the two halves of a street run together. */
+  aside(r:Road,i:number,d:number){
+    let o=0
+    for(const s of this.of(r).asides){
+      const t=((s.atStart?d:r.length-d)+s.done)/STEP,k=Math.floor(t),by=s.by[i]
+      if(k<by.length)o+=mix(by[k],by[k+1]??0,t-k)
+    }
+    return o
+  }
+  /** Where along the way those moves change. */
+  bends(r:Road,i:number){
+    const out:number[]=[]
+    for(const s of this.of(r).asides){
+      const by=s.by[i]
+      for(let k=1;k<=by.length;k++){
+        if(Math.abs((by[k-1]??0)-2*(by[k]??0)+(by[k+1]??0))<.02)continue
+        const d=k*STEP-s.done
+        if(d>0&&d<r.length)out.push(s.atStart?d:r.length-d)
+      }
+    }
+    return out
   }
   /** Where line k runs at a distance along the way. */
   offset(r:Road,k:number,d:number){

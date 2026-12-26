@@ -7,6 +7,7 @@ import {jgsParking} from './landmarks/jgs.sites'
 import {jgwParking} from './landmarks/jgw.sites'
 import {dorcolParking} from './landmarks/dorcol.sites'
 import {widened} from './kerbs'
+import {lanesOf} from './lanes'
 import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
 import {shove,slide} from './traffic/impact'
 import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply,type TrafficHonk} from './traffic/drivers'
@@ -37,6 +38,10 @@ function courierStreet(seg:Segment,type:number){
   return road.idx>=2&&road.idx<10&&!road.tunnel&&!seg.elevated&&road.limit<=(type===BICYCLE?55:70)&&
     !(type===BICYCLE&&road.bits&8&&road.lanes>=4)
 }
+// The left turn into Majora Ilića crosses both lanes of a queue without a
+// signal. A driver nosing into it and the queue would each wait for the other
+// for good, so simulated traffic goes straight on. The taxi may still turn.
+const shunned=new Set([80581173])
 function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:number){
   const n=to(prev),base=angle(prev),level=prev.seg.road.idx,opts=outgoing(n)
   // turn:lanes is listed from left to right. Our lane index starts
@@ -49,7 +54,7 @@ function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:n
   let best:Travel|undefined,cost=Infinity
   for(const e of opts){
     const r=e.seg.road
-    if(e.seg===prev.seg||!permitted(prev,e.seg)||r.idx===0||(bus&&r.idx<4))continue
+    if(e.seg===prev.seg||!permitted(prev,e.seg)||r.idx===0||(bus&&r.idx<4)||shunned.has(r.id))continue
     if(courier(vehicle)&&!courierStreet(e.seg,vehicle))continue
     const change=delta(base,angle(e)),turn=Math.abs(change)
     if(turn>2.56)continue
@@ -78,6 +83,7 @@ function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:n
 // Some divided approaches are mapped down the centre of the combined
 // carriageway until their splitter island. Carry the adjoining lane through
 // the narrow throat so opposing flows never cross on the taper.
+const handMade=new Set([23078542,1149953247,150899570,473409310,1268420080,1268420081,1290437974,834023363,1268420086,1268420083])
 function taper(r:number,p:XZ,lane:number){
   switch(r){
     // Trg Nikole Pašića. At x=280.7 the one-way branches start at the
@@ -119,6 +125,35 @@ function trackLane(travel:Travel,lane:number,vehicle:number){
   return laneOffset(road,travel.rev,shared?lane+1:lane)+offset
 }
 
+// Where the two one-way halves of a street run together, both are mapped to
+// one point on the centre line. Follow the painted lanes, which keep to their
+// own half, or cars from both sides meet nose to nose in the middle.
+function aside(roads:Roads,seg:Segment,lane:number,along:number){
+  const r=seg.road
+  if(!r.one||r.bits&8||handMade.has(r.id))return 0
+  return lanesOf(roads).aside(r,Math.max(0,r.lanes-1-lane),along)
+}
+function kneesOf(roads:Roads,{seg}:Travel,lane:number,off:number){
+  const r=seg.road
+  if(!r.one||r.bits&8||handMade.has(r.id))return
+  const found=lanesOf(roads).bends(r,Math.max(0,r.lanes-1-lane)).map(d=>(d-seg.along)/seg.length).filter(u=>u>.04&&u<.96).sort((a,b)=>a-b)
+  if(!found.length)return
+  return found.map((u):[number,number,number]=>{
+    const p=onSeg(seg,u,off+aside(roads,seg,lane,seg.along+u*seg.length))
+    return [u,p.x,p.z]
+  })
+}
+
+/** A point between two waypoints, by way of the bends between them. */
+function onPiece(a:Waypoint,b:Waypoint,f:number):XZ{
+  let u=0,x=a.x,z=a.z
+  for(const [v,kx,kz] of b.knees!){
+    if(f<v)return {x:mix(x,kx,(f-u)/(v-u)),z:mix(z,kz,(f-u)/(v-u))}
+    u=v;x=kx;z=kz
+  }
+  return {x:mix(x,b.x,(f-u)/(1-u)),z:mix(z,b.z,(f-u)/(1-u))}
+}
+
 // A painted stop bar is measured along the road centreline. At an
 // oblique crossing one lane meets the cross street earlier. Project its
 // lateral offset along the approach so even a stopped bus stays clear.
@@ -135,7 +170,9 @@ function laneStop(node:RoadNode,seg:Segment,offset:number){
   }
   return limit
 }
-interface Waypoint extends XZ { d:number; y:number; path:Travel; lane:number; stop:number; clearance:number; bearing:number; sharpness:number }
+interface Waypoint extends XZ { d:number; y:number; path:Travel; lane:number; stop:number; clearance:number; bearing:number; sharpness:number
+  /** Bends between the last point and this one, by how far along they are. */
+  knees?:[u:number,x:number,z:number][] }
 export class Course {
   line:Waypoint[]=[]
   blocked?:Waypoint
@@ -151,7 +188,7 @@ export class Course {
   private get smoothingHalfSpan(){return this.bus?7.6:5.6}
   constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0){
     const dir={seg,rev}
-    const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane))*(rev?-1:1)
+    const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane)+aside(roads,seg,lane,seg.along))*(rev?-1:1)
     this.line.push({x:a.x-off*seg.dz,z:a.z+off*seg.dx,y:roads.height(seg,rev?1:0),d:0,path:dir,lane,stop:0,clearance:0,bearing:angle(dir),sharpness:0})
     this.add(dir)
     this.s=seg.length*(rev?1-t:t)
@@ -194,20 +231,26 @@ export class Course {
       }
     }
     const offset=trackLane(it,this.lane,this.vehicle)
-    const off=offset+taper(road.id,node,this.lane)
+    const off=offset+taper(road.id,node,this.lane)+aside(this.roads,it.seg,this.lane,it.seg.along+it.seg.length)
+    let knees=kneesOf(this.roads,it,this.lane,offset)
     const x=node.x+off*Math.cos(bearing),z=node.z+off*Math.sin(bearing)
     if(this.line.length>1){
       const th=delta(old.bearing,bearing)
       const prev=old.path
       const nx=from(it)
       const prevOff=trackLane(prev,old.lane,this.vehicle)+taper(prev.seg.road.id,nx,old.lane)
+      const held=aside(this.roads,prev.seg,old.lane,prev.seg.along+prev.seg.length)
       const mid=bearing-th*.5
       // Stay in the inside lane until the Terazije north exit widens to
       // three lanes. Moving to the centre at the join sweeps the rear
       // corner of a bus across a car still in the adjacent queue.
       const stayInside=prev.seg.road.id===1426682763&&road.id===721794451&&old.lane===1
       const nextOff=stayInside?prevOff:offset+taper(road.id,nx,this.lane)
-      const join=(nextOff+prevOff)*.5/Math.max(.75,Math.cos(th*.5))
+      const kept=aside(this.roads,it.seg,this.lane,it.seg.along)
+      // A half on its own holds its lane, else meet halfway.
+      const halfway=(nextOff+prevOff)*.5
+      const between=held&&kept?halfway+(held+kept)*.5:Math.max(halfway,held?prevOff+held:-Infinity,kept?nextOff+kept:-Infinity)
+      const join=between/Math.max(.75,Math.cos(th*.5))
       old.x=nx.x+Math.cos(mid)*join
       old.z=nx.z+Math.sin(mid)*join
       const twinRight=prev.seg.road.id===768501209&&road.id===676885138
@@ -216,6 +259,8 @@ export class Course {
         // Averaging their offsets made right turns veer into the next lane.
         // Leave room for the inside front corner on a swept left turn.
         // The smoothed path cuts past the opposing queue at its stop bar.
+        // With the point itself moved, the path runs straight to and from it.
+        knees=old.knees=undefined
         const enter=prevOff+(twinLeft?.8:0),leave=offset+(twinLeft?.5:0)
         const t=(Math.cos(th)*enter-leave)/Math.sin(th)
         const reach=clamp(t,-prev.seg.length*.67,Math.min(13,it.seg.length*.76))
@@ -236,6 +281,7 @@ export class Course {
         // through the turn. Leave clearance for the opposing van's front
         // corner and keep a full bus width inside the outside kerb.
         const side=offset+(this.lane===0?.2:.8)
+        knees=old.knees=before.knees=undefined
         const rx=Math.cos(bearing),rz=Math.sin(bearing)
         for(const p of [before,old]){
           const shift=side-(p.x-nx.x)*rx-(p.z-nx.z)*rz
@@ -269,7 +315,7 @@ export class Course {
     // stop-line projection alone leaves the van in the oncoming lane.
     if(old.path.seg.road.id===1426682761&&road.id===23078542)
       clearance=Math.max(clearance,this.smoothingHalfSpan)
-    this.line.push({x,z,d:old.d+Math.max(.15,Math.hypot(old.x-x,old.z-z)),y,path:it,lane:this.lane,bearing,stop,clearance,sharpness:0})
+    this.line.push({x,z,d:old.d+Math.max(.15,Math.hypot(old.x-x,old.z-z)),y,path:it,lane:this.lane,bearing,stop,clearance,sharpness:0,knees})
   }
   extend(){
     let n=0
@@ -358,19 +404,35 @@ export class Course {
     const a=this.line[i],b=this.line[i+1],u=clamp((t-a.d)/(b.d-a.d))
     const half=this.smoothingHalfSpan
     let x=mix(a.x,b.x,u),z=mix(a.z,b.z,u)
+    let bent=false
+    if(b.knees){
+      ({x,z}=onPiece(a,b,u))
+      const reach=half/(b.d-a.d)
+      for(const k of b.knees)bent||=Math.abs(k[0]-u)<reach
+    }
     // Integrate each linear piece over a window measured in metres. The
     // tangent then changes continuously even where a splitter or a turn
     // has several map vertices less than a car length apart.
-    if(t-half<a.d||t+half>b.d){
+    if(bent||t-half<a.d||t+half>b.d){
       let start=t-half
       while(i>0&&this.line[i].d>start)i--
       x=z=0
       while(start<t+half){
-        const p=this.line[i],q=this.line[i+1]
-        const end=i===this.line.length-2?t+half:Math.min(q.d,t+half)
+        const p=this.line[i],q=this.line[i+1],last=i===this.line.length-2
+        let end=last?t+half:Math.min(q.d,t+half)
+        if(q.knees)for(const [u] of q.knees){
+          const d=p.d+u*(q.d-p.d)
+          if(d>start+1e-6&&d<end)end=d
+        }
         const f=((start+end)*.5-p.d)/(q.d-p.d),k=(end-start)/(2*half)
-        x+=mix(p.x,q.x,f)*k;z+=mix(p.z,q.z,f)*k
-        start=end;i++
+        if(q.knees){
+          const c=onPiece(p,q,f)
+          x+=c.x*k;z+=c.z*k
+        }else{
+          x+=mix(p.x,q.x,f)*k;z+=mix(p.z,q.z,f)*k
+        }
+        start=end
+        if(!last&&end>=q.d)i++
       }
     }
     let y=mix(a.y,b.y,u)
@@ -617,7 +679,7 @@ export class Traffic {
       // Reject nearby refills before allocating and routing a vehicle.
       if(!first&&d2Seg(seg,s.x,s.z,t)<116**2)return
       if(opening&&lane===0&&seg.road.id===676603330)return
-      if(courier(type)&&!courierStreet(seg,type))return
+      if(courier(type)&&!courierStreet(seg,type)||shunned.has(seg.road.id))return
       const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type)
       if(route.remaining<24)return
       const a=initialize(++this.uid,type,rng)
