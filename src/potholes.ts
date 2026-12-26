@@ -1,3 +1,4 @@
+import {widened} from './kerbs'
 import {Buckets,clamp,laneOffset,onSeg,random,type Road,type Roads,type XZ} from './geo'
 import type {Builder} from './mesh'
 import type {Ground} from './physics'
@@ -57,6 +58,7 @@ function* along(road:Road,roads:Roads):Generator<Pothole>{
       const seg=road.segments[i],t=(s-seg.along)/seg.length
       if(seg.elevated||t<0||t>1||Math.abs(off)>road.width*.5-hole.wide-.35)continue
       const p=onSeg(seg,t,off)
+      if(Math.abs(off)>road.width*.5+Math.min(0,widened(seg,p.x,p.z))-hole.wide-.2)continue
       if(zebras.some(z=>Math.hypot(z.x-p.x,z.z-p.z)<4.6)||!clear(roads,road,p,hole.long))continue
       yield {...p,y:roads.land.at(p.x,p.z),...hole,angle:seg.angle+(rng()-.5)*.7}
     }

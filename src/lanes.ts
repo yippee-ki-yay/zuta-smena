@@ -62,7 +62,7 @@ export class Lanes {
     return found
   }
   /** The way that carries this one on, when each is the other's best choice. */
-  private join(r:Road,atStart:boolean):Join|undefined{
+  join(r:Road,atStart:boolean):Join|undefined{
     const key=r.id+(atStart?'a':'b')
     if(this.joins.has(key))return this.joins.get(key)
     let result:Join|undefined
@@ -239,7 +239,7 @@ export class Lanes {
     return k<-.8?more:0
   }
   /** One of two ways into which a wider street parts: keep to its own half. */
-  private part(r:Road,atStart:boolean):{by:number[];length:number}|undefined{
+  part(r:Road,atStart:boolean):{by:number[];length:number;/** Half the width of the street that parts. */half:number;right:boolean}|undefined{
     if(!r.one||r.bits&8)return
     const n=nodeAt(r,atStart),s=segAt(r,atStart)
     for(const w of n.links){
@@ -263,7 +263,7 @@ export class Lanes {
         const p=this.at(r,atStart?d:r.length-d,0),e=(p.x-n.x)*rx+(p.z-n.z)*rz
         if(Math.sign(need)*e>=Math.abs(need)){length=d;break}
       }
-      return {by,length:Math.max(6,length||Math.min(40,Math.abs(need)*10))}
+      return {by,half:W.width/2,right:need>0,length:Math.max(6,length||Math.min(40,Math.abs(need)*10))}
     }
   }
   /** Where line k runs at a distance along the way. */
@@ -303,7 +303,7 @@ export class Lanes {
     const m=this.mitre(s),t=d/s.length
     return {x:mix(s.a.x+m[0]*off,s.b.x+m[2]*off,t),z:mix(s.a.z+m[1]*off,s.b.z+m[3]*off,t)}
   }
-  private at(r:Road,d:number,off:number){
+  at(r:Road,d:number,off:number){
     const s=r.segments.find(s=>s.along+s.length>=d)??last(r)
     return this.on(s,d-s.along,off)
   }

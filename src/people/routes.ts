@@ -1,4 +1,5 @@
 import {apron} from '../apron'
+import {widened} from '../kerbs'
 import {customGarden} from '../landmarks/streets'
 import {footway} from '../city-trees/rows'
 import {plazaBeds} from '../gardens'
@@ -62,7 +63,7 @@ export class Routes {
     const roads=this.city.roads
     if(!cross){
       for(const s of roads.grid.at(x,z)){
-        if(!s.elevated&&d2Seg(s,x,z)<(s.road.width*.5+r+.065)**2)return false
+        if(!s.elevated&&d2Seg(s,x,z)<(s.road.width*.5+r+.065+widened(s,x,z))**2)return false
       }
     }
     const y=roads.land.at(x,z)

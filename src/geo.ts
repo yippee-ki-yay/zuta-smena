@@ -4,6 +4,7 @@ import {motorwayCut} from './motorway/cut'
 import {brankova} from './spans/brankova'
 import {railway} from './rail/ground'
 import {apron} from './apron'
+import {kerbAt,tapers,type Ease} from './kerbs'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles,cuts} from './spans/profiles'
 import {onWalkway,VERGE,walkways} from './spans/walkways'
@@ -138,6 +139,8 @@ export interface RoadNode extends XZ { zoned?:boolean; rules?:TurnRule[]; key:nu
 export interface Road {
   id:number; idx:number; bits:number; width:number; lanes:number; forward:number; limit:number; name:string; turns:string
   one:boolean; tunnel:boolean; bridge:boolean; points:RoadNode[]; segments:Segment[]; length:number
+  /** Tapers of the left and the right kerb, where the street changes width. */
+  kerbs?:[Ease[],Ease[]]
 }
 export interface Segment {
   road:Road; i:number; a:RoadNode; b:RoadNode; length:number; along:number
@@ -256,6 +259,7 @@ export class Roads {
     if(land.levels)applyLevels(this,land.levels)
     flares(this,s=>s.road.tunnel||cuts.has(s))
     walkways(this)
+    tapers(this)
   }
   static async load(){
     const [h,r,o,turns,levels]=await Promise.all([packed('./map/terrain.bin'),read<RoadData>('./map/roads.bg'),read<Outline>('./map/outline.bg'),read<TurnRule[]>('./map/turns.bg'),read<LevelData>('./map/levels.bg')])
@@ -298,6 +302,7 @@ export class Roads {
     let edge=1e6,deck=0,match=1e6,best=1e6,pad=0,roadGrip=1,covered=false
     for(const s of this.grid.at(x,z)){
       const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
+        -(s.road.kerbs?kerbAt(s.road,(z-s.a.z)*s.dx-(x-s.a.x)*s.dz>0?1:0,s.along+t*s.length):0)
       if(s.elevated){
         if(d>(s.road.bridge?VERGE:1.15)&&!onWalkway(s,x,z,d))continue
         const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5
