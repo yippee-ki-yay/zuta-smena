@@ -14,7 +14,7 @@ export const nitroCapacity = 6
 const refillRate = 40 // RSD per second
 /** A written-off Yugo put back on the road: about three times the dearest repair made in time, or four good fares. */
 export const rebuildPrice = 3000
-/** The shift is saved for good once this many rides are done. */
+/** The shift is saved each time this many more rides are done. */
 export const savedRides = 3
 const record='zuta-smena.counter.v2'
 const fresh=()=>({rides:0,dinars:0,gross:0,stars:0,missed:0,damage:0,best:0,career:0})
@@ -307,10 +307,12 @@ export class ShiftBook{
     this.dinars+=amount;this.gross+=amount;this.career+=amount
     this.best=Math.max(this.best,this.gross)
     this.reputation=adjust(this.reputation,earned(stars))
-    if(this.rides===savedRides)this.mark()
+    if(this.rides%savedRides===0)this.mark()
     this.save(true)
     this.onEarn?.(amount)
   }
+  /** Whether the last ride was one that saved the shift. */
+  get justSaved(){return !!this.checkpoint&&this.checkpoint.rides===this.rides}
   private mark(){
     const {rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare}=this
     this.checkpoint=structuredClone({rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare})

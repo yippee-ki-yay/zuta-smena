@@ -144,6 +144,25 @@ test('the third ride saves the shift: starting over brings back what was owned t
   assert.deepEqual([c.rides,c.dinars,c.checkpoint],[0,0,undefined],'a broken save starts from nothing')
 })
 
+test('every third ride moves the save on, also after starting over from one',()=>{
+  const b=new ShiftBook(),ride=(n:number)=>{for(let i=0;i<n;i++)b.credit(1000,5,'stop'+(b.rides+1),b.rides+1)}
+  const wreck=()=>{b.writeOff();b.restart();return [b.rides,b.dinars,b.lastStop]}
+  ride(3)
+  assert.ok(b.justSaved)
+  assert.deepEqual(wreck(),[3,3000,'stop3'])
+  ride(2)
+  assert.ok(!b.justSaved)
+  assert.deepEqual(wreck(),[3,3000,'stop3'],'two rides are not enough for a new save')
+  // Five rides after a save, and wrecked on the sixth.
+  ride(5)
+  assert.deepEqual(wreck(),[6,6000,'stop6'])
+  // A shift from when only the third ride saved catches up at its next third ride.
+  const old=new ShiftBook()
+  assert.ok(old.read({...b.snapshot(),rides:50,checkpoint:undefined}))
+  old.credit(1000,5,'dvor',51)
+  assert.equal(old.checkpoint?.rides,51)
+})
+
 test('a life costs 2,000 and saves one wreck with everything on board',()=>{
   const b=rich(4500)
   assert.equal(itemOf('life')!.price,2000)

@@ -28,7 +28,7 @@ import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
 import {CloudSave,type PatchApi} from './taxi/cloud'
 import {Boards,type BoardApi} from './taxi/boards'
-import {rebuildPrice,savedRides,type ShiftBook} from './taxi/ledger'
+import {rebuildPrice,type ShiftBook} from './taxi/ledger'
 import {standingLine} from './taxi/reputation'
 import {KeyExchange} from './taxi/key-exchange'
 import {TaxiPassenger} from './taxi/passenger'
@@ -834,8 +834,9 @@ async function run(){
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
       stuck:heldUp(s,traffic.cars),retort:reply?.kind==='retort',rain:weather.rain>.1,night:view.time===2})
     if(taxi.stage==='receipt'&&stage!=='receipt'){
-      if(taxi.book.rides===savedRides&&!test)hud.notify('Saved · Get rekt and you start again from here',3600)
-      else if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top',2900)
+      const saved=taxi.book.justSaved&&!test
+      if(taxi.bakshish)hud.notify('Bakšiš! '+taxi.fare.name+' leaves '+rsd(taxi.bakshish)+' on top'+(saved?' · Saved':''),2900)
+      else if(saved)hud.notify('Saved · Get rekt and you start again from here',3600)
       // Say once that there is something to spend it on.
       else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify((handheld?'Tap the shop button':'J opens Žika’s shop')+' · Rims, jelkice, rakija',3600)
     }

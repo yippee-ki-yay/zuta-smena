@@ -116,7 +116,7 @@ export class ShiftStatus{
     set('endMoneyLabel',pay?'Cash in hand':'Take-home pay')
     set('endRep',b.tier.name+' · '+standingLine(b.reputation))
     const over=point?'Starting again takes you back to your save: '+point.rides+' rides, '+amount(point.dinars)+' and what you owned then.'
-      :'A new shift starts with a plain Yugo, no cash and nothing from Žika. The game saves after '+savedRides+' rides.'
+      :'A new shift starts with a plain Yugo, no cash and nothing from Žika. The game saves every '+savedRides+' rides.'
     set('endNote',(life?'A life puts you back on the same street with your ride, cash and parts. '
       :pay?'Rebuilding keeps your parts and the rest of your cash. '
       :'A rebuild costs '+amount(rebuildPrice)+'. A life from Žika costs '+amount(itemOf('life')!.price)+', bought before you need it. ')+over)

@@ -51,7 +51,7 @@ test('good rides build reputation, a missed fare costs some, and a new shift kee
   // An undamaged car handed in costs nothing. A wreck left at the kerb does.
   b.credit(500,5);b.credit(500,5)
   b.restart()
-  assert.deepEqual([b.reputation,b.dinars,b.rides],[regular.from+7,1500,3])
+  assert.deepEqual([b.reputation,b.dinars,b.rides],[regular.from+7,3000,6])
   b.writeOff();b.restart()
   assert.deepEqual([b.reputation,b.tier,b.totaled],[regular.from+1,regular,false])
   assert.equal(new ShiftBook().reputation,regular.from+1,'reputation is written with the shift')
