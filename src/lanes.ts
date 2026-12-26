@@ -510,20 +510,49 @@ export class Lanes {
     this.touching.set(key,out)
     return out
   }
-  /** Whether another street opens right outside the edge of this one. */
-  mouth(s:Segment,side:1|-1,d:number){
+  /** Whether the edge of a way has a line on this side, junctions apart. */
+  edged(s:Segment,side:1|-1,d:number){
+    const r=s.road,c=this.of(r),at=s.along+d,on=([a,b]:Span)=>at>=a&&at<=b
+    if(r.idx<3||r.bits&8||r.lanes<2&&r.idx<6)return false
+    if(r.idx>=6&&(r.idx>=8||s.elevated||this.busAt(r,side))||r.idx>=6&&c.rims.some(on))return true
+    return this.shared(r,side).some(on)
+  }
+  /** Whether the outer lane on this side is for buses. */
+  busAt(r:Road,side:1|-1){return !!((transitLanes[r.id]??0)&(side>0?1<<(r.lanes-1):1))}
+  /** The line along an edge: whole, broken where another street opens beside
+   * it, or none where that street's own line does. */
+  border(s:Segment,side:1|-1,d:number):'none'|'whole'|'broken'{
     let list=this.sides.get(s)
     if(!list){
       const street=this.of(s.road).street
       list=this.around(s).filter(q=>!this.opposed(s,q)&&this.of(q.road).street!==street)
       this.sides.set(s,list)
     }
-    if(!list.length)return false
-    const p=this.on(s,d,this.offset(s.road,side>0?s.road.lanes:0,s.along+d)+side*.9)
-    return list.some(q=>{
-      const t=closestT(q,p.x,p.z)
-      return Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))<q.road.width/2-.2&&this.level(s,q,p)
-    })
+    if(!list.length)return 'whole'
+    const r=s.road,k=side>0?r.lanes:0,off=this.offset(r,k,s.along+d),p=this.on(s,d,off),o=this.on(s,d,off+side*.9)
+    let widest=0,theirs=false,broken=false
+    for(const q of list){
+      const dot=q.dx*s.dx+q.dz*s.dz
+      if(Math.abs(dot)<.8){
+        const t=closestT(q,o.x,o.z)
+        if(Math.hypot(o.x-mix(q.a.x,q.b.x,t),o.z-mix(q.a.z,q.b.z,t))<q.road.width/2-.2&&this.level(s,q,o))broken=true
+        continue
+      }
+      const e=(p.x-q.a.x)*q.dx+(p.z-q.a.z)*q.dz
+      if(e<-.6||e>q.length+.6)continue
+      // Its two edges, in metres out from ours.
+      const sign=dot*side>0?1:-1,here=beside(q,p),at=Math.max(0,Math.min(q.length,e))
+      const left=(this.offset(q.road,0,q.along+at)-here)*sign,right=(this.offset(q.road,q.road.lanes,q.along+at)-here)*sign
+      const near=Math.min(left,right),far=Math.max(left,right)
+      if(near>-.15||far<.05||!this.level(s,q,p))continue
+      const over=rank(q.road)-rank(r)
+      if(over>.001||over>-.001&&q.road.id<r.id){
+        if(this.edged(q,sign>0?-1:1,at))return 'none'
+        broken=true
+      }else if(far>widest){widest=far;theirs=this.edged(q,sign,at)}
+    }
+    // A sliver between two edges has room for one line, the outer one.
+    return broken||widest>1.2?'broken':widest&&theirs?'none':'whole'
   }
   /** Streets whose asphalt runs over this one and may own the ground there. */
   private beside(s:Segment){
@@ -542,16 +571,16 @@ export class Lanes {
     return list
   }
   /** Whether a line may be painted here: on asphalt, and not on another street's lanes. */
-  clear(s:Segment,p:XZ,between=false){
+  clear(s:Segment,p:XZ,between=false,edge=false){
     const across=(q:Segment)=>{
       const t=closestT(q,p.x,p.z)
       return Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))-q.road.width/2
     }
     if(across(s)>-.1&&!apron(p.x,p.z)&&![...this.roads.grid.at(p.x,p.z)].some(q=>q.road.idx>=2&&across(q)<-.12&&this.level(s,q,p)))return false
-    return !this.covered(s,p,between)
+    return !this.covered(s,p,between,edge)
   }
   /** Whether paint of this segment would lie on the lanes of another street. */
-  private covered(s:Segment,p:XZ,between:boolean){
+  private covered(s:Segment,p:XZ,between:boolean,edge:boolean){
     const list=this.beside(s)
     if(!list.length)return false
     let mine=-1
@@ -561,8 +590,12 @@ export class Lanes {
       const t=closestT(q,p.x,p.z)
       if(t<=0&&q===first(q.road)||t>=1&&q===last(q.road))continue
       const d=Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))-q.road.width/2
-      if(d>-.2||!this.level(s,q,p))continue
-      if(rank(q.road)>rank(s.road)+.001)return true
+      const over=rank(q.road)>rank(s.road)+.001
+      // Lane lines end a little before the line along the other street.
+      if(d>(over&&!edge?.35:-.2)||!this.level(s,q,p))continue
+      if(over)return true
+      // Of two equal streets, `border` has already chosen one.
+      if(edge)continue
       if(mine===-1){
         const u=closestT(s,p.x,p.z)
         mine=Math.hypot(p.x-mix(s.a.x,s.b.x,u),p.z-mix(s.a.z,s.b.z,u))-s.road.width/2

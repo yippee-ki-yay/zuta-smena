@@ -78,10 +78,10 @@ function rule(b:Builder,s:Segment,roads:Roads,lanes:Lanes,k:number,d0:number,d1:
     return [p.x,(s.elevated?mix(s.ya,s.yb,d/s.length):roads.land.at(p.x,p.z))+.032,p.z]
   }
   for(let i=0;i<n;){
-    if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p),spots[i].between)){i++;continue}
+    if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p),spots[i].between,!!edge)){i++;continue}
     let j=i+1
     // Two steps to a piece on a plain stretch, as long as the paint goes on.
-    if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p),spots[j].between))j++
+    if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p),spots[j].between,!!edge))j++
     b.quad(at(i,-w*.5),at(j,-w*.5),at(j,w*.5),at(i,w*.5),col,kind,[0,0,w,spots[j].d-spots[i].d],1,UP)
     i=j
   }
@@ -99,6 +99,16 @@ function stretches(s:Segment,spans:readonly [number,number][],within=false){
     d=Math.max(d,hi)
   }
   if(!within&&d<s.length)out.push([d,s.length])
+  return out
+}
+/** A stretch cut where something about it changes, to the nearest two metres. */
+function steps<T>(a:number,v:number,of:(d:number)=>T){
+  const n=Math.max(1,Math.ceil((v-a)/2)),out:[number,number,T][]=[]
+  for(let i=0;i<n;i++){
+    const kind=of(mix(a,v,(i+.5)/n)),last=out[out.length-1]
+    if(last&&last[2]===kind)last[1]=mix(a,v,(i+1)/n)
+    else out.push([mix(a,v,i/n),mix(a,v,(i+1)/n),kind])
+  }
   return out
 }
 function marks(s:Segment,roads:Roads,b:Builder){
@@ -134,11 +144,19 @@ function marks(s:Segment,roads:Roads,b:Builder){
     const closed=stretches(part,course.open).map(([p,q]):[number,number]=>[a+p,a+q])
     const open=stretches(part,course.open,true).map(([p,q]):[number,number]=>[a+p,a+q])
     const line=(k:number,w:number,col=paint)=>{for(const [p,q] of closed)solid(p,q,k,w,col)}
+    // The line of a bus lane ends where the lane has narrowed to nothing, or
+    // where it reaches the middle of the street.
+    const near=(k:number,q:number,d:number)=>Math.abs(lanes.offset(r,q,s.along+d)-lanes.offset(r,k,s.along+d))
+    const thin=(k:number,d:number)=>k===1&&near(k,0,d)<1.2||k===r.lanes-1&&near(k,r.lanes,d)<1.2||!r.one&&near(k,r.lanes-r.forward,d)<.7
+    const bus=(p:number,q:number,k:number)=>{
+      if(!course.shifts.length)return solid(p,q,k,.167,yellow)
+      for(const [u,v,on] of steps(p,q,d=>!thin(k,d)))if(on&&(v-u>5||v-u>q-p-.1))solid(u,v,k,.167,yellow)
+    }
     for(let c=1;c<r.lanes;c++){
       const middle=!r.one&&r.lanes-r.forward===c
       if(!middle&&((mask>>c)^(mask>>(c-1)))&1){
         if(r.turns&&r.length-s.along<28)dashed(a,v,c,3.5,1.79,.155,yellow)
-        else{line(c,.167,yellow);for(const [p,q] of open)dashed(p,q,c,2,1,.167,yellow)}
+        else{for(const [p,q] of closed)bus(p,q,c);for(const [p,q] of open)if(!course.shifts.length||!thin(c,(p+q)/2))dashed(p,q,c,2,1,.167,yellow)}
       }else if(middle&&(r.idx>3||s.elevated||r.lanes>=3)){
         if(r.lanes>=4)for(const [p,q] of closed){pair(p,q,c,.14);pair(p,q,c,-.14)}
         else line(c,.136)
@@ -151,23 +169,12 @@ function marks(s:Segment,roads:Roads,b:Builder){
     }
     if(r.idx>=3&&!(r.bits&8)){
       for(const side of [-1,1] as const){
-        const outer=!!(mask&(side===1?1<<(r.lanes-1):1))&&!s.elevated&&r.idx<10
-        const whole=primary&&(r.idx>=8||outer||s.elevated),color=outer?0xf6c54c:0xece9df
-        // Step by step: on, broken across the mouth of a side street, or none.
-        const spans=whole?[]:[...lanes.shared(r,side),...primary?course.rims:[]]
-        if(!whole&&!spans.length)continue
-        const n=Math.max(1,Math.ceil((v-a)/2)),kind=(i:number)=>{
-          const d=mix(a,v,(i+.5)/n)
-          if(!whole&&!spans.some(([p,q])=>s.along+d>=p&&s.along+d<=q))return 0
-          return lanes.mouth(s,side,d)?2:1
-        }
-        for(let i=0,k=kind(0);i<n;){
-          let j=i+1,next=0
-          while(j<n&&(next=kind(j))===k)j++
-          const p=mix(a,v,i/n),q=mix(a,v,j/n)
-          if(k===1)solid(p,q,0,.122,color,side)
-          else if(k===2)dashed(p,q,0,2,1,.122,color,side)
-          i=j;k=next
+        const outer=lanes.busAt(r,side)&&primary&&!s.elevated&&r.idx<10,color=outer?0xf6c54c:0xece9df
+        if(!primary&&!lanes.shared(r,side).length)continue
+        const next=side>0?r.lanes-1:1
+        for(const [p,q,kind] of steps(a,v,d=>!lanes.edged(s,side,d)||outer&&course.shifts.length&&near(next,side>0?r.lanes:0,d)<1.2?'none':lanes.border(s,side,d))){
+          if(kind==='whole'&&(!outer||q-p>5||v-a<5))solid(p,q,0,.122,color,side)
+          else if(kind==='broken')dashed(p,q,0,2,1,.122,color,side)
         }
       }
     }

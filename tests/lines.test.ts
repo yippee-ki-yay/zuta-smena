@@ -49,7 +49,7 @@ test('no line is painted over another',()=>{
   }
   if(process.env.LIST)console.log([...at].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([k,v])=>k+' '+v.toFixed(1)).join('; '))
   assert.ok(total>400_000,`${total.toFixed()} m of paint`)
-  assert.ok(twice<200,`${twice.toFixed()} m painted twice`)
+  assert.ok(twice<60,`${twice.toFixed()} m painted twice`)
 })
 test('halves of a street that run together share one double line',()=>{
   // Mostar, Autokomanda, the Gazela ramp and Bulevar Nikole Dobrovića.
@@ -88,4 +88,18 @@ test('the lines along the edges of a bridge do not stop where it ends',()=>{
     }
   }
   assert.ok(ends>60,`${ends} ends`)
+})
+test('where a slip road leaves or joins, one line parts it from the street',()=>{
+  // Two lines may run up to each other at the tip of a fork, not on side by side.
+  const kinds=new Set([5,7,9,11,13]),at=new Map<string,number>()
+  let total=0
+  for(const p of pieces)if(kinds.has(p.s.road.idx))for(const {q,off} of near(p)){
+    if(p.s.road===q.s.road||off>.35)continue
+    const k=[p.s.road.id,q.s.road.id].sort().join('/')
+    at.set(k,(at.get(k)??0)+p.l);total+=p.l
+    break
+  }
+  const [worst,most]=[...at].sort((a,b)=>b[1]-a[1])[0]??['',0]
+  assert.ok(total<120,`${total.toFixed()} m side by side`)
+  assert.ok(most<12,`${worst}: ${most.toFixed()} m side by side`)
 })
