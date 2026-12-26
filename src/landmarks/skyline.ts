@@ -100,12 +100,14 @@ export class Skyline{
       .sort((a,b)=>b.d-a.d).map(q=>q.s)
   }
   private queue:Sector[]=[]
-  /** Read a few models in each frame, then put up a part of the city whole. */
-  update(budget=1.4){
+  /** Read a few models in each frame, then join them one finish at a time, so no frame waits for a whole
+   * part of the city. It goes up once it is complete.
+   * After a jump across the map the whole distance is missing, and may take more of a few frames. */
+  update(budget=this.queue.length>5?5:1.4){
     const start=performance.now()
     while(this.queue.length&&performance.now()-start<budget){
       const sector=this.queue[this.queue.length-1],l=sector.waiting.pop()
-      if(!l){this.queue.pop();this.raise(sector);return}
+      if(!l){if(this.raise(sector))this.queue.pop();continue}
       const model=this.open(l.id),y=this.ground(l.x,l.z)+.115
       model?.traverse(o=>{
         if(!(o instanceof T.Mesh))return
@@ -115,10 +117,14 @@ export class Skyline{
       })
     }
   }
+  /** True once the part stands in the city. */
   private raise(sector:Sector){
+    const next=sector.pieces.entries().next().value
     const [sx,sz]=sectorOf(sector.sites[0].x,sector.sites[0].z).split('_').map(n=>(+n+.5)*SECTOR)
     sector.root.position.set(sx,0,sz)
-    for(const [kind,pieces] of sector.pieces){
+    if(next){
+      const [kind,pieces]=next
+      sector.pieces.delete(kind)
       const {geometry,spans}=join(pieces,sx,sz,siteCode)
       const mesh=new T.Mesh(geometry,this.material(kind))
       mesh.name='Skyline · '+kind
@@ -135,9 +141,11 @@ export class Skyline{
       }
       sector.root.add(mesh)
     }
-    sector.pieces.clear();sector.done=true
+    if(sector.pieces.size)return false
+    sector.done=true
     for(const l of sector.sites)if(this.hidden.has(l.name))this.fill(sector,l.name,false)
     this.root.add(sector.root)
+    return true
   }
   private fill(sector:Sector,name:string,on:boolean){
     for(const {index,start,faces} of sector.spans.get(name)??[]){
