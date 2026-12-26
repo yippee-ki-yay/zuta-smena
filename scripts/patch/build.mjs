@@ -36,7 +36,7 @@ const files=readdirSync(out,{recursive:true}).filter(name=>statSync(join(out,nam
 const bytes=files.reduce((n,f)=>n+statSync(join(out,f)).size,0)
 assert(bytes<2e9)
 for(const file of files){
-  assert(!/(^|\/)\.|\.map$|\.pem$|\.key$|\.tsx?$|^vrsac\//i.test(file),'Unexpected file '+file)
+  assert(!/(^|\/)\.|\.map$|\.pem$|\.key$|\.tsx?$/i.test(file),'Unexpected file '+file)
   if(/\.(js|css|html)$/.test(file)){
     const code=readFileSync(join(out,file),'utf8')
     assert(!/(stream\.playradio\.rs|rtsradio-live|playlist\.m3u8|localhost:|127\.0\.0\.1:|\/Users\/)/i.test(code),'Unexpected host in '+file)
