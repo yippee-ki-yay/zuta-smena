@@ -35,9 +35,9 @@ export const shiftStart={x:792.042,z:204.236,h:-.8755057}
 export const bakshishShare=.6
 export const bakshishFloor=150
 const at=(id:string)=>stops.find(p=>p.id===id)!
-// Mila's trip is easier. Flat out it takes about a third of its time.
+// Mila's trip is easier. Flat out it takes about two fifths of its time.
 const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
-  price:450,distance:432,duration:70,urgent:false}
+  price:450,distance:432,duration:64,urgent:false}
 const women=['Jelena','Milica','Vesna','Anja','Mina','Nataša','Zorica','Teodora','Ivana','Sonja','Nina','Nevena']
 const men=['Milan','Dragan','Aleksa','Đorđe','Saša','Filip','Nemanja','Stefan','Vlada','Marko','Dušan','Luka']
 export const clock=(seconds:number)=>{
@@ -95,13 +95,13 @@ function briskTime(route:Route){
   }
   return seconds
 }
-/** The rider's patience: about six sevenths of a fast drive that skips the lights. A ride
+/** The rider's patience: about four fifths of a fast drive that skips the lights. A ride
  * that even the stock Yugo could not make by breaking every rule gets what that takes,
- * and over half as much again for the traffic. */
+ * and a little under half as much again for the traffic. */
 function patience(roads:Roads,brisk:number,urgent:boolean,...stops:Position[]){
   let least=0
   for(let i=1;i<stops.length;i++)least+=flatOut(roads,stops[i-1],stops[i])??0
-  return Math.round(Math.max(brisk*(urgent?.775:.865),least*(urgent?1.52:1.585))/5)*5
+  return Math.round(Math.max(brisk*(urgent?.71:.79),least*(urgent?1.39:1.45))/5)*5
 }
 
 /** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */

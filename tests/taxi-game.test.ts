@@ -81,7 +81,7 @@ test('opening offer is Mila waiting at Madera, brake in the correct lane to open
 test('a clean opening fare pays 590 including a discrete honk after the request',()=>{
   const {t,spoken}=begin()
   const start=board(t)
-  assert.equal(t.remaining,70)
+  assert.equal(t.remaining,64)
   assert.deepEqual(spoken,[['intro']])
   pass(t,{...start,speed:6},7.5,{horn:true})
   assert.equal(t.story.active,true)
