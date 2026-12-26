@@ -8,6 +8,7 @@ import {kerbAt,tapers,type Ease} from './kerbs'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles,cuts} from './spans/profiles'
 import {onWalkway,VERGE,walkways} from './spans/walkways'
+import {pocketAt,pockets,type Pocket} from './spans/pockets'
 import {applyLevels,flares,landfalls,Relief,type LevelData} from './spans/levels'
 import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
@@ -155,6 +156,8 @@ export interface Segment {
   shoreB:Shore|null
   /** Width of the walkway on the right of a river bridge. */
   walk?:number
+  /** Small holes between the decks of a junction, paved level with the lanes. */
+  pockets?:Pocket[]
 }
 export interface Snapped extends XYZ { seg:Segment; t:number; distance:number; angle:number }
 export interface Travel {seg:Segment; rev:boolean}
@@ -264,6 +267,7 @@ export class Roads {
     if(land.levels)applyLevels(this,land.levels)
     flares(this,s=>s.road.tunnel||cuts.has(s))
     walkways(this)
+    pockets(this)
     landfalls(this)
     tapers(this)
   }
@@ -310,7 +314,8 @@ export class Roads {
       const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
         -(s.road.kerbs?kerbAt(s.road,(z-s.a.z)*s.dx-(x-s.a.x)*s.dz>0?1:0,s.along+t*s.length):0)
       if(s.elevated){
-        if(d>(s.road.bridge?VERGE:1.15)&&!onWalkway(s,x,z,d))continue
+        const pocket=d>0&&s.pockets?pocketAt(s,(z-s.a.z)*s.dx-(x-s.a.x)*s.dz>0?1:-1,t*s.length):0
+        if(d>(s.road.bridge?VERGE:1.15)&&d>pocket&&!onWalkway(s,x,z,d))continue
         // Beyond its end the deck has no say: the street there may climb or fall.
         const shore=t===0?s.shoreA:t===1?s.shoreB:null
         if(shore&&(x-shore[0])*shore[2]+(z-shore[1])*shore[3]>0)continue
@@ -321,7 +326,8 @@ export class Roads {
         const extension=t===0?-(x-s.a.x)*s.dx-(z-s.a.z)*s.dz:t===1?(x-s.b.x)*s.dx+(z-s.b.z)*s.dz:0
         const weight=err+Math.max(extension,0)*1.45
         if(weight<best&&err<Math.max(2.35,Math.abs(base-refY)+.25)){
-          deck=h;match=err;best=weight;pad=d;covered=s.road.tunnel
+          deck=h;match=err;best=weight;covered=s.road.tunnel
+          pad=pocket?0:d
         }
       }else if(d<edge){edge=d;roadGrip=s.road.bits&16?.88:1}
     }

@@ -5,6 +5,7 @@ import {follows} from './levels'
 import {bank,banks} from './autokomanda'
 import {overpass} from './brankova'
 import {extents,family,type Span} from './walkways'
+import {pocketAt} from './pockets'
 import {overpass as boulevard} from '../motorway/crossings'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {tunnel} from './tunnels'
@@ -137,6 +138,8 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
     // Clear width beyond the edge of the carriageway, and whether another
     // carriageway continues it.
     const base=flareAt(s,d),full=base+w
+    const pocket=pocketAt(s,k,d)
+    if(pocket)return {clear:base+pocket,open:true}
     let clear=full,open=false,fill=.12
     for(let off=.12;;off=Math.min(full,off+.3)){
       const [x,y,z]=p(d,k*(half+off),0)

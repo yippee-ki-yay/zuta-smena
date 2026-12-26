@@ -12,7 +12,7 @@ import {assemblyPad} from './spans/assembly-pad'
 import {portals,isMouth} from './spans/portals'
 import {onBank} from './spans/underpass'
 import {onBrankovaBank} from './spans/brankova'
-import {banked,gridStep,sharp} from './ground-grid'
+import {banked,gridStep} from './ground-grid'
 import {carve,nearRailway,sideOf} from './rail/ground'
 import {bankGround,bankSamples,onBank as onRailway} from './rail/surface'
 import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds,trenches} from './novi/ground'
@@ -319,18 +319,37 @@ function addLot(shape:Shape,ox:number,oz:number,heights:Heights,m:Builder){
   const idx=earcut(flat,holes)
   for(let i=0;i<idx.length;i+=3)upper(p[idx[i]],p[idx[i+2]],p[idx[i+1]],heights,m)
 }
-// On a steep bank the asphalt below a verge would show through it, since the
-// two are cut into different triangles. Sink it wherever the verge covers it.
-function covered(ox:number,oz:number,step:number,parts:Shape[],tx:number,tz:number){
-  const n=33,inside=new Uint8Array(n*n)
+/** A square that climbs enough for its two meshes to part. */
+function hilly(heights:Heights,x:number,z:number){
+  let low=1e9,high=-1e9
+  for(let i=0;i<9;i++){
+    const h=heights.at(x+i%3*16,z+Math.floor(i/3)*16)
+    low=Math.min(low,h);high=Math.max(high,h)
+  }
+  return high-low>2.5
+}
+// On a bank the asphalt below a verge would show through it, since the two
+// are cut into different triangles. Sink it wherever the verge covers it.
+export function covered(ox:number,oz:number,step:number,parts:Shape[],tx:number,tz:number){
+  const n=33,inside=new Uint8Array(n*n),row=new Uint8Array(n+1),x0=(ox-tx)*10,z0=(oz-tz)*10
   for(const part of parts){
     const lines=rings(part)
-    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-      const x=(ox+i-tx)*10,z=(oz+j-tz)*10
-      let odd=false
-      for(const a of lines)for(let k=0,q=a.length-2;k<a.length;q=k,k+=2)
-        if(a[k+1]>z!==a[q+1]>z&&x<(a[q]-a[k])*(z-a[k+1])/(a[q+1]-a[k+1])+a[k])odd=!odd
-      if(odd)inside[j*n+i]=1
+    for(let j=0;j<n;j++){
+      // The outlines end with the square. Its far sides count as within.
+      const z=z0+Math.min(j*10,319)
+      // Every line of the outline that this row meets turns the points before it.
+      let any=false
+      row.fill(0)
+      for(const a of lines)for(let k=0,q=a.length-2;k<a.length;q=k,k+=2){
+        if(a[k+1]>z===a[q+1]>z)continue
+        const u=(a[q]-a[k])*(z-a[k+1])/(a[q+1]-a[k+1])+a[k]-x0
+        row[u>=319?n:Math.max(0,Math.ceil(u/10))]^=1;any=true
+      }
+      if(!any)continue
+      for(let i=n-1,odd=row[n];i>=0;i--){
+        if(odd)inside[j*n+i]=1
+        odd^=row[i]
+      }
     }
   }
   return (i:number,j:number)=>{
@@ -363,6 +382,17 @@ function square(ox:number,oz:number,step:number,type:number,heights:Heights,m:Bu
     const y=rail&&!type?Math.min(heights.at(x,z),heights.at(x,z,1)):heights.at(x,z)
     m.vert([x,y+(type?CURB:sunk?.(i,j)?-.8:0),z],UP,x,z,0xffffff,type)
     if(i>0&&j>0&&!(rail&&type))m.indices.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
+  }
+  // Two squares cut a bank differently and part a little along their border.
+  // Ground just below the verge, not sky, shows in the crack.
+  if(sunk&&step<4)for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    if(i&&j&&i<n-1&&j<n-1||!sunk(i,j)||!sunk(i+1,j)||!sunk(i,j+1)||!sunk(i+1,j+1))continue
+    const k=m.size
+    for(const [u,v] of [[i,j],[i+1,j],[i,j+1],[i+1,j+1]]){
+      const x=ox+u*step,z=oz+v*step
+      m.vert([x,heights.at(x,z)+CURB-.03,z],UP,x,z,0xffffff,1)
+    }
+    m.indices.push(k,k+2,k+3,k,k+3,k+1)
   }
   if(!rail||!type)return
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
@@ -401,7 +431,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
     const x=ox+(i%16)*32,z=oz+(i>>4)*32
     const parts=cut.get(i),step=gridStep(heights,x,z,!!parts)
     if(parts){
-      square(x,z,step,0,heights,m,sharp(heights,x,z)||banked(heights,x,z)?covered(x,z,step,parts,ox,oz):undefined)
+      square(x,z,step,0,heights,m,step<4||banked(heights,x,z)||hilly(heights,x,z)?covered(x,z,step,parts,ox,oz):undefined)
       for(const s of parts)addLot(s,ox,oz,heights,m)
     }else square(x,z,step,1,heights,m)
   }

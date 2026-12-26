@@ -48,18 +48,21 @@ const place=(s:Segment,roads:Roads):At=>{
 }
 // Upper and lower fold of a pressed W section.
 const fold=[[.42,0],[.53,.08],[.62,.015],[.71,.08],[.8,0]]
-function rail(b:Builder,p:At,s:Segment,k:number,r:number,d:number,e:number,post:number){
+function rail(b:Builder,p:At,s:Segment,k:number,r:number,d:number,e:number,post:number,to=r){
+  const slope=(to-r)/(e-d||1)
   for(let i=1;i<fold.length;i++){
-    const [h,u]=fold[i-1],[v,w]=fold[i],a=p(d,r-k*u,h),c=p(d,r-k*w,v),f=p(e,r-k*w,v),g=p(e,r-k*u,h)
+    const [h,u]=fold[i-1],[v,w]=fold[i],a=p(d,r-k*u,h),c=p(d,r-k*w,v),f=p(e,to-k*w,v),g=p(e,to-k*u,h)
     if(k>0)b.quad(a,c,f,g,STEEL,0,undefined,.8);else b.quad(g,f,c,a,STEEL,0,undefined,.8)
   }
   // The back is one flat face.
-  const a=p(d,r+k*.012,.42),c=p(d,r+k*.012,.8),f=p(e,r+k*.012,.8),g=p(e,r+k*.012,.42)
+  const a=p(d,r+k*.012,.42),c=p(d,r+k*.012,.8),f=p(e,to+k*.012,.8),g=p(e,to+k*.012,.42)
   if(k>0)b.quad(g,f,c,a,POST,0,undefined,.75);else b.quad(a,c,f,g,POST,0,undefined,.75)
-  for(let t=Math.ceil((s.along+d)/post)*post-s.along;t<e-.01;t+=post)b.box(...p(t,r+k*.1,.27),.1,.86,.12,POST,s.angle,0,false,.6)
+  for(let t=Math.ceil((s.along+d)/post)*post-s.along;t<e-.01;t+=post)b.box(...p(t,r+slope*(t-d)+k*.1,.27),.1,.86,.12,POST,s.angle,0,false,.6)
 }
 /** How far the rail stands from the lanes on each side: left, right. */
 const OFF=.92
+/** A rail shorter than this between two gaps protects nothing. */
+const SHORT=24
 function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
   const half=s.road.width/2,n=Math.max(1,Math.ceil(s.length/8))
   const near=[...roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+half+9)].filter(q=>q.road.idx>0||q.elevated)
@@ -69,13 +72,6 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
     const single=gap!==undefined&&gap<2.1
     if(single&&s.dx>0)continue
     const outer=k>0&&hasShoulder(s.road.idx,s.road.lanes,s.road.one)
-    let start=-1
-    const flush=(end:number,r:number)=>{
-      if(start<0)return
-      const a=p(start,r,0),c=p(end,r,0),y=Math.min(a[1],c[1])-.3
-      collide({kind:'wall',id:'rail'+s.road.id+'_'+s.i+'_'+k+'_'+Math.round(start),x1:a[0],z1:a[2],x2:c[0],z2:c[2],y,height:Math.abs(a[1]-c[1])+1.15,thickness:.2})
-      start=-1
-    }
     const clear=(d:number,r:number)=>{
       const [x,y,z]=p(d,r,0)
       if(isMouth(x,z))return false
@@ -89,16 +85,46 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
       }
       return true
     }
-    let last=0
+    // Where the rail stands along each piece, or 0 where it is parted.
+    const at:number[]=[]
     for(let i=0;i<n;i++){
       const d=s.length*i/n,e=s.length*(i+1)/n
+      const free=(r:number)=>clear(d,r)&&clear(e,r)&&clear((d+e)/2,r)
       // The shoulder closes where a slip road leaves no room for it.
-      const wide=outer&&clear((d+e)/2,half+SHOULDER+.35)
-      const r=k*(half+(single?gap!/2:wide?SHOULDER+.35:OFF))
-      if(start>=0&&r!==last)flush(d,last)
-      if(!clear(d,r)||!clear(e,r)||!clear((d+e)/2,r)){flush(d,last);continue}
+      const far=k*(half+SHOULDER+.35),r=single?k*(half+gap!/2):outer&&clear((d+e)/2,far)?far:k*(half+OFF)
+      at.push(free(r)?r:0)
+    }
+    // Stubs and jogs go: a rail keeps to one line until the lanes part from it.
+    // Where the lanes run on into the next piece of road, so does the rail.
+    const on=(node:Segment['a'])=>node.links.some(q=>q!==s&&isMotorway(q.road)&&Math.abs(q.dx*s.dx+q.dz*s.dz)>.9)
+    const whole=(same:(a:number,b:number)=>boolean,fix:(i:number,j:number)=>void)=>{
+      for(let i=0,j=0;i<n;i=j){
+        for(j=i+1;j<n&&same(at[i],at[j]);)j++
+        if(at[i]&&(j-i)*s.length/n<SHORT&&!(i===0&&on(s.a))&&!(j===n&&on(s.b)))fix(i,j)
+      }
+    }
+    whole((a,b)=>a===b,(i,j)=>{for(let q=i;q<j;q++)at[q]=0})
+    whole((a,b)=>!a===!b,(i,j)=>{for(let q=i;q<j;q++)at[q]=0})
+    let start=-1,from=0
+    const flush=(end:number,r:number)=>{
+      if(start<0)return
+      const a=p(start,from,0),c=p(end,r,0),y=Math.min(a[1],c[1])-.3
+      collide({kind:'wall',id:'rail'+s.road.id+'_'+s.i+'_'+k+'_'+Math.round(start),x1:a[0],z1:a[2],x2:c[0],z2:c[2],y,height:Math.abs(a[1]-c[1])+1.15,thickness:.2})
+      start=-1
+    }
+    let last=0
+    for(let i=0;i<n;i++){
+      const d=s.length*i/n,e=s.length*(i+1)/n,r=at[i]
+      if(!r){flush(d,last);last=0;continue}
+      if(start>=0&&r!==last){
+        // One slanted length joins two lines of rail.
+        flush(d,last);start=d;from=last
+        rail(b,p,s,k,last,d,e,4,r)
+        flush(e,r);last=r
+        continue
+      }
       last=r
-      if(start<0)start=d
+      if(start<0){start=d;from=r}
       rail(b,p,s,k,r,d,e,4)
       if(single)rail(b,p,s,-k,r+k*.24,d,e,4)
     }
