@@ -138,7 +138,8 @@ function carry(c:Crossing,roads:Roads,b:Builder,fine:Builder,lamps:Lamp[],add:Ad
     const inward=k>0?flip(ACROSS):ACROSS
     // Cobbled slope up to the deck. In front of it, under the fins, a wall.
     const foot=fins?16.95:15.7,base=ground+(fins?1.42:.18),head=stand+3,top=y(k*head)-.36
-    const slope=(v:number)=>Math.max(mix(base,top,(v-foot)/(head-foot)),...[u0,(u0+u1)/2,u1].map(u=>land(u,k*v)+.12))
+    // Never through the lanes, where the bank is level with the street.
+    const slope=(v:number)=>Math.min(y(k*v)-.36,Math.max(mix(base,top,(v-foot)/(head-foot)),...[u0,(u0+u1)/2,u1].map(u=>land(u,k*v)+.12)))
     for(let i=0;i<4;i++){
       const v=mix(foot,head,i/4),w=mix(foot,head,(i+1)/4)
       face(b,[at(u0,k*v,slope(v)),at(u1,k*v,slope(v)),at(u1,k*w,slope(w)),at(u0,k*w,slope(w))],UP,COBBLE,3,.75,[u0,v,u1,w])

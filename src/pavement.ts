@@ -108,7 +108,7 @@ function marks(s:Segment,roads:Roads,b:Builder){
   const primary=r.idx>=6
   if(r.idx<2||r.lanes<2)return
   const lanes=lanesOf(roads),course=lanes.of(r)
-  if(mask)transitLettering(b,s,roads,(i,d)=>lanes.lane(r,i,d))
+  if(mask)transitLettering(b,s,roads,(i,d)=>lanes.lane(r,i,d),(k,d)=>lanes.offset(r,k,d))
   const solid=(a:number,v:number,k:number,w:number,col=paint,side=0)=>rule(b,s,roads,lanes,k,a,v,w,col,side)
   // Dashes are counted along the whole street, not from the start of each way.
   const dashed=(a:number,v:number,k:number,period:number,dash:number,w:number,col=paint)=>{
@@ -181,14 +181,16 @@ function crosswalk(n:RoadNode,s:Segment,roads:Roads,b:Builder){
 }
 export class Pavement{
   fine=new T.Group()
+  /** Handrails and guardrails, which show against the sky from far off. */
+  rails=new T.Group()
   constructor(parent:T.Object3D,ox:number,oz:number,roads:Roads,mat:Palette,collide:(w:Collider)=>void,lamps:Lamp[]=[],stops:readonly {kind:number;x:number;z:number}[]=[]){
-    const marksMesh=new Builder(),bridge=new Builder(),rail=new Builder(),skin=new Builder(),light=new Builder(),fast=new Builder()
+    const marksMesh=new Builder(),bridge=new Builder(),rail=new Builder(),pickets=new Builder(),skin=new Builder(),light=new Builder(),fast=new Builder()
     const inside=(a:XZ)=>a.x>=ox&&a.z>=oz&&a.x<ox+512&&a.z<oz+512
     for(const s of roads.grid.within(ox+256,oz+256,278)){
       if(inside(s.a)&&s.a.signal&&s.a.links[0]===s)crosswalk(s.a,s,roads,marksMesh)
       if(inside(s.b)&&s.b.signal&&s.b.links[0]===s)crosswalk(s.b,s,roads,marksMesh)
       if(!inside(onSeg(s,.5)))continue
-      if(s.elevated)level(s,roads,bridge,rail,skin,light,collide)
+      if(s.elevated)level(s,roads,bridge,rail,skin,light,collide,pickets)
       marks(s,roads,marksMesh)
       furnish(s,roads,fast,lamps,collide)
     }
@@ -209,8 +211,12 @@ export class Pavement{
     if(glass.size)addBatch(parent,glass.finish(),glazing(),false,false)
     if(skin.size)addBatch(parent,skin.finish(),lining(mat),true)
     if(light.size)addBatch(parent,light.finish(),lens(mat),false,false)
-    addBatch(this.fine,rail.finish(),mat.streets,true)
-    parent.add(this.fine)
+    addBatch(this.fine,pickets.finish(),mat.streets,true)
+    addBatch(this.rails,rail.finish(),mat.streets,true)
+    parent.add(this.fine,this.rails)
   }
-  update(d:number){this.fine.visible=d<(lowGraphics.on?120:360)}
+  update(d:number){
+    this.fine.visible=d<(lowGraphics.on?120:360)
+    this.rails.visible=d<(lowGraphics.on?300:560)
+  }
 }

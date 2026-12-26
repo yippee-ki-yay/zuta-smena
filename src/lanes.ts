@@ -1,5 +1,6 @@
 import {apron} from './apron'
 import {transitLanes} from './markings'
+import {kerbAt} from './kerbs'
 import {closestT,mix,type Road,type RoadNode,type Roads,type Segment,type XZ} from './geo'
 
 // The map cuts one street into many ways, each with its own number of lanes
@@ -220,6 +221,10 @@ export class Lanes {
       const to=k===0?0:k===r.lanes?q.lanes:k===1&&least?1:k===r.lanes-1&&most<q.lanes?most:Math.max(least,Math.min(most,k-skip))
       return place(to)-base(r,k)
     })
+    // A bus lane that opens or ends here has the kerb for its outer edge.
+    for(const right of [false,true])if(bus(r,right)&&!bus(q,right!==flip)){
+      by[right?r.lanes:0]=(right?1:-1)*Math.min(0,kerbAt(r,right?1:0,atStart?0:r.length))
+    }
     const far=atStart?c.end:c.start,move=Math.max(...by.slice(1,-1).map(Math.abs),0)
     if(Math.max(move,Math.abs(by[0]),Math.abs(by[r.lanes]))<.03)return
     const busy=far&&(far.road.lanes!==r.lanes||Math.abs(far.road.width-r.width)>.05)

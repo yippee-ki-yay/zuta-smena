@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Builder} from '../src/mesh'
+import {Builder,type P} from '../src/mesh'
 import {closestT,d2Seg} from '../src/geo'
-import {crossings,inOval,underDeck} from '../src/motorway/crossings'
+import {crossings,inOval,overpass,underDeck} from '../src/motorway/crossings'
 import {across,along,place} from '../src/motorway/cut'
 import {overpasses} from '../src/motorway/overpass'
 import {footbridges} from '../src/motorway/footbridges'
@@ -41,4 +41,23 @@ test('no pier, sign leg or stair of the motorway stands on a lane',()=>{
       if(d2Seg(s,x,z,t)<(s.road.width/2-.2)**2)assert.ok(c.y+c.height<h+.35||c.y>h+2.5,`${c.id} on ${s.road.id} ${s.road.name??''}`)
     }
   }
+})
+
+test('the cobbled banks stay below the lanes of the boulevards',()=>{
+  const b=new Builder(),stones:P[][]=[],quad=b.quad.bind(b)
+  b.quad=((...a:Parameters<Builder['quad']>)=>{if(a[4]===0x9b988f)stones.push(a.slice(0,4) as P[]);return quad(...a)}) as Builder['quad']
+  tiles((ox,oz)=>overpasses(ox,oz,roads,b,new Builder(),[],()=>{}))
+  assert.ok(stones.length>=40,`${stones.length} faces`)
+  let checked=0
+  for(const [p,q,r,o] of stones)for(let i=0;i<=20;i++)for(const [a,c] of [[p,q],[o,r]]){
+    const t=i/20,x=a[0]+(c[0]-a[0])*t,y=a[1]+(c[1]-a[1])*t,z=a[2]+(c[2]-a[2])*t
+    for(const s of roads.grid.at(x,z)){
+      if(!overpass.has(s.road.id))continue
+      const k=closestT(s,x,z)
+      if(d2Seg(s,x,z,k)>=(s.road.width/2)**2)continue
+      checked++
+      assert.ok(y<roads.height(s,k)-.2,`${s.road.name} ${x.toFixed()},${z.toFixed()}`)
+    }
+  }
+  assert.ok(checked>100,`${checked} points`)
 })

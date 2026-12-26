@@ -24,6 +24,10 @@ A few places cannot meet every rule, because the map draws a service lane into t
 
 The solution also covers the part of the old map around Medaković (`next` in `src/area.json`). The underpass of Vladimira Tomanovića beneath Stefana Prvovenčanog stays 1.7 m short of the full headroom, about 2.7 m clear: a car fits, a lorry would touch the deck.
 
+## Where a bridge meets the street
+
+`tiles.py` closes a street with a round end below the bridge that carries it on. Close to the ground, the kerb around that end and the pavement behind it stood up through the lanes. `node --import tsx scripts/spans/ends.mjs` takes them out of `public/map/s` for as long as the deck is less than 0.45 m above the ground. Run it after `tiles.py`, `kerbs.mjs` or `levels.mjs`; a second run changes nothing. `tests/deck-ends.test.ts` checks the whole map.
+
 ## The motorway through Novi Beograd
 
 The road is built from the map, but its body follows photographs. It runs on one long straight, so [cut.ts](../../src/motorway/cut.ts) gives it a frame of its own: `u` metres toward Zagreb from the Sava, `v` metres across toward Zemun.

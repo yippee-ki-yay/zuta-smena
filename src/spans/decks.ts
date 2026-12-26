@@ -50,7 +50,7 @@ function supports(s:Segment,roads:Roads,p:Section,b:Builder,add:AddCollider,half
     add({kind:'box',id,x:q[0],y:base,z:q[2],width:w,length:thick,height:h,heading:s.angle})
   },drum?9:18)
 }
-function fence(s:Segment,p:Section,b:Builder,side:number,kind:Span){
+function fence(s:Segment,p:Section,b:Builder,side:number,kind:Span,pickets:Builder){
   const l=s.length
   const color=kind==='branko'?0x586e7c:kind==='pancevo'?0x9c9986:0x788181
   beam(b,p,side,.083,1.27,1.336,0,l,color)
@@ -59,8 +59,8 @@ function fence(s:Segment,p:Section,b:Builder,side:number,kind:Span){
   // Slim pickets, emitted as crossed sheets in the near batch.
   if(['branko','pancevo','pupin','ada'].includes(kind)){
     run(s,.155,d=>{
-      wall(b,p,side,.33,1.27,d,d+.024,color)
-      b.quad(p(d,side-.018,.33),p(d,side+.018,.33),p(d,side+.018,1.27),p(d,side-.018,1.27),color)
+      wall(pickets,p,side,.33,1.27,d,d+.024,color)
+      pickets.quad(p(d,side-.018,.33),p(d,side+.018,.33),p(d,side+.018,1.27),p(d,side-.018,1.27),color)
     })
   }else{
     wall(b,p,side,.68,.759,0,l,color)
@@ -179,7 +179,7 @@ function edges(s:Segment,roads:Roads,p:Section,k:number,w:number):Edge[]{
   }
   return list
 }
-export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,light:Builder,add:AddCollider){
+export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,light:Builder,add:AddCollider,pickets=rail){
   if(s.road.tunnel||cuts.has(s)){tunnel(s,r,m,rail,skin,light,add);return}
   const familyName=family(s),local=familyName==='local',half=s.road.width/2,l=s.length,p=frame(s)
   if(boulevard.has(s.road.id)){
@@ -281,7 +281,7 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
         rail.tube(f(0,off+k*.05,1.16),f(length,off+k*.05,1.16),.065,col,6)
         run(piece,2,d=>rail.box(...f(d,off+k*.05,1),.07,.36,.07,col,s.angle))
       }else if((!median||local)&&Math.min(q.u,q.v)>.7){
-        fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName)
+        fence(piece,f,rail,side-k*.08,kerbed?'branko':familyName,pickets)
         // A walkway wide enough for a car needs an outer rail that holds one.
         if(k>0&&s.walk)blocks(f,side-k*.08,length,.12,1.3)
       }
