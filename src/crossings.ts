@@ -37,6 +37,26 @@ class Crossings {
     const x=p.x-z.n.x,y=p.z-z.n.z,t=x*z.s.dx+y*z.s.dz,o=y*z.s.dx-x*z.s.dz
     return Math.abs(t)<z.depth+pad&&o>z.at[0]-z.wide/2-pad&&o<z.at[z.at.length-1]+z.wide/2+pad
   }
+  private meets(n:RoadNode){
+    const s=n.links[0]
+    return n.links.some(q=>q.road.idx>1&&Math.abs(q.dx*s.dx+q.dz*s.dz)<.7)
+  }
+  /** The middle of a junction, when its arms have zebras of their own. */
+  private amid(n:RoadNode){
+    if(!this.meets(n))return false
+    let arms=0
+    for(const s of n.links){
+      if(s.road.idx<2)continue
+      let q=s,m=s.a===n?s.b:s.a,gone=s.length
+      while(gone<30&&!this.marked(m)){
+        const next=m.links.filter(e=>e!==q&&e.road.idx>1)
+        if(next.length!==1)break
+        q=next[0];gone+=q.length;m=m===q.a?q.b:q.a
+      }
+      if(gone<30&&this.marked(m)&&!this.meets(m))arms++
+    }
+    return arms>1
+  }
   private before(a:RoadNode,b:RoadNode){
     const r=a.links[0].road,q=b.links[0].road
     return r.idx-q.idx||r.width-q.width||a.key-b.key
@@ -53,7 +73,7 @@ class Crossings {
   zebra(n:RoadNode):Zebra|undefined{
     if(this.zebras.has(n))return this.zebras.get(n)
     let result:Zebra|undefined
-    if(this.marked(n)){
+    if(this.marked(n)&&!this.amid(n)){
       const s=n.links[0],hw=s.road.width*.5,count=Math.max(3,Math.floor((2*hw-.5)/.95)),w=(2*hw-.55)/count
       const all=Array.from({length:count},(_,i)=>(i+.5-count/2)*w),d=depth(s),others:Zebra[]=[]
       for(const m of this.around(n,hw+16))if(m!==n&&this.before(m,n)>0&&this.level(s,m.links[0])){const z=this.zebra(m);if(z)others.push(z)}

@@ -47,6 +47,9 @@ const INSET=.26
 const PAIR=.28
 /** A slip road gives way to the streets it joins. */
 const rank=(r:Road)=>(LINKS.has(r.idx)?r.idx-2.5:r.idx)+r.lanes*.01
+/** Whose lines go on where two streets overlap. A slip road, however fast,
+ * gives way to the main road beside it. */
+const weight=(r:Road)=>rank(r)+(r.idx>=6&&!LINKS.has(r.idx)?10:0)
 const base=(r:Road,k:number)=>r.width*(k/r.lanes-.5)
 const middle=(r:Road)=>r.one||r.lanes===1?0:base(r,r.lanes-r.forward)
 const first=(r:Road)=>r.segments[0],last=(r:Road)=>r.segments[r.segments.length-1]
@@ -545,7 +548,7 @@ export class Lanes {
       const left=(this.offset(q.road,0,q.along+at)-here)*sign,right=(this.offset(q.road,q.road.lanes,q.along+at)-here)*sign
       const near=Math.min(left,right),far=Math.max(left,right)
       if(near>-.15||far<.05||!this.level(s,q,p))continue
-      const over=rank(q.road)-rank(r)
+      const over=weight(q.road)-weight(r)
       if(over>.001||over>-.001&&q.road.id<r.id){
         if(this.edged(q,sign>0?-1:1,at))return 'none'
         broken=true
@@ -561,8 +564,8 @@ export class Lanes {
     const c=this.of(s.road)
     list=[]
     for(const q of this.around(s)){
-      const even=Math.abs(rank(q.road)-rank(s.road))<.001
-      if(rank(q.road)<rank(s.road)&&!even)continue
+      const even=Math.abs(weight(q.road)-weight(s.road))<.001
+      if(weight(q.road)<weight(s.road)&&!even)continue
       if(even&&Math.abs(q.dx*s.dx+q.dz*s.dz)<.8)continue
       if(this.of(q.road).street===c.street)continue
       list.push(q)
@@ -592,10 +595,12 @@ export class Lanes {
       const t=closestT(q,p.x,p.z)
       if(t<=0&&q===first(q.road)||t>=1&&q===last(q.road))continue
       const d=Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))-q.road.width/2
-      const over=rank(q.road)>rank(s.road)+.001
+      const over=weight(q.road)>weight(s.road)+.001
       // Lane lines end a little before the line along the other street.
       if(d>(over&&!edge?.35:-.2)||!this.level(s,q,p))continue
       if(over)return true
+      // Of two equal ways that merge, one keeps its lines.
+      if(!edge&&d<-.35&&s.road.one&&q.road.one&&q.road.id<s.road.id&&q.dx*s.dx+q.dz*s.dz>.8)return true
       // Of two equal streets, `border` has already chosen one.
       if(edge)continue
       if(mine===-1){

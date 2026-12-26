@@ -50,3 +50,11 @@ test('BUS TAXI is painted where a lane has room for it',()=>{
   }
   assert.ok(words>100,`${words}`)
 })
+test('no zebra lies in the middle of a junction whose arms have their own',()=>{
+  // Takovska with Džordža Vašingtona, and two more.
+  for(const [x,z] of [[959,-376],[-533,869],[1370,-568]]){
+    const n=[...nodes].find(n=>Math.hypot(n.x-x,n.z-z)<1.5)!
+    assert.ok(n.signal&2)
+    assert.equal(crossings.zebra(n),undefined)
+  }
+})
