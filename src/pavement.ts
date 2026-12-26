@@ -67,21 +67,21 @@ function arrow(b:Builder,s:Segment,roads:Roads,d:number,r:number,turn:string){
   }
 }
 /** One line along a segment, from d0 to d1, a little to the side of lane line k. */
-function rule(b:Builder,s:Segment,roads:Roads,lanes:Lanes,k:number,d0:number,d1:number,w:number,col=paint,side=0){
+function rule(b:Builder,s:Segment,roads:Roads,lanes:Lanes,k:number,d0:number,d1:number,w:number,col=paint,side=0,edge?:1|-1){
   const r=s.road,kind=r.tunnel?18:s.elevated?17:5
   const n=Math.max(1,Math.ceil((d1-d0)/1.8)),spots=Array.from({length:n+1},(_,i)=>{
-    const d=mix(d0,d1,i/n),off=lanes.offset(r,k,s.along+d)+side
-    return {d,off,p:lanes.on(s,d,off)}
+    const d=mix(d0,d1,i/n),e=edge&&lanes.edge(s,edge,d),off=e?e.off:lanes.offset(r,k,s.along+d)+side
+    return {d,off,p:lanes.on(s,d,off),between:!!e&&e.apart<Infinity}
   })
   const at=(i:number,q:number):P=>{
     const {d,off}=spots[i],p=lanes.on(s,d,off+q)
     return [p.x,(s.elevated?mix(s.ya,s.yb,d/s.length):roads.land.at(p.x,p.z))+.032,p.z]
   }
   for(let i=0;i<n;){
-    if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p))){i++;continue}
+    if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p),spots[i].between)){i++;continue}
     let j=i+1
     // Two steps to a piece on a plain stretch, as long as the paint goes on.
-    if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p)))j++
+    if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p),spots[j].between))j++
     b.quad(at(i,-w*.5),at(j,-w*.5),at(j,w*.5),at(i,w*.5),col,kind,[0,0,w,spots[j].d-spots[i].d],1,UP)
     i=j
   }
@@ -106,18 +106,25 @@ function marks(s:Segment,roads:Roads,b:Builder){
   if(r.name==='Trg Slavija'&&r.lanes===5||isStone(r.id))return
   const mask=transitLanes[r.id]||0
   const primary=r.idx>=6
-  if(r.idx<2||r.lanes<2)return
+  if(r.idx<2||r.lanes<2&&!primary)return
   const lanes=lanesOf(roads),course=lanes.of(r)
   if(mask)transitLettering(b,s,roads,(i,d)=>lanes.lane(r,i,d),(k,d)=>lanes.offset(r,k,d))
-  const solid=(a:number,v:number,k:number,w:number,col=paint,side=0)=>rule(b,s,roads,lanes,k,a,v,w,col,side)
+  const firm=(k:number)=>k<r.lanes&&(!r.one&&r.lanes-r.forward===k||!!(((mask>>k)^(mask>>(k-1)))&1))
+  const solid=(a:number,v:number,k:number,w:number,col=paint,edge?:1|-1)=>rule(b,s,roads,lanes,k,a,v,w,col,0,edge)
+  const pair=(a:number,v:number,k:number,side:number)=>rule(b,s,roads,lanes,k,a,v,.13,paint,side)
   // Dashes are counted along the whole street, not from the start of each way.
-  const dashed=(a:number,v:number,k:number,period:number,dash:number,w:number,col=paint)=>{
+  const dashed=(a:number,v:number,k:number,period:number,dash:number,w:number,col=paint,edge?:1|-1)=>{
     const u=(d:number)=>course.phase+course.dir*(s.along+d),lo=Math.min(u(a),u(v)),hi=Math.max(u(a),u(v))
     for(let i=Math.floor(lo/period);i*period<hi;i++){
       const from=Math.max(lo,i*period),to=Math.min(hi,i*period+dash)
       if(to-from<.05)continue
       const d=(q:number)=>(q-course.phase)*course.dir-s.along
-      solid(Math.min(d(from),d(to)),Math.max(d(from),d(to)),k,w,col)
+      // A junction leaves half a dash or more, or none of it.
+      let p=Math.min(d(i*period),d(i*period+dash))+s.along,q=p+dash
+      const mid=(d(from)+d(to))/2+s.along
+      for(const [g,h] of course.gaps){if(h<=mid)p=Math.max(p,h);if(g>=mid)q=Math.min(q,g)}
+      if(q-p<dash*.5||!edge&&lanes.closed(r,k,mid,firm(k+1)))continue
+      solid(Math.min(d(from),d(to)),Math.max(d(from),d(to)),k,w,col,edge)
     }
   }
   const runs=stretches(s,course.gaps)
@@ -126,14 +133,14 @@ function marks(s:Segment,roads:Roads,b:Builder){
     const part={...s,along:s.along+a,length:v-a}
     const closed=stretches(part,course.open).map(([p,q]):[number,number]=>[a+p,a+q])
     const open=stretches(part,course.open,true).map(([p,q]):[number,number]=>[a+p,a+q])
-    const line=(k:number,w:number,col=paint,side=0)=>{for(const [p,q] of closed)solid(p,q,k,w,col,side)}
+    const line=(k:number,w:number,col=paint)=>{for(const [p,q] of closed)solid(p,q,k,w,col)}
     for(let c=1;c<r.lanes;c++){
       const middle=!r.one&&r.lanes-r.forward===c
       if(!middle&&((mask>>c)^(mask>>(c-1)))&1){
         if(r.turns&&r.length-s.along<28)dashed(a,v,c,3.5,1.79,.155,yellow)
         else{line(c,.167,yellow);for(const [p,q] of open)dashed(p,q,c,2,1,.167,yellow)}
       }else if(middle&&(r.idx>3||s.elevated||r.lanes>=3)){
-        if(r.lanes>=4){line(c,.13,paint,.14);line(c,.13,paint,-.14)}
+        if(r.lanes>=4)for(const [p,q] of closed){pair(p,q,c,.14);pair(p,q,c,-.14)}
         else line(c,.136)
         for(const [p,q] of open)dashed(p,q,c,2,1,.136)
       }else if(r.idx>=3||r.lanes>2){
@@ -142,10 +149,26 @@ function marks(s:Segment,roads:Roads,b:Builder){
         dashed(a,v,c,joining?4.5:r.idx>=10?12:6,joining?2.5:r.idx>=10?4:2.8,joining?.3:.13)
       }
     }
-    if(primary&&!(r.bits&8)){
-      for(const side of [-1,1]){
+    if(r.idx>=3&&!(r.bits&8)){
+      for(const side of [-1,1] as const){
         const outer=!!(mask&(side===1?1<<(r.lanes-1):1))&&!s.elevated&&r.idx<10
-        if(r.idx>=8||outer||s.elevated)solid(a,v,side===1?r.lanes:0,.122,outer?0xf6c54c:0xece9df,-side*.26)
+        const whole=primary&&(r.idx>=8||outer||s.elevated),color=outer?0xf6c54c:0xece9df
+        // Step by step: on, broken across the mouth of a side street, or none.
+        const spans=whole?[]:[...lanes.shared(r,side),...primary?course.rims:[]]
+        if(!whole&&!spans.length)continue
+        const n=Math.max(1,Math.ceil((v-a)/2)),kind=(i:number)=>{
+          const d=mix(a,v,(i+.5)/n)
+          if(!whole&&!spans.some(([p,q])=>s.along+d>=p&&s.along+d<=q))return 0
+          return lanes.mouth(s,side,d)?2:1
+        }
+        for(let i=0,k=kind(0);i<n;){
+          let j=i+1,next=0
+          while(j<n&&(next=kind(j))===k)j++
+          const p=mix(a,v,i/n),q=mix(a,v,j/n)
+          if(k===1)solid(p,q,0,.122,color,side)
+          else if(k===2)dashed(p,q,0,2,1,.122,color,side)
+          i=j;k=next
+        }
       }
     }
   }

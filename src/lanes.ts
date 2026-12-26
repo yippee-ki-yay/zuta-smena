@@ -1,7 +1,7 @@
 import {apron} from './apron'
 import {transitLanes} from './markings'
 import {kerbAt} from './kerbs'
-import {closestT,mix,type Road,type RoadNode,type Roads,type Segment,type XZ} from './geo'
+import {closestT,d2Seg,mix,type Road,type RoadNode,type Roads,type Segment,type XZ} from './geo'
 
 // The map cuts one street into many ways, each with its own number of lanes
 // about its own centre. Painted one by one, the lines of a street jump half a
@@ -27,6 +27,8 @@ export interface Course {
   gaps:Span[]
   /** Where a side street joins and a solid line turns into a broken one. */
   open:Span[]
+  /** From a bridge to the next junction on either side, with lines along the edges. */
+  rims:Span[]
   /** Position along the whole street, so that dashes keep their rhythm. */
   phase:number; dir:1|-1; street:number
 }
@@ -39,6 +41,10 @@ const SIDE=2.3
 /** How far the halves are followed, and how closely. */
 const REACH=80,STEP=4
 const LINKS=new Set([5,7,9,11,13])
+/** From the edge of the lanes to the middle of the line along it. */
+const INSET=.26
+/** Between the two lines that part oncoming lanes. */
+const PAIR=.28
 /** A slip road gives way to the streets it joins. */
 const rank=(r:Road)=>(LINKS.has(r.idx)?r.idx-2.5:r.idx)+r.lanes*.01
 const base=(r:Road,k:number)=>r.width*(k/r.lanes-.5)
@@ -48,6 +54,9 @@ const nodeAt=(r:Road,atStart:boolean)=>atStart?first(r).a:last(r).b
 const segAt=(r:Road,atStart:boolean)=>atStart?first(r):last(r)
 /** Unit vector out of the node along one of its segments. */
 const out=(n:RoadNode,s:Segment)=>s.a===n?1:-1
+/** How far a point lies to the right of a segment's line. */
+const beside=(s:Segment,p:XZ)=>(p.z-s.a.z)*s.dx-(p.x-s.a.x)*s.dz
+const crosses=(s:Segment,q:Segment)=>beside(s,q.a)*beside(s,q.b)<0&&beside(q,s.a)*beside(q,s.b)<0
 const opposite=(n:RoadNode,s:Segment,q:Segment)=>-(s.dx*q.dx+s.dz*q.dz)*out(n,s)*out(n,q)
 /** Whether q runs into, or out of, the node at one end of its way. */
 const isEnd=(n:RoadNode,q:Segment)=>q===first(q.road)&&q.a===n||q===last(q.road)&&q.b===n
@@ -58,6 +67,10 @@ export class Lanes {
   private mitres=new Map<Segment,[number,number,number,number]>()
   private rivals=new Map<Segment,Segment[]>()
   private own=new Map<Road,{gaps:Span[];open:Span[]}>()
+  private facing=new Map<Segment,Segment[]>()
+  private close=new Map<Segment,Segment[]>()
+  private sides=new Map<Segment,Segment[]>()
+  private touching=new Map<number,Span[]>()
   constructor(readonly roads:Roads){}
 
   private best(r:Road,atStart:boolean):Segment|undefined{
@@ -90,6 +103,7 @@ export class Lanes {
     this.joins.set(key,result)
     return result
   }
+  private heightAt(s:Segment,n:RoadNode){return s.elevated?s.a===n?s.ya:s.yb:this.roads.land.at(n.x,n.z)}
   private signalled(n:RoadNode){
     return !!(n.signal&1)||n.links.some(s=>s.length<24&&s.road.idx>=2&&!!((s.a===n?s.b:s.a).signal&1))
   }
@@ -97,10 +111,10 @@ export class Lanes {
   private pause(n:RoadNode,s:Segment,goesOn:boolean):[gap:number,open:number]{
     let gap=n.signal&2?2.75:0,open=0
     for(const q of n.links){
-      if(q===s||q.road===s.road||q.road.idx<2||q.road.bridge!==s.road.bridge)continue
+      if(q===s||q.road===s.road||q.road.idx<2||Math.abs(this.heightAt(q,n)-this.heightAt(s,n))>1)continue
       if(Math.abs(q.dx*s.dx+q.dz*s.dz)>=.8)continue
       const reach=Math.min(11,q.road.width*.5/Math.max(.6,Math.abs(q.dx*s.dz-q.dz*s.dx))+1)
-      if(goesOn&&rank(s.road)>rank(q.road)+.5&&q.road.idx<6&&!this.signalled(n))open=Math.max(open,reach)
+      if(goesOn&&rank(s.road)>rank(q.road)+.5&&(q.road.idx<6||LINKS.has(q.road.idx))&&!this.signalled(n))open=Math.max(open,reach)
       else gap=Math.max(gap,reach)
     }
     return [gap,open]
@@ -137,39 +151,52 @@ export class Lanes {
     const listed=new Set<Road>()
     while(road&&!listed.has(road)){
       listed.add(road);chain.push([road,dir])
-      this.courses.set(road,{start:this.join(road,true),end:this.join(road,false),shifts:[],asides:[],gaps:[],open:[],
+      this.courses.set(road,{start:this.join(road,true),end:this.join(road,false),shifts:[],asides:[],gaps:[],open:[],rims:[],
         phase:dir?at:at+road.length,dir:dir?1:-1,street:head.id})
       at+=road.length
       const j:Join|undefined=this.join(road,!dir)
       if(j?.flip)dir=!dir
       road=j?.road
     }
-    for(const [q] of chain)this.interrupt(q)
+    this.interrupt(chain.map(q=>q[0]))
     for(const [q] of chain)for(const atStart of [true,false]){this.settle(q,atStart);this.keepOff(q,atStart)}
     return this.courses.get(r)!
   }
-  private interrupt(r:Road){
-    const c=this.courses.get(r)!
-    for(const kind of ['gaps','open'] as const){
-      const spans=this.pauses(r)[kind].map(([a,b]):Span=>[a,b])
-      // A wide junction reaches past a short way into the next one.
-      for(const [j,atStart] of [[c.start,true],[c.end,false]] as const){
-        if(!j)continue
-        const there=atStart===j.flip
-        for(const [a,b] of this.pauses(j.road)[kind]){
-          const into=there?-a:b-j.road.length
-          if(into>0)spans.push(atStart?[-1,into]:[r.length-into,r.length+1])
-        }
-      }
+  /** Along the whole street, as a wide junction reaches past a short way. */
+  private interrupt(chain:Road[]){
+    const course=(r:Road)=>this.courses.get(r)!
+    const onStreet=(r:Road,[a,b]:Span):Span=>{
+      const c=course(r),u=c.phase+c.dir*a,v=c.phase+c.dir*b
+      return u<v?[u,v]:[v,u]
+    }
+    const merge=(spans:Span[],least:number)=>{
       spans.sort((a,b)=>a[0]-b[0])
       const merged:Span[]=[]
       for(const s of spans){
         const p=merged[merged.length-1]
-        // No stray dash between two halves of one junction.
-        if(p&&s[0]-p[1]<(kind==='gaps'?7:.1))p[1]=Math.max(p[1],s[1])
-        else merged.push(s)
+        if(p&&s[0]-p[1]<least)p[1]=Math.max(p[1],s[1])
+        else merged.push([...s])
       }
-      c[kind]=merged
+      return merged
+    }
+    const all=(kind:'gaps'|'open')=>chain.flatMap(r=>this.pauses(r)[kind].map(s=>onStreet(r,s)))
+    // No stray dash between two halves of one junction.
+    const gaps=merge(all('gaps'),7),open=merge(all('open'),.1),rims:Span[]=[]
+    for(const r of chain)for(const s of r.segments){
+      if(!s.elevated||r.idx<6)continue
+      const [a,b]=onStreet(r,[s.along,s.along+s.length])
+      if(rims.length&&rims[rims.length-1][0]<=a&&rims[rims.length-1][1]>=b)continue
+      let from=-Infinity,to=Infinity
+      for(const [p,q] of gaps){if(q<=b)from=Math.max(from,q);if(p>=a)to=Math.min(to,p)}
+      rims.push([Math.min(a,from),Math.max(b,to)])
+    }
+    for(const r of chain){
+      const c=course(r)
+      const here=(spans:Span[])=>spans.map(([a,b]):Span=>{
+        const p=(a-c.phase)*c.dir,q=(b-c.phase)*c.dir
+        return p<q?[p,q]:[q,p]
+      }).filter(([a,b])=>b>0&&a<r.length).sort((a,b)=>a[0]-b[0])
+      c.gaps=here(gaps);c.open=here(open);c.rims=here(merge(rims,0))
     }
   }
   private blocked(r:Road,atStart:boolean){
@@ -368,6 +395,14 @@ export class Lanes {
     }
     return o
   }
+  /** Whether a lane beside line k has shrunk to nothing here, so that the line
+   * would run into its neighbour or the edge. Of two, the left one goes on,
+   * unless the right one is `firm`. */
+  closed(r:Road,k:number,d:number,firm=false){
+    if(!this.of(r).shifts.length)return false
+    const o=this.offset(r,k,d)
+    return o-this.offset(r,k-1,d)<1||this.offset(r,firm?k+1:r.lanes,d)-o<1
+  }
   /** The middle of a lane, counted from the left. */
   lane(r:Road,i:number,d:number){
     return this.of(r).shifts.length?(this.offset(r,i,d)+this.offset(r,i+1,d))/2:base(r,i+.5)
@@ -400,15 +435,103 @@ export class Lanes {
     const s=r.segments.find(s=>s.along+s.length>=d)??last(r)
     return this.on(s,d-s.along,off)
   }
+  /** Other streets whose asphalt comes within three metres of this segment's. */
+  private around(s:Segment){
+    let list=this.close.get(s)
+    if(list)return list
+    list=[]
+    for(const q of this.roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+12)){
+      if(q.road===s.road||q.road.idx<2||q.road.tunnel!==s.road.tunnel)continue
+      if(s.elevated&&q.elevated&&Math.abs(q.ya+q.yb-s.ya-s.yb)>5)continue
+      const reach=((s.road.width+q.road.width)/2+3)**2
+      if(d2Seg(s,q.a.x,q.a.z)>reach&&d2Seg(s,q.b.x,q.b.z)>reach&&d2Seg(q,s.a.x,s.a.z)>reach&&d2Seg(q,s.b.x,s.b.z)>reach&&!crosses(s,q))continue
+      list.push(q)
+    }
+    this.close.set(s,list)
+    return list
+  }
+  /** Halves of one street, not the short links between them. */
+  private opposed(s:Segment,q:Segment){
+    return s.road.one&&q.road.one&&s.road.lanes>1&&q.road.lanes>1&&Math.abs(s.road.idx-q.road.idx)<3&&s.dx*q.dx+s.dz*q.dz<-.94
+  }
+  private height(s:Segment,p:XZ){return s.elevated?mix(s.ya,s.yb,closestT(s,p.x,p.z)):this.roads.land.at(p.x,p.z)}
+  /** Whether two streets lie on one level here. */
+  private level(s:Segment,q:Segment,p:XZ){
+    if(!s.elevated&&!q.elevated)return true
+    return Math.abs(this.height(s,p)-this.height(q,p))<.8
+  }
+  /** Where the line along one edge runs, and how far it is from the one of the
+   * other half of the street. Halves that run together share a double line. */
+  edge(s:Segment,side:1|-1,d:number){
+    const r=s.road,plain=this.offset(r,side>0?r.lanes:0,s.along+d)-side*INSET
+    let apart=Infinity
+    if(r.one&&!r.tunnel){
+      let list=this.facing.get(s)
+      if(!list){
+        list=this.around(s).filter(q=>this.opposed(s,q))
+        this.facing.set(s,list)
+      }
+      const p=list.length?this.on(s,d,plain):undefined,m=p&&this.on(s,d,0)
+      if(p&&m)for(const q of list){
+        const e=(p.x-q.a.x)*q.dx+(p.z-q.a.z)*q.dz
+        if(e<-.6||e>q.length+.6)continue
+        // Seen from the other half: this one, its middle, and the line there.
+        const k=Math.sign(beside(q,m)),toward=((q.b.x+q.a.x)/2-m.x)*-s.dz+((q.b.z+q.a.z)/2-m.z)*s.dx
+        if(toward*side<0||!this.level(s,q,p))continue
+        const at=q.along+Math.max(0,Math.min(q.length,e)),line=this.offset(q.road,k>0?q.road.lanes:0,at)-k*INSET
+        const gap=(beside(q,p)-line)*k
+        // Deeper in, one of the two is drawn in the wrong place on the map.
+        if(gap>-r.width/r.lanes)apart=Math.min(apart,gap)
+      }
+    }
+    // Half the way each. Beyond half a lane, the two overlap for some other reason.
+    const by=Math.min(r.width/r.lanes/2,Math.max(0,(PAIR-apart)/2))
+    return {off:plain-side*by,apart}
+  }
+  /** Where the halves of a street touch, and on for as long as they stay close:
+   * no island fits between them, so a line has to part them. */
+  shared(r:Road,side:1|-1):Span[]{
+    if(!r.one)return []
+    const key=r.id*side,known=this.touching.get(key)
+    if(known)return known
+    const out:Span[]=[]
+    let from=-1,least=Infinity
+    const end=(d:number)=>{if(from>=0&&least<.6)out.push([from,d]);from=-1;least=Infinity}
+    for(const s of r.segments){
+      const n=Math.max(1,Math.ceil(s.length/3))
+      for(let i=0;i<n;i++){
+        const d=(i+.5)*s.length/n,{apart}=this.edge(s,side,d)
+        if(apart>1.6){end(s.along+i*s.length/n);continue}
+        if(from<0)from=s.along+i*s.length/n
+        least=Math.min(least,apart)
+      }
+    }
+    end(r.length)
+    this.touching.set(key,out)
+    return out
+  }
+  /** Whether another street opens right outside the edge of this one. */
+  mouth(s:Segment,side:1|-1,d:number){
+    let list=this.sides.get(s)
+    if(!list){
+      const street=this.of(s.road).street
+      list=this.around(s).filter(q=>!this.opposed(s,q)&&this.of(q.road).street!==street)
+      this.sides.set(s,list)
+    }
+    if(!list.length)return false
+    const p=this.on(s,d,this.offset(s.road,side>0?s.road.lanes:0,s.along+d)+side*.9)
+    return list.some(q=>{
+      const t=closestT(q,p.x,p.z)
+      return Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))<q.road.width/2-.2&&this.level(s,q,p)
+    })
+  }
   /** Streets whose asphalt runs over this one and may own the ground there. */
   private beside(s:Segment){
     let list=this.rivals.get(s)
     if(list)return list
     const c=this.of(s.road)
     list=[]
-    for(const q of this.roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+12)){
-      if(q.road===s.road||q.road.idx<2||q.elevated!==s.elevated||q.road.tunnel!==s.road.tunnel)continue
-      if(s.elevated&&Math.abs(q.ya+q.yb-s.ya-s.yb)>5)continue
+    for(const q of this.around(s)){
       const even=Math.abs(rank(q.road)-rank(s.road))<.001
       if(rank(q.road)<rank(s.road)&&!even)continue
       if(even&&Math.abs(q.dx*s.dx+q.dz*s.dz)<.8)continue
@@ -419,24 +542,26 @@ export class Lanes {
     return list
   }
   /** Whether a line may be painted here: on asphalt, and not on another street's lanes. */
-  clear(s:Segment,p:XZ){
+  clear(s:Segment,p:XZ,between=false){
     const across=(q:Segment)=>{
       const t=closestT(q,p.x,p.z)
       return Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))-q.road.width/2
     }
-    if(across(s)>-.1&&!apron(p.x,p.z)&&![...this.roads.grid.at(p.x,p.z)].some(q=>q.elevated===s.elevated&&q.road.idx>=2&&across(q)<-.12))return false
-    return !this.covered(s,p)
+    if(across(s)>-.1&&!apron(p.x,p.z)&&![...this.roads.grid.at(p.x,p.z)].some(q=>q.road.idx>=2&&across(q)<-.12&&this.level(s,q,p)))return false
+    return !this.covered(s,p,between)
   }
   /** Whether paint of this segment would lie on the lanes of another street. */
-  private covered(s:Segment,p:XZ){
+  private covered(s:Segment,p:XZ,between:boolean){
     const list=this.beside(s)
     if(!list.length)return false
     let mine=-1
     for(const q of list){
+      // The line between two halves of a street belongs to both of them.
+      if(between&&this.opposed(s,q))continue
       const t=closestT(q,p.x,p.z)
       if(t<=0&&q===first(q.road)||t>=1&&q===last(q.road))continue
       const d=Math.hypot(p.x-mix(q.a.x,q.b.x,t),p.z-mix(q.a.z,q.b.z,t))-q.road.width/2
-      if(d>-.2)continue
+      if(d>-.2||!this.level(s,q,p))continue
       if(rank(q.road)>rank(s.road)+.001)return true
       if(mine===-1){
         const u=closestT(s,p.x,p.z)
