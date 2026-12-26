@@ -18,7 +18,7 @@ export const alphabet:Record<string,Pair[][]>={
   I:[[[.5,0],[.5,1]]],
 }
 const at=(road:Road,dist:number)=>road.segments.find(s=>s.along+s.length>dist)||road.segments[road.segments.length-1]
-export function transitLettering(b:Builder,s:Segment,roads:Roads){
+export function transitLettering(b:Builder,s:Segment,roads:Roads,centre:(lane:number,along:number)=>number){
   const r=s.road,mask=transitLanes[r.id]
   if(!mask||s.elevated||r.tunnel||r.length<20)return
   const gap=r.width/r.lanes
@@ -31,10 +31,9 @@ export function transitLettering(b:Builder,s:Segment,roads:Roads){
     for(let i=0;i<r.lanes;i++){
       if(!(mask&(1<<i)))continue
       const sign=i<r.lanes-r.forward?-1:1
-      const off=-r.width/2+(i+.5)*gap
-      const centre=onSeg(s,(d-s.along)/s.length,off)
+      const middle=onSeg(s,(d-s.along)/s.length,centre(i,d))
       const point=(x:number,y:number):P=>{
-        const a=centre.x+sign*(y*s.dx-x*s.dz),c=centre.z+sign*(y*s.dz+x*s.dx)
+        const a=middle.x+sign*(y*s.dx-x*s.dz),c=middle.z+sign*(y*s.dz+x*s.dx)
         return [a,roads.land.at(a,c)+.037,c]
       }
       const word=(text:string,y:number,h:number,w:number,thickness:number)=>{

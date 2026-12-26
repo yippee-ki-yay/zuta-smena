@@ -19,6 +19,7 @@ import {glazing,stairwells} from './novi/stairwell-mesh'
 import {overpasses} from './motorway/overpass'
 import {footbridges} from './motorway/footbridges'
 import {signSteel} from './motorway/signs'
+import {lanesOf,type Lanes} from './lanes'
 import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
 export function lightPhase(t:number,axis:number) {
@@ -38,15 +39,6 @@ export function stopLine(n:RoadNode,s:Segment){
     offset=Math.max(offset,Math.min(9.5,q.road.width*.5/Math.max(.77,cross)+.16))
   }
   return offset
-}
-function pad(n:RoadNode,s:Segment){
-  if(n.signal&2)return 2.75
-  let gap=0
-  for(const q of n.links){
-    if(q===s||q.road.idx<2||q.road.bridge!==s.road.bridge)continue
-    if(Math.abs(q.dx*s.dx+q.dz*s.dz)<.80)gap=Math.max(gap,q.road.width*.5+1)
-  }
-  return gap
 }
 const paint=0xfff9e8
 const line=(s:Segment,roads:Roads,d:number,r:number,dy=0):P=>{
@@ -74,48 +66,100 @@ function arrow(b:Builder,s:Segment,roads:Roads,d:number,r:number,turn:string){
     b.tri(p(.33,a*.43),p(.93,a*.39),p(1.12,a*1.03),paint,5,UP)
   }
 }
+/** One line along a segment, from d0 to d1, a little to the side of lane line k. */
+function rule(b:Builder,s:Segment,roads:Roads,lanes:Lanes,k:number,d0:number,d1:number,w:number,col=paint,side=0){
+  const r=s.road,kind=r.tunnel?18:s.elevated?17:5
+  const n=Math.max(1,Math.ceil((d1-d0)/1.8)),spots=Array.from({length:n+1},(_,i)=>{
+    const d=mix(d0,d1,i/n),off=lanes.offset(r,k,s.along+d)+side
+    return {d,off,p:lanes.on(s,d,off)}
+  })
+  const at=(i:number,q:number):P=>{
+    const {d,off}=spots[i],p=lanes.on(s,d,off+q)
+    return [p.x,(s.elevated?mix(s.ya,s.yb,d/s.length):roads.land.at(p.x,p.z))+.032,p.z]
+  }
+  for(let i=0;i<n;){
+    if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p))){i++;continue}
+    let j=i+1
+    // Two steps to a piece on a plain stretch, as long as the paint goes on.
+    if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p)))j++
+    b.quad(at(i,-w*.5),at(j,-w*.5),at(j,w*.5),at(i,w*.5),col,kind,[0,0,w,spots[j].d-spots[i].d],1,UP)
+    i=j
+  }
+}
+const onSpot=(a:XZ,b:XZ):XZ=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2})
+/** The parts of a segment outside, or inside, a list of stretches of its way. */
+function stretches(s:Segment,spans:readonly [number,number][],within=false){
+  const out:[number,number][]=[]
+  let d=0
+  for(const [a,b] of spans){
+    const lo=Math.max(0,a-s.along),hi=Math.min(s.length,b-s.along)
+    if(hi<=lo)continue
+    if(within)out.push([lo,hi])
+    else if(lo>d)out.push([d,lo])
+    d=Math.max(d,hi)
+  }
+  if(!within&&d<s.length)out.push([d,s.length])
+  return out
+}
 function marks(s:Segment,roads:Roads,b:Builder){
-  const r=s.road,hw=r.width*.5,spacing=r.width/r.lanes
+  const r=s.road
   if(r.name==='Trg Slavija'&&r.lanes===5||isStone(r.id))return
   const mask=transitLanes[r.id]||0
-  if(mask)transitLettering(b,s,roads)
-  const a=pad(s.a,s),v=s.length-pad(s.b,s)
   const primary=r.idx>=6
-  if(r.idx>1&&r.lanes>1&&v>a){
+  if(r.idx<2||r.lanes<2)return
+  const lanes=lanesOf(roads),course=lanes.of(r)
+  if(mask)transitLettering(b,s,roads,(i,d)=>lanes.lane(r,i,d))
+  const solid=(a:number,v:number,k:number,w:number,col=paint,side=0)=>rule(b,s,roads,lanes,k,a,v,w,col,side)
+  // Dashes are counted along the whole street, not from the start of each way.
+  const dashed=(a:number,v:number,k:number,period:number,dash:number,w:number,col=paint)=>{
+    const u=(d:number)=>course.phase+course.dir*(s.along+d),lo=Math.min(u(a),u(v)),hi=Math.max(u(a),u(v))
+    for(let i=Math.floor(lo/period);i*period<hi;i++){
+      const from=Math.max(lo,i*period),to=Math.min(hi,i*period+dash)
+      if(to-from<.05)continue
+      const d=(q:number)=>(q-course.phase)*course.dir-s.along
+      solid(Math.min(d(from),d(to)),Math.max(d(from),d(to)),k,w,col)
+    }
+  }
+  const runs=stretches(s,course.gaps)
+  for(const [a,v] of runs){
+    // Solid lines give way to short dashes where a side street joins.
+    const part={...s,along:s.along+a,length:v-a}
+    const closed=stretches(part,course.open).map(([p,q]):[number,number]=>[a+p,a+q])
+    const open=stretches(part,course.open,true).map(([p,q]):[number,number]=>[a+p,a+q])
+    const line=(k:number,w:number,col=paint,side=0)=>{for(const [p,q] of closed)solid(p,q,k,w,col,side)}
     for(let c=1;c<r.lanes;c++){
       const middle=!r.one&&r.lanes-r.forward===c
-      const off=c*spacing-hw
       if(!middle&&((mask>>c)^(mask>>(c-1)))&1){
-        const dashed=r.turns&&r.length-s.along<28
-        if(!dashed)strip(b,s,roads,a,v,off,.167,yellow)
-        else for(let d=a;d<v;d+=3.5)strip(b,s,roads,d,Math.min(d+1.79,v),off,.155,yellow)
+        if(r.turns&&r.length-s.along<28)dashed(a,v,c,3.5,1.79,.155,yellow)
+        else{line(c,.167,yellow);for(const [p,q] of open)dashed(p,q,c,2,1,.167,yellow)}
       }else if(middle&&(r.idx>3||s.elevated||r.lanes>=3)){
-        strip(b,s,roads,a,v,off,.136)
-        if(r.lanes>=4)strip(b,s,roads,a,v,off-.28,.122)
+        if(r.lanes>=4){line(c,.13,paint,.14);line(c,.13,paint,-.14)}
+        else line(c,.136)
+        for(const [p,q] of open)dashed(p,q,c,2,1,.136)
       }else if(r.idx>=3||r.lanes>2){
         // Broad short dashes set off the lane for joining and leaving.
         const joining=r.idx===10&&r.one&&c===r.lanes-1&&/Čarnojevića|Zagreb/.test(r.name)
-        const period=joining?4.5:r.idx>=10?12:6,dash=joining?2.5:r.idx>=10?4:2.8
-        const phase=s.along+s.road.id%3
-        for(let d=Math.floor((a+phase)/period)*period-phase;d<v;d+=period){
-          const first=Math.max(a,d),last=Math.min(v,d+dash)
-          if(first<last-.09)strip(b,s,roads,first,last,off,joining?.3:.13)
-        }
+        dashed(a,v,c,joining?4.5:r.idx>=10?12:6,joining?2.5:r.idx>=10?4:2.8,joining?.3:.13)
       }
     }
     if(primary&&!(r.bits&8)){
       for(const side of [-1,1]){
         const outer=!!(mask&(side===1?1<<(r.lanes-1):1))&&!s.elevated&&r.idx<10
-        const col=outer?0xf6c54c:0xece9df
-        if(r.idx>=8||outer||s.elevated)strip(b,s,roads,a,v,side*(hw-.26),.122,col)
+        if(r.idx>=8||outer||s.elevated)solid(a,v,side===1?r.lanes:0,.122,outer?0xf6c54c:0xece9df,-side*.26)
       }
     }
-    if(primary&&s.length>17&&r.turns&&!s.elevated&&r.length-s.along-s.length<23){
-      const turns=r.turns.split('|')
-      if(turns.length===r.lanes){
-        turns.forEach((q,i)=>arrow(b,s,roads,v-7,-hw+spacing*(i+.5),q))
-      }
-    }
+  }
+  if(primary&&runs.length&&s.length>17&&r.turns&&!s.elevated&&r.length-s.along-s.length<23){
+    const turns=r.turns.split('|'),d=runs[runs.length-1][1]-7
+    if(turns.length===r.lanes&&d>2)turns.forEach((q,i)=>arrow(b,s,roads,d,lanes.lane(r,i,s.along+d),q))
+  }
+}
+/** The paint of the lanes in a square of the map. */
+export function paintLanes(b:Builder,roads:Roads,x:number,z:number,radius:number){
+  for(const s of roads.grid.within(x,z,radius)){
+    if(s.a.signal&&s.a.links[0]===s)crosswalk(s.a,s,roads,b)
+    if(s.b.signal&&s.b.links[0]===s)crosswalk(s.b,s,roads,b)
+    marks(s,roads,b)
   }
 }
 function crosswalk(n:RoadNode,s:Segment,roads:Roads,b:Builder){
