@@ -23,19 +23,29 @@ export function legible(edge:(line:number,along:number)=>number,lane:number,d:nu
   const a=edge(lane,d-3.4),b=edge(lane+1,d-3.4),c=edge(lane,d+3.4),e=edge(lane+1,d+3.4)
   return Math.min(b-a,e-c)>2.6&&Math.max(Math.abs(c-a),Math.abs(e-b))<.4
 }
-export function transitLettering(b:Builder,s:Segment,roads:Roads,centre:(lane:number,along:number)=>number,edge:(line:number,along:number)=>number){
-  const r=s.road,mask=transitLanes[r.id]
-  if(!mask||s.elevated||r.tunnel||r.length<20)return
-  const gap=r.width/r.lanes
+/** Where along a way BUS TAXI is painted. */
+export function lettered(r:Road,edge:(line:number,along:number)=>number){
+  const mask=transitLanes[r.id],out:number[]=[]
+  if(!mask||r.tunnel||r.length<20)return out
   // Six-metre paired stencils follow the direction of the lane at the
   // paint centre, even across a short run of closely spaced curve nodes.
   for(let first=r.length*.5%42;first<=r.length-7;first+=42){
     // Where the lane is still opening, move on to where it has its full width.
     let d=first
     while(d<first+24&&!Array.from({length:r.lanes},(_,i)=>!(mask&(1<<i))||legible(edge,i,d)).every(Boolean))d+=3
-    if(d>=first+24||d<7||d>r.length-7||s!==at(r,d))continue
+    if(d>=first+24||d<7||d>r.length-7||at(r,d).elevated)continue
     if(r.segments.some(a=>Math.abs(a.along-d)<7.1&&(a.a.signal||a.a.links.length>2)))continue
     if(r.turns&&r.length-d<15)continue
+    out.push(d)
+  }
+  return out
+}
+export function transitLettering(b:Builder,s:Segment,roads:Roads,centre:(lane:number,along:number)=>number,edge:(line:number,along:number)=>number){
+  const r=s.road,mask=transitLanes[r.id]
+  if(!mask||s.elevated)return
+  const gap=r.width/r.lanes
+  for(const d of lettered(r,edge)){
+    if(s!==at(r,d))continue
     for(let i=0;i<r.lanes;i++){
       if(!(mask&(1<<i)))continue
       const sign=i<r.lanes-r.forward?-1:1

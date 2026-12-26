@@ -579,6 +579,8 @@ export class Lanes {
     if(across(s)>-.1&&!apron(p.x,p.z)&&![...this.roads.grid.at(p.x,p.z)].some(q=>q.road.idx>=2&&across(q)<-.12&&this.level(s,q,p)))return false
     return !this.covered(s,p,between,edge)
   }
+  /** Whether a point on this segment lies on the lanes of a street that goes first. */
+  covers(s:Segment,p:XZ){return this.covered(s,p,false,false)}
   /** Whether paint of this segment would lie on the lanes of another street. */
   private covered(s:Segment,p:XZ,between:boolean,edge:boolean){
     const list=this.beside(s)

@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {roads} from './roads'
+import {crossingsOf,stopLine} from '../src/crossings'
+import {lettered,transitLanes} from '../src/markings'
+import {lanesOf} from '../src/lanes'
+import {inside,type RoadNode,type Segment} from '../src/geo'
+
+const crossings=crossingsOf(roads),lanes=lanesOf(roads)
+const nodes=new Set<RoadNode>()
+for(const r of roads.roads)for(const n of r.points)if(inside(n.x,n.z))nodes.add(n)
+const zebras=[...nodes].map(n=>crossings.zebra(n)).filter(z=>!!z)
+const bars:{n:RoadNode;s:Segment;x:number;z:number}[]=[]
+for(const n of nodes)for(const s of n.links)if(crossings.stop(n,s)){
+  const {d,off}=crossings.bar(n,s)
+  bars.push({n,s,x:s.a.x+s.dx*d-s.dz*off,z:s.a.z+s.dz*d+s.dx*off})
+}
+test('no zebra is painted across another',()=>{
+  assert.ok(zebras.length>1500,`${zebras.length} zebras`)
+  let over=0
+  for(const z of zebras)for(const q of zebras){
+    if(z===q||Math.hypot(z.n.x-q.n.x,z.n.z-q.n.z)>30||z.s.elevated!==q.s.elevated)continue
+    if(z.at.some(o=>{
+      const x=z.n.x-z.s.dz*o-q.n.x,y=z.n.z+z.s.dx*o-q.n.z,t=x*q.s.dx+y*q.s.dz,u=y*q.s.dx-x*q.s.dz
+      return Math.abs(t)<q.depth&&q.at.some(a=>Math.abs(a-u)<q.wide/2)
+    }))over++
+  }
+  assert.ok(over<3,`${over} overlap`)
+})
+test('stop lines keep off zebras and off each other',()=>{
+  assert.ok(bars.length>1000,`${bars.length} stop lines`)
+  for(const b of bars)assert.ok(!crossings.striped(b.s,b),`on a zebra at ${b.x.toFixed()},${b.z.toFixed()}`)
+  const near=bars.filter(b=>bars.some(q=>q!==b&&q.s.road===b.s.road&&(q.n===q.s.b)===(b.n===b.s.b)
+    &&q.s.dx*b.s.dx+q.s.dz*b.s.dz>.9&&Math.hypot(q.x-b.x,q.z-b.z)<8))
+  assert.ok(near.length<6,`${near.length} close together`)
+})
+test('lane lines end at the stop line',()=>{
+  for(const {n,s} of bars){
+    const at=s.along+(n===s.b?s.length-stopLine(n,s):stopLine(n,s))
+    if(at<0||at>s.road.length)continue
+    assert.ok(crossings.breaks(s.road).some(([a,b])=>a<=at&&b>=at),`${s.road.id} at ${at.toFixed()}`)
+  }
+})
+test('BUS TAXI is painted where a lane has room for it',()=>{
+  let words=0
+  for(const id of Object.keys(transitLanes)){
+    const r=roads.byId.get(+id)
+    if(!r)continue
+    for(const d of lettered(r,(k,d)=>lanes.offset(r,k,d))){words++;assert.ok(d>=7&&d<=r.length-7)}
+  }
+  assert.ok(words>100,`${words}`)
+})

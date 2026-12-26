@@ -1,6 +1,6 @@
 import {lowGraphics} from './render/low'
 import * as T from 'three'
-import {slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
+import {lettered,slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
 import {level} from './spans/decks'
 import {retaining} from './spans/autokomanda'
 import {isStone} from './city-things/lists'
@@ -20,25 +20,14 @@ import {overpasses} from './motorway/overpass'
 import {footbridges} from './motorway/footbridges'
 import {signSteel} from './motorway/signs'
 import {lanesOf,type Lanes} from './lanes'
+import {crossingsOf,stopLine} from './crossings'
 import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
+export {stopLine}
 export function lightPhase(t:number,axis:number) {
   const a=Math.cos(axis*2-.32)<0
   const seconds=(t+(a?16:0))%32
   return seconds<12.8?'green':seconds<15?'amber':'red'
-}
-// A signal may be mapped at the actual stop bar, or at the centre of a
-// four-way junction. Queue on the approach side of the crossing road.
-export function stopLine(n:RoadNode,s:Segment){
-  let offset=n.signal&2?3.3:.9
-  if(n.links.length<3)return offset
-  for(const q of n.links){
-    if(q===s||q.road.idx<2||q.road.bridge!==s.road.bridge)continue
-    const cross=Math.abs(s.dx*q.dz-s.dz*q.dx)
-    if(cross<.54)continue
-    offset=Math.max(offset,Math.min(9.5,q.road.width*.5/Math.max(.77,cross)+.16))
-  }
-  return offset
 }
 const paint=0xfff9e8
 const line=(s:Segment,roads:Roads,d:number,r:number,dy=0):P=>{
@@ -117,7 +106,7 @@ function marks(s:Segment,roads:Roads,b:Builder){
   const mask=transitLanes[r.id]||0
   const primary=r.idx>=6
   if(r.idx<2||r.lanes<2&&!primary)return
-  const lanes=lanesOf(roads),course=lanes.of(r)
+  const lanes=lanesOf(roads),course=lanes.of(r),crossings=crossingsOf(roads),breaks=crossings.breaks(r)
   if(mask)transitLettering(b,s,roads,(i,d)=>lanes.lane(r,i,d),(k,d)=>lanes.offset(r,k,d))
   const firm=(k:number)=>k<r.lanes&&(!r.one&&r.lanes-r.forward===k||!!(((mask>>k)^(mask>>(k-1)))&1))
   const solid=(a:number,v:number,k:number,w:number,col=paint,edge?:1|-1)=>rule(b,s,roads,lanes,k,a,v,w,col,0,edge)
@@ -132,12 +121,14 @@ function marks(s:Segment,roads:Roads,b:Builder){
       // A junction leaves half a dash or more, or none of it.
       let p=Math.min(d(i*period),d(i*period+dash))+s.along,q=p+dash
       const mid=(d(from)+d(to))/2+s.along
-      for(const [g,h] of course.gaps){if(h<=mid)p=Math.max(p,h);if(g>=mid)q=Math.min(q,g)}
+      for(const [g,h] of breaks){if(h<=mid)p=Math.max(p,h);if(g>=mid)q=Math.min(q,g)}
       if(q-p<dash*.5||!edge&&lanes.closed(r,k,mid,firm(k+1)))continue
+      // The edge of a street may run over the crossing at the mouth of another.
+      if(edge&&crossings.striped(s,lanes.on(s,mid-s.along,lanes.offset(r,edge>0?r.lanes:0,mid))))continue
       solid(Math.min(d(from),d(to)),Math.max(d(from),d(to)),k,w,col,edge)
     }
   }
-  const runs=stretches(s,course.gaps)
+  const runs=stretches(s,breaks)
   for(const [a,v] of runs){
     // Solid lines give way to short dashes where a side street joins.
     const part={...s,along:s.along+a,length:v-a}
@@ -169,7 +160,7 @@ function marks(s:Segment,roads:Roads,b:Builder){
     }
     if(r.idx>=3&&!(r.bits&8)){
       for(const side of [-1,1] as const){
-        const outer=lanes.busAt(r,side)&&primary&&!s.elevated&&r.idx<10,color=outer?0xf6c54c:0xece9df
+        const outer=lanes.busAt(r,side)&&primary&&r.idx<10,color=outer?0xf6c54c:0xece9df
         if(!primary&&!lanes.shared(r,side).length)continue
         const next=side>0?r.lanes-1:1
         for(const [p,q,kind] of steps(a,v,d=>!lanes.edged(s,side,d)||outer&&course.shifts.length&&near(next,side>0?r.lanes:0,d)<1.2?'none':lanes.border(s,side,d))){
@@ -181,7 +172,24 @@ function marks(s:Segment,roads:Roads,b:Builder){
   }
   if(primary&&runs.length&&s.length>17&&r.turns&&!s.elevated&&r.length-s.along-s.length<23){
     const turns=r.turns.split('|'),d=runs[runs.length-1][1]-7
-    if(turns.length===r.lanes&&d>2)turns.forEach((q,i)=>arrow(b,s,roads,d,lanes.lane(r,i,s.along+d),q))
+    if(turns.length!==r.lanes)return
+    // A lane needs its width for an arrow, and the kerb or another street may
+    // cut into it. Move back to where all of them fit, or as many as do.
+    const wide=(i:number,d:number)=>lanes.offset(r,i+1,s.along+d)-lanes.offset(r,i,s.along+d)
+    const words=mask?lettered(r,(k,d)=>lanes.offset(r,k,d)):[]
+    const fits=(d:number)=>turns.map((_,i)=>{
+      if(mask&(1<<i)&&words.some(w=>Math.abs(w-s.along-d)<6))return false
+      if(Math.min(wide(i,d-2.2),wide(i,d+1.9))<2.4)return false
+      const o=lanes.lane(r,i,s.along+d)
+      return [-2.2,1.9].every(t=>[-.8,.8].every(x=>lanes.clear(s,onSeg(s,(d+t)/s.length,o+x))))
+    })
+    let best:boolean[]=[],at=d
+    for(let p=d;p>Math.max(2.3,d-12);p-=3){
+      const f=fits(p)
+      if(f.filter(Boolean).length>best.filter(Boolean).length){best=f;at=p}
+      if(best.every(Boolean)&&best.length)break
+    }
+    turns.forEach((q,i)=>{if(best[i])arrow(b,s,roads,at,lanes.lane(r,i,s.along+at),q)})
   }
 }
 /** The paint of the lanes in a square of the map. */
@@ -193,20 +201,12 @@ export function paintLanes(b:Builder,roads:Roads,x:number,z:number,radius:number
   }
 }
 function crosswalk(n:RoadNode,s:Segment,roads:Roads,b:Builder){
-  const u=n===s.a?0:s.length,hw=s.road.width*.5
-  if((n.signal&2)&&s.road.idx>0){
-    const count=Math.max(3,Math.floor((2*hw-.5)/.95)),w=(2*hw-.55)/count
-    const d=s.road.idx>=6?2.3:1.72
-    for(let i=0;i<count;i++)strip(b,s,roads,u-d,u+d,(i+.5-count/2)*w,w*.52,paint,.041)
-  }
-  if(n.signal&5){
-    for(const approach of n.links){
-      const sign=n===approach.b?1:-1
-      if(approach.road.idx<=1||n.direction&&n.direction!==sign||approach.road.one&&sign<0)continue
-      const center=(sign===1?approach.length:0)-sign*stopLine(n,approach)
-      const width=approach.road.width*(approach.road.one?1:.5)
-      strip(b,approach,roads,center-.19,center+.19,approach.road.one?0:sign*width*.5,width-.39,paint,.04)
-    }
+  const u=n===s.a?0:s.length,crossings=crossingsOf(roads),zebra=crossings.zebra(n)
+  if(zebra)for(const o of zebra.at)strip(b,s,roads,u-zebra.depth,u+zebra.depth,o,zebra.wide,paint,.041)
+  if(n.signal&5)for(const approach of n.links){
+    if(!crossings.stop(n,approach))continue
+    const {d,off,half}=crossings.bar(n,approach)
+    strip(b,approach,roads,d-.19,d+.19,off,half*2,paint,.04)
   }
 }
 export class Pavement{
