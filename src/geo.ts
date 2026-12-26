@@ -142,14 +142,17 @@ export interface Road {
   /** Tapers of the left and the right kerb, where the street changes width. */
   kerbs?:[Ease[],Ease[]]
 }
+export type Shore=readonly [x:number,z:number,dx:number,dz:number]
 export interface Segment {
   road:Road; i:number; a:RoadNode; b:RoadNode; length:number; along:number
   dx:number; dz:number; angle:number; ya:number; yb:number; elevated:boolean
   /** Extra half width of a deck at a and b, where a wider road narrows to it,
    * and the length over which each one tapers away. */
   flare?:[number,number,number]
-  /** Ends of a deck (1 is a, 2 is b) that come down to a street. */
-  ashore:number
+  /** Where the deck comes down to a street past a and past b: a point there
+   * and the direction away from the bridge. */
+  shoreA:Shore|null
+  shoreB:Shore|null
   /** Width of the walkway on the right of a river bridge. */
   walk?:number
 }
@@ -241,7 +244,7 @@ export class Roads {
           const dx=x-prev.x,dz=z-prev.z,length=Math.sqrt(dx*dx+dz*dz)
           if(length<.03)continue
           const seg:Segment={road,i:j/2-1,a:prev,b:node,along:road.length,dx:dx/length,dz:dz/length,length,
-            angle:Math.atan2(dx,-dz),ya:profile?profile[j/2-1]*.01:0,yb:profile?profile[j/2]*.01:0,elevated:!!profile,ashore:0}
+            angle:Math.atan2(dx,-dz),ya:profile?profile[j/2-1]*.01:0,yb:profile?profile[j/2]*.01:0,elevated:!!profile,shoreA:null,shoreB:null}
           prev.links.push(seg);node.links.push(seg)
           this.grid.insert(seg,prev.x,prev.z,x,z,road.width*.5+4.1)
           road.length+=length;road.segments.push(seg)
@@ -309,7 +312,8 @@ export class Roads {
       if(s.elevated){
         if(d>(s.road.bridge?VERGE:1.15)&&!onWalkway(s,x,z,d))continue
         // Beyond its end the deck has no say: the street there may climb or fall.
-        if(s.ashore&&(t===0&&s.ashore&1?(x-s.a.x)*s.dx+(z-s.a.z)*s.dz<0:t===1&&!!(s.ashore&2)&&(x-s.b.x)*s.dx+(z-s.b.z)*s.dz>0))continue
+        const shore=t===0?s.shoreA:t===1?s.shoreB:null
+        if(shore&&(x-shore[0])*shore[2]+(z-shore[1])*shore[3]>0)continue
         const h=mix(s.ya,s.yb,t), err=Math.abs(h-refY)+Math.max(0,d)*.5
         if(Math.abs(base-refY)<.3&&Math.abs(h-refY)>1.6)continue
         // Past an endpoint, another segment may continue the carriageway at

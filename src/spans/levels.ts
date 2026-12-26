@@ -1,4 +1,4 @@
-import {closestT,d2Seg,keyed,onSeg,type Road,type RoadNode,type Roads,type Segment} from '../geo'
+import {closestT,d2Seg,keyed,onSeg,type Road,type RoadNode,type Roads,type Segment,type Shore} from '../geo'
 
 /** Heights solved by scripts/spans/levels.mjs: every deck, and a fine
  * correction to the ground around it. The height map alone averages the
@@ -176,12 +176,27 @@ export function flares(roads:Roads,buried:(s:Segment)=>boolean){
     if(Math.max(a,b)>.12)s.flare=[a,b,Math.min(s.length,Math.max(6,Math.max(a,b)*9))]
   }
 }
-/** Mark the ends of decks where a street on the ground carries on. */
+/** Mark the ends of decks where a street on the ground carries on. The round
+ * end of a piece reaches some way past the next one, so where the last piece
+ * is short the ones behind it stop at the same line. */
 export function landfalls(roads:Roads){
   for(const r of roads.roads)for(const s of r.segments){
     if(!s.elevated)continue
-    const meets=(n:RoadNode,y:number)=>n.links.some(q=>!q.elevated)&&Math.abs(roads.land.at(n.x,n.z)-y)<.4
-    const ends=(meets(s.a,s.ya)?1:0)+(meets(s.b,s.yb)?2:0)
-    if(ends)s.ashore=ends
+    for(const k of [-1,1] as const){
+      const n=k<0?s.a:s.b
+      if(!n.links.some(q=>!q.elevated)||Math.abs(roads.land.at(n.x,n.z)-(k<0?s.ya:s.yb))>=.4)continue
+      const shore:Shore=[n.x,n.z,s.dx*k,s.dz*k]
+      let q=s,from=n,left=r.width/2+1.2
+      for(;;){
+        // The street a piece comes down to itself always counts first.
+        if(q.a===from)q.shoreA=q===s?shore:q.shoreA??shore
+        else q.shoreB=q===s?shore:q.shoreB??shore
+        left-=q.length
+        const at:RoadNode=q.a===from?q.b:q.a
+        const next:Segment|undefined=at.links.find(e=>e!==q&&e.elevated&&Math.abs(e.dx*s.dx+e.dz*s.dz)>.9)
+        if(left<=0||!next)break
+        from=at;q=next
+      }
+    }
   }
 }

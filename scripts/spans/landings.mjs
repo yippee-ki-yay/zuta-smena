@@ -63,6 +63,34 @@ for(const [id,streets,length] of landings){
   }
   console.log(id,'→',streets.join(),'over',L,'m, ground moved by up to',most.toFixed(2),'m')
 }
+// Roads to level across: way, and the metres it takes. The bank of the railway
+// ran straight through the first one, so one wheel rolled two metres above the
+// other. The second leans, and meets the level floor of the Terazije tunnel.
+for(const [id,from,to] of [[195144034,92,152],[448103775,44,70]]){
+  const road=roads.byId.get(id),half=road.width/2
+  const mid=d=>{const s=road.segments.findLast(q=>q.along<=d)??road.segments[0],t=Math.min(1,(d-s.along)/s.length);return land.at(s.a.x+(s.b.x-s.a.x)*t,s.a.z+(s.b.z-s.a.z)*t)}
+  // Round the brow and the foot of the ramp.
+  const level=d=>{const r=Math.max(0,Math.min(8,d,road.length-d));let y=0;for(let k=-8;k<=8;k++)y+=mid(d+k*r/8);return y/17}
+  const end=road.segments.at(-1)
+  let most=0
+  const near=road.segments.filter(s=>s.along<to&&s.along+s.length>from)
+  const xs=near.flatMap(s=>[s.a.x,s.b.x]),zs=near.flatMap(s=>[s.a.z,s.b.z])
+  for(let i=Math.floor((Math.min(...xs)-12)/STEP);i<=(Math.max(...xs)+12)/STEP;i++)for(let j=Math.floor((Math.min(...zs)-12)/STEP);j<=(Math.max(...zs)+12)/STEP;j++){
+    const x=i*STEP,z=j*STEP
+    let s,off=1e9
+    for(const q of near){const d=Math.sqrt(d2Seg(q,x,z));if(d<off){off=d;s=q}}
+    off-=half
+    if((x-end.b.x)*end.dx+(z-end.b.z)*end.dz>2.5)continue
+    if(off>7||[...roads.grid.within(x,z,8)].some(q=>q.road!==road&&!q.road.tunnel&&off>-.5&&Math.sqrt(d2Seg(q,x,z))<q.road.width/2+1.5))continue
+    const along=s.along+closestT(s,x,z)*s.length
+    const d=(level(along)-land.at(x,z))*smooth((along-from)/8)*smooth((to-along)/8)*(1-smooth((off-1.4)/5.6))
+    change.set(i+','+j,[d,off]);most=Math.max(most,Math.abs(d))
+  }
+  console.log(id,road.name||'','level across from',from,'to',to,'m, ground moved by up to',most.toFixed(2),'m')
+}
+// Drinićka at Žanke Stokić has no bridge near it, but levels.mjs leaves a ridge
+// and a ditch along one side street that run through the junction.
+for(const [x0,z0,x1,z1] of [[-2360,2134,-2340,2162]])for(let i=x0/STEP;i<=x1/STEP;i++)for(let j=z0/STEP;j<=z1/STEP;j++)change.set(i+','+j,[-land.relief.at(i*STEP,j*STEP),0])
 // Each cell holds its own copy of the points on its rim.
 let touched=0
 for(const [key,[d]] of change){
