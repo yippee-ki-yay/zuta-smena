@@ -1,7 +1,27 @@
-import {type Roads,type Segment} from '../geo'
+import {d2Seg,type Roads,type Segment} from '../geo'
 import {Builder,type P} from '../mesh'
 import {barrier,beam,flat,frame,run,wall,type AddCollider,type Section} from './sections'
 import {cuts} from './profiles'
+
+/** From the inner face of a retaining wall to the railing on its outer edge. */
+const COPING=.56
+/** Where a ramp has all but reached the street, its wall ends at the lanes of
+ * that street instead of running on across them. */
+const LEVEL=.75
+function walled(s:Segment,r:Roads,p:Section,off:number){
+  const n=Math.ceil(s.length*2),spans:[number,number][]=[]
+  const near=[...r.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+Math.abs(off))].filter(q=>!q.elevated&&!q.road.tunnel)
+  let last=-1
+  for(let i=0;i<n;i++){
+    const [x,y,z]=p((i+.5)*s.length/n,off,0)
+    if(r.land.at(x,z)-y<LEVEL&&near.some(q=>d2Seg(q,x,z)<(q.road.width/2)**2))continue
+    if(last===i-1&&spans.length)spans[spans.length-1][1]=(i+1)*s.length/n
+    else spans.push([i*s.length/n,(i+1)*s.length/n])
+    last=i
+  }
+  // A stub between two streets holds nothing back.
+  return spans.filter(([d,e])=>e-d>1.5||e-d>s.length-.01)
+}
 
 function entrance(s:Segment,p:Section,b:Builder,light:Builder,half:number,h:number,end:boolean){
   const d=end?s.length:0,f=end?1:-1
@@ -44,23 +64,31 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
     // reserve. A wide retaining wall here would occupy the opposing lane.
     const shared=open&&k<0&&[166474856,943918350].includes(s.road.id)
     if(shared)continue
-    flat(open?b:skin,p,inner,right,.135,0,l,0xada4a1,open?2:5,a)
-    wall(open?b:skin,p,inner,.01,.135,0,l,0x80786b,open?0:5,a)
+    const spans=open?walled(s,r,p,right+k*COPING/2):[[0,l]]
+    for(const [d,e] of spans){
+      flat(open?b:skin,p,inner,right,.135,d,e,0xada4a1,open?2:5,a)
+      wall(open?b:skin,p,inner,.01,.135,d,e,0x80786b,open?0:5,a)
+    }
     if(open){
       // Retaining walls follow the surface above the descending trench, even
       // when the original OSM segment is much longer than the DEM spacing.
-      const count=Math.ceil(l/6)
-      for(let j=0;j<count;j++){
-        const d=j*l/count,e=(j+1)*l/count
+      for(const [from,to] of spans)for(let j=0,count=Math.ceil((to-from)/6);j<count;j++){
+        const d=from+j*(to-from)/count,e=from+(j+1)*(to-from)/count
         const top=(x:number,off:number,v:number):P=>{
           const q=p(x,off,0)
           q[1]=r.land.at(q[0],q[2])+v
           return q
         }
-        const u=right+k*.56
+        const u=right+k*COPING
         b.quad(p(d,right,-.45),top(d,right,.29),top(e,right,.29),p(e,right,-.45),0xc8c2b2,3,[d*.3,0,e*.3,1.23],.36)
         b.quad(top(d,right,.29),top(d,u,.29),top(e,u,.29),top(e,right,.29),0xdedbd3)
         b.quad(top(d,u,-.21),top(d,u,.29),top(e,u,.29),top(e,u,-.21),0xaaa59d)
+        // The end of a wall that stops short of a street.
+        for(const [x,f] of [[d,j===0&&from>0?-1:0],[e,j===count-1&&to<l?1:0]])if(f){
+          const face=[p(x,right,-.45),top(x,right,.29),top(x,u,.29),p(x,u,-.45)] as const
+          const [a,c,g,h]=f*k>0?face:[face[3],face[2],face[1],face[0]]
+          b.quad(a,c,g,h,0xc8c2b2,3)
+        }
         if(Math.max(top(d,u,0)[1]-p(d,u,0)[1],top(e,u,0)[1]-p(e,u,0)[1])>.8){
           rail.tube(top(d,u,1.21),top(e,u,1.21),.043,0x67747a,5)
           rail.tube(top(d,u,.7),top(e,u,.7),.034,0x67747a,5)
@@ -83,12 +111,15 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
         skin.box(...p(d,right-k*.19,1.49),.06,.32,.28,0xeff1df,s.angle,5)
       },7.2)
     }
-    const n=Math.ceil(l/6)
-    for(let j=0;j<n;j++){
-      const d=j*l/n,e=(j+1)*l/n,mid=p((d+e)/2,right,0)
+    // Beside a ramp the wall is solid out to its railing, so that a car on the
+    // street above stops there too, not half a metre into the bars.
+    const coping=open?COPING:0
+    let id=0
+    for(const [from,to] of spans)for(let j=0,n=Math.ceil((to-from)/6);j<n;j++){
+      const d=from+j*(to-from)/n,e=from+(j+1)*(to-from)/n,mid=p((d+e)/2,right,0)
       // Don't let a subterranean wall become an obstacle on the road above.
       const cap=r.land.at(mid[0],mid[2])-.25
-      barrier(add,'bore'+s.road.id+'_'+s.i+'_'+k+'_'+j,p,right,d,e,.23,open?6:h,open||cap-mid[1]<1.5?undefined:cap)
+      barrier(add,'bore'+s.road.id+'_'+s.i+'_'+k+'_'+id++,p,right+k*coping/2,d,e,.23+coping,open?6:h,open||cap-mid[1]<1.5?undefined:cap)
     }
   }
   if(open)return
