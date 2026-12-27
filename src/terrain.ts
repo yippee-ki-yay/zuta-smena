@@ -302,11 +302,38 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
   }
   return batch.finish()
 }
+// Cells of 4 m that the concrete edge of the motorway lies in or touches. Wide
+// triangles of ground on a bank would come up through it there.
+const verge=new Uint8Array(128*128)
+function markVerge(fast:FastEdge[]){
+  verge.fill(0)
+  for(const e of fast){
+    const n=Math.ceil(Math.hypot(e.bx-e.ax,e.bz-e.az)/2)||1
+    for(let i=0;i<=n;i++)for(const o of [-.4,.9]){
+      const x=e.ax+(e.bx-e.ax)*i/n+e.nx*o,z=e.az+(e.bz-e.az)*i/n+e.nz*o
+      if(x>=0&&z>=0&&x<TILE&&z<TILE)verge[(z>>2)*128+(x>>2)]=1
+    }
+  }
+}
+function onVerge(a:P,b:P){
+  const cell=(v:number)=>(((v%TILE)+TILE)%TILE)>>2,x=cell(Math.min(a[0],b[0])+.01),z=cell(Math.min(a[2],b[2])+.01)
+  const u=Math.max(x,cell(Math.max(a[0],b[0])-.01)),v=Math.max(z,cell(Math.max(a[2],b[2])-.01))
+  for(let j=z;j<=v;j++)for(let i=x;i<=u;i++)if(verge[j*128+i])return true
+  return false
+}
 function upper(a:P,b:P,c:P,heights:Heights,batch:Builder,depth=0){
   // Subdivide long edges so islands follow the same smooth surface as the wheel probes.
   let d=(a[0]-b[0])**2+(a[2]-b[2])**2,e=(b[0]-c[0])**2+(b[2]-c[2])**2,f=(c[0]-a[0])**2+(c[2]-a[2])**2
   const cx=(a[0]+b[0]+c[0])/3,cz=(a[2]+b[2]+c[2])/3,edge=onBrankovaBank(cx,cz),bank=edge||onBank(cx,cz)||!!heights.relief?.steep(cx-1,cz-1),rail=!bank&&nearRailway(cx,cz,0)&&banked(heights,cx,cz),fine=!bank&&(rail||onFoot(cx,cz)||!!heights.relief?.uneven(cx-1,cz-1,true))
-  if(depth<(bank?18:fine?14:10)&&Math.max(d,e,f)>(edge?2:bank?3:fine?12:121)){
+  if(!bank&&!fine&&Math.max(d,e,f)<=121){
+    // Judged for each side by itself, so that the triangle across it splits it
+    // as well and no crack opens between them.
+    if(d>12&&!onVerge(a,b))d=0
+    if(e>12&&!onVerge(b,c))e=0
+    if(f>12&&!onVerge(c,a))f=0
+  }
+  const near=!bank&&!fine&&Math.max(d,e,f)<=121
+  if(depth<(bank?18:fine||near?14:10)&&Math.max(d,e,f)>(edge?2:bank?3:fine||near?12:121)){
     if(e>d&&e>f){const v=a;a=b;b=c;c=v}
     else if(f>d){const v=c;c=b;b=a;a=v}
     const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2,m:P=[x,heights.at(x,z)+CURB,z]
@@ -442,6 +469,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
   const {edges,fast}=fastEdges(bankCurbs(data[1],lakes),wear)
+  markVerge(fast)
   const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges)
   sides.clear()
   const m=new Builder(),street=new Builder()

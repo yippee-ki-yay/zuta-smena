@@ -167,16 +167,29 @@ export function tracks(m:SpanModel,start:number,end:number,centers:number[],boar
 }
 export function streetlight(m:SpanModel,d:number,r:number,arms:number[],type:'y'|'single'|'double'='single'){
   const p=m.point,b=m.body,detail=m.detail
-  const c=0x5a6466,h=type==='double'?13.5:type==='y'?10.8:10.65
-  b.tube(p(d,r,.09),p(d,r,type==='y'?4.7:h),.132,c,7,.061)
+  if(type==='y'){
+    // Slim arms part from the post like the bowl of a glass. The small heads
+    // hang just below the tips and point away from it.
+    const c=0x92999a
+    b.tube(p(d,r,.09),p(d,r,4.7),.13,c,8,.1)
+    m.box(detail,d,r,.42,.2,.6,.3,c)
+    for(const k of arms){
+      const bow=[[0,4.6],[.22,5.7],[.62,6.9],[1.16,8.3],[1.78,9.9]]
+      for(let i=1;i<bow.length;i++)b.tube(p(d,r+k*bow[i-1][0],bow[i-1][1]),p(d,r+k*bow[i][0],bow[i][1]),.078-.009*(i-1),c,6,.078-.009*i)
+      const x=r+k*2.12,h=9.42
+      b.tube(p(d,r+k*1.62,h+.06),p(d,r+k*1.9,h+.04),.03,c,5)
+      m.box(b,d,x,h+.03,.26,.09,.74,0x646c6e)
+      m.bulbs.push(p(d,x,h-.1))
+      m.box(m.lamps,d,x,h-.03,.2,.03,.56,0xffe9c2)
+    }
+    return
+  }
+  const c=0x5a6466,h=type==='double'?13.5:10.65
+  b.tube(p(d,r,.09),p(d,r,h),.132,c,7,.061)
   m.box(detail,d,r,.52,.284,.84,.284,0x707577)
   for(const k of arms){
-    const base=type==='y'?2.47:0,reach=type==='double'?3.31:1.86,x=r+k*base
-    if(type==='y'){
-      b.tube(p(d,r,4.65),p(d,r+k*.7,7.42),.091,c,6,.078)
-      b.tube(p(d,r+k*.7,7.42),p(d,x,h+.74),.078,c,6,.046)
-    }
-    b.tube(p(d,x-(type==='y'?k*.32:0),h-.05),p(d,x+k*reach,h+.23),.045,c,6)
+    const reach=type==='double'?3.31:1.86,x=r
+    b.tube(p(d,x,h-.05),p(d,x+k*reach,h+.23),.045,c,6)
     m.box(b,d,x+k*reach,h+.26,1.03,.15,.383,0x464e4f)
     m.bulbs.push(p(d,x+k*reach,h+.113))
     m.box(m.lamps,d,x+k*reach,h+.174,.847,.034,.327,0xffe9c2)

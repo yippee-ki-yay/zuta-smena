@@ -42,7 +42,8 @@ export function branko(roads:Roads){
     for(let y=3.4;y>-H;y-=1.26)m.box(f,d,r,y,3.82,.086,4.45,0xadb3af)
     m.box(b,d,r,3.64,4.2,.42,4.73,0x7f8d8d)
   }
-  for(let d=6;d<m.length;d+=31.8)streetlight(m,d,-.41,[-1,1],d<211?'y':'double')
+  // Spacing and first post from the street views of September 2025.
+  for(let d=28;d<m.length;d+=36.2)streetlight(m,d,-.41,[-1,1],'y')
   savamalaPylon(m)
   westApproach(m)
   return m

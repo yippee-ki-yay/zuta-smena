@@ -53,7 +53,7 @@ function supports(s:Segment,roads:Roads,p:Section,b:Builder,add:AddCollider,half
 }
 function fence(s:Segment,p:Section,b:Builder,side:number,kind:Span,pickets:Builder){
   const l=s.length
-  const color=kind==='branko'?0x586e7c:kind==='pancevo'?0x9c9986:0x788181
+  const color=kind==='branko'?0x7d9fb2:kind==='pancevo'?0x9c9986:0x788181
   beam(b,p,side,.083,1.27,1.336,0,l,color)
   wall(b,p,side,.26,.34,0,l,color)
   run(s,2.48,d=>b.box(...p(d,side,.719),.073,1.18,.086,color,s.angle))
@@ -81,11 +81,16 @@ function guardrail(s:Segment,p:Section,b:Builder,side:number,kind:Span){
 }
 function parapet(s:Segment,p:Section,b:Builder,side:number,kind:Span){
   const h=kind==='branko'?.51:.84,k=Math.sign(side)
-  const col=kind==='branko'?0xb7b1a6:0xbbb9b0
+  const col=kind==='branko'?0xd3cab6:0xbbb9b0
   const l=s.length
   b.quad(p(0,side-k*.21,.04),p(0,side-k*.075,h),p(l,side-k*.075,h),p(l,side-k*.21,.04),col,17,[s.along/3,0,(s.along+l)/3,.84],.43)
   flat(b,p,side-.09,side+.09,h,0,l,0xddd9cc,17)
   wall(b,p,side+k*.082,.04,h,0,l,0x8a8986,17)
+}
+/** The flat steel rail on brackets that Brankov most has on its low walls. */
+function topRail(s:Segment,p:Section,b:Builder,side:number){
+  beam(b,p,side,.27,.74,.8,0,s.length,0xc9c3b4)
+  run(s,1.2,d=>b.box(...p(d,side,.62),.05,.25,.2,0xaaa08f,s.angle))
 }
 // Branko's mapped centre lines converge over the river. Centre the only
 // median in the measured gap so opposite inner lanes have equal room.
@@ -278,7 +283,8 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
       if(s.dx>0){
         const middle=divider(s,r,p)
         parapet(s,middle,m,edge,familyName)
-        blocks(middle,edge,l,.18,.55)
+        topRail(s,middle,rail,edge)
+        blocks(middle,edge,l,.27,.8)
       }
       continue
     }
@@ -305,8 +311,10 @@ export function level(s:Segment,r:Roads,m:Builder,rail:Builder,skin:Builder,ligh
       }
       flat(m,f,edge,side,.135,0,length,0xb8b6ae,16)
       wall(m,f,edge,.01,.135,0,length,0x908e86)
-      if(concrete)parapet(piece,f,m,off,familyName)
-      else if(kerbed)parapet(piece,f,m,off,'branko')
+      if(concrete){
+        parapet(piece,f,m,off,familyName)
+        if(branko&&k>0&&s.dx>0)topRail(piece,f,rail,off)
+      }else if(kerbed)parapet(piece,f,m,off,'branko')
       else guardrail(piece,f,rail,off,familyName)
       // A pair of close decks needs one rail on each, not a walkway fence too.
       if(solid){

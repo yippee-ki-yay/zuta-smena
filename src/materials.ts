@@ -676,7 +676,7 @@ export class Palette {
     return m
   }
   river(){
-    const mat=new T.MeshStandardMaterial({name:'Sava and Danube',color:0x274a4d,side:T.DoubleSide})
+    const mat=new T.MeshStandardMaterial({name:'Sava and Danube',color:0x3e6266,side:T.DoubleSide})
     // Water mirrors a lamp. It does not take a matte pool of light.
     mat.userData.noLampSpill=true
     mat.customProgramCacheKey=()=>'river-water'
@@ -713,6 +713,8 @@ export class Palette {
         .replace('#include <lights_fragment_maps>',`
           #include <lights_fragment_maps>
           radiance=planarRadiance(radiance,worldP,geometryNormal*mat3(viewMatrix),material.roughness,1.,2.);
+          // The ripples turn part of the pale sky at the horizon into deeper sky.
+          radiance*=vec3(.68,.85,.96);
         `)
     }
     return mat
