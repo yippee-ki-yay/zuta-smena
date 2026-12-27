@@ -4,7 +4,7 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 293 distinct sites with near and distant meshes and replaces 863 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 360 distinct sites with near and distant meshes and replaces 1,045 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
 
 ### Added in December 2026
 

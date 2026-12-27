@@ -25,15 +25,15 @@ The shader picks one of two rows per flat and lowers a roller shutter of its own
 | ribbon | 1, 3, 19, 21, 33, 37, 38 | strips of windows between clad parapets |
 | brickgrid | 8, 9a, 11, 29 | concrete frame with brick parapets |
 | brickrib | towers of 2, 4 and 21 | red brick piers on pale towers |
-| ribs61 | 61, 62, 64 | ribbed concrete, tall windows with steel rails |
+| ribs61 | 61, 64 | ribbed concrete, tall windows with steel rails |
 | raw23 | 22, 23 | raw concrete, timber shutters, boxed balconies |
 | tv28 | 28 | pebbledash and the bevelled "television" window frames |
-| panel | 19a, 24, 25, 44, 63, 71, 72 | white storey-high panels |
+| panel | 19a, 24, 25, 44, 62, 63, 71, 72, towers of 67 | white storey-high panels |
 | band45 | 30, 45, 70, 70a | stained parapets and brick gables |
-| modern | 12, 20, 32, 65, 67, A Blok, West 65 | render, brown brick, tall windows |
+| modern | 12, 20, 32, 65, low houses of 67, A Blok, West 65 | render, brown brick, tall windows |
 | loggia50 | 7, 7a, 34 | rendered houses with painted loggias |
 
-The match between a blok and its family comes from photographs of bloks 1-5, 7, 8, 11, 21-24, 28-30, 33, 34, 37, 38, 44, 45, 61, 63, 64, 70 and 70a. The other bloks use the closest family by age and height and are a guess. Which flat has a closed shutter, a glazed loggia or an air conditioner is invented.
+The match between a blok and its family comes from photographs of bloks 1-5, 7, 8, 11, 21-24, 28-30, 33, 34, 37, 38, 44, 45, 61-64, 67, 70 and 70a. The other bloks use the closest family by age and height and are a guess. Which flat has a closed shutter, a glazed loggia or an air conditioner is invented.
 
 ## Trees
 
@@ -75,4 +75,4 @@ The passages themselves are a dark recess. Their depth, the number of steps, the
 
 ## Landmarks
 
-West 65 is described in [west65.md](../landmarks/west65.md), the buildings by the Sava in [nbe-landmarks.md](../landmarks/nbe-landmarks.md), and the western ones in the `nbw-*.md` notes beside them.
+The offices and institutions of the central bloks are described in [nbc.md](../landmarks/nbc.md), West 65 in [west65.md](../landmarks/west65.md), the buildings by the Sava in [nbe-landmarks.md](../landmarks/nbe-landmarks.md), and the western ones in the `nbw-*.md` notes beside them.

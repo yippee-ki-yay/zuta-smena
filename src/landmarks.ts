@@ -3,6 +3,7 @@ import { oldTownSites } from './landmarks/old-town.sites'
 import { west65Sites } from './landmarks/west65.sites'
 import { noviEastSites } from './landmarks/novi-east.sites'
 import { noviWestSites } from './landmarks/novi-west.sites'
+import { noviCenterSites } from './landmarks/novi-center.sites'
 import { vasinaSites } from './landmarks/vasina.sites'
 import { dorstreetSites } from './landmarks/dorstreet.sites'
 import { petarSites } from './landmarks/petar.sites'
@@ -64,6 +65,7 @@ export const landmarks: Landmark[] = [
   ...west65Sites,
   ...noviEastSites,
   ...noviWestSites,
+  ...noviCenterSites,
   ...vasinaSites,
   ...dorstreetSites,
   ...petarSites,

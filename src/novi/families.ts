@@ -45,14 +45,14 @@ const looks:Record<string,[high:Look,low?:Look,from?:number]>={
   '9a':[['brickgrid','brickend',...grey],['loggia50','panelend',...sand],8],'9b':[['brickgrid','brickend',...grey],['loggia50','panelend',...grey],7],
   8:[['brickgrid','brickend',...grey]],'8a':[['panel','panelend',0xd6dcc8,0xccd2bf],['brickgrid','brickend',...sand],11],
   11:[['brickgrid','brickend',...grey]],'11a':[['modern','modern',...white]],'11b':[['brickgrid','brickend',...grey],['loggia50','panelend',...sand],8],'11c':[['brickgrid','brickend',...grey],['ribbon','brickend',...white],8],
-  12:[['modern','modern',...white]],20:[['modern','modern',...white]],'19a':[['panel','panelend',0xeee8e0,0xe6dfd6]],'67a':[['modern','modern',...white]],67:[['modern','modern',...white]],
+  12:[['modern','modern',...white]],20:[['modern','modern',...white]],'19a':[['panel','panelend',0xeee8e0,0xe6dfd6]],'67a':[['modern','modern',...white]],67:[['panel','panelend',0xc6c9c9,0xb8bdc0,0xd0d1ce],['modern','modern',...white],10],
   A:[['modern','modern',...white,0xf1ebe0]],W65:[['modern','modern',...white]],65:[['modern','modern',...white,...grey]],32:[['modern','modern',...white,...sand]],
   19:[['ribbon','panelend',...grey]],21:[['brickrib','brickend',...white],['ribbon','panelend',0xf3e8d2,0xe9ddc6,...grey],14],
   22:[['raw23','panelend',0xf1efe9,0xe6e3da]],23:[['raw23','panelend',0xffefd9,0xf6e6cf]],24:[['panel','panelend',...sand]],25:[['panel','panelend',...sand,...grey]],
   28:[['tv28','tv28',0xf6ecd9,0xeee6d8],['panel','panelend',...grey],6],29:[['brickgrid','brickend',...white,...grey]],30:[['band45','panelend',0xfff3e2,0xf6e9d2,...grey]],
   33:[['ribbon','panelend',...white]],34:[['loggia50','panelend',0xf0e2c4,0xe9dcc3]],37:[['ribbon','panelend',0xf7dccb,0xf3e1d2,0xfaf0e4]],38:[['ribbon','panelend',...blue]],
   44:[['panel','panelend',...white]],45:[['band45','brickend',...white],['ribbon','panelend',...white,...grey],8],
-  61:[['ribs61','panelend',0xe8e4d6,0xdedacd]],62:[['ribs61','panelend',0xeae7dd,0xdfdcd2]],63:[['panel','panelend',...grey,...white],['ribs61','panelend',...grey],9],64:[['ribs61','panelend',...grey],['panel','panelend',...white],11],
+  61:[['ribs61','panelend',0xe8e4d6,0xdedacd]],62:[['panel','panelend',...white,0xf0f0ea]],63:[['panel','panelend',...grey,...white],['ribs61','panelend',...grey],9],64:[['ribs61','panelend',...grey],['panel','panelend',...white],11],
   70:[['band45','brickend',...white],['panel','panelend',...white,0xf5ead6],8],'70a':[['band45','brickend',...grey]],
   71:[['panel','panelend',...sand]],72:[['panel','brickend',...sand,...white]],59:[['panel','panelend',...sand,...white]]
 }
