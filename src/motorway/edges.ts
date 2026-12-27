@@ -75,14 +75,14 @@ export function fastEdges(edges:number[][],paths?:Float32Array){
   }
   return {edges:rest,fast}
 }
-/** Paints the shoulders in the control map, before the ground is sampled. */
-export function shoulders(ctx:OffscreenCanvasRenderingContext2D,fast:FastEdge[],colour:string){
+/** Paints the shoulders in the control map, `over` metres onto the lanes. */
+export function shoulders(ctx:OffscreenCanvasRenderingContext2D,fast:FastEdge[],colour:string,over=.1){
   ctx.save()
-  ctx.lineCap='butt';ctx.strokeStyle=colour;ctx.lineWidth=SHOULDER+.2
+  ctx.lineCap='butt';ctx.strokeStyle=colour;ctx.lineWidth=SHOULDER+over+.1
   ctx.beginPath()
   for(const e of fast){
     if(!e.shoulder)continue
-    const o=SHOULDER/2,l=Math.hypot(e.bx-e.ax,e.bz-e.az)||1,x=(e.bx-e.ax)/l*.4,z=(e.bz-e.az)/l*.4
+    const o=(SHOULDER+.1-over)/2,l=Math.hypot(e.bx-e.ax,e.bz-e.az)||1,x=(e.bx-e.ax)/l*.4,z=(e.bz-e.az)/l*.4
     ctx.moveTo(e.ax+e.nx*o-x,e.az+e.nz*o-z);ctx.lineTo(e.bx+e.nx*o+x,e.bz+e.nz*o+z)
   }
   ctx.stroke();ctx.restore()

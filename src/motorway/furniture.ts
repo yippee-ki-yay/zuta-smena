@@ -72,14 +72,16 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
     const single=gap!==undefined&&gap<2.1
     if(single&&s.dx>0)continue
     const outer=k>0&&hasShoulder(s.road.idx,s.road.lanes,s.road.one)
-    const clear=(d:number,r:number)=>{
+    const clear=(d:number,r:number,gap=2)=>{
       const [x,y,z]=p(d,r,0)
       if(isMouth(x,z))return false
       for(const q of near){
         const t=closestT(q,x,z)
         if(q.road===s.road){if(q!==s&&d2Seg(q,x,z,t)<(half+.5)**2)return false;continue}
         const d2=d2Seg(q,x,z,t)
-        if(d2>(q.road.width/2+.75)**2)continue
+        // One rail in a narrow median stands as close to the oncoming lanes as to its own.
+        const room=single&&q.road.idx===FAST&&q.dx*s.dx+q.dz*s.dz<-.7?Math.min(.75,gap/2-.12):.75
+        if(d2>(q.road.width/2+room)**2)continue
         if(q.elevated&&Math.abs(mix(q.ya,q.yb,t)-y)>2.2)continue
         return false
       }
@@ -89,9 +91,15 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
     const at:number[]=[]
     for(let i=0;i<n;i++){
       const d=s.length*i/n,e=s.length*(i+1)/n
+      if(single){
+        // In the middle all along, also where the carriageways draw together.
+        const wide=median(roads,s,(d+e)/2)??0,r=k*(half+wide/2)
+        at.push(wide>.7&&wide<3&&clear((d+e)/2,r,wide)?r:0)
+        continue
+      }
       const free=(r:number)=>clear(d,r)&&clear(e,r)&&clear((d+e)/2,r)
       // The shoulder closes where a slip road leaves no room for it.
-      const far=k*(half+SHOULDER+.35),r=single?k*(half+gap!/2):outer&&clear((d+e)/2,far)?far:k*(half+OFF)
+      const far=k*(half+SHOULDER+.35),r=outer&&clear((d+e)/2,far)?far:k*(half+OFF)
       at.push(free(r)?r:0)
     }
     // Stubs and jogs go: a rail keeps to one line until the lanes part from it.
@@ -103,7 +111,7 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
         if(at[i]&&(j-i)*s.length/n<SHORT&&!(i===0&&on(s.a))&&!(j===n&&on(s.b)))fix(i,j)
       }
     }
-    whole((a,b)=>a===b,(i,j)=>{for(let q=i;q<j;q++)at[q]=0})
+    if(!single)whole((a,b)=>a===b,(i,j)=>{for(let q=i;q<j;q++)at[q]=0})
     whole((a,b)=>!a===!b,(i,j)=>{for(let q=i;q<j;q++)at[q]=0})
     let start=-1,from=0
     const flush=(end:number,r:number)=>{
@@ -120,6 +128,7 @@ function rails(s:Segment,roads:Roads,b:Builder,collide:(w:Collider)=>void,p:At){
         // One slanted length joins two lines of rail.
         flush(d,last);start=d;from=last
         rail(b,p,s,k,last,d,e,4,r)
+        if(single)rail(b,p,s,-k,last+k*.24,d,e,4,r+k*.24)
         flush(e,r);last=r
         continue
       }

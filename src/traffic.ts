@@ -18,6 +18,8 @@ import {hips,knock,softMass,type Thrown} from './traffic/tumble'
 import {withParked} from './novi/props-lots'
 import type {Collider,Impact,VehicleState} from './physics'
 import type {City} from './city'
+import {oldCity} from './city-things/lists'
+import {lowGraphics} from './render/low'
 export type {TrafficSignals,TrafficReply,TrafficHonk} from './traffic/drivers'
 
 const colors=['#d3d7d9','#343947','#dec2a0','#27272e','#b9bdc4','#f6f5ee','#3c4345','#121722','#153c64','#949ca4','#707978','#ebedeb','#9f2826','#e4ded0','#a0a89b','#8b1b28','#0a456f','#f6f4ed','#4a5868','#2c3443','#dfb959','#dbdeda','#647782','#f1f1f1']
@@ -29,6 +31,8 @@ const randomCar=(r:()=>number)=>kind[Math.floor(r()*kind.length)]
 const width=(id:number)=>fleetDimensions[id].width
 const length=(id:number)=>fleetDimensions[id].length
 const picks=[0,1,2,5,7,11,12,8,0,6,9,5,10,11,12,13,14,14]
+// Belgrade parks on every kerb it can. Moving cars keep their own budget.
+const mostCars=()=>lowGraphics.on?150:232
 const bayCars=picks.filter(type=>length(type)<4.96)
 
 // Stay on surface streets. No motorways, ramps, fast trunk roads or
@@ -841,7 +845,7 @@ export class Traffic {
       const bays=station?jgsParking:market?jgwParking:dorcol?dorcolParking:slavijaEastParking
       for(const [i,[x,z,heading]] of bays.entries()){
         const slot=start-i
-        if(this.cars.length>=150)break
+        if(this.cars.length>=mostCars())break
         if(this.slots.has(slot)||Math.hypot(x-s.x,z-s.z)>185)continue
         const rand=random(42891+7919*i)
         if(rand()>Math.min(.91,.77*this.density))continue
@@ -850,15 +854,16 @@ export class Traffic {
     }
     for(const seg of segments){
       const r=seg.road
-      if(this.cars.length>149||d2Seg(seg,s.x,s.z)>185**2)break
+      if(this.cars.length>=mostCars()||d2Seg(seg,s.x,s.z)>185**2)break
       if(seg.length<17||r.idx>6||r.bits&14||r.width>10.7)continue
-      if(r.idx>3&&!(r.bits&96))continue
-      const rand=random(r.id+seg.i*509)
+      const east=oldCity(seg.a.x)
+      if(r.idx>(east?4:3)&&!(r.bits&96))continue
+      const rand=random(r.id+seg.i*509),empty=r.idx>3?.55:east?.2:.5
       for(const side of [-1,1]){
-        if(!(r.bits&(side===1?32:64))&&((r.bits&128)||rand()<.66))continue
-        for(let d=6;d<seg.length-6;d+=6.7){
+        if(!(r.bits&(side===1?32:64))&&((r.bits&128)||rand()<empty))continue
+        for(let d=6;d<seg.length-6;d+=5.8){
           const slot=-((r.id%1000000000)*10000+seg.i*200+Math.floor(d)+70*(side+1))
-          if(rand()<.22||this.slots.has(slot))continue
+          if(rand()<.13||this.slots.has(slot))continue
           const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
           // The street is wider here than its lanes, so this is carriageway.
           if(widened(seg,pos.x,pos.z)>.3)continue
@@ -869,7 +874,7 @@ export class Traffic {
     }
   }
   private park(slot:number,pos:XZ,heading:number,rand:()=>number,s:VehicleState,kerb?:Segment){
-    if(this.cars.length>=150||dist(pos,s)<8||taxiParkingReserved(pos.x,pos.z))return
+    if(this.cars.length>=mostCars()||dist(pos,s)<8||taxiParkingReserved(pos.x,pos.z))return
     const {x,z}=pos,land=this.roads.land,block=this.city.cover(x,z)
     if(!block||block==='water'||this.city.trams?.containsRail(x,z,2.84,land.at(x,z)))return
     const near=this.roads.snap(x,z,3.99)

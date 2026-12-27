@@ -26,7 +26,8 @@ export function groundPaths(roads:Roads,ox:number,oz:number){
   if(!oldCity(ox+512))return new Float32Array(out)
   const near=[...roads.grid.within(ox+256,oz+256,280)].filter(s=>!s.elevated&&!s.road.tunnel&&s.length>.15)
   const row=(ax:number,az:number,bx:number,bz:number,w:number,kind:number,angle=0)=>out.push(ax-ox,az-oz,bx-ox,bz-oz,w,kind,angle)
-  for(const s of near)if(s.road.idx>1){
+  // The motorway and its slip roads have shoulders of asphalt, not footways.
+  for(const s of near)if(s.road.idx>1&&s.road.idx<10){
     const kind=footway(s.road,s.a.x,s.a.z)
     if(kind!==SLABS&&inRing(s.a.x,s.a.z,centre)||kind!==WALK&&!inRing(s.a.x,s.a.z,centre))
       row(s.a.x,s.a.z,s.b.x,s.b.z,s.road.width+(s.road.idx>=6?14:10),kind)

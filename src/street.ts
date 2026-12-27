@@ -22,7 +22,7 @@ import {enamel} from './city-surfaces'
 import {gapTo,noviProps} from './novi/props'
 import {CityThings,atContainers} from './city-things/layout'
 import {cobbles,oldCity,trolley} from './city-things/lists'
-const steel=0x666865,graphite=0x353737,galvanized=0x9d9f99
+const steel=0xa3a7a6,graphite=0x353737,galvanized=0x9d9f99
 const right=(a:number,d:number,t=0)=>[Math.cos(a)*d+Math.sin(a)*t,Math.sin(a)*d-Math.cos(a)*t]
 type Litter={id:string;motionId:number;x:number;y:number;z:number;vx:number;vz:number;spin:number;a:number;tip:number;fall:number;idle:number}
 function signpost(b:Builder,x:number,y:number,z:number,h:number,rad=.037){
@@ -55,7 +55,7 @@ function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side
     }
   }
   m.tube(p(0,-.17),p(0,large?6.29:4.03),.093,steel,7,.065,0,.58)
-  m.tube(p(0,0),p(0,.66),.157,0x4a4a46,7,.119)
+  m.tube(p(0,0),p(0,.66),.157,0x75797a,7,.119)
   light(0,3.27,.86)
   if(large){
     m.tube(p(0,6.22),p(-3.6*side,6.22),.097,steel,7,.065)
@@ -66,11 +66,11 @@ function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side
 function lamp(lamps:Block['lamps'],m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
   const p=(d:number,u:number):P=>[x+Math.cos(a)*d*side,y+u,z+Math.sin(a)*d*side]
   m.tube(p(0,-.11),p(0,h-.58),.105,steel,7,.059,0,.64)
-  m.tube(p(0,-.02),p(0,.71),.19,0x383e3d,8,.128)
-  m.tube(p(0,.72),p(0,.82),.143,0x4b5353,6,.127)
+  m.tube(p(0,-.02),p(0,.71),.19,0x7d8283,8,.128)
+  m.tube(p(0,.72),p(0,.82),.143,0x868b8c,6,.127)
   m.tube(p(0,h-.63),p(-.49,h-.19),.058,steel,6,.052)
   m.tube(p(-.49,h-.19),p(-2.18,h),.055,steel,6,.041)
-  m.box(...p(-2.28,h),.88,.157,.37,0x444947,a)
+  m.box(...p(-2.28,h),.88,.157,.37,0x7b8082,a)
   m.box(...p(-2.36,h-.094),.63,.056,.303,0xfff5d9,a,12)
   const [lx,ly,lz]=p(-2.36,h-.193)
   lamps.push({x:lx,y:ly,z:lz,warm:h<8||Math.cos(.0073*x-.009*z)<.1,reach:h*2.23})
@@ -348,7 +348,7 @@ export class StreetLife {
             pole(x,y,z,4.2,.124)
             if(r.name&&r.idx>=4){
               if(oldCity(x))things.blade(x,y,z,2.5,a-Math.PI/2,r.name)
-              else signQuad(labels,x,y+2.38,z,2.1,.4,a,signs.board(r.name))
+              else{const q=right(a,.76,-.1);signQuad(labels,x+q[0],y+2.44,z+q[1],1.32,.27,a,signs.board(r.name))}
             }
           }else if(n.signal&6){
             begin()
@@ -398,9 +398,30 @@ export class StreetLife {
           begin()
           signpost(m,p.x,y,p.z,2.84)
           const post=pole(p.x,y,p.z,2.88,.04)
-          signQuad(labels,p.x,y+2.66,p.z,2.24,.395,s.angle,signs.board(r.name))
+          const q=right(s.angle,.7,0)
+          signQuad(labels,p.x+q[0],y+2.7,p.z+q[1],1.32,.27,s.angle,signs.board(r.name))
           breaks(post,28)
         }
+      }
+    }
+    // Hoardings on one post beside the wide roads, seen square on by the traffic.
+    for(const s of segments){
+      yield
+      const r=s.road
+      if(s.elevated||r.idx<5||r.width<6||r.bits&14||s.length<24||brankoRoof({x:s.a.x,y:yAt(s.a.x,s.a.z),z:s.a.z},2))continue
+      const go=random(r.id*31+s.i*577)
+      for(let d=9+go()*95;d<s.length-9;d+=130+go()*120){
+        const spot=onSeg(s,d/s.length,r.width*.5+2.95),{x,z}=spot,c=Math.cos(s.angle),t=Math.sin(s.angle)
+        const taken=[...block.walls.within(x,z,5)].some(w=>gapTo(w,x,z)<(w.kind==='pole'?2.4:3))
+        if(taken||!clear(x,z,1)||[-2.1,2.1].some(u=>!open(x+c*u,z+t*u,.35)))continue
+        const y=yAt(x,z),k=Math.floor(go()*6)
+        m.tube([x,y-.3,z],[x,y+3.1,z],.17,0x5d6365,8,.15)
+        m.box(x,y+4.55,z,4.16,3.12,.2,0x4a5053,s.angle)
+        for(const [face,n] of [[-1,k],[1,k+2]]){
+          const f=face*.125,bx=x-t*f,bz=z+c*f
+          signQuad(labels,bx,y+4.55,bz,4,2.96,s.angle,signs.hoarding(n))
+        }
+        pole(x,y,z,3.1,.17)
       }
     }
     const detail=new Sidewalk(m,labels,signs,dark,{

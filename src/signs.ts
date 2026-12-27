@@ -233,6 +233,23 @@ export class Signs {
       c.fillStyle=ink;c.fillRect(10,74,40,2.2);c.fillRect(14,80,32,2.2)
     })
   }
+  /** Large hoarding on a single post. The advertisers are made up. */
+  hoarding(type:number){
+    return this.sheet('hoarding'+type,128,96,c=>{
+      const [ground,band,ink,top,main,foot]=[
+        ['#c8232c','#8e1219','#fff6e4','DOMAĆA KAFA','JUTRO','miriše cela zgrada'],
+        ['#f4d03a','#1c2b52','#1c2b52','SALON NAMEŠTAJA','−40%','samo do nedelje'],
+        ['#12508f','#0b3157','#ffffff','MREŽA DUNAV','5G ZOVI','999 din mesečno'],
+        ['#f3efe4','#2f7a45','#205c33','MLEKARA ŠUMADIJA','KAJMAK','kao kod babe'],
+        ['#171a20','#e0702a','#ffffff','PLJESKAVICA','2 km ↑','otvoreno 00–24'],
+        ['#dfe9ee','#d2463c','#1d2733','STAN NA KREDIT','PITAJ NAS','useljivo odmah']
+      ][type%6]
+      c.fillStyle=ground;c.fillRect(0,0,128,96);c.fillStyle=band;c.fillRect(0,74,128,22)
+      c.fillStyle=ink;c.font='bold 12px Arial';c.fillText(top,64,15,118)
+      c.font='bold 34px Arial';c.fillText(main,64,46,118)
+      c.fillStyle=type%6===4?'#171a20':'#fff';c.font='bold 11px Arial';c.fillText(foot,64,85,116)
+    })
+  }
   poster(type:number) {
     return this.slot('poster'+type,c=>{
       c.save();c.scale(4,.5)

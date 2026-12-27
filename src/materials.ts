@@ -484,15 +484,21 @@ const groundShader=`
     slope=mix(field.xy,slab.xy,hard)*(1.-.49*rain*hard);
     roughnessFactor=mix(field.z*.85+.176,slab.z*(1.-rain*(.35+.32*stain)),hard);
     film=rain*hard*(.32+.4*stain);
-    vec3 cover=mix(turf,pave*(1.09-(.18+.137*rain)*stain),hard);
+    float rough=texture2D(cracked,p*.31).r,patchy=texture2D(cracked,p*.021).g;
+    // Mown grass is neither one colour nor one length across a quarter.
+    float dry=smoothstep(.13,.33,texture2D(cracked,p*.0093).r+.33*(patchy-.2));
+    vec3 lawn=turf*mix(vec3(.7,.84,.72),vec3(1.08,.95,.74),dry)*(.66+1.3*patchy);
+    vec3 cover=mix(lawn,pave*(1.09-(.18+.137*rain)*stain),hard);
+    // Land nobody tends: weeds gone to straw between patches of trodden soil.
+    float wild=smoothstep(.09,.14,ctrl.r)*(1.-hard);
+    if(wild>.01){
+      float worn=smoothstep(.18,.27,.55*texture2D(cracked,p*.027).g+.45*rough);
+      vec3 weeds=lawn*vec3(1.28,1.,.66),dirt=vec3(.3,.235,.158)*(.5+2.1*rough);
+      cover=mix(cover,mix(weeds,dirt,.82*worn),wild);
+    }
     if(origin.x<-1500.){
       // Novi Beograd. Weathered asphalt on the paths and car parks, painted
       // courts, and tracks of bare earth with a ragged edge in the lawns.
-      float rough=texture2D(cracked,p*.31).r,patchy=texture2D(cracked,p*.021).g;
-      // Mown grass is neither one colour nor one length across a blok.
-      float dry=smoothstep(.13,.33,texture2D(cracked,p*.0093).r+.33*(patchy-.2));
-      vec3 lawn=turf*mix(vec3(.7,.84,.72),vec3(1.08,.95,.74),dry)*(.66+1.3*patchy);
-      cover=mix(lawn,cover,hard);
       float earth=smoothstep(.045,.115,ctrl.b+.19*(rough-.2))*(1.-smoothstep(.18,.24,ctrl.b));
       cover=mix(cover,vec3(.196,.148,.098)*(.5+2.3*rough),earth*.86);
       float lot=smoothstep(.2,.3,ctrl.b+.1*(rough-.2));

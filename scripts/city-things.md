@@ -39,3 +39,20 @@ Not confirmed by a dated picture:
 - The fence on Nebojšina and the barriers are temporary and may be gone.
 
 Lettering on kiosks, posters and in the tags is invented.
+
+## Comparison with street photographs, December 2026
+
+146 places in the taxi zone were looked at in the game, 92 on main streets and 54 on side streets. For 72 of the main-street places Panoramax has a picture, dated August 2022 to August 2026, most from June 2024 on. The pictures were only looked at. None of them is in the game.
+
+What they changed across the map:
+
+- Daylight is clearer. From Brankov most and Most na Adi the towers of the other bank can be seen.
+- Dry asphalt is mid grey, not near black. Wet asphalt is as before.
+- Lamp posts and signal posts are galvanised grey.
+- Land tagged as residential or industrial was one field of slabs. Now only the yards round the houses, the footways and the stops are paved, and the rest is dry grass and trodden soil. The inner city keeps its full paving.
+- Lawns vary in colour and length in the whole city, not only in Novi Beograd.
+- Streets have about twice as many parked cars. The limit is 232 cars at once, and still 150 on Low graphics.
+- Wide roads have hoardings on one post. In Novi Beograd the street name boards are smaller and stand beside their post.
+- A narrow median of the motorway holds one rail without gaps, and the hard shoulder is asphalt on both sides of the Sava.
+
+Estimates, not surveyed: where each hoarding stands, how far the paving reaches round a house (9.5 m, or 7 m in Novi Beograd), and which kerbs are full of cars. The advertisers are invented.

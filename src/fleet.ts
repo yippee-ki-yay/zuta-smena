@@ -35,7 +35,7 @@ export interface FleetCar {
   spin: number
 }
 
-const capacity = 192
+const capacity = 336
 
 /** Fictional registrations, destination displays and little bits of signwriting. */
 function vehicleAtlas() {

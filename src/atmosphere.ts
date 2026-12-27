@@ -52,8 +52,8 @@ export class Atmosphere {
           if(stage<.5){
             vec3 blue=mix(vec3(.325,.61,1.08),vec3(.067,.253,.62),smoothstep(0.,.6,height));
             vec3 sky=raw*vec3(.87,1.19,1.72);
-            float clouds=smoothstep(.15,.43,raw.r)*.61;
-            col=mix(blue,sky,.42+clouds)+vec3(1.,.76,.42)*pow(sun,35.)*.21;
+            float clouds=smoothstep(.19,.47,raw.r)*.62;
+            col=mix(blue,sky,.2+clouds)+vec3(1.,.76,.42)*pow(sun,35.)*.21;
             col+=vec3(1.,.87,.52)*smoothstep(.99994,.99999,sun)*21.*(1.-radiometry);
           }else if(stage<1.5){
             vec3 amber=mix(vec3(1.27,.58,.265),vec3(.292,.454,.57),smoothstep(.015,.28,height));

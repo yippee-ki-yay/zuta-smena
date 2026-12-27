@@ -7,6 +7,9 @@ import {across,along,place} from '../src/motorway/cut'
 import {overpasses} from '../src/motorway/overpass'
 import {footbridges} from '../src/motorway/footbridges'
 import {signSteel} from '../src/motorway/signs'
+import {furnish,isMotorway,median} from '../src/motorway/furniture'
+import {FAST} from '../src/motorway/edges'
+import {groundPaths} from '../src/city-things/streets'
 import {roads} from './roads'
 
 const tiles=(fn:(ox:number,oz:number)=>void)=>{for(let ox=-6144;ox<-1024;ox+=512)for(let oz=-2560;oz<1536;oz+=512)fn(ox,oz)}
@@ -60,4 +63,31 @@ test('the cobbled banks stay below the lanes of the boulevards',()=>{
     }
   }
   assert.ok(checked>100,`${checked} points`)
+})
+
+test('one rail runs down a narrow median and stays off both carriageways',()=>{
+  const walls:any[]=[]
+  const near=[...roads.grid.within(-150,1616,90)].filter(s=>isMotorway(s.road)&&!s.elevated)
+  for(const s of near)furnish(s,roads,new Builder(),[],c=>{if(c.kind==='wall')walls.push(c)})
+  // Franše d'Eperea, where less than a metre and a half parts the lanes.
+  const s=near.find(q=>q.dx<0&&q.length>60&&(median(roads,q,q.length/2)??9)<1.5)!
+  assert.ok(s,'the narrow median is gone from the map')
+  const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2
+  assert.ok(walls.some(w=>{
+    const u=w.x2-w.x1,v=w.z2-w.z1,t=Math.max(0,Math.min(1,((x-w.x1)*u+(z-w.z1)*v)/(u*u+v*v)))
+    return Math.hypot(x-w.x1-t*u,z-w.z1-t*v)<s.road.width/2+.8 // the outer rail stands further off
+  }),'no rail between the lanes')
+  for(const w of walls)for(const q of roads.grid.at((w.x1+w.x2)/2,(w.z1+w.z2)/2)){
+    if(q.elevated||q.road.idx!==FAST)continue
+    assert.ok(d2Seg(q,(w.x1+w.x2)/2,(w.z1+w.z2)/2)>(q.road.width/2)**2,`${w.id} stands on a lane`)
+  }
+})
+test('the hard shoulder is not paved like a footway',()=>{
+  const rows=groundPaths(roads,-512,1536)
+  for(let i=0;i<rows.length;i+=7){
+    const x=(rows[i]+rows[i+2])/2-512,z=(rows[i+1]+rows[i+3])/2+1536
+    if(rows[i+5]===0)continue
+    const s=[...roads.grid.within(x,z,.3)].find(q=>q.road.idx>=FAST&&Math.abs((q.a.x+q.b.x)/2-x)<.05&&Math.abs((q.a.z+q.b.z)/2-z)<.05)
+    assert.ok(!s,`footway slabs along ${s?.road.name} ${s?.road.id}`)
+  }
 })

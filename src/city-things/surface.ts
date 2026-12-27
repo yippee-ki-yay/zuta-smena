@@ -64,7 +64,8 @@ export const stoneHeader=`
  * names in the ground shader of materials.ts. */
 export const footwayShader=`
   // A texel shared with a stone street has lost its red, and says nothing.
-  float mark=near.b*step(.9,near.r);
+  // One shared with grass still has the plain blue of patched asphalt.
+  float mark=near.b*max(step(.9,near.r),step(abs(near.b-.361),.012));
   if(mark>.05&&hard>.01){
     float blotch=texture2D(cracked,p*.021).g,grain=texture2D(cracked,p*.31).r;
     vec2 tilt=vec2(0.);float tone=.5,open;

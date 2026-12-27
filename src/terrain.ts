@@ -12,7 +12,7 @@ import {banked,gridStep} from './ground-grid'
 import {carve,nearRailway,sideOf} from './rail/ground'
 import {bankGround,bankSamples,onBank as onRailway} from './rail/surface'
 import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds,trenches} from './novi/ground'
-import {inTown,streetGround} from './city-things/ground'
+import {WILD,inTown,streetGround} from './city-things/ground'
 import {mow} from './city-trees/ground'
 import {stopBeside,wellHoles,wellPaving} from './novi/stairwells'
 import {plots,tended,worn} from './waterfront/ground'
@@ -108,13 +108,33 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   }
   const novi=isNovi(ox),between=novi&&hasBloks(ox,oz)
   for(const k of [5,2,3,1,4,7,6,8]){
-    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:novi&&k===5&&between?LAWN:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
+    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:k===5?between?LAWN:WILD:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
     for(const [type,s] of areas){
       if(type!==k)continue
       if(type===8)continue // fountains have their own raised pool geometry
       path(ctx,s);ctx.fill('evenodd')
     }
     // Before the parks, car parks and squares surveyed on top of them.
+    // The survey tags whole quarters as residential or industrial. Only the
+    // yards round the houses are paved there, and the rest is rough ground.
+    if(k===5&&!between){
+      ctx.save();ctx.lineJoin='round';ctx.strokeStyle=novi?ASPHALT:'#fff700'
+      for(const b of buildings){
+        if(b[4]&8)continue
+        path(ctx,b[5]);ctx.lineWidth=novi?14:19;ctx.stroke()
+      }
+      // A footway wide enough for a kiosk or a shelter, and more at the stops.
+      ctx.lineWidth=13
+      for(const edge of edges){path(ctx,edge,false);ctx.stroke()}
+      ctx.fillStyle=ctx.strokeStyle
+      for(const [type,u,v] of data[4])if(type===3){ctx.beginPath();ctx.arc(u*.1,v*.1,9,0,7);ctx.fill()}
+      ctx.restore()
+      if(inTown(ctx,ox,oz)){
+        ctx.fillStyle='#fff700'
+        for(const [type,s] of areas)if(type===5){path(ctx,s);ctx.fill('evenodd')}
+        ctx.restore()
+      }
+    }
     if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape))}
   }
   ovalGround(ctx,ox,oz)
@@ -253,7 +273,11 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     }
   }
   ctx.restore()
-  if(streets?.length)streetGround(ctx,streets,ox,oz)
+  if(streets?.length){
+    streetGround(ctx,streets,ox,oz)
+    // The lanes have just wiped the texels they share with the shoulder.
+    shoulders(ctx,fast,ASPHALT,.4)
+  }
   if(wear?.length)roadWear(ctx,wear)
   assemblyPad(ctx,areas,ox,oz,path)
   return {mask:q.transferToImageBitmap(),samples}

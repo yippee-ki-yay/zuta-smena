@@ -156,9 +156,11 @@ export const asphaltHeader=`
       perturb*=1.-wet*(.46+.47*pool);
       perturb+=finishAt(15.,p*.93+time*vec2(.071,-.138)).xy*(.077*water*pool);
     }
-    // The older streets east of the Sava have bleached to a warmer grey.
-    float bleached=smoothstep(-1450.,-1150.,p.x)*(1.-wet);
-    return stone*mix(vec3(1.18,1.21,1.26),vec3(1.78,1.68,1.6),bleached)*value;
+    // Belgrade's asphalt is bleached by the sun to a mid grey. The older
+    // streets east of the Sava are the palest and warmest.
+    float dry=1.-wet,bleached=smoothstep(-1450.,-1150.,p.x)*dry;
+    vec3 tar=mix(vec3(1.18,1.21,1.26),vec3(2.12,2.09,2.04),dry);
+    return stone*mix(tar,vec3(2.42,2.31,2.2),bleached)*value;
   }
   vec3 pavingAt(vec2 p,float wet,float time,out vec2 perturb,out float grit,out float water){
     return lanePaving(p,wet,time,0.,perturb,grit,water);

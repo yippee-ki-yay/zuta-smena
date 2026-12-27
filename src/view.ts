@@ -25,7 +25,7 @@ const colors=(...values:number[])=>values.map(hex=>new T.Color(hex))
 const sunlight=colors(0xffedcf,0xffc38e,0x9bbcff)
 const skylight=colors(0xe8f4ff,0xdeefff,0x8ca4ca)
 const groundLight=colors(0xd4bba1,0xc09774,0x7a6454)
-const clearFog=colors(0xbed1df,0xf7caa2,0x283344)
+const clearFog=colors(0xb4cde4,0xf7caa2,0x283344)
 const stormFog=colors(0x8b9cab,0x8b9cab,0x273449)
 /** An outside camera pulling back from the car, whichever view was in use.
  * Yaw is a compass angle, so the picture holds while the car spins. */
@@ -229,12 +229,12 @@ export class View {
     const k=this.time,next=(k+1)%times.length,t=this.daylightBlend
     this.stormColor.lerpColors(stormFog[k],stormFog[next],t)
     this.fog.color.lerpColors(clearFog[k],clearFog[next],t).lerp(this.stormColor,.78*cover)
-    this.fog.density=this.level(.00116,.00139,.00226)*(1+.68*cover)
+    this.fog.density=this.level(.00058,.00092,.00226)*(1+.68*cover)
     this.sun.intensity=this.level(3.91,4.1,.41)*(1-.53*cover)
     const ambient=this.pipeline.hdr?this.level(.398,.274,.315):this.level(2.29,1.95,.66)
     this.hemi.intensity=ambient*(1-.07*cover)
     this.scene.environmentIntensity=this.level(.715,.53,1.11)
-    this.renderer.toneMappingExposure=this.level(.98,.991,1.32)*(1+this.level(.13,.13,.08)*cover)
+    this.renderer.toneMappingExposure=this.level(1.07,1.0,1.32)*(1+this.level(.13,.13,.08)*cover)
     this.sky.overcast(cover)
     if(this.pipeline.hdr)this.scene.environment=this.sky.environment(this.renderer)
   }

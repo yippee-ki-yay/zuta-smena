@@ -3,6 +3,7 @@ import courts from './courts.json'
 import {crossings} from '../motorway/crossings'
 import {place} from '../motorway/cut'
 import {random,rings,type RawBuilding} from '../geo'
+import {WILD} from '../city-things/ground'
 
 // The land between the buildings of Novi Beograd. The survey only tags a
 // blok as "residential", which elsewhere in the city means a paved yard.
@@ -29,7 +30,7 @@ export function lawns(ctx:Ctx,ox:number,oz:number){
   if(!isNovi(ox))return
   for(const b of bloksIn(ox,oz)){
     outline(ctx,b.ring,ox,oz)
-    ctx.fillStyle=b.yard?ASPHALT:LAWN
+    ctx.fillStyle=b.yard?WILD:LAWN
     ctx.fill()
   }
 }
@@ -72,7 +73,7 @@ export function aprons(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace
     const shops=!!b[7]
     trace(b[5])
     ctx.strokeStyle=shops||b[3]===8||b[3]===9?SLABS:b[1]<3?ASPHALT:SLABS
-    ctx.lineWidth=shops?11:b[1]<3?4:3.2
+    ctx.lineWidth=shops?11:b[3]===8||b[3]===9?9:b[1]<3?4:3.2
     ctx.stroke()
   }
   ctx.restore()

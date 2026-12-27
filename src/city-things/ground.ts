@@ -3,6 +3,8 @@
 // the wheel tracks, which never reach the two levels of the stones above
 // them, and red then carries the direction of the street over half a turn.
 export const ROW=7
+/** Rough open ground: too little red for paving, more than any lawn has. */
+export const WILD='#26f000'
 export const PLAIN=0,SETTS=1,COBBLES=2,SLABS=3,GRANITE=4,BLOCKS=5,WALK=6
 const blue=(n:number)=>'#0000'+n.toString(16).padStart(2,'0')
 const finish:Record<number,number>={[SETTS]:0x78,[COBBLES]:0x74,[GRANITE]:0x1e,[BLOCKS]:0x3c,[WALK]:0x5c}
