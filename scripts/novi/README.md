@@ -37,7 +37,22 @@ The match between a blok and its family comes from photographs of bloks 1-5, 7, 
 
 ## Trees
 
-`src/novi/trees-mesh.ts` holds the crowns of both banks (see `scripts/trees.md` for the old city), a clipped hedge and a bush on one sheet, `public/textures/novi-leaves.webp`, which `node scripts/novi/leaves.mjs` draws. `src/novi/trees.ts` plants them. Each boulevard has its own row: old planes on Bulevar Mihajla Pupina, closed crowns on Nehruova, and only single trees on the wide verges of Jurija Gagarina and Milutina Milankovića. Groves stand inside the bloks, denser in the older ones, and keep 8.5 m from the larger roads. The rows follow April 2025 aerials and street photographs from 2015 to 2017. The city plan for Blok 70a names the species. Single trees off the mapped positions are invented.
+`src/novi/trees-mesh.ts` holds the crowns of both banks (see `scripts/trees.md` for the old city), a clipped hedge and a bush on one sheet, `public/textures/novi-leaves.webp`, which `node scripts/novi/leaves.mjs` draws. `src/novi/trees.ts` plants them. Each street has its own row, with a height, a spacing and a share of places that really hold a tree. Groves stand inside the bloks, denser in the older ones, and keep 15 m from the larger roads, so the slabs show behind the grass. The city plan for Blok 70a names the species. Single trees off the mapped positions are invented.
+
+In December 2026 the planting was thinned after a comparison with 162 street pictures from Panoramax, taken between April 2023 and March 2026 at up to four places on each larger street. What they show:
+
+| Streets | Look |
+| --- | --- |
+| Jurija Gagarina, Milutina Milankovića, Bulevar Crvene armije, Japanska, Partizanske avijacije, Bulevar Zorana Đinđića | Open: wide grass, single or young trees, buildings in full view |
+| Bulevar heroja sa Košara, Marka Hristića, Balanička | Almost bare, with staked saplings |
+| Bulevar Mihajla Pupina, Omladinskih brigada, Evropska, Antifašističke borbe, Vladimira Popovića | Trees with gaps, many of them beside the parked cars |
+| Gandijeva, Nehruova (its northern part), Narodnih heroja, Džona Kenedija, Bulevar maršala Tolbuhina, Marka Čelebonovića, Nikole Dobrovića | Truly leafy, with rows of large trees; Gandijeva has planes between the carriageways too |
+
+The exact shares and heights are estimates by eye from these pictures. Streets without a picture, mostly lanes inside the bloks, follow the open ones. Zemun was not part of the comparison and keeps its closed rows. Mapped trees stay where the survey puts them, but beside a street they grow no taller than its row.
+
+## Grass at the kerb
+
+The main streets have no footway at the kerb: 3.6 m of grass comes first, then the asphalt path. `src/novi/verges.ts` decides where and draws it in the map worker, `verges` in `src/city-trees/rows.ts` finds the stretches clear of junctions, and pedestrians walk behind the strip. Where the survey maps a path close by, no second one is drawn. The strip between two carriageways is grass as well. The width is an estimate; the pictures show 2 to 8 m.
 
 ## Small things
 

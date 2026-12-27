@@ -1,6 +1,7 @@
 import {clamp,d2Seg,onSeg,random,type Road,type Roads,type Segment} from '../geo'
 import {PIT,VERGE,common,streets,type Row} from './streets'
 import {pick} from './species'
+import {KERB_GRASS,kerbGrass} from '../novi/verges'
 
 // Which row belongs to a side of a street, and where it may begin and end.
 // Shared by the planting, the mown strips in the ground and the pedestrians.
@@ -84,15 +85,16 @@ const strip=(off:number)=>Math.min(1.9,(off-.35)*2)
 /** Mown strips of a tile as [x, z, x, z, width, side of the footpath], in metres from its corner. */
 export function verges(roads:Roads,ox:number,oz:number){
   const out:number[]=[]
-  if(!eastOfSava(ox,oz))return new Float32Array(out)
+  const novi=!eastOfSava(ox,oz)
   for(const s of roads.grid.within(ox+256,oz+256,290)){
-    if(!lined(s)||s.length<4)continue
+    if(!lined(s)||s.length<4||novi&&!kerbGrass(s))continue
     const [a,b]=stretch(s)
     if(b-a<4)continue
     for(const side of [-1,1]){
-      const {rows,between}=rowsAt(roads,s,side),r=rows.find(r=>r.grass&&!r.behind)
-      if(!r||between&&(between<2.4||s.dx+s.dz*.01<0))continue
-      const off=between?between*.5:offset(r),wide=between?Math.min(between-1.2,6):strip(off)
+      const {rows,between}=novi?{rows:[],between:twin(roads,s,side)}:rowsAt(roads,s,side),r=rows.find(r=>r.grass&&!r.behind)
+      if(!novi&&!r||between&&(between<2.4||s.dx+s.dz*.01<0))continue
+      const off=between?between*.5:r?offset(r):KERB_GRASS*.5+.15
+      const wide=between?Math.min(between-(novi?.5:1.2),novi?24:6):r?strip(off):KERB_GRASS
       const at=(d:number,more=0)=>onSeg(s,d/s.length,side*(s.road.width*.5+off+more))
       // Where another carriageway joins or crosses, the strip and its footpath stop short of it.
       const clear=(d:number)=>[0,between?0:wide*.5+1].every(more=>{
@@ -115,6 +117,7 @@ export function verges(roads:Roads,ox:number,oz:number){
 /** How far from the kerb people walk: behind the strip or the beds of the
  * trees, where a street has them. The second choice is for cramped footways. */
 export function footway(roads:Roads,s:Segment,side:number){
+  if(lined(s)&&kerbGrass(s))return [KERB_GRASS+1.25]
   if(!lined(s)||!eastOfSava(Math.floor(s.a.x/512)*512,Math.floor(s.a.z/512)*512))return [1.35]
   const {rows,between}=rowsAt(roads,s,side),r=rows.find(r=>!r.behind)
   return !r||between?[1.35]:r.grass?[offset(r)+strip(offset(r))*.5+1]:offset(r)<1.5?[offset(r)+1.3,1.35]:[1.35]

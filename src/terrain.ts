@@ -14,6 +14,7 @@ import {bankGround,bankSamples,onBank as onRailway} from './rail/surface'
 import {ASPHALT,LAWN,aprons,hasBloks,isNovi,lawns,ovalGround,playgrounds,trenches} from './novi/ground'
 import {WILD,inTown,streetGround} from './city-things/ground'
 import {mow} from './city-trees/ground'
+import {mowNovi} from './novi/verges'
 import {stopBeside,wellHoles,wellPaving} from './novi/stairwells'
 import {plots,tended,worn} from './waterfront/ground'
 import earcut from 'earcut'
@@ -180,7 +181,11 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     ctx.fillStyle='#fff600'
     path(ctx,[3780,3260,4400,3840,4860,3380,4200,2750]);ctx.fill()
   }
-  if(verges)mow(ctx,verges,data[4].filter(p=>p[0]===3).map(p=>[p[1]*.1,p[2]*.1]))
+  if(verges){
+    const stops=data[4].filter(p=>p[0]===3).map(p=>[p[1]*.1,p[2]*.1])
+    if(novi)mowNovi(ctx,verges,data[3].filter(l=>l[0]<=2).map(l=>l[2].map(v=>v*.1)),stops)
+    else mow(ctx,verges,stops)
+  }
   for(const b of buildings){
     if(b[4]&8)continue
     if(pavedShops.has(b[0])){path(ctx,b[5]);ctx.strokeStyle='#fff400';ctx.lineWidth=19.2;ctx.stroke()}

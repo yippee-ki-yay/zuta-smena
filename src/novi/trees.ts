@@ -28,38 +28,57 @@ interface Row {
   kinds:number[]
   /** Height in metres, spacing, and the least distance from the kerb. */
   h:number;gap:number;off:number
-  /** Share of the places that hold a tree; .9 unless the street is an open one. */
+  /** Share of the places that hold a tree. */
   share?:number
+  /** Runs bare south of this line. */
+  north?:number
   /** The same for the strip between two carriageways; left bare if absent. */
-  median?:{kinds:number[];h:number;gap:number}
+  median?:{kinds:number[];h:number;gap:number;share:number}
 }
+// Shares and heights are read off dated street pictures of 2023 to 2026, see
+// scripts/novi/README.md. Most main streets are open: few trees, or young
+// ones, on wide grass, with the slabs in full view behind them.
 export const rows:Row[]=[
-  // An open boulevard beside the tram line: single trees on wide mown verges.
-  {street:/^Jurija Gagarina/,kinds:[BROAD,LINDEN,BROAD],h:10,gap:12,off:6.5,share:.32},
-  // Old planes, mapped one by one, 11 to 17 m apart.
-  {street:/^Bulevar Mihajla Pupina/,kinds:[BROAD],h:16.5,gap:14,off:4.4},
-  {street:/^Bulevar Zorana Đinđića/,kinds:[BROAD,BROAD,LINDEN,BROAD,PLUM],h:10,gap:11,off:3.6,share:.75},
-  {street:/^Bulevar umetnosti/,kinds:[LINDEN,BROAD],h:11.5,gap:10,off:8,share:.55},
-  {street:/^Milutina Milankovića/,kinds:[LINDEN],h:8.5,gap:11,off:4,share:.4},
-  {street:/^Milentija Popovića/,kinds:[BROAD,LINDEN],h:9.5,gap:11,off:3.4},
-  {street:/^Omladinskih brigada/,kinds:[LINDEN],h:7.5,gap:12,off:3.6,share:.7,median:{kinds:[LINDEN],h:5.5,gap:15}},
-  {street:/^Narodnih heroja/,kinds:[LINDEN],h:14.5,gap:8.5,off:3},
-  {street:/^Pariske komune/,kinds:[BROAD,BROAD,LINDEN],h:15,gap:10,off:3.4,median:{kinds:[BROAD],h:13,gap:11}},
-  {street:/^Tošin bunar/,kinds:[LINDEN,BROAD],h:13,gap:10,off:4,share:.55},
-  {street:/^(Nehruova|Gandijeva)/,kinds:[BROAD],h:15.5,gap:10,off:3.2},
-  {street:/^Bulevar maršala Tolbuhina/,kinds:[LINDEN,BROAD],h:14,gap:10,off:9},
-  {street:/^Bulevar Nikole Tesle/,kinds:[POPLAR,BROAD,BROAD],h:16,gap:11,off:4.5},
-  {street:/^(Antifašističke borbe|Dušana Vukasovića|Vladimira Popovića)/,kinds:[LINDEN],h:7.5,gap:8,off:3.4},
-  {street:/^(Đorđa Stanojevića|Marka Čelebonovića|Partizanske avijacije|Španskih boraca|Trešnjinog cveta)/,kinds:[LINDEN],h:6.5,gap:9,off:3.2},
-  {street:/^(Dr Ivana Ribara|Evropska|Japanska|Egipatska)/,kinds:[LINDEN,BROAD],h:11,gap:10,off:3.2},
-  // Screens of poplar and pine shelter the bloks from the motorway.
-  {street:/^(Bulevar Arsenija Čarnojevića|Autoput|Bulevar heroja sa Košara|Nikole Dobrovića)/,kinds:[POPLAR,POPLAR,PINE,POPLAR,BROAD],h:17,gap:8,off:8},
-  {street:/^(Savski nasip|Ušće)/,kinds:[POPLAR,BROAD],h:17,gap:12,off:3.4}
+  {street:/^Jurija Gagarina/,kinds:[BROAD,LINDEN,BROAD],h:8,gap:14,off:7,share:.26},
+  // Old planes behind the path, with gaps and staked young trees.
+  {street:/^Bulevar Mihajla Pupina/,kinds:[BROAD],h:14,gap:15,off:4.4,share:.55},
+  {street:/^Bulevar Zorana Đinđića/,kinds:[BROAD,LINDEN,LINDEN,BROAD,PLUM],h:7,gap:12,off:4,share:.45},
+  {street:/^Bulevar umetnosti/,kinds:[LINDEN,BROAD],h:9.5,gap:13,off:8,share:.4},
+  {street:/^Milutina Milankovića/,kinds:[LINDEN],h:7,gap:13,off:4,share:.3},
+  {street:/^Milentija Popovića/,kinds:[BROAD,LINDEN],h:9,gap:13,off:4,share:.42},
+  {street:/^Omladinskih brigada/,kinds:[LINDEN,LINDEN,BROAD],h:8,gap:13,off:4,share:.42},
+  {street:/^Narodnih heroja/,kinds:[LINDEN,BROAD],h:13,gap:11,off:4,share:.7},
+  {street:/^Pariske komune/,kinds:[BROAD,BROAD,LINDEN],h:13.5,gap:12,off:6,share:.5},
+  {street:/^Tošin bunar/,kinds:[LINDEN,BROAD],h:11,gap:13,off:5,share:.4},
+  // Planes stand between the carriageways here as well.
+  {street:/^Gandijeva/,kinds:[BROAD],h:13.5,gap:13,off:4,share:.6,median:{kinds:[BROAD],h:13,gap:13,share:.75}},
+  {street:/^Nehruova/,kinds:[BROAD],h:13.5,gap:12,off:2.6,share:.65,north:1200},
+  {street:/^Bulevar maršala Tolbuhina/,kinds:[LINDEN,BROAD],h:12.5,gap:11,off:7,share:.65},
+  {street:/^Džona Kenedija/,kinds:[LINDEN,BROAD],h:12.5,gap:11,off:4,share:.7},
+  {street:/^Bulevar Nikole Tesle/,kinds:[BROAD,PINE,BROAD],h:13,gap:14,off:8,share:.35},
+  {street:/^Bulevar Crvene armije/,kinds:[BROAD,LINDEN],h:11,gap:13,off:5,share:.35},
+  // Rows that shade the cars parked beside the carriageway.
+  {street:/^(Antifašističke borbe|Dušana Vukasovića)/,kinds:[LINDEN,BROAD],h:9,gap:11,off:4,share:.55},
+  {street:/^(Vladimira Popovića|Dr Agostina Neta)/,kinds:[LINDEN,BROAD],h:9,gap:13,off:4,share:.42},
+  {street:/^(Đorđa Stanojevića|Marka Čelebonovića)/,kinds:[LINDEN,BROAD],h:9.5,gap:11,off:2.6,share:.65},
+  {street:/^(Partizanske avijacije|Španskih boraca|Trešnjinog cveta)/,kinds:[LINDEN],h:7,gap:13,off:2.6,share:.35},
+  {street:/^(Dr Ivana Ribara|Evropska|Egipatska)/,kinds:[LINDEN,BROAD],h:9.5,gap:13,off:4,share:.4},
+  {street:/^(Japanska|Ljubinke Bobić|Vojvođanska)/,kinds:[LINDEN,BROAD],h:9,gap:14,off:4,share:.3},
+  {street:/^(Norveška|Nikole Dobrovića)/,kinds:[BROAD],h:12,gap:11,off:2.6,share:.65},
+  // Staked saplings on the grass of the new boulevard, nothing on the banks.
+  {street:/^(Bulevar heroja sa Košara|Marka Hristića|Balanička)/,kinds:[LINDEN],h:4.6,gap:13,off:2.6,share:.3},
+  // The road to Zagreb runs between woods; in the city its banks are open in places.
+  {street:/^Bulevar Arsenija Čarnojevića/,kinds:[POPLAR,PINE,BROAD],h:14,gap:11,off:10,share:.4},
+  {street:/^Autoput/,kinds:[POPLAR,POPLAR,PINE,POPLAR,BROAD],h:16,gap:9,off:8,share:.8},
+  {street:/^Savski nasip/,kinds:[POPLAR,BROAD],h:15,gap:12,off:3.4,share:.8},
+  {street:/^Ušće/,kinds:[BROAD,POPLAR],h:12,gap:13,off:3.4,share:.5}
 ]
 const plainRows:Row[]=[
-  {street:/./,kinds:[LINDEN],h:11.5,gap:11,off:3},{street:/./,kinds:[BROAD],h:12,gap:13,off:3.2},
-  {street:/./,kinds:[LINDEN,LINDEN,BIRCH],h:10.5,gap:10.5,off:3},{street:/./,kinds:[LINDEN,LINDEN,BROAD,LINDEN,PLUM],h:9,gap:9.5,off:3}
+  {street:/./,kinds:[LINDEN],h:10,gap:12,off:3},{street:/./,kinds:[BROAD],h:11,gap:14,off:3.2},
+  {street:/./,kinds:[LINDEN,LINDEN,BIRCH],h:9.5,gap:12,off:3},{street:/./,kinds:[LINDEN,LINDEN,BROAD,LINDEN,PLUM],h:8,gap:11,off:3}
 ]
+/** Zemun keeps its closed rows; in the bloks and villages most places are empty. */
+const plainShare=(s:Segment)=>s.a.z<-1700&&!blokAt((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2)?.9:.4
 
 /** Shares of [linden, broad, poplar, birch, willow, pine, spruce, plum]. */
 type Mix=number[]
@@ -68,12 +87,15 @@ interface Planting {mix:Mix;density:number;h:number}
 // West to east the bloks go from forty-year-old canopy to open business land.
 const lawns:Record<string,Planting>={}
 const set=(ids:string,mix:Mix,density:number,h:number)=>{for(const id of ids.split(' '))lawns[id]={mix,density,h}}
-set('1 2 3 4 5 7 7a 8 8a 9 9a 9b 11 11a 11b 11c 33 34 37 38',common,1,1.12)
-set('21 22 23 28 29 30 61 62 63 64 45 70 70a 44 49 50 71 72',planted,.88,1)
-set('19a 24 31 32 65 19 20 25 26 W65 12 10 67 68 69',young,.45,.72)
+set('1 2 3 4 5 7 7a 8 8a 9 9a 9b 11 11a 11b 11c 33 34 37 38',common,.55,1.05)
+set('21 22 23 28 29 30 61 62 63 64 45 70 70a 44 49 50 71 72',planted,.45,.95)
+set('19a 24 31 32 65 19 20 25 26 W65 12 10 67 68 69',young,.2,.72)
 // Meadows between the business bloks.
-set('40 41 42 43 66',planted,.2,.8)
-const fallback:Planting={mix:common,density:.62,h:.95},woods:Planting={mix:[10,34,38,4,8,5,1,0],density:1.5,h:1.2}
+set('40 41 42 43 66',planted,.08,.8)
+const fallback:Planting={mix:common,density:.36,h:.92},woods:Planting={mix:[10,34,38,4,8,5,1,0],density:1.5,h:1.2}
+
+/** Groves keep back from the main streets, so the slabs show behind the grass. */
+const VERGE=15
 
 /** Smooth noise of about one swell per `size` metres. */
 export function swell(x:number,z:number,size:number,salt:number){
@@ -221,13 +243,13 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
     const row=named??plainRows[Math.floor(style()*plainRows.length)]
     for(const side of [-1,1]){
       const roll=style()
-      if(service&&roll<.3)continue
+      if(service&&roll<.6||named?.north&&s.a.z>named.north)continue
       const between=!!named&&r.one&&twin(s,side)
       if(between&&!named!.median)continue
       const plan=between?{...row,...named!.median!,off:1.5}:row
       const reach=named?plan.off+8:service?9:7,start=between?1.5:plan.off
       // Car park lanes: a hedge on the rim, or a row that shades the cars.
-      if(service&&roll>.72){
+      if(service&&roll>.8){
         for(let d=1.25;d<s.length;d+=2.5)for(let o=1.6;o<8.1;o+=.8){
           const p=onSeg(s,d/s.length,side*(r.width*.5+o))
           if(!lawn(p.x,p.z)){if(o>7.9)endHedge();continue}
@@ -249,10 +271,10 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
         for(let k=start;!o&&k<reach;k+=.6)if(grass(k))o=k
         const n=plan.kinds.length,species=plan.kinds[(index%n+n)%n],h=(species===PLUM?4.6:plan.h)*mix(.86,1.12,rng())
         // Some stems were lost and never replanted.
-        if(!between&&rng()>(plan.share??.9))continue
+        if(rng()>(plan.share??plainShare(s)))continue
         if(o){kept=o;const p=at(o);tree(p.x,p.z,species,h,{kerb:between?1.3:2.5,wall:3.6,gap:Math.min(5,plan.gap*.7),edge:0})}
         // Paved frontages keep every other tree, in a plain square of soil.
-        else if(named&&!between&&!named.share&&index%2===0){const p=at(plan.off-.6);tree(p.x,p.z,species,h*.85,{kerb:2,wall:3.6,gap:6,edge:0})}
+        else if(named&&!between&&named.share!>=.55&&index%2===0){const p=at(plan.off-.6);tree(p.x,p.z,species,h*.85,{kerb:2,wall:3.6,gap:6,edge:0})}
       }
     }
   }
@@ -270,9 +292,19 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
     }
   }
   for(const t of block.props.trees){
-    const plan=planting(t.x,t.z,block),at=swell(t.x,t.z,38,3)*.75+rng()*.25
-    const species=pick(plan.mix,at),h=species===PLUM?4.8:clamp(t.size*1.12,5.5,19)*(species===POPLAR?1.35:1)
-    tree(t.x,t.z,species,h,{kerb:1.6,wall:2.6,gap:3.6})
+    // Seeded places thin out like the groves; mapped trees all stand.
+    const wild=!t.mapped&&block.sample(t.x,t.z)!==5
+    const plan=planting(t.x,t.z,block)
+    if(wild&&rng()>plan.density)continue
+    const at=swell(t.x,t.z,38,3)*.75+rng()*.25
+    // The survey gives a place but seldom a height: beside a street it is that of the row.
+    let most=19
+    if(t.mapped)for(const s of roads.grid.at(t.x,t.z)){
+      const row=rows.find(row=>row.street.test(s.road.name))
+      if(row&&d2Seg(s,t.x,t.z)<(s.road.width*.5+14)**2)most=Math.min(most,row.h*1.1)
+    }
+    const species=pick(plan.mix,at),h=species===PLUM?4.8:Math.min(most,clamp(t.size*1.12,5.5,19)*(species===POPLAR?1.35:1))
+    tree(t.x,t.z,species,h,{kerb:1.6,wall:2.6,gap:3.6,verge:wild?VERGE:0})
   }
   // Groves. Broad swells open and close the canopy, and a second noise keeps
   // neighbours of one species together as they were once planted.
@@ -284,12 +316,12 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
     if(chance>cover*plan.density)continue
     const species=pick(plan.mix,clamp((swell(x,z,31,4)-.14)*1.38)*.8+rng()*.2)
     const h=height[species]*(species===PLUM?1:plan.h)*mix(.75,1.2,rng())
-    tree(x,z,species,h,{gap:species===POPLAR||species===PINE||species===SPRUCE?3.4:5.4,wall:4.2,verge:8.5})
+    tree(x,z,species,h,{gap:species===POPLAR||species===PINE||species===SPRUCE?3.4:5.4,wall:4.2,verge:wood?8.5:VERGE})
   }
   // Shrubs gather where the trees do, and beds of them front the lawns.
   for(let u=4;u<512;u+=8)for(let v=4;v<512;v+=8){
     const x=ox+u+(rng()-.5)*7,z=oz+v+(rng()-.5)*7
-    if(rng()>.22*clamp((swell(x,z,24,6)-.42)*5)||!lawnAround(x,z,1.9)||!free(x,z,1.6,3,2.6,1.5))continue
+    if(rng()>.12*clamp((swell(x,z,24,6)-.42)*5)||!lawnAround(x,z,1.9)||!free(x,z,1.6,3,2.6,1.5))continue
     for(let i=0,n=1+Math.floor(rng()*3.4);i<n;i++){
       const a=rng()*6.283,p=x+Math.cos(a)*i*1.3,q=z+Math.sin(a)*i*1.3,w=mix(1.7,3.2,rng())
       if(lawnAround(p,q,w*.42))add(p,q,BUSH,w*mix(.42,.7,rng()),w,rng(),rng()*6.283,.05)
@@ -324,7 +356,7 @@ function planting(x:number,z:number,block:Block):Planting{
   const id=blokAt(x,z)?.id,plan=id&&lawns[id]||fallback
   for(const r of [26,54])for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const u=x+i*r,v=z+j*r
-    if(u>=block.ox&&u<block.ox+512&&v>=block.oz&&v<block.oz+512&&block.sample(u,v)===3)return {mix:river,density:Math.max(plan.density,.85),h:1.1}
+    if(u>=block.ox&&u<block.ox+512&&v>=block.oz&&v<block.oz+512&&block.sample(u,v)===3)return {mix:river,density:Math.max(plan.density,.7),h:1.1}
   }
   return plan
 }
