@@ -203,6 +203,8 @@ On a phone or tablet the game first says that it plays best on a computer, once 
 
 The gearbox starts in automatic. Hold **S** to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The Yugo's four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
 
+If the taxi ends up on its roof, wait a moment. Once it has come to rest it rolls back onto its wheels where it lies, free of charge, with the ride and its clock still running. If it is wedged in and cannot, it is put back on the last street it was driven on.
+
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 
 ## Brankov most and Jurija Gagarina

@@ -5,6 +5,7 @@ import {
 } from './powertrain'
 import { lockFor, Steering, steeringLock } from './steering'
 import { DisplayPose } from './pose'
+import { Righting } from './righting'
 import { Tyre } from './tyre'
 import { stock, type Chassis, type DriveInput, type Ground, type Setup, type Surface, type VehicleState } from './types'
 
@@ -52,6 +53,7 @@ class Wheel {
 export class RunningGear {
   readonly power = new Powertrain()
   readonly display = new DisplayPose()
+  readonly righting = new Righting()
   private readonly steering = new Steering()
   private readonly wheels = [0, 1, 2, 3].map(i => new Wheel(i))
   private readonly forward = new Vector3()
@@ -81,6 +83,7 @@ export class RunningGear {
   /** Move the axles and the wheels on them. */
   fit(chassis: Readonly<Chassis>) {
     const { halfBase, halfTrack } = chassis
+    this.righting.chassis = chassis
     this.wheels.forEach((w, i) => {
       w.x = i % 2 === 0 ? -halfTrack : halfTrack
       w.z = w.front ? -halfBase : halfBase
@@ -149,6 +152,7 @@ export class RunningGear {
     this.power.reset(speed)
     this.display.reset()
     this.steering.reset()
+    this.righting.reset()
     this.airTime = 0
     this.position.set(0, 0, 0)
     this.rotation.setFromAxisAngle(UP, -heading)
@@ -165,6 +169,7 @@ export class RunningGear {
     state.skids.fill(0)
     state.roll = state.slip = 0
     state.grounded = Math.abs(this.height) < TRAVEL
+    state.overturned = false
     state.braking = false
     state.brake = 0
     state.longitudinalG = state.lateralG = 0
@@ -284,7 +289,16 @@ export class RunningGear {
     // when carrying a fare. Acceleration follows the actual gross weight.
     state.longitudinalG = (longitudinal - drag * speed) / (contacts.mass * GRAVITY)
     state.lateralG = (lateral - drag * side) / (contacts.mass * GRAVITY)
+    const righting = this.righting.step(contacts, this.centre, this.height, this.normal, this.up, right, forward)
+    const before = state.impacts.length
     contacts.advance(position, rotation, velocity, omega, state.impacts)
+    state.overturned = this.righting.overturned
+    if (righting) {
+      // Being set back on its wheels is no crash, whatever it brushes on the way.
+      for (let i = before; i < state.impacts.length; i++) state.impacts[i].energy = 0
+      this.airTime = 0
+      return used
+    }
     const descent = -velocity.dot(this.normal)
     if (this.airTime > 0.08 && descent > 3.5 &&
       (state.grounded || body.linvel().y - velocity.y > 2.3)) {

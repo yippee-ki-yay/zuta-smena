@@ -66,6 +66,7 @@ export class Physics {
     slip: 0,
     skids: [0, 0, 0, 0],
     grounded: true,
+    overturned: false,
     surface: 'road',
     impacts: [],
   }
@@ -133,6 +134,7 @@ export class Physics {
   }
   killEngine() {
     this.car.power.kill()
+    this.car.righting.end()
     this.car.read(this.state, this.contacts)
   }
   /** Stop the engine, as an empty tank does. */

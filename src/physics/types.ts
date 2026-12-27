@@ -192,6 +192,8 @@ export interface VehicleState extends Motion {
   slip: number
   skids: number[]
   grounded: boolean
+  /** Lying on its roof, or being turned back from it. */
+  overturned: boolean
   surface: Surface
   /** A front tyre dropped into a pothole during the last step(), on this side. */
   pothole?: { size: number; side: number }

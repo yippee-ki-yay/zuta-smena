@@ -122,6 +122,8 @@ async function run(){
   let parked=true,horn=false,wetTime=0,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
+  /** Seconds the taxi has been on its roof. */
+  let rolled=0
   /** Out on the old map, past the taxi zone. */
   let abroad=false
   // The pump bay the taxi stands in, and the job the attendant is doing.
@@ -673,7 +675,7 @@ async function run(){
       grove.update(city,p.x,p.z);trams.lay();props.update(0,state)
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
       if(keepRide)taxi.relocated(state)
-      effects.reset();wetTime=streetTimer=0
+      effects.reset();wetTime=streetTimer=rolled=0
       lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false;abroad=!inside(p.x,p.z)
       lastStreet=p.road.name
       view.reset(intro);view.lookingBack=false;rerender=true
@@ -870,6 +872,15 @@ async function run(){
       return
     }
     if(wetTime>.78){taxi.drown();endShift(true);render(dt,true);return}
+    // The taxi rolls back onto its wheels by itself. Wedged in where it
+    // cannot, it goes back to the last street it was driven on.
+    const lying=rolled
+    rolled=s.overturned?rolled+dt:0
+    if(lying<.7&&rolled>=.7)hud.notify('Rolled over · Back on your wheels in a moment',2600)
+    if(rolled>10){
+      returnToRoad('Back on the road')
+      return
+    }
     if(s.y<58){
       returnToRoad('Back on the road')
       return
