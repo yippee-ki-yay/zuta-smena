@@ -7,7 +7,7 @@ hurry for all four passengers) records them again; --mix only repeats the mix. W
 src/taxi/dialogue.json, destinations in stops-voice.json, and src/taxi/topics.json lists the
 subjects that belong to one passenger only. src/taxi/knowhow.json has those sold at Žika's shop. Raw takes stay in .cache/cab-voices.
 The five riders with their own rides have their words in src/taxi/cast.json and a direction
-for every line in cast-voice.json. Their sounds (fx-) come from effects.py.
+for every line in cast-voice.json, as knowhow-voice.json has for the subjects from the shop. Their sounds (fx-) come from effects.py.
 """
 import concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
@@ -63,6 +63,8 @@ owner = {talk[0]: who for who, talks in TOPICS.items() for talk in talks}
 owner |= {lines[0]: who for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'}
 DIRECTION = json.loads((ROOT / 'scripts/taxi/cast-voice.json').read_text())
 mood = {line: MOOD['gossip'] for line in owner} | {lines[1]: MOOD['warm'] for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'} | {line: MOOD['tale'] for subject in KNOWHOW.values() for line in subject['tales']} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
+for line, how in json.loads((ROOT / 'scripts/taxi/knowhow-voice.json').read_text()).items():
+    mood[line] += ' ' + how
 
 
 def script():
