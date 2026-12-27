@@ -1,11 +1,12 @@
 import type {CarId} from '../cars/shape'
 import type {Setup} from '../physics/types'
+import {rapportGain,type Subject} from '../taxi/knowhow'
 
 // Everything Žika sells. Prices are weighed against a fare of roughly 650
 // RSD: the bits for the mirror pay for themselves in a few rides, the big
 // parts take an evening. A wreck takes back whatever was bought since the
 // save, unless the driver has a life to spend or the cash for a rebuild.
-export type Category='cars'|'wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'drinks'
+export type Category='cars'|'wheels'|'engine'|'body'|'paint'|'cabin'|'show'|'talk'|'drinks'
 /** Parts that go in the same place. Only one of them is on the car at a time. */
 export type Slot='rims'|'tyres'|'springs'|'spoiler'|'bumper'|'tree'|'paint'
 /** Where the showroom camera stands to look at a part. */
@@ -70,6 +71,8 @@ export interface Item{
   refill?:boolean
   /** A respray in this colour. */
   colour?:string
+  /** Something the driver knows, and not a part. Learned for good. */
+  subject?:Subject
   /** A whole car, for the one the driver has now and the difference. */
   car?:CarId
   class?:string
@@ -84,6 +87,7 @@ export const categories:readonly {id:Category;name:string;local:string}[]=[
   {id:'paint',name:'Paint',local:'Farbanje'},
   {id:'cabin',name:'Cabin',local:'Kabina'},
   {id:'show',name:'Show',local:'Šou program'},
+  {id:'talk',name:'Talk',local:'Znanje'},
   {id:'drinks',name:'Kafana',local:'Za poneti'}
 ]
 
@@ -183,6 +187,21 @@ export const items:readonly Item[]=[
   {id:'fake-taxi',category:'show',angle:'rear',name:'FAKE TAXI sticker',local:'Nalepnica',price:100,
     about:'Does nothing at all. The meter is real, though.'},
 
+  {id:'know-gossip',category:'talk',subject:'gossip',permanent:true,angle:'seats',name:'Gossip',local:'Tračevi',price:500,
+    about:'A stack of old magazines from the hairdresser’s. Who, with whom, and in whose car.'},
+  {id:'know-football',category:'talk',subject:'football',permanent:true,angle:'seats',name:'Football',local:'Fudbal',price:600,
+    about:'How to explain every defeat. The referee features heavily.'},
+  {id:'know-medicine',category:'talk',subject:'medicine',permanent:true,angle:'seats',name:'Medicine',local:'Medicina',price:700,
+    about:'Draughts, rakija and grandmothers. No diploma, but nobody has asked for one.'},
+  {id:'know-politics',category:'talk',subject:'politics',permanent:true,angle:'seats',name:'Politics',local:'Politika',price:800,
+    about:'Agree with everyone, promise nothing. Works in a taxi too.'},
+  {id:'know-conspiracy',category:'talk',subject:'conspiracy',permanent:true,angle:'seats',name:'Conspiracy theories',local:'Teorije zavere',price:900,
+    about:'Who has the button for the traffic lights, and where the metro really is. You did not hear it from Žika.'},
+  {id:'know-law',category:'talk',subject:'law',permanent:true,angle:'seats',name:'Law',local:'Pravo',price:1000,
+    about:'Three semesters, second-hand. Enough for fences, landlords and parking fines.'},
+  {id:'know-theology',category:'talk',subject:'theology',permanent:true,angle:'seats',name:'Theology',local:'Teologija',price:1200,
+    about:'Which saint does parking, and whether swearing on Gazela counts. For the longer rides.'},
+
   {id:'rakija',category:'drinks',supply:'rakija',angle:'side',name:'Šljivovica',local:'Domaća, od strica',price:150,
     about:'Plum brandy from somebody’s uncle. The car goes 10% faster for a minute.'},
   {id:'coffee',category:'drinks',supply:'coffee',angle:'side',name:'Turkish coffee',local:'Domaća kafa',price:90,
@@ -267,6 +286,7 @@ const pct=(n:number)=>Math.round(n*100)+'%'
 export function perkLabels(item:Item):string[]{
   if(item.supply)return [{rakija:'+10% speed · '+rakijaSeconds+' s',coffee:'+8% steering · '+coffeeSeconds+' s',treat:'+'+pct(treatChance)+' tip chance · 1 ride',life:'Drive on after a wreck'}[item.supply]]
   if(item.refill)return ['Fills the bottle','40 RSD a second']
+  if(item.subject)return ['+'+pct(rapportGain)+' tip chance when it comes up']
   if(item.colour)return ['Full respray']
   if(item.car){
     const p=item.perks

@@ -12,6 +12,7 @@ import {stock} from '../src/physics/types'
 import {merge} from '../src/taxi/cloud'
 import {bakshishFloor,bakshishShare,TaxiShift} from '../src/taxi/dispatch'
 import {ShiftBook,nitroCapacity} from '../src/taxi/ledger'
+import {subjects} from '../src/taxi/knowhow'
 import {litrePrice,tankLitres} from '../src/fuel/tank'
 import {Course,Traffic,type Agent} from '../src/traffic'
 import {roads} from './roads'
@@ -311,4 +312,20 @@ test('the shop shows the car without the driver, inside and out, except to fit t
     assert.equal(s.vacant,i.id!=='gloves',i.id)
   }
   assert.ok(items.some(i=>i.id==='leopard'&&stageFor(i.angle,0,.4,false).vacant))
+})
+
+test('what the driver has learned stays learned, is no part of the car, and is lost with the shift it was bought in',()=>{
+  const b=rich()
+  assert.deepEqual(b.subjects,[])
+  assert.ok(b.buy('know-politics')&&b.buy('know-law')&&!b.buy('know-law')&&!b.fit('know-law',false))
+  assert.deepEqual(b.subjects,['politics','law'])
+  assert.deepEqual(perksOf(b.fitted),perksOf([]))
+  b.swap('octavia')
+  assert.deepEqual(b.subjects,['politics','law'])
+  const c=new ShiftBook()
+  assert.ok(c.read(b.snapshot()))
+  assert.deepEqual(c.subjects,['politics','law'])
+  c.writeOff();c.restart()
+  assert.deepEqual(c.subjects,[])
+  assert.equal(items.filter(i=>i.subject).length,subjects.length)
 })

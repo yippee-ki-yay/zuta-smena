@@ -12,6 +12,7 @@ import type {Clip,Voice} from '../src/audio/voices'
 import {ShiftBook} from '../src/taxi/ledger'
 import lines from '../src/taxi/dialogue.json'
 import topics from '../src/taxi/topics.json'
+import knowhow from '../src/taxi/knowhow.json'
 import places from '../scripts/taxi/stops-voice.json'
 
 function car(p:{x:number,z:number,heading?:number,h?:number},speed=0){
@@ -373,6 +374,7 @@ test('every destination, request and reaction is recorded by all four passengers
   assert.deepEqual(Object.keys(places).sort(),stops.map(s=>s.id).sort())
   for(const line of [...Object.keys(lines),...stops.map(s=>'to-'+s.id)]){
     const owner=Object.entries(topics).find(([,talks])=>talks.some(t=>t[0]===line))?.[0]
+      ??Object.values(knowhow).flatMap(s=>Object.entries(s)).find(([,talk])=>talk[0]===line)?.[0]
     for(const voice of line.startsWith('d-')?['']:owner?[owner+'-']:['m-','m2-','f-','f2-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>2000,voice+line)
   }
 })

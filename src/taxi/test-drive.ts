@@ -41,7 +41,7 @@ export class TestDrive{
   /** What the driver tried, at the prices of a real shift. */
   get report(){
     const {book}=this,tried=this.driven.size?this.driven:new Set<string>([book.car])
-    const parts=book.fitted.map(id=>itemOf(id)).filter((i):i is Item=>!!i)
+    const parts=book.fitted.map(id=>itemOf(id)).filter((i):i is Item=>!!i&&!i.subject)
     return {
       cars:cars.filter(c=>tried.has(c.car)),
       parts,worth:parts.reduce((sum,i)=>sum+i.price,0),
