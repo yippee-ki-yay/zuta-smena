@@ -80,7 +80,7 @@ async function run(){
   const tip=desktopTip()
   const canvas=$<HTMLCanvasElement>('world')
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
-  setSeason(prefs.newYear);weather.winter=season.on
+  setSeason(prefs.newYear);weather.winter=season.on;weather.refresh()
   const palette=new Palette(),view=new View(palette,canvas)
   // Update the splash as each real asset arrives. Façade sheets are
   // individually decoded so a slower connection still shows progress.
@@ -273,16 +273,19 @@ async function run(){
   let lying=+season.on
   function celebrate(){
     setSeason(prefs.newYear)
-    weather.winter=season.on
-    if(!season.on)weather.snow=0
+    weather.winter=season.on;weather.refresh()
     // On the road the snow settles or melts, so the grip never changes under the wheels at once.
     if(!canDrive())lying=+season.on
-    winterRoads(0)
-    decorations.show(season.on);car.festive(season.on)
+    showWeather(0)
+    // The start screen shows the street as it stands, so nothing here may wait for the next drive.
+    decorations.show(season.on);decorations.refresh(state);car.festive(season.on)
     people.redress();radio.season()
     rerender=true
   }
-  function winterRoads(dt:number){
+  function showWeather(dt:number){
+    roads.wet=palette.rain.value=weather.wet
+    view.raining=weather.rain>.035
+    view.overcast(weather.clouds)
     lying=clamp(lying+(season.on?dt:-dt)/3,0,1)
     snowCover.value=lying
     roads.snow=lying*(.78+.22*weather.snow)
@@ -790,10 +793,7 @@ async function run(){
     }
     view.advanceTime(dt)
     weather.advance(dt)
-    roads.wet=palette.rain.value=weather.wet
-    view.raining=weather.rain>.035
-    winterRoads(dt)
-    view.overcast(weather.clouds)
+    showWeather(dt)
     if(taxi.locked||service){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
       controls.brakeOnly=true;controls.handbrake=false
@@ -864,12 +864,12 @@ async function run(){
     audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)
     grove.update(city,s.x,s.z);props.update(dt,s)
-    decorations.update(dt,s);car.twinkle(dt,palette.night.value)
+    decorations.update(dt,s)
     palette.trafficTime.value=traffic.clock
     const tunnel=isInTunnel(roads,s)
     view.pipeline.surfaces.lampSpill.shelter(tunnel,dt)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
-    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet||(season.on?.3:0),view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars,tunnel?0:weather.snow*(1-brankoRoof(s)))
+    effects.update(dt,s,tunnel?0:weather.wet||(season.on?.3:0),view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars)
     if(nav.route&&(taxi.stage!=='off'||taxi.waiting))taxi.off()
     const stage=taxi.stage
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
@@ -963,7 +963,8 @@ async function run(){
     const passing=menuState==='shop'||menuState==='start'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
     // Flakes melt on the warm windscreen, and the wipers clear them now and then.
-    const melt=weather.snow&&!isInTunnel(roads,s)?weather.snow*.3*(1-brankoRoof(s)):0
+    const snow=weather.snow&&!isInTunnel(roads,s)?weather.snow*(1-brankoRoof(s)):0,melt=snow*.3
+    effects.fall(dt,rain,snow,view.time===2);car.twinkle(dt,palette.night.value)
     car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:car.shape.id===driven?taxi.book.severity:0,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain:rain||melt,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
     curbside.update(passing,taxi,s)
     exchange.update(passing,s,taxi.exchange)

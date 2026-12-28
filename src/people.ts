@@ -127,14 +127,17 @@ export class People {
     this.routes.refresh(s,true)
     const deliveries=this.riders.update(cars,0,s,false)
     this.root.visible=this.density>0||!!deliveries.length
-    this.ensemble.draw(this.walkers,0,s,this.city.roads.wet,deliveries)
+    this.draw(this.walkers,0,s,this.city.roads.wet,deliveries)
   }
+  private drawn?:Parameters<Ensemble['draw']>
+  private draw(...crowd:Parameters<Ensemble['draw']>){this.drawn=crowd;this.ensemble.draw(...crowd)}
   /** Change for the season, without moving anybody. */
   redress(){
     for(const a of this.walkers){
       a.appearance=look(a.appearance.seed)
       a.activity=activity(a.appearance.seed,a.appearance.habit)
     }
+    if(this.drawn)this.ensemble.draw(...this.drawn)
   }
   dispose(){this.ensemble.dispose()}
 
@@ -647,7 +650,7 @@ export class People {
       if(this.refresh<=0){this.shopTraffic(s,clock,0);this.refresh=.84}
       for(const doors of this.markets)doors.update(dt,[])
       this.root.visible=!!(deliveries.length||food.length)
-      if(this.root.visible)this.ensemble.draw([],clock,s,this.city.roads.wet,deliveries,food)
+      if(this.root.visible)this.draw([],clock,s,this.city.roads.wet,deliveries,food)
       this.warm=true
       return
     }
@@ -676,7 +679,7 @@ export class People {
     for(const doors of this.markets)doors.update(dt,this.walkers)
     const bodies=[...cars,...this.city.trams?.sections??[]]
     for(const a of this.walkers)this.step(a,dt,s,clock,horn,flash,bodies)
-    this.ensemble.draw(this.walkers,clock,s,this.city.roads.wet,deliveries,food)
+    this.draw(this.walkers,clock,s,this.city.roads.wet,deliveries,food)
   }
 }
 export async function loadPeople(city:City){

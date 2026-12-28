@@ -158,6 +158,11 @@ export class Decorations{
   update(dt:number,at:{x:number;y:number;z:number;heading:number}){
     if(!season.on)return
     this.santa.update(dt,at,!isInTunnel(this.city.roads,at))
+    this.refresh(at)
+  }
+  /** Hang up what belongs around a place. */
+  refresh(at:{x:number;z:number}){
+    if(!season.on)return
     // Again after a longer way, and when a tile of the city has come or gone.
     const stamp=[Math.round(at.x/70),Math.round(at.z/70),lowGraphics.on,...this.city.tiles.keys()].join()
     if(stamp!==this.stamp){this.stamp=stamp;this.dress(at.x,at.z)}

@@ -342,7 +342,7 @@ export class Effects {
       this.ejected.set(a,carry)
     }
   }
-  update(dt:number,p:VehicleState,rain:number,wet:number,night:boolean,damage=0,cars:readonly Agent[]=[],snow=0){
+  update(dt:number,p:VehicleState,wet:number,night:boolean,damage=0,cars:readonly Agent[]=[]){
     // Steam escapes through the right edge of the bonnet. Moving air
     // carries each puff away from the grille as the vehicle pulls away.
     if(damage>674){
@@ -367,8 +367,11 @@ export class Effects {
     if(wet>.15&&dt>0)this.passingSpray(dt,p,cars,wet,night)
     this.tyres.update(dt,p,this.roads,this.dust,wet,night)
     this.dust.update(dt,p,night)
-    this.elapsed.value+=dt
     this.wind.value.set(p.vx,p.vz)
+  }
+  /** Rain and snow in the air, on the start screen too, where nothing else moves. */
+  fall(dt:number,rain:number,snow:number,night:boolean){
+    this.elapsed.value+=dt
     this.rainfall.value=rain
     this.rain.visible=rain>.002
     this.snowfall.update(dt,snow,night)

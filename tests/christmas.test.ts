@@ -122,3 +122,15 @@ test('Santa crosses the sky now and then, over the houses and never through a to
   santa.stop();assert.equal(santa.root.visible,false)
   step(.1);assert.ok(santa.flying,'and again when the mode is switched on again')
 })
+
+test('the sky follows the switch at once, while the game stands still',()=>{
+  const w=new Weather(()=>.5)
+  w.advance(w['duration']/2+50)
+  const rain=w.rain
+  assert.ok(rain>.3&&!w.snow)
+  w.winter=true;w.refresh();assert.ok(w.snow>=.5);assert.equal(w.rain,0);assert.equal(w.wet,0)
+  w.winter=false;w.refresh();assert.equal(w.snow,0);assert.equal(w.rain,rain)
+  // The start screen draws, but nothing drives there. The flakes belong to the drawing.
+  const src=readFileSync('src/main.ts','utf8'),draw=src.slice(src.indexOf('function render('),src.indexOf('view.draw()'))
+  assert.match(draw,/effects\.fall\(dt,rain,snow/)
+})

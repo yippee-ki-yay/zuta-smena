@@ -38,6 +38,10 @@ export class Weather {
       this.time-=this.duration+this.drying+70+112*this.random()
       this.forecast()
     }
+    this.refresh()
+  }
+  /** The sky of this moment, also after `winter` was switched with the clock standing still. */
+  refresh(){
     const t=this.time,remaining=this.duration-t
     // Clouds roll in before the first drops and break while the street
     // is still reflecting the sky. Two longer gusts vary rainfall within it.
