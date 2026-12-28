@@ -98,6 +98,8 @@ export class ShiftStatus{
   }
   /** The account changed while the slip was up. */
   refresh(){if(!this.receipt.hidden)this.choices()}
+  /** Another screen is up. The slip would cover it and take its clicks, so it waits for the driver to come back. */
+  away(){this.receipt.hidden=true}
   /** Another driver's books: show their cash as it is, without counting up to it. */
   reset(){this.last=-1}
   /** The slip's choices follow the cash in hand and who is signed in. */
