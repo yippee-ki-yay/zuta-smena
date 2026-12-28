@@ -42,7 +42,7 @@ for(const file of files){
     assert(!/(stream\.playradio\.rs|rtsradio-live|playlist\.m3u8|localhost:|127\.0\.0\.1:|\/Users\/)/i.test(code),'Unexpected host in '+file)
   }
 }
-for(const item of ['index.html','map/roads.bg','map/levels.bg','yugo/yugo45.glb.gz','fleet/vehicles.bin.gz',
+for(const item of ['index.html','map/roads.bg','map/levels.bg','landmarks/solids.bg','yugo/yugo45.glb.gz','fleet/vehicles.bin.gz',
   ...['octavia','cactus','p408','rav4','giulia','a6','eclass'].map(car=>'cars/'+car+'.glb.gz'),'textures/zuta-smena.webp',
   'textures/zuta-fare.webp','textures/zuta-bridge.webp',
   'textures/city-surfaces.webp','textures/asphalt_surface.webp','textures/novi-leaves.webp',

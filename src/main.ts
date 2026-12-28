@@ -1,6 +1,6 @@
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource/barlow-condensed/700.css'
-import {Roads,clamp,inside,onMap,dist} from './geo'
+import {Roads,read,clamp,inside,onMap,dist} from './geo'
 import {RIM} from './area'
 import {leavingZone} from './zone'
 import {View,times} from './view'
@@ -53,6 +53,7 @@ import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
 import {Leaderboard} from './leaderboard'
+import {solids} from './landmarks/solids'
 import {StartScreen,type Career,type Controls} from './start-screen'
 import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
@@ -104,9 +105,10 @@ async function run(){
   const effects=new Effects(view.scene,roads)
   const traffic=new Traffic(roads,fleet,city)
   const forecourt=new Forecourt(view.scene,roads,palette.solid)
-  const [people,trams,physics]=await Promise.all([loadPeople(city),loadTrams(city),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
+  const [people,trams,stone,physics]=await Promise.all([loadPeople(city),loadTrams(city),read<number[][]>('./landmarks/solids.bg').then(o=>solids(o,roads.land)),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
   function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
+    for(const c of stone.within(x,z,r))out.push(c)
     traffic.colliders(x,z,r,out);people.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out)
     return out
   }
