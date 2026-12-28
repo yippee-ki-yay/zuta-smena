@@ -2,7 +2,7 @@ import { clamp } from './geo'
 import type { DriveInput, Gear, VehicleState } from './physics'
 import { ControllerFeedback } from './driver/rumble'
 
-export type Action='home'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'|'shop'|'rakija'|'coffee'|'treat'|'beacon'|'fee'|'newYear'
+export type Action='home'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'|'shop'|'rakija'|'coffee'|'treat'|'beacon'|'fee'|'newYear'|'bets'
 const commands:Record<string,Action>={
  KeyZ:'center',Enter:'accept',NumpadEnter:'accept',Backspace:'skip',Comma:'turnLeft',Period:'turnRight',Slash:'hazard',KeyY:'console',KeyG:'gearbox',KeyE:'upshift',KeyQ:'downshift',KeyI:'starter',KeyV:'radio',KeyK:'power',BracketRight:'tuneNext',BracketLeft:'tunePrev',
  Escape:'cancel',KeyP:'pause',KeyM:'map',KeyO:'sound',KeyC:'camera',KeyT:'time',KeyL:'lights',
@@ -73,7 +73,7 @@ export class Input {
         if(!ev.repeat)this.chooseGear((ev.code.startsWith('Digit')?+ev.code.slice(-1):-1) as Gear)
         return
       }
-      const action=ev.shiftKey&&ev.code==='KeyC'?'portrait':commands[ev.code]
+      const action=ev.shiftKey&&ev.code==='KeyC'?'portrait':ev.shiftKey&&ev.code==='KeyM'?'bets':commands[ev.code]
       if(!action&&!used.has(ev.code))return
       if(this.active()||action)ev.preventDefault()
       if(ev.repeat)return
@@ -196,7 +196,7 @@ export class Input {
           this.padLast=true
           if(i===3&&value(4)<=.55)this.padFlash=this.active()
           else if(i===11&&value(7)>.1&&value(4)<=.55)this.padBoost=this.active()
-          else this.command(i===3?'accept':i===2&&value(4)>.55?'repair':action)
+          else this.command(i===3?'accept':i===2&&value(4)>.55?'repair':i===8&&value(4)>.55?'bets':action)
         }
         if(!pressed&&i===3)this.padFlash=false
         if(!pressed&&i===11)this.padBoost=false

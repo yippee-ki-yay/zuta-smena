@@ -52,6 +52,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, or find a gas station |
+| Shift + M | Open Bethoven Bet on the phone. The street waits meanwhile. |
 | J | Open Žika's shop for parts, drinks and nitro refills. The street waits meanwhile. |
 | 5 / 6 / 7 | Drink a šljivovica, drink a coffee or offer the rider ratluk |
 | 8 | Switch the "police" light on or off |
@@ -120,6 +121,16 @@ Riders bring up the subjects of the **Talk** shelf on ordinary rides. A driver w
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
 Patch also ranks signed-in players on two leaderboards: **Best shift**, the most ever grossed in one shift, and **Earned this week**, which adds up every fare and starts again on Monday (UTC). **Leaderboard** on the start screen and on the end-of-shift slip lists the top hundred of each with the player's own line marked, for guests too, and the slip shows the player's place on both. What a guest earns this week waits in their browser and counts if they sign in before the week is over. Test drives never count. The game reports its own scores (`src/taxi/boards.ts`), so a determined cheat can fake one. Take it down with `pch game leaderboard yippee/zuta-smena <board> --remove <player>`.
+
+### Bethoven Bet
+
+The green **BET** button on the VOZI phone, **Shift + M**, or the left bumper with the map button opens the driver's betting app. Six football games are on the coupon. Back 1, X or 2 on as many as you like, stake 50 to 1,000 RSD of the shift's cash, and every pick has to come in. One slip plays at a time.
+
+The games run for two and a half minutes of driving, and only while driving. Goals come up on the phone, whose button shows the minute. The slip is settled at the final whistle, and winnings are cash like any other. They are not fares, so neither leaderboard counts them.
+
+Odds and scores come from the same goal model (`src/betting/match.ts`), and the bookmaker keeps 7% on every pick, so a long slip loses more on average. A slip pays 50,000 RSD at most. The result is drawn when the slip is paid for and saved with it: reloading the page changes nothing, and starting over neither refunds a stake nor takes back a win.
+
+The clubs, games and odds are made up. The names are deliberate bends of well-known ones, with two plain colours in place of a crest, and no club or bookmaker has any connection with the game. It is all in-game dinars, which cannot be bought or cashed out.
 
 ### Cars
 

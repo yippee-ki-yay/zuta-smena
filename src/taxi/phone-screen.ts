@@ -5,6 +5,8 @@ import {clock,type TaxiShift} from './dispatch'
 import {standingLine} from './reputation'
 import {handheld} from '../device'
 import {roles} from './cast'
+import {minuteText} from '../betting/match'
+import {minuteOf} from '../betting/slip'
 
 type Ink=CanvasRenderingContext2D
 const sun='#ffca36',milk='#fffdf4',dim='#64707b',ink='#111925'
@@ -77,7 +79,33 @@ function handle(c:Ink,color:string){
   plate(c,152,819,116,8,4,color)
 }
 
-export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation){
+/** Where the betting app sits on the glass: beside the map button while there
+ * is room, or under the directions during a ride. */
+export function betIcon(t:TaxiShift,guided:boolean):[number,number]|undefined{
+  if(t.wrecked)return
+  if(t.stage==='offer'||t.stage==='off'&&!guided)return [258,118]
+  return t.stage==='receipt'||t.stage==='missed'?[334,118]:[334,320]
+}
+export const iconSize:[number,number]=[67,62]
+/** A line from the betting app, laid over the screen for a few seconds. */
+export interface Alert{title:string;line:string;good:boolean}
+function betting(c:Ink,t:TaxiShift,guided:boolean,alert?:Alert){
+  const at=betIcon(t,guided)
+  if(!at)return
+  const [x,y]=at,[w,h]=iconSize
+  if(alert){
+    const top=y>200?y-11:y
+    plate(c,12,top,W-24,84,18,alert.good?'#0f7a49':'#8c2f35')
+    text(c,alert.title,28,top+27,30,sun,362,'left',true)
+    text(c,alert.line,28,top+59,27,milk,362)
+    return
+  }
+  const {slip}=t.book
+  plate(c,x,y,w,h,18,'#0f7a49')
+  text(c,slip?minuteText(minuteOf(slip)):'BET',x+w/2,y+h/2+1,33,sun,w-8,'center',true)
+}
+
+export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation,alert?:Alert){
   const a=t.fare,stage=t.stage,offer=stage==='offer',message=t.messageFor>0&&!t.driverSpeaking?t.message:''
   const target=offer?a.pickup:t.target
   const line=t.line||nav.line
@@ -183,4 +211,5 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     plate(c,334,118,67,62,18,ink)
     text(c,handheld?'Map':'M',367,150,handheld?26:33,milk,55,'center')
   }
+  betting(c,t,!!nav.step,alert)
 }

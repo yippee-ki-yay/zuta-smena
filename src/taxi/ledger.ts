@@ -4,6 +4,8 @@ import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/
 import {carOf,itemOf,perksOf,pocket,refit,tradeShare,type Perks} from '../garage/catalogue'
 import type {CarId} from '../cars/shape'
 import {PumpSale} from '../fuel/sale'
+import {drawRound,newSeed} from '../betting/match'
+import {finished,goalsBetween,matchSeconds,minuteOf,picked,readSlip,resultOf,stakes,totalOdds,type News,type Picks,type Result,type Slip} from '../betting/slip'
 import {adjust,earned,missPenalty,tierOf,wreckPenalty} from './reputation'
 
 // Twice the body the 2,000 point car had. A hit costs the same number of
@@ -17,9 +19,10 @@ export const rebuildPrice = 3000
 /** The shift is saved each time this many more rides are done. */
 export const savedRides = 3
 const record='zuta-smena.counter.v2'
+const positive=(n:unknown)=>Number.isSafeInteger(n)&&(n as number)>0?n as number:0
 const fresh=()=>({rides:0,dinars:0,gross:0,stars:0,missed:0,damage:0,best:0,career:0})
 /** What the driver had when the shift was saved. Starting over goes back to it. */
-export type Checkpoint=Pick<ShiftBook,'rides'|'dinars'|'gross'|'stars'|'missed'|'sold'|'car'|'parts'|'fitted'|'pantry'|'lastStop'|'lastFare'>
+export type Checkpoint=Pick<ShiftBook,'rides'|'dinars'|'gross'|'stars'|'missed'|'sold'|'won'|'car'|'parts'|'fitted'|'pantry'|'lastStop'|'lastFare'>
 export class ShiftBook{
   rides=0
   dinars=0
@@ -49,6 +52,12 @@ export class ShiftBook{
   checkpoint?:Checkpoint
   /** Cash Žika paid back on cars this shift, on top of what the riders paid. */
   sold=0
+  /** Paid out by the bookmaker this shift. It is cash, but no fare, so no board counts it. */
+  won=0
+  /** The games on the coupon, as the number they are drawn from. */
+  round=newSeed()
+  /** The slip that is being played. */
+  slip?:Slip
   #perks:Perks=perksOf([])
   /** When this was last written, in ms. Two copies of a save are told apart by it. */
   at=0
@@ -71,9 +80,11 @@ export class ShiftBook{
     // naming it, later ones on 2,000. Preserve the condition, including
     // a totaled car, when the capacity changes.
     const max=p?.capacity??1000
-    if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross+(Number.isSafeInteger(p.sold)&&p.sold>0?p.sold:0))return false
+    if(!p||!scales.includes(max)||!props.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)||p.damage>max||p.dinars>p.gross+positive(p.sold)+positive(p.won))return false
     for(const k of props)this[k]=p[k]
-    this.sold=Number.isSafeInteger(p.sold)&&p.sold>0?p.sold:0
+    this.sold=positive(p.sold);this.won=positive(p.won)
+    this.round=positive(p.round)||newSeed()
+    this.slip=readSlip(p.slip)
     this.car=typeof p.car==='string'&&carOf(p.car)?.car||'yugo'
     // The parts come first: they decide how much fuel and nitro fits.
     const known=(a:unknown)=>Array.isArray(a)?[...new Set(a)].filter((id):id is string=>typeof id==='string'&&!!itemOf(id)&&!itemOf(id)!.supply&&!itemOf(id)!.refill):[]
@@ -296,11 +307,42 @@ export class ShiftBook{
   }
   /** Start over in a sound car with a full tank: from the save if there is one, or else with the old Yugo and nothing bought. Standing stays, less a little for a car that was not rebuilt. */
   restart(){
-    const {best,career}=this
+    const {best,career,round,slip}=this
     const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
-    const from=(checkpoint?:Checkpoint)=>this.read({...fresh(),capacity:durability,...checkpoint,best,career,reputation,checkpoint})
+    const from=(checkpoint?:Checkpoint)=>this.read({...fresh(),capacity:durability,...checkpoint,best,career,reputation,checkpoint,round,slip})
     if(!from(this.checkpoint))from()
     this.save(true)
+  }
+  canBet(picks:Picks,stake:number){
+    return !this.slip&&!this.totaled&&picked(picks)>0&&stakes.includes(stake as typeof stakes[number])&&this.dinars>=stake
+  }
+  /** Pay for a slip. The games start at once, and there is no taking it back:
+   * the stake leaves the saved shift too, or starting over would refund a bad bet. */
+  bet(picks:Picks,stake:number){
+    if(!this.canBet(picks,stake))return false
+    this.dinars-=stake
+    if(this.checkpoint)this.checkpoint.dinars=Math.max(0,this.checkpoint.dinars-stake)
+    this.slip={round:this.round,luck:newSeed(),picks:[...picks],stake,odds:totalOdds(drawRound(this.round),picks),time:0}
+    this.save(true)
+    return true
+  }
+  /** Let the games run on. Answers the goals that fell, and the result at the final whistle. */
+  follow(dt:number):{goals:News[];result?:Result}{
+    const {slip}=this
+    if(!slip||!(dt>0))return {goals:[]}
+    const from=minuteOf(slip)
+    slip.time=Math.min(matchSeconds,slip.time+dt)
+    const goals=goalsBetween(slip,from,minuteOf(slip))
+    if(!finished(slip))return {goals}
+    const result=resultOf(slip)
+    this.slip=undefined;this.round=newSeed()
+    this.dinars+=result.pays;this.won+=result.pays
+    if(this.checkpoint&&result.pays){
+      this.checkpoint.dinars+=result.pays
+      this.checkpoint.won=(this.checkpoint.won??0)+result.pays
+    }
+    this.save(true)
+    return {goals,result}
   }
   credit(amount:number,stars:number,stop='',fare=0){
     this.lastStop=stop
@@ -316,8 +358,8 @@ export class ShiftBook{
   /** Whether the last ride was one that saved the shift. */
   get justSaved(){return !!this.checkpoint&&this.checkpoint.rides===this.rides}
   private mark(){
-    const {rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare}=this
-    this.checkpoint=structuredClone({rides,dinars,gross,stars,missed,sold,car,parts,fitted,pantry,lastStop,lastFare})
+    const {rides,dinars,gross,stars,missed,sold,won,car,parts,fitted,pantry,lastStop,lastFare}=this
+    this.checkpoint=structuredClone({rides,dinars,gross,stars,missed,sold,won,car,parts,fitted,pantry,lastStop,lastFare})
   }
   miss(){this.missed++;this.reputation=adjust(this.reputation,-missPenalty);this.save(true)}
   /** Lost outright, however good its condition was. */

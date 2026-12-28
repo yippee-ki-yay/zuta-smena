@@ -24,6 +24,8 @@ import {heldUp} from './taxi/banter'
 import {ShiftStatus} from './taxi/status'
 import {CabMarkers} from './taxi/marker'
 import {DashboardPhone} from './taxi/phone'
+import {BetApp} from './betting/app'
+import {minuteText} from './betting/match'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
 import {CloudSave,type PatchApi} from './taxi/cloud'
@@ -122,7 +124,7 @@ async function run(){
   roads.potholes=new Potholes(roads)
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
-  let busy=false,first=true,menuState:'start'|'drive'|'pause'|'map'|'shop'='drive',focusLost=false
+  let busy=false,first=true,menuState:'start'|'drive'|'pause'|'map'|'shop'|'bets'='drive',focusLost=false
   // Standing where the game put the taxi: at the start of a shift, or at
   // the kerb for a fare, until it first drives off. Nobody honks at that.
   let settled=true
@@ -228,6 +230,7 @@ async function run(){
     refused:()=>audio.till(false),
     close:()=>change('drive')
   })
+  const bets=new BetApp(taxi.book,{placed:()=>audio.till(true),refused:()=>audio.till(false),close:()=>change('drive')})
   const leaderboard=new Leaderboard(boards,cloud)
   const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()},{on:()=>prefs.newYear,pick:on=>edit('newYear',on)})
   if(leaderboard.available)start.board=()=>leaderboard.show()
@@ -343,6 +346,7 @@ async function run(){
       view.present()
     }
     if(next==='map')atlas.open();else if(before==='map')atlas.hide()
+    if(next==='bets')bets.open();else if(before==='bets')bets.hide()
     if(next==='shop'){
       if(test)shop.clock=clock(test.left)+' left'
       shop.open()
@@ -389,7 +393,7 @@ async function run(){
     try{
       finishService();taxi.off()
       onShift=false
-      taxi.book=book;shop.serve(book)
+      taxi.book=book;shop.serve(book);bets.serve(book)
       fresh.clear();shiftStatus.reset()
       adopt();tune();swapped=false
       await showCar(book.car,book.fitted)
@@ -426,7 +430,7 @@ async function run(){
     if(shift.career)next.book.lastFare=1+Math.floor(Math.random()*500)
     if(!await takeOver(next.book)){
       // Whatever is in the taxi now, the way back to the shift is through its own books.
-      taxi.book=shift;shop.serve(shift);test=undefined
+      taxi.book=shift;shop.serve(shift);bets.serve(shift);test=undefined
       start.problem('Unable to load the street. Try again.')
       return
     }
@@ -478,6 +482,14 @@ async function run(){
       else shop.command(action)
       if(action!=='fullscreen')return
     }
+    if(menuState==='bets'){
+      if(action==='cancel'||action==='bets'||action==='pause')change('drive')
+      else if(action==='map')change('map')
+      else if(action==='fullscreen')toggleFullscreen()
+      else bets.command(action)
+      return
+    }
+    if(action==='bets'){change('bets');return}
     if(action==='shop'){change('shop');return}
     if(action==='cancel'&&radio.open){radio.close();return}
     if(action==='cancel'||action==='pause'){
@@ -585,6 +597,18 @@ async function run(){
       case 'lights':view.automaticLights=false;view.lights=!view.lights;car.switches.dipper(view.lights);note(view.lights?'Headlights on':'Headlights off');break
       case 'hud':hud.toggle();break
     }
+  }
+  // The games go on while the taxi is on the road. Goals come up on the phone.
+  function followBets(dt:number){
+    const {goals,result}=taxi.book.follow(dt)
+    for(const {game:{match,score,good},goal} of goals)
+      phone.flash({title:'GOAL  '+minuteText(goal.minute)+(good?'  ·  coming in':'  ·  not yet'),line:match.home.short+' '+score.join('–')+' '+match.away.short,good})
+    if(!result)return
+    const {pays,missed}=result
+    bets.ended(result)
+    phone.flash({title:pays?'SLIP WON':'SLIP LOST',line:pays?'+'+rsd(pays):missed===1&&result.games.length>1?'One match let you down':missed+' of '+result.games.length+' missed',good:!!pays},6)
+    audio.till(!!pays)
+    if(pays)hud.notify('Bethoven Bet · Your slip came in · +'+rsd(pays),3200)
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
   const priceTag=(n:number)=>taxi.book.trial?'Free':rsd(n)
@@ -881,6 +905,7 @@ async function run(){
       // Say once that there is something to spend it on.
       else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify((handheld?'Tap the shop button':'J opens Žika’s shop')+' · Rims, jelkice, rakija',3600)
     }
+    if(!taxi.wrecked)followBets(dt)
     if(taxi.wrecked&&!wreck.playing){fresh.clear();car.writeOff();endShift(false)}
     markers.update(dt,taxi,s,hud.clean)
     nav.update(dt,s)
@@ -1030,7 +1055,7 @@ async function run(){
   // Not before the start screen: a browser refuses music until the driver presses something.
   radio.pause(!canDrive())
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,bets,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

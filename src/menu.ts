@@ -27,7 +27,7 @@ export const profiles=['Low','Economy','Balanced','High']
 export const profileName=(quality:number)=>profiles[quality+1]
 const driving=[
  ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
- ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Settings','Esc','P']
+ ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Bethoven Bet','Shift + M'],['Settings','Esc','P']
 ]
 const extraKeys=[
  ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Higher gears','E'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],

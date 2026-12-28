@@ -1,0 +1,56 @@
+/* The driver's phone, held up to the eyes. Betting-shop green on the same dark glass as VOZI. */
+#bets{position:fixed;z-index:9;inset:0;display:grid;place-items:center;background:#0b0c0db8;padding:12px}
+#bets[hidden]{display:none}
+#bets :focus-visible{outline:2px solid #ffc21c;outline-offset:2px}
+.bet-phone{box-sizing:border-box;width:min(430px,100%);height:min(820px,100%);min-height:0;display:flex;flex-direction:column;overflow:hidden;color:#f6f3ea;background:#111925;border:9px solid #0b0c0e;border-radius:38px;box-shadow:0 0 0 1px #4a4f55,0 24px 70px #000c}
+.bet-phone header{display:flex;align-items:center;gap:10px;padding:14px 14px 12px 18px;background:linear-gradient(#0f7a49,#0a5a36)}
+.bet-phone header div{margin-right:auto;min-width:0}
+.bet-phone header b{display:block;font:italic 800 30px/.95 var(--display);color:#ffd23c;white-space:nowrap}
+.bet-phone header span{display:block;margin-top:3px;font:600 14px/1.1 var(--display);color:#cfeadb;white-space:nowrap}
+.bet-phone header strong{font:800 20px/1 var(--display);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bet-close{flex:none;width:38px;height:38px;border-radius:50%;color:#fff;background:#0004}
+.bet-close:hover{background:#0007}
+.bet-body{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 14px 10px;scrollbar-width:thin;scrollbar-color:#44546a transparent}
+.bet-body h3{margin:12px 0 2px;font:700 16px/1 var(--display);color:#8fa0b5}
+.bet-match,.bet-game{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #ffffff17}
+.bet-sides{flex:1;min-width:0}
+.bet-sides span{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.6;font-weight:650;white-space:nowrap}
+.bet-sides span b{margin-left:auto;font:800 19px/1 var(--display);font-variant-numeric:tabular-nums}
+.bet-sides i{flex:none;width:13px;height:13px;border-radius:50%;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:0 0 0 1px #ffffff55}
+.bet-sides em{font:italic 800 15px/1.2 var(--display);color:#ffd23c}
+.bet-sides small{display:block;font-size:12px;line-height:1.4;color:#9aa9bc}
+.bet-odds{display:flex;gap:5px}
+.bet-odds button{flex-direction:column;gap:3px;width:52px;min-height:46px;padding:0;border-radius:7px;font:700 18px/1 var(--display);font-variant-numeric:tabular-nums;color:#f6f3ea;background:#223044}
+.bet-odds small{font:700 13px/1 var(--display);color:#9aa9bc}
+.bet-odds button:hover{background:#2d3f58}
+.bet-odds button[aria-pressed=true],.bet-stakes button[aria-pressed=true]{color:#15171a;background:#ffc21c}
+.bet-odds button[aria-pressed=true] small{color:#5b4300}
+.bet-phone footer{padding:10px 14px max(14px,env(safe-area-inset-bottom));background:#0b111a;border-top:1px solid #ffffff1f}
+.bet-stakes{display:flex;gap:6px}
+.bet-stakes button{flex:1;min-height:38px;padding:0;border-radius:7px;font:700 18px/1 var(--display);color:#f6f3ea;background:#223044}
+.bet-stakes button.dear{color:#8291a5}
+.bet-stakes button.dear[aria-pressed=true]{color:#4e3a00}
+.bet-sum{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px;margin:9px 0;font-size:13.5px;color:#c4cfdd}
+.bet-sum b{font:800 22px/1 var(--display);color:#ffd23c;white-space:nowrap}
+.bet-go{width:100%;min-height:48px;border-radius:9px;font:800 21px/1 var(--display);color:#fff;background:#0f8a51}
+.bet-go:hover{background:#13a161}
+.bet-go[aria-disabled=true]{color:#a9b6c6;background:#223044;cursor:default}
+.bet-phone footer>small{display:block;margin-top:8px;text-align:center;font-size:12px;color:#8fa0b5}
+.bet-clock{position:relative;margin:12px 0 6px;padding:12px 14px 16px;border-radius:10px;overflow:hidden;background:#1a2534}
+.bet-clock b{display:block;font:italic 800 34px/1 var(--display);color:#ffd23c}
+.bet-clock span{display:block;margin-top:4px;font-size:13.5px;color:#c4cfdd}
+.bet-clock i{position:absolute;left:0;bottom:0;width:100%;height:5px;background:#17b46b;transform:scaleX(var(--t));transform-origin:left}
+.bet-clock.won{background:#0f7a49}
+.bet-clock.lost{background:#4b1d22}
+.bet-clock.lost b{color:#ffb3a1}
+.bet-pick{flex:none;width:66px;text-align:center}
+.bet-pick b{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:7px;font:800 20px/1 var(--display);color:#fff;background:#8c2f35}
+.good .bet-pick b{background:#0f8a51}
+.bet-pick small{display:block;margin-top:4px;font-size:12px;color:#c4cfdd}
+@media(max-width:390px){.bet-odds button{width:45px}.bet-sides span{font-size:13px}}
+/* A telephone on its side has no height to spare: the slip goes beside the games. */
+@media(max-height:560px) and (min-width:600px){
+  .bet-phone{width:min(860px,100%);display:grid;grid-template:auto 1fr/1fr minmax(230px,38%);border-radius:24px}
+  .bet-phone header{grid-column:1/-1;padding:7px 12px}
+  .bet-phone footer{border-top:0;border-left:1px solid #ffffff1f;overflow:auto}
+}
