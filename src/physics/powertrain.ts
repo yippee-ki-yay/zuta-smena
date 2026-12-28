@@ -31,6 +31,8 @@ const efficiency = (gear: number) => EFFICIENCY[Math.min(gear, 4)]
 const RPM_FACTOR = 30 / (Math.PI * RADIUS)
 const IDLE = 880
 const SHIFT_DURATION = 0.39
+// Seconds a brake held to a stop keeps the car there before it selects reverse.
+const REVERSE_PAUSE = 1
 // Extra crank torque by gear. Keep the short first gear near the grip
 // limit and save the full shot for an overtake in the taller ratios.
 // Each stage is 30% above the first kit this taxi carried.
@@ -131,6 +133,8 @@ export class Powertrain {
   holding = true
   private matching = 0
   private shiftLeft = 0
+  /** Seconds left before a held brake selects reverse. Letting the pedal go
+   * clears it, so a fresh press at a standstill reverses at once. */
   private reverseWait = 0
   private accelerator = 0
 
@@ -152,9 +156,9 @@ export class Powertrain {
       this.brake =
       this.matching =
       this.shiftLeft =
-      this.reverseWait =
       this.accelerator =
         0
+    this.reverseWait = REVERSE_PAUSE
     this.demand = this.gain = 0
     this.lastSpeed = Math.abs(speed)
     this.holding = Math.abs(speed) < 0.1
@@ -168,7 +172,7 @@ export class Powertrain {
     this.stalledFor = 0
     this.rpm = Math.max(this.rpm, IDLE)
     this.clutch = 0
-    this.matching = this.shiftLeft = this.reverseWait = this.accelerator = this.pedal = this.throttleTarget = 0
+    this.matching = this.shiftLeft = this.accelerator = this.pedal = this.throttleTarget = 0
   }
 
   select(target: Gear, speed: number, pedal: number): string {
@@ -227,12 +231,14 @@ export class Powertrain {
     this.shiftLeft = Math.max(0, this.shiftLeft - DT)
     if (!this.shifting && this.matching <= 0) this.gain += ((v - this.lastSpeed) / DT - this.gain) * 0.033
     this.lastSpeed = v
+    // A trigger may rest slightly off zero.
+    if (brake < 0.05) this.reverseWait = 0
+    else if (!auto || input.brakeOnly || (speed > 0.35 && this.gear > 0)) this.reverseWait = REVERSE_PAUSE
+    else if (!input.handbrake) this.reverseWait = Math.max(0, this.reverseWait - DT)
     if (auto) {
       if (brake > 0) gas = 0
-      const reverse = brake > 0 && !input.brakeOnly && !input.handbrake
-      if (reverse && speed > 0.35) this.reverseWait = 0.28
-      else this.reverseWait = reverse ? Math.max(0, this.reverseWait - DT) : 0
-      if (reverse && speed < 0.35 && this.reverseWait <= 0) {
+      const reverse = brake >= 0.05 && this.reverseWait <= 0 && !input.brakeOnly && !input.handbrake
+      if (reverse && speed < 0.35) {
         if (this.gear > 0) this.changeDirection(-1)
         gas = brake
         brake = 0

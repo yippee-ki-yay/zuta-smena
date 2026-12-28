@@ -85,7 +85,7 @@ export class Menu {
         ${handheld?'<p>'+touchHelp+'</p>':keys(driving)+`<details><summary>More shortcuts</summary>${keys(extraKeys)}</details>`}
         <details><summary>Driving the Yugo</summary>
           <p>Hold a mouse button and drag to look around. The pointer stays free to click the cab controls and the phone. Press Z to face forward or Y to inspect the console when parked. Click the shifter to shift up, right-click to shift down. Press the Yugo badge to honk.</p>
-          <p>In Manual, the clutch is assisted. Press Q twice from first for reverse and W to accelerate. In Automatic, hold S for reverse.</p>
+          <p>In Manual, the clutch is assisted. Press Q twice from first for reverse and W to accelerate. In Automatic, keep holding S for a second after you stop, or press it again, for reverse.</p>
           <p>With Manual + clutch, hold Shift to start, shift or stop. Ease off Shift as you accelerate. Press Shift + I after a stall.</p>
           <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Refill it on the Engine shelf at Žika’s and pay for the amount you used.</p>
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
@@ -156,7 +156,7 @@ export class Menu {
     }
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))
-    $('gearHelp').textContent=['Hold the brake to reverse.','Clutch assist is on. '+(handheld?'− shifts down and + shifts up.':'Q shifts down and E shifts up.'),'Hold '+(handheld?'Clutch':'Shift')+' to change gear. Ease off as you accelerate.'][mode]
+    $('gearHelp').textContent=['To reverse, keep holding the brake for a second after you stop, or press it again.','Clutch assist is on. '+(handheld?'− shifts down and + shifts up.':'Q shifts down and E shifts up.'),'Hold '+(handheld?'Clutch':'Shift')+' to change gear. Ease off as you accelerate.'][mode]
     for(const [id,n] of [['timeChoices',this.view.time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality+1]] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(n===i)))
     }
