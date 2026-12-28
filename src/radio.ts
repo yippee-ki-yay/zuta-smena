@@ -2,6 +2,7 @@ import type Hls from 'hls.js'
 import { $, set } from './hud'
 import { icon } from './icons'
 import { Presenter, hasHosts, hosts } from './dj'
+import {season} from './winter/season'
 import './radio.css'
 
 const tape=['Most na Savi','Dorćol 7','Noćna vožnja'].map((name,i)=>({name,url:'./audio/tape-'+(i+1)+'.mp3'}))
@@ -36,13 +37,20 @@ const rap=[
   {name:'Baka sa prozora',url:'./audio/radio/rap/baka.mp3'},
   {name:'Po propisima',url:'./audio/radio/rap/propisi.mp3'}
 ]
+// Songs older than any copyright, arranged and synthesized for the game.
+const praznik=[
+  {name:'Zvončići',url:'./audio/winter/zvoncici.mp3'},
+  {name:'Tiha noć',url:'./audio/winter/tiha-noc.mp3'},
+  {name:'Okitimo dvor',url:'./audio/winter/okitimo-dvor.mp3'}
+]
 type Track=typeof tape[number]
 /** Bands served with the game, and how each reads in the panel and on the dashboard. */
 const local={
   narodna:{tracks:narodna,name:'Narodna',dial:'NAR'},
   turbo:{tracks:turbo,name:'Turbo',dial:'TUR'},
   rap:{tracks:rap,name:'Rap',dial:'RAP'},
-  tape:{tracks:tape,name:'Tape',dial:'TAPE'}
+  tape:{tracks:tape,name:'Tape',dial:'TAPE'},
+  praznik:{tracks:praznik,name:'Božić',dial:'BOŽ'}
 }
 type Local=keyof typeof local
 const isLocal=(band:string):band is Local=>band in local
@@ -66,7 +74,7 @@ export class Radio {
   private hls?:Hls
   private playlist:Track[]=[]
   private band:Local|'fm'|'file'='turbo'
-  private index={narodna:0,turbo:0,rap:0,tape:0,fm:3,file:0}
+  private index={narodna:0,turbo:0,rap:0,tape:0,praznik:0,fm:3,file:0}
   private active=true
   private paused=true
   private muted=false
@@ -74,6 +82,7 @@ export class Radio {
   /** The song sits under a host who talks over it. */
   private duck=1
   private presenter=new Presenter()
+  private jingle=0
   private host?:HTMLAudioElement
   /** Banter playing in place of a song. The song it leads into is already selected. */
   private banter?:string
@@ -194,6 +203,14 @@ export class Radio {
       this.paint()
     }
   }
+  /** The Christmas station is on the air for the season only. */
+  season(){
+    if(!season.on&&this.band==='praznik'){
+      this.band='turbo';this.position=0
+      if(this.active&&!this.paused){this.disconnect();this.play()}
+    }
+    this.paint()
+  }
   setMuted(value:boolean){
     this.muted=value
     this.gain()
@@ -271,7 +288,8 @@ export class Radio {
     if(this.banter){this.banter=undefined;this.follows=true}
     else{
       this.index[band]=(this.index[band]+1)%this.channels.length
-      this.banter=this.presenter.talk(band)
+      // In winter every other break is a Christmas jingle.
+      this.banter=season.on&&++this.jingle%2?'./audio/winter/jingle-'+(1+(this.jingle>>1)%3)+'.mp3':this.presenter.talk(band)
     }
     this.position=0
     this.play()
@@ -370,7 +388,8 @@ export class Radio {
   }
   private paint(){
     const n=this.index[this.band]
-    const label=this.banter&&hasHosts(this.band)?hosts[this.band]:this.current.name
+    const label=this.banter?.includes('/winter/')?'Srećni praznici':this.banter&&hasHosts(this.band)?hosts[this.band]:this.current.name
+    $('rx-praznik').hidden=!season.on
     const band=this.live?'FM '+stations[n].freq:isLocal(this.band)?local[this.band].name:'My music'
     const note=this.message||(!this.active?'Off':this.muted?'Muted':this.paused?'Paused':this.connecting?'Tuning…':this.live?'Live':this.banter?'On air':'Playing')
     const dial=this.active?(this.live?'FM '+stations[n].freq:isLocal(this.band)&&this.band!=='tape'?local[this.band].dial+' '+pad(n+1)+' '+label:(this.band==='tape'?'TAPE ':'AUX ')+pad(n+1)+' '+label.slice(0,11)):''

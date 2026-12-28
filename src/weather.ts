@@ -9,6 +9,9 @@ export class Weather {
   rain=0
   wet=0
   clouds=0
+  /** Snowfall. In winter it comes in place of the rain, and never stops for long. */
+  snow=0
+  winter=false
   private time:number
   private duration=0
   private peak=0
@@ -44,5 +47,10 @@ export class Weather {
     // Puddles fill behind the rain front. Grip follows the water on the
     // asphalt, including the long dry-down after the wipers have parked.
     this.wet=(.5+.5*this.peak)*ease(t/(this.rise+11))*ease(1+remaining/this.drying)
+    if(!this.winter){this.snow=0;return}
+    // The showers of the forecast become flurries over a light, steady fall.
+    this.snow=.5+.5*this.rain
+    this.clouds=.5+.5*this.clouds
+    this.rain=this.wet=0
   }
 }

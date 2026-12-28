@@ -100,6 +100,8 @@ const distanceToTile=(tx:number,tz:number,x:number,z:number)=>Math.hypot(
 interface Request {tx:number;tz:number;key:string;d:number}
 export class City{
   trams?:Trams
+  /** Christmas trees and figures that stand on the squares while the season is on. */
+  festive?:{taken(x:number,z:number,r:number):boolean}
   tiles=new Map<string,Block>()
   private models:LandmarkLayer
   get places(){return this.models.places}

@@ -5,6 +5,7 @@ import {beamProfile} from './headlamps'
 import {StreetProbe} from './probe'
 import {RoadLights} from './road-lights'
 import {LampSpill} from './lamp-spill'
+import {coverWithSnow} from './snow'
 
 type Renderable=T.Mesh|T.Sprite|T.Line|T.Points
 type Program=T.WebGLProgramParametersWithUniforms
@@ -118,12 +119,15 @@ export class WorldSurfaces{
     // Lamp light goes to solid surfaces. A figure that fades out asks to keep it,
     // and water and tunnel linings ask to be left out.
     const lamplit=()=>standard&&!m.userData.noLampSpill&&(!overlay()||!!m.userData.lampSpill)
-    m.customProgramCacheKey=()=>[key,'surface',track?.key||'static',overlay(),screen,local,this.hdr,lamplit()].join('|')
+    // Snow stays off glass, water, tunnel linings and people.
+    const open=()=>standard&&!overlay()&&!m.userData.noLampSpill&&!m.userData.noSnow
+    m.customProgramCacheKey=()=>[key,'surface',track?.key||'static',overlay(),screen,local,this.hdr,lamplit(),open()].join('|')
     m.onBeforeCompile=(p,r)=>{
       compile.call(m,p,r)
       aerial(p,this.palette)
       if(standard)this.roadLights.inject(p)
       if(lamplit())this.lampSpill.inject(p)
+      if(open())coverWithSnow(p)
       beamProfile(p,this.beamUp,this.beamHigh)
       if(local)this.probe.inject(p)
       p.fragmentShader=finiteOutput+wrap(p.fragmentShader,seal,'colourSurface')

@@ -210,6 +210,28 @@ const scattering=`
   #undef RE_Direct
   #define RE_Direct groveLight
 `
+/** Three generations of twigs on a spray, drawn as distances to their centre lines.
+ * A twig thinner than a pixel is drawn in some pixels only, so far crowns stay as thin. */
+const twigs=`
+#ifdef CITY_SNOW
+  float twigLine(float d,float w){
+    float px=max(fwidth(d),.0004);
+    return clamp((w-d)/px+.5,0.,1.)*min(1.,2.*w/px);
+  }
+  vec3 winterTwig(vec2 p,float id){
+    p.x=p.x-.5+.045*sin(p.y*7.+id*1.7);
+    float side=sign(p.x),x=abs(p.x),up=p.y-x*.95+side*.055;
+    float ink=twigLine(x,.013*(1.15-p.y));
+    // Side shoots leave the stem in turn, shorter towards the tip.
+    float rung=(fract(up*5.)-.5)/5.,reach=.47*(1.-.55*abs(p.y-.45));
+    ink=max(ink,twigLine(abs(rung)*.72,.0062*(1.2-x*1.7))*step(x,reach)*step(0.,up)*step(up,.93));
+    float fine=(fract((p.y+x*.35)*11.+side*.25)-.5)/11.;
+    ink=max(ink,twigLine(abs(fine)*.94,.0034)*step(x,reach*.93)*step(.5,fract(x*7.+floor((p.y+x*.35)*11.)*.37)));
+    if(ink<.2+.75*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
+    return vec3(.085,.066,.052);
+  }
+#endif
+`
 function foliage(mat:Palette){
   const m=new T.MeshStandardMaterial({map:mat.textures['novi-leaves'],roughness:.8,metalness:0,vertexColors:true,alphaTest:.45,side:T.DoubleSide})
   m.name='Trees • leaves and bark'
@@ -232,7 +254,7 @@ function foliage(mat:Palette){
         }
         grovePoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
       `)
-    shader.fragmentShader='varying float groveBark; varying vec3 grovePoint; uniform float groveRain,night;\n'+lampHeader+shader.fragmentShader
+    shader.fragmentShader='varying float groveBark; varying vec3 grovePoint; uniform float groveRain,night;\n'+lampHeader+twigs+shader.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         // Mipmaps average a spray towards half clear. Without this gain a
@@ -243,6 +265,18 @@ function foliage(mat:Palette){
         // A spray seen from its edge would smear into long streaks.
         vec3 plane=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
         diffuseColor.a*=mix(smoothstep(.1,.34,abs(dot(plane,normalize(vViewPosition)))),1.,groveBark);
+#ifdef CITY_SNOW
+        snowOpen=groveBark>.5?.55:.8;
+        // In winter only pine, spruce and the hedges keep their leaves. On the
+        // others every spray of leaves becomes a spray of bare twigs.
+        vec2 leafCell=vec2(floor(vMapUv.x*4.),floor((1.-vMapUv.y)*3.));
+        float leafId=leafCell.x+leafCell.y*4.;
+        if(snowCover>.5&&groveBark<.5&&leafId!=4.&&leafId!=6.&&leafId!=7.){
+          vec2 at=fract(vec2(vMapUv.x*4.,vMapUv.y*3.));
+          diffuseColor=vec4(winterTwig(at,leafId),1.);
+          snowOpen=.62;
+        }
+#endif
       `)
       .replace('#include <roughnessmap_fragment>',`
         float roughnessFactor=roughness*(1.-groveRain*.3);

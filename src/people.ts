@@ -129,6 +129,13 @@ export class People {
     this.root.visible=this.density>0||!!deliveries.length
     this.ensemble.draw(this.walkers,0,s,this.city.roads.wet,deliveries)
   }
+  /** Change for the season, without moving anybody. */
+  redress(){
+    for(const a of this.walkers){
+      a.appearance=look(a.appearance.seed)
+      a.activity=activity(a.appearance.seed,a.appearance.habit)
+    }
+  }
   dispose(){this.ensemble.dispose()}
 
   private indexCars(s:VehicleState,cars:FleetCar[]){

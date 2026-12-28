@@ -1,4 +1,5 @@
 import {lowGraphics} from '../render/low'
+import {season} from '../winter/season'
 import * as T from 'three'
 import { clamp, mix, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
@@ -64,6 +65,9 @@ function weighted<T>(list:[T,number][],roll:number){
   for(const [item,share] of list)if((roll-=share)<0)return item
   return list[list.length-1][0]
 }
+// Nobody walks through the snow in a T-shirt.
+const winterMen:[Outfit,number][]=[['puffer',.46],['coat',.26],['leather',.09],['hoodie',.1],['knit',.03],['track',.06]]
+const winterWomen:[Outfit,number][]=[['puffer',.44],['coat',.42],['leather',.05],['hoodie',.05],['knit',.04]]
 export function look(seed:number):Look {
   const rng=random(seed),pick=(p:number[])=>p[Math.floor(rng()*p.length)]
   const data=new Float32Array(Fabric.Count*4)
@@ -76,7 +80,7 @@ export function look(seed:number):Look {
     data[i*4+3]=show?1:0
   }
   const female=rng()<.5,hair=pick(hairColors),skin=pick(skinTones)
-  const outfit=weighted(female?womenswear:menswear,rng())
+  const outfit=weighted(season.on?female?winterWomen:winterMen:female?womenswear:menswear,rng())
   const is=(...kinds:Outfit[])=>kinds.includes(outfit)
   const gown=is('dress'),skirt=is('skirt'),coat=is('coat'),jacket=is('puffer','coat','blazer','leather')
   const long=coat&&rng()<.62
@@ -87,8 +91,8 @@ export function look(seed:number):Look {
   const under=is('blazer')||coat&&rng()<.4?pick(shirts):jacket||is('track')?pick(knits):rng()<.66?top:pick(accents)
   const sleeve=!is('tee')&&!(is('dress','shirt')&&rng()<.3),hood=is('hoodie')||is('puffer')&&rng()<.3
   const winter=jacket&&!is('blazer')
-  const beanie=winter&&rng()<.24||is('hoodie')&&rng()<.1,cap=!beanie&&!is('coat','blazer','dress','skirt')&&rng()<.13
-  const scarf=!open&&rng()<(coat?.42:is('puffer','leather','knit')?.15:0)
+  const beanie=winter&&rng()<(season.on?.5:.24)||is('hoodie')&&rng()<.1,cap=!beanie&&!is('coat','blazer','dress','skirt')&&rng()<.13
+  const scarf=!open&&rng()<(coat?.42:is('puffer','leather','knit')?.15:0)*(season.on?1.9:1)
   const backpack=!is('blazer','dress')&&!coat&&rng()<(female?.2:.3),glasses=rng()<.20
   let habit=weighted(habits,rng())
   if(habit==='pocket'&&!winter&&!is('hoodie','track'))habit='none'
@@ -151,6 +155,13 @@ export function look(seed:number):Look {
   const cloth=is('puffer')?Finish.Puffer:is('leather')?Finish.Leather:coat||is('blazer')?Finish.Wool:Finish.Knit
   data.set([cutOf,denim&&!gown&&!skirt?LegStyle.Denim:is('track')?LegStyle.Track:LegStyle.Plain,cloth,gown||skirt?1:0],Fabric.Style*4)
   data.set([0,.3,.3,0],Fabric.Act*4)
+  set(Fabric.Tip,0xb0141d,1,false);set(Fabric.Bobble,0xf4f1ea,1,false)
+  // The seed alone decides who wears a Santa hat, whatever else they have on.
+  if(season.on&&random(seed+9041)()<.3){
+    set(Fabric.Hat,0xb0141d);set(Fabric.Tip,0xb0141d,.96);set(Fabric.Fold,0xf4f1ea);set(Fabric.Bobble,0xf4f1ea)
+    data[Fabric.Brim*4+3]=data[Fabric.TiedHair*4+3]=0
+    if(!bald)data[Fabric.Shape*4+3]=2
+  }
   return {seed,female,scale,width,stride:1.32*scale,phone,habit,colors:data}
 }
 const point=new T.Vector3(),rotation=new T.Euler(),quat=new T.Quaternion()
@@ -501,6 +512,7 @@ function skinMaterial(data:T.DataTexture,depth=false,rain={value:0}){
   const m=depth?new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}):
     new T.MeshStandardMaterial({roughness:.86,metalness:.015})
   m.customProgramCacheKey=()=>depth?'walkDepth':'walk'
+  m.userData.noSnow=true
   m.onBeforeCompile=program=>{
     program.uniforms.crowdTex={value:data}
     program.vertexShader=jointCode+(depth?'':wardrobeVaryings('out'))+program.vertexShader

@@ -129,13 +129,13 @@ export class Hud {
     $('gear').classList.toggle('open-clutch',manual&&s.clutch>.65)
     $('ignition').hidden=!s.stalled
     const raining=v.raining
-    const clock=minutes+(raining?'wet':'dry')+v.time
+    const clock=minutes+(raining?'wet':v.snowing?'snow':'dry')+v.time
     if(clock!==this.lastTime){
       this.lastTime=clock
       const time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
-      $('time').innerHTML=icon(raining?'rain':(['sun','sunset','moon'] as Icon[])[v.time],18,2.15)+'<span class="assistive">'+time+'</span>'+segments(time)
+      $('time').innerHTML=icon(raining?'rain':v.snowing?'snow':(['sun','sunset','moon'] as Icon[])[v.time],18,2.15)+'<span class="assistive">'+time+'</span>'+segments(time)
       $('time').setAttribute('datetime',time)
-      $('time').setAttribute('aria-label',timeNames[v.time]+', '+time+(raining?', rain':''))
+      $('time').setAttribute('aria-label',timeNames[v.time]+', '+time+(raining?', rain':v.snowing?', snow':''))
       $('time').classList.toggle('wet',raining)
     }
   }

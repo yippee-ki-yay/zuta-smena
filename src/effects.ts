@@ -6,6 +6,7 @@ import dimensions from '../scripts/fleet/dimensions.json'
 import {courier,BICYCLE} from './traffic/kinds'
 import type {Agent} from './traffic'
 import {tyreMark} from './tyre-marks'
+import {Snowfall} from './winter/snowfall'
 
 const particles=376
 // One hard stop from 80 km/h takes over a hundred strips. The ring has
@@ -271,6 +272,7 @@ export class Effects {
   private elapsed={value:0}
   private rainfall={value:0}
   private wind={value:new T.Vector2()}
+  private snowfall=new Snowfall()
   constructor(scene:T.Scene,private roads:Roads){
     this.dust=new Particles(scene);this.tyres=new Tracks(scene)
     const rng=random(87210)
@@ -298,7 +300,7 @@ export class Effects {
       fragmentShader:`varying float alpha;void main(){gl_FragColor=vec4(.83,.89,1.,alpha);}`
     })
     this.rain=new T.LineSegments(geo,mat)
-    this.rain.frustumCulled=false;this.rain.visible=false;this.rain.renderOrder=8;scene.add(this.rain)
+    this.rain.frustumCulled=false;this.rain.visible=false;this.rain.renderOrder=8;scene.add(this.rain,this.snowfall.points)
   }
   reset(){this.dust.clear();this.tyres.clear();this.vent=0;this.ejected=new WeakMap()}
   // Spray leaves the tread at the back axle. Keep it in the shared dust
@@ -340,7 +342,7 @@ export class Effects {
       this.ejected.set(a,carry)
     }
   }
-  update(dt:number,p:VehicleState,rain:number,wet:number,night:boolean,damage=0,cars:readonly Agent[]=[]){
+  update(dt:number,p:VehicleState,rain:number,wet:number,night:boolean,damage=0,cars:readonly Agent[]=[],snow=0){
     // Steam escapes through the right edge of the bonnet. Moving air
     // carries each puff away from the grille as the vehicle pulls away.
     if(damage>674){
@@ -369,5 +371,6 @@ export class Effects {
     this.wind.value.set(p.vx,p.vz)
     this.rainfall.value=rain
     this.rain.visible=rain>.002
+    this.snowfall.update(dt,snow,night)
   }
 }

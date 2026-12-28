@@ -12,6 +12,8 @@ export const enum Fabric {
   Zip, Sleeve, Band, Hoodie, Backpack, Buckle, Glasses, Lens, Hat,
   Beard, Shirt, Bag, Phone, Earrings, Belt, ChestPatch, Tag, LongHair, TiedHair, Pattern, Glove,
   Drape, Collar, Lapel, Scarf, Brim, Fold, Boot, Cuff, Shopper, Cup, Screen, Mouth, Tie,
+  // Folded end of a Santa hat, over the crown of a beanie.
+  Tip, Bobble,
   // Not surfaces. These palette entries carry each person's tailoring:
   // Build (belly, trouser cut, jacket volume, hem), Shape (face width, jaw,
   // hair length, baldness), Style (top, trousers, finish) and Act (speech,
@@ -176,6 +178,8 @@ function face(g:Body,female:boolean){
   g.oval(0,1.673,-.114,.084,.007,.068,Fabric.Brim,H,18,(x,y,z)=>[x,y-.016*(x/.084)**2,z])
   // Turned-up rib of a beanie. It shares the cap's crown and clears the brows.
   g.loft([[1.668,.091,.109,0,.004,.72],[1.677,.097,.116,0,.004],[1.71,.097,.116,0,.002],[1.718,.088,.107,0,0,.8]],Fabric.Fold,H,18)
+  g.loft([[1.75,.071,.089],[1.784,.052,.062,.016],[1.799,.022,.028,.078]],Fabric.Tip,H,8)
+  g.oval(.094,1.783,0,.025,.025,.025,Fabric.Bobble,H,6)
 }
 
 function leg(g:Body,s:number,female:boolean){

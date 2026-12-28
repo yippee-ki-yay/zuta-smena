@@ -84,6 +84,7 @@ export class View {
   private daylightBlend=0
   private stormColor=new T.Color()
   raining=false
+  snowing=false
   automaticLights=true
   lights=false
   highBeam=false

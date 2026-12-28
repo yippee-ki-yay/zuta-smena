@@ -463,6 +463,9 @@ const groundShader=`
     // Two tracks per surveyed lane are baked into the lower blue range.
     float tracks=smoothstep(.014,.36,ctrl.b);
     diffuseColor.rgb*=lanePaving(p,rain,seconds,tracks,slope,roughnessFactor,film)*mix(.46,1.,ctrl.g);
+#ifdef CITY_SNOW
+  snowOpen=mix(.74,.07,tracks);
+#endif
   }else if(origin.x==-1536.&&origin.y==-512.&&ctrl.b>.23&&ctrl.b<.35){
     // Crushed stone landing and compacted haul roads on Sajmište. The
     // staging area is a construction site, not a continuous tiled footway.
@@ -476,6 +479,9 @@ const groundShader=`
     film=rain*.35;
   }else{
     float hard=smoothstep(.17,.84,ctrl.r);
+#ifdef CITY_SNOW
+  snowOpen=mix(1.,.66,hard);
+#endif
     vec3 turf=texture2D(grass,p*.24).rgb*vec3(.64,1.13,.72);
     vec3 pave=texture2D(concrete,p*.28).rgb*vec3(1.05,1.155,1.28);
     vec3 field=finishAt(13.,p*.24);
@@ -531,6 +537,9 @@ const streetHeaders=asphaltHeader+`
   uniform float trafficTime;
 `
 const streetShader=`
+#ifdef CITY_SNOW
+  snowOpen=c>=6.&&c<=15.?0.:c>=40.?.1:c==4.?.42:.8;
+#endif
   if(c>=40.&&c<=43.){
     // Road hardware. Masking the circular covers in the shader leaves
     // their exact footprints on the same asphalt with no decal fringe.
@@ -600,6 +609,9 @@ const streetShader=`
   }
 `
 const paintShader=`
+#ifdef CITY_SNOW
+  snowOpen=c==18.?0.:.33;
+#endif
   surfaceUV=worldP.xz;
   graded=true;
   float wet=c==18.?0.:rain;

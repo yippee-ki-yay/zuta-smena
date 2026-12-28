@@ -31,7 +31,7 @@ function jacket(a:Look, motor:boolean){
   for(const layer of [Fabric.Backpack,Fabric.Buckle,Fabric.Tag,Fabric.Hat,Fabric.Bag,
     Fabric.Phone,Fabric.ChestPatch,Fabric.LongHair,Fabric.TiedHair,Fabric.Hoodie,
     Fabric.Band,Fabric.Earrings,Fabric.Glasses,Fabric.Lens,Fabric.Pattern,Fabric.Drape,Fabric.Collar,
-    Fabric.Lapel,Fabric.Scarf,Fabric.Brim,Fabric.Fold,Fabric.Boot,Fabric.Shopper,Fabric.Cup,Fabric.Screen,Fabric.Tie]) data[layer*4+3]=0
+    Fabric.Lapel,Fabric.Scarf,Fabric.Brim,Fabric.Fold,Fabric.Boot,Fabric.Shopper,Fabric.Cup,Fabric.Screen,Fabric.Tie,Fabric.Tip,Fabric.Bobble]) data[layer*4+3]=0
   data.set([0,.002,.004,1],Fabric.Build*4)
   data.set([0,0,0,0],Fabric.Style*4)
   data.set([0,0,0,0],Fabric.Act*4)

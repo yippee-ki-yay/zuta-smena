@@ -37,6 +37,10 @@ export class Horizon {
         'diffuseColor*=mix(wideColor,cityColor,smoothstep(0.,.012,min(rim.x,rim.y)));',
         '#else',
         '#include <map_fragment>',
+        '#endif',
+        '#ifdef CITY_SNOW',
+        // Rivers stay open.
+        'snowOpen=1.-smoothstep(-.005,.03,diffuseColor.b-diffuseColor.r);',
         '#endif'
       ].join('\n'))
       shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',[

@@ -22,6 +22,7 @@ import {shapeOf,yugo,type Shape} from './cars/shape'
 import {Cluster,dialEnd,lookOf,Screens} from './cars/cluster'
 import {lockFor} from './physics/steering'
 import {gloves} from './driver/anatomy'
+import {festoon} from './winter/taxi'
 import { roadShadow } from './fleet-shadow'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -399,6 +400,18 @@ export class Yugo {
   }
 
   get shape() { return this.body.shape }
+  private decorations?: ReturnType<typeof festoon>
+  private jolly = false
+  /** Christmas lights, antlers and the rest, on whichever car this is. */
+  festive(on: boolean) {
+    this.jolly = on
+    this.decorations?.dispose()
+    this.decorations = undefined
+    if (!on) return
+    this.decorations = festoon(this.shape)
+    this.body.root.add(this.decorations.root)
+  }
+  twinkle(dt: number, night: number) { this.decorations?.update(dt, night) }
   private light = false
   /** Low graphics: fewer triangles in the cabin and the driver, and nothing in the mirrors but the sky. */
   lighten(on: boolean) {
@@ -436,6 +449,7 @@ export class Yugo {
     this.arms.refit(this.part('Gearstick'), this.part('Tuning'), this.part('Volume'), this.switches, gearsOf(shape.id))
     this.kit = this.outfit()
     this.root.add(model)
+    this.festive(this.jolly)
     if (this.light) lighten(model, true)
     old.root.removeFromParent()
     // Keep the old shaders until the new body has been drawn with them.

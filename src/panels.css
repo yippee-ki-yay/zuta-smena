@@ -83,7 +83,7 @@
 #gearChoices button{flex:auto}
 #gearHelp{margin:3px 0 7px 107px;padding:7px 10px 6px;border-radius:3px;font:700 15px/1.15 var(--display);letter-spacing:.02em;color:var(--lit);text-shadow:0 0 6px #ff671866;background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:inset 0 2px 5px #000,0 1px 0 #ffffff24}
 
-.toggles{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:12px 0 0;padding:3px;border-radius:5px;background:#0a0b0c;box-shadow:var(--socket)}
+.toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:2px;margin:12px 0 0;padding:3px;border-radius:5px;background:#0a0b0c;box-shadow:var(--socket)}
 .toggle{position:relative;display:grid;justify-items:center;gap:5px;padding:15px 4px 8px;border-radius:3px;font:700 16px/1 var(--display);white-space:nowrap;cursor:pointer;color:#a29d90;background:var(--plastic);box-shadow:var(--edge)}
 .toggle:hover{background:var(--lit-plastic)}
 .toggle input{position:absolute;inset:0;appearance:none;margin:0;border-radius:3px;cursor:pointer}

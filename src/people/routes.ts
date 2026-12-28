@@ -68,6 +68,7 @@ export class Routes {
     }
     const y=roads.land.at(x,z)
     if(!cross&&this.city.trams?.containsRail(x,z,1.61+r,y))return false
+    if(this.city.festive?.taken(x,z,r))return false
     for(const block of this.blocks){
       if(Math.abs(block.ox+256-x)>422||Math.abs(block.oz+256-z)>422)continue
       for(const w of block.walls.at(x,z))if(hit(w,x,z,y,r))return false

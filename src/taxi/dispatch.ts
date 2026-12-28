@@ -1,3 +1,4 @@
+import {season} from '../winter/season'
 import {clamp,dist,inside,type Roads,type XZ} from '../geo'
 import {flatOut} from './shortcut'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
@@ -102,7 +103,7 @@ function briskTime(route:Route){
 function patience(roads:Roads,brisk:number,urgent:boolean,...stops:Position[]){
   let least=0
   for(let i=1;i<stops.length;i++)least+=flatOut(roads,stops[i-1],stops[i])??0
-  return Math.round(Math.max(brisk*(urgent?.71:.79),least*(urgent?1.39:1.45))/5)*5
+  return Math.round(Math.max(brisk*(urgent?.71:.79),least*(urgent?1.39:1.45))*(season.on?1.18:1)/5)*5
 }
 
 /** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */

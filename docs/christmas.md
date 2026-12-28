@@ -1,0 +1,53 @@
+# Christmas mode
+
+Snow, decorations, slippery streets, Santa hats, a dressed-up taxi and a radio station of its own. The switch is **Christmas** in Settings. Until the player uses it, the date decides: on from 1 December to 14 January.
+
+## What Belgrade looks like, winter 2026/27
+
+Checked on 28 December 2026 against press photographs and reports from the same month. The pictures were only looked at. None of them, nor any part of them, is in the game.
+
+| Place | Seen in the photographs | In the game |
+|---|---|---|
+| Trg republike | A big lit tree with strands of lights running from the top to all sides | Tree of 19 m with 14 strands on the open paving |
+| Trg republike | Golden walk-through star with arcs of shooting stars | The same, five lines on each side |
+| Palata Albanija | Golden figures 2027, the zero tall enough to walk through | The same; the year follows the calendar |
+| Knez Mihailova | Warm curtains of light with two golden garlands, stars and snowflakes | A curtain every 24 m where both fronts are close enough |
+| Knez Mihailova | Wooden stalls with green garlands | Stalls beside every third curtain |
+| Delijska česma | About six angels with trumpets | Six angels round the fountain |
+| Trg Nikole Pašića | Red, gold and silver tinsel balls with bows in the plane trees, some on the ground | The same |
+
+Sources:
+
+- [Danas City Magazine, the new decorations and the tree](https://citymagazine.danas.rs/scena/aktuelno/beograd-je-dobio-novu-novogodisnju-dekoraciju-tu-je-i-cuvena-jelka-od-83-000-evra-i-sve-izgleda-malo-kic/)
+- [Blic, the city with its lights on, 25 December 2026](https://naslovi.net/2026-12-25/blic/foto-video-beograd-zasijao-kako-izgleda-prestonica-kada-se-upali-novogodisnja-rasveta/42788788)
+- [Novosti, Trg Nikole Pašića](https://www.novosti.rs/beograd/vesti/1679181/zasijao-trg-nikole-pasica-nastavljeno-postavljanje-novogodisnje-dekoracije)
+- [Nova, the reactions to the decorations](https://nova.rs/magazin/prica-se/beograd-je-dobio-novu-praznicnu-dekoraciju-i-mnogi-su-besni/)
+
+### Invented or estimated
+
+- No source gives the height of the tree or the exact spot of the tree, the star and the figures. They stand where the paving in the game has room.
+- The star or snowflake under each street lamp is this game's own. The same goes for every street outside the places above.
+- Zeleni venac, Slavija and Novi Beograd are decorated in reality too, but the reports do not say how. They have only the lamp motifs here.
+- The spacing of the curtains and stalls, and what the taxi wears, are made up.
+
+## How it works
+
+- `src/winter/season.ts` holds the switch, the dates and the uniform for the snow cover.
+- `src/render/snow.ts` adds snow to every opaque standard material, by the slope of the surface. Roads keep dark wheel tracks. The taxi, glass, people and rivers stay clear.
+- `src/winter/snowfall.ts` draws all the flakes in one call. The showers of the forecast become heavier snow.
+- `src/winter/decorations.ts` places the pieces. Everything that glows is one of two point clouds, without real lights. Four entries in the street-lamp atlas light the ground.
+- The big pieces are solid, and pedestrians walk around them.
+- A snowy street has 34 percent less grip and open ground 46 percent less. Tunnels stay dry. Riders are 18 percent more patient.
+- The melodies of **Božić** on the radio are older than any copyright. See `scripts/radio/winter.py`.
+
+## Speed
+
+Measured once in one page at the Balanced setting, switching the mode on and off at the same spot, on the development Mac. Middle value of 50 frames, mean of two rounds:
+
+| Place, at night | Off | On | Extra draw calls |
+|---|---|---|---|
+| Trg republike | 11.0 ms | 11.3 ms | 10 |
+| Trg Nikole Pašića | 11.5 ms | 12.6 ms | 11 |
+| Knez Mihailova | 9.7 ms | 10.1 ms | 6 |
+
+After this the balls in the trees of Trg Nikole Pašića got a simpler shape and there are fewer of them. That was not measured again. Phones and the Low setting were not measured. Low has fewer flakes, bulbs and balls.

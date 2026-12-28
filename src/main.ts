@@ -59,6 +59,8 @@ import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
 import {handheld,toShop} from './device'
 import {desktopTip} from './desktop-tip'
+import {season,setSeason} from './winter/season'
+import {Decorations} from './winter/decorations'
 
 const splash=$('splash')
 function progress(n:number,label:string){
@@ -78,6 +80,7 @@ async function run(){
   const tip=desktopTip()
   const canvas=$<HTMLCanvasElement>('world')
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
+  setSeason(prefs.christmas);weather.winter=season.on
   const palette=new Palette(),view=new View(palette,canvas)
   // Update the splash as each real asset arrives. Façade sheets are
   // individually decoded so a slower connection still shows progress.
@@ -103,13 +106,15 @@ async function run(){
   const grove=new Grove(palette)
   const props=new StreetLife(city)
   const effects=new Effects(view.scene,roads)
+  const decorations=new Decorations(view.scene,city,palette)
+  city.festive=decorations
   const traffic=new Traffic(roads,fleet,city)
   const forecourt=new Forecourt(view.scene,roads,palette.solid)
   const [people,trams,stone,physics]=await Promise.all([loadPeople(city),loadTrams(city),read<number[][]>('./landmarks/solids.bg').then(o=>solids(o,roads.land)),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
   function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
     for(const c of stone.within(x,z,r))out.push(c)
-    traffic.colliders(x,z,r,out);people.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out)
+    traffic.colliders(x,z,r,out);people.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out);decorations.collide(x,z,r,out)
     return out
   }
   city.trams=trams
@@ -196,6 +201,7 @@ async function run(){
   }
   adopt();tune();swapped=false
   await showCar(taxi.book.car,taxi.book.fitted)
+  if(season.on)car.festive(true)
   taxi.charm=()=>{
     const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance+taxi.rapport)
     fresh.treat=false
@@ -264,6 +270,19 @@ async function run(){
     view.refreshTime()
     rerender=true
   }
+  function celebrate(){
+    setSeason(prefs.christmas)
+    weather.winter=season.on
+    if(!season.on)weather.snow=0
+    winterRoads()
+    decorations.show(season.on);car.festive(season.on)
+    people.redress();radio.season()
+    rerender=true
+  }
+  function winterRoads(){
+    roads.snow=season.on?.78+.22*weather.snow:0
+    view.snowing=weather.snow>.05
+  }
   function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
     if(key==='time'){view.setTime(+value);view.automaticLights=true}
     else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
@@ -271,6 +290,7 @@ async function run(){
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
+      if(key==='christmas'){prefs.christmasPicked=true;celebrate()}
       if(key==='quality'){prefs.graphicsPicked=true;view.setQuality(prefs.quality);car.lighten(prefs.quality<0);city.replan()}
       persist(prefs)
     }
@@ -766,6 +786,7 @@ async function run(){
     weather.advance(dt)
     roads.wet=palette.rain.value=weather.wet
     view.raining=weather.rain>.035
+    winterRoads()
     view.overcast(weather.clouds)
     if(taxi.locked||service){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
@@ -837,11 +858,12 @@ async function run(){
     audio.update(dt,s,controls.throttle,view.inCabin,traffic.cars,trams.vehicles,radio.mixLevel)
     city.update(s.x,s.z)
     grove.update(city,s.x,s.z);props.update(dt,s)
+    decorations.update(dt,s);car.twinkle(dt,palette.night.value)
     palette.trafficTime.value=traffic.clock
     const tunnel=isInTunnel(roads,s)
     view.pipeline.surfaces.lampSpill.shelter(tunnel,dt)
     if(view.automaticLights)view.lights=tunnel||view.time!==0||weather.headlights
-    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet,view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars)
+    effects.update(dt,s,tunnel?0:weather.rain*(1-brankoRoof(s)),tunnel?0:weather.wet||(season.on?.3:0),view.time===2,wreck.sunk?999:taxi.book.severity,traffic.cars,tunnel?0:weather.snow*(1-brankoRoof(s)))
     if(nav.route&&(taxi.stage!=='off'||taxi.waiting))taxi.off()
     const stage=taxi.stage
     taxi.update(dt,s,passenger.approaching,{horn:controls.horn,radio:radio.powered,collecting:exchange.busy,
@@ -934,7 +956,9 @@ async function run(){
     // Nobody gets in or out while the driver is at the counter.
     const passing=menuState==='shop'||menuState==='start'?0:dt
     const rain=weather.rain&&!isInTunnel(roads,s)?weather.rain*(1-brankoRoof(s)):0
-    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:car.shape.id===driven?taxi.book.severity:0,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
+    // Flakes melt on the warm windscreen, and the wipers clear them now and then.
+    const melt=weather.snow&&!isInTunnel(roads,s)?weather.snow*.3*(1-brankoRoof(s)):0
+    car.update({...s,dt,horn,handbrake,aspect:view.camera.aspect,driverBusy:taxi.locked||taxi.wrecked||exchange.busy||s.impacts.length>0,damage:car.shape.id===driven?taxi.book.severity:0,inspecting:view.consoleView||view.tilt>.39&&view.orbit>.219,period:view.time,rain:rain||melt,wet:weather.wet,night:view.time===2,lights:view.lights,highBeam:view.highBeam,flashDark:view.flashDark,reverse:s.gear<0,cockpit:view.inCabin,vacant:view.stage?.vacant,beacon:display?display.lamp||fresh.beacon:fresh.beacon})
     curbside.update(passing,taxi,s)
     exchange.update(passing,s,taxi.exchange)
     passenger.update(passing,s,taxi.passenger,exchange.reach)
@@ -999,7 +1023,7 @@ async function run(){
   // Not before the start screen: a browser refuses music until the driver presses something.
   radio.pause(!canDrive())
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

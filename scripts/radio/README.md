@@ -35,6 +35,12 @@ The renderer checks the FFMPEG environment variable, the system PATH, the projec
 
 The intermediate stereo WAVs and preview MP3s live in `.cache/radio-music/`. Each full render writes a checked MP3 into `public/audio/`. The shipping game uses the MP3s directly and has no playback dependency on Python, FFmpeg or any external music service for these tracks.
 
+The Christmas station has its own script. It writes three songs and three jingles to `public/audio/winter/`.
+
+```sh
+PYTHONPATH=scripts/radio .venv/bin/python scripts/radio/winter.py
+```
+
 ## Implementation and checks
 
 [instruments.py](instruments.py) generates the source signals. [studio.py](studio.py) places the notes in sixteenth-note units, pans the instruments, mixes tempo-synchronized delays and a synthesized stereo room, ducks the accompaniment on kick hits, and applies linked dynamics, tape-style saturation, level automation and lookahead peak control. The scores use fixed seeds for performance variation. Different DSP library builds can cause small differences in the resulting waveform.

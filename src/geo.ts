@@ -227,6 +227,8 @@ export class Roads {
   railAt?:(x:number,z:number,radius:number,y:number)=>boolean
   potholes?:Potholes
   wet=0
+  /** Packed snow, from 0 for a clear street to 1 in a heavy fall. Ploughs and grit keep the lanes better than the rest. */
+  snow=0
   constructor(public land:Heights, data:RoadData, outline:Outline={water:[],green:[]},turns:TurnRule[]=[]){
     this.water=outline.water;this.green=outline.green
     for(const group of [this.water,this.green])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
@@ -316,7 +318,7 @@ export class Roads {
   }
   // No allocations in the inner segment loop. refY keeps a wheel on its chosen deck at a crossing.
   ground=(x:number,z:number,refY:number):{y:number;surface:Surface;grip:number}=>{
-    const base=this.land.at(x,z)
+    const base=this.land.at(x,z),slick=this.wet*.28+this.snow*.34
     let edge=1e6,deck=0,match=1e6,best=1e6,pad=0,roadGrip=1,covered=false
     for(const s of this.grid.at(x,z)){
       const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
@@ -342,12 +344,12 @@ export class Roads {
     if(deck&&!(pad>.01&&edge<-.2&&Math.abs(base-refY)<match)){
       // The selected deck can be under a surface road at the same x,z.
       // Only the sheltered carriageway keeps its dry grip in a shower.
-      return {y:deck+CURB*clamp(pad*5),surface:pad<.04?'road':'paving',grip:covered?1:1-this.wet*.28}
+      return {y:deck+CURB*clamp(pad*5),surface:pad<.04?'road':'paving',grip:covered?1:1-slick}
     }
-    if(edge>-.035&&apron(x,z))return {y:base,surface:'road',grip:1-this.wet*.28}
-    if(edge>-.035&&this.railAt?.(x,z,1.48,base))return {y:base,surface:'road',grip:.95-this.wet*.28}
-    if(edge<.04)return {y:base+CURB*clamp((edge+.035)*5),surface:'road',grip:roadGrip-this.wet*.28}
+    if(edge>-.035&&apron(x,z))return {y:base,surface:'road',grip:1-slick}
+    if(edge>-.035&&this.railAt?.(x,z,1.48,base))return {y:base,surface:'road',grip:.95-slick}
+    if(edge<.04)return {y:base+CURB*clamp((edge+.035)*5),surface:'road',grip:roadGrip-slick}
     const cover=this.cover?.(x,z)??(edge>3&&this.isWater(x,z)?'water':'paving')
-    return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-this.wet*.22}
+    return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-this.wet*.22-this.snow*.46}
   }
 }

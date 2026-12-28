@@ -26,6 +26,14 @@ Rap       Između blokova, Poternica, Čist posao, Treća smena, Dva brata
 Fifteen songs with original Serbian lyrics, generated for Žuta Smena with
 Google Lyria 4. Stereo MP3 at 48 kHz and 192 kbps, in radio/. Play locally.
 
+BOŽIĆ, THE CHRISTMAS STATION
+
+Zvončići, Tiha noć, Okitimo dvor and three short jingles, in winter/.
+The melodies are Jingle Bells (James Pierpont, 1857), Silent Night (Franz
+Xaver Gruber, 1818) and the Welsh carol Nos Galan. All are in the public
+domain. Arranged and synthesized for Žuta Smena by scripts/radio/winter.py,
+without samples or recordings by others.
+
 RADIO HOSTS
 
 Raka and Goca on Narodna, Žaki and Sanja on Turbo, Beton and Iskra on Rap.

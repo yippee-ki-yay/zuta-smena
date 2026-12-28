@@ -512,6 +512,9 @@ function vehicleMaterial(night:{ value:number }, atlas:THREE.Texture) {
             diffuseColor.rgb*=label.rgb;
           }
           totalEmissiveRadiance=diffuseColor.rgb*finish.z;
+#ifdef CITY_SNOW
+  snowOpen=finish.w>18.5&&finish.w<22.5?0.:.78;
+#endif
           if(finish.w>4.2 && finish.w<5.5) {
             float signalStrength=smoothstep(.236,.25,finish.w-floor(finish.w+.45));
             vec3 amber=vec3(1.,.135,.002);
