@@ -290,6 +290,8 @@ async function run(){
     input.clear()
     menuState=next
     hud.root.hidden=next!=='drive'
+    // A shift that was saved as a wreck has drawn its slip before the start screen opens.
+    if(next!=='drive')shiftStatus.away()
     if(next==='drive'){
       canvas.focus({preventScroll:true})
     }
