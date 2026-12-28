@@ -64,6 +64,8 @@ export interface DriveInput {
   brake: number
   steer: number
   handbrake: boolean
+  /** Hold a handbrake slide at an angle set by the steering instead of locking the rear wheels. */
+  drift?: boolean
   /** Request nitrous while accelerating in a forward gear. */
   nitro?: boolean
   /** Prevent the brake pedal from selecting reverse after coming to a stop. */

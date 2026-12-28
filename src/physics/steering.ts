@@ -1,4 +1,5 @@
 import { clamp, DT, FRONT_WEIGHT, HALF_BASE } from './powertrain'
+import type { Drift } from './drift'
 import type { DriveInput } from './types'
 
 // Road-wheel angle of the centreline bicycle model. The inner and outer
@@ -43,7 +44,7 @@ export class Steering {
     this.push = clamp(this.push + angle, -0.06, 0.06)
   }
 
-  step(input: DriveInput, forward: number, side: number, yaw: number) {
+  step(input: DriveInput, forward: number, side: number, yaw: number, drift?: Drift) {
     // The driver works against the wheel as it was before a knock.
     this.angle -= this.jolt
     const speed = Math.abs(forward)
@@ -76,14 +77,16 @@ export class Steering {
     const catchUp = 0.275 * Math.max(0, yaw * sign)
     const trail = Math.sign(caster) * Math.min(Math.abs(caster), Math.max(0, Math.abs(sliding) - catchUp))
     const following = slipping * (command * sliding > 0 ? 1 : 0.83 * (1 - Math.abs(shaped)))
-    const target = clamp(shaped * lock + trail * following, -stop, stop)
+    let target = clamp(shaped * lock + trail * following, -stop, stop)
+    if (drift?.hold) target += (clamp(caster + drift.bite, -stop, stop) - target) * drift.hold
     const unwind = target * this.angle <= 0 || Math.abs(target) < Math.abs(this.angle)
     // Keys have no travel of their own, so the driver's hands move faster
     // for them than they follow a stick that is already being eased over.
     const keys = input.digitalSteer
     const rate = Math.max(
       unwind ? Math.max(0.96, lock * (keys ? 7.5 : 5.7)) : Math.max(keys ? 0.9 : 0.51, Math.min(lock * (keys ? 5.6 : 3.65), 1.92)),
-      slipping * 2.4
+      slipping * 2.4,
+      drift ? drift.hold * 4 : 0
     ) * this.gain
     const response = keys ? 30 : unwind ? 19 : 16.5
     this.angle += clamp((target - this.angle) * (1 - Math.exp(-DT * response)), -rate * DT, rate * DT)

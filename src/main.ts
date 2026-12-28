@@ -1011,7 +1011,7 @@ async function run(){
       const offer=pumpOffer(s.speed)
       pump.show(offer)
       const b=taxi.book
-      hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,
+      hud.update(dt,s,view,car.arms.honking,handbrake,car.arms.minuteOfDay,nav.step,
         offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active||taxi.outside&&taxi.stage==='off'?'':taxi.prompt)
     }
     view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)

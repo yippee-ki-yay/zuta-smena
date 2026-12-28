@@ -26,13 +26,13 @@ export const modeNames=['Automatic','Manual','Manual + clutch']
 export const profiles=['Low','Economy','Balanced','High']
 export const profileName=(quality:number)=>profiles[quality+1]
 const driving=[
- ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],
+ ['Take a fare','Enter'],['City map','M'],['Accelerate','W','↑'],['Brake','S','↓'],['Steer','A D','← →'],['Handbrake, drift','Space'],
  ['Shift down / up','Q','E'],['Honk','H'],['Double flash','F'],['Nitro','W + N'],['Camera','C'],['Radio','V'],['Žika’s shop','J'],['Bethoven Bet','Shift + M'],['Settings','Esc','P']
 ]
 const extraKeys=[
  ['Skip or cancel','Backspace'],['First to fourth','1 – 4'],['Higher gears','E'],['Neutral','0'],['Reverse','−'],['Clutch','Shift'],['Restart engine','I'],['Transmission','G'],
  ['Šljivovica, coffee','5','6'],['Ratluk for the rider','7'],['Blue light','8'],
- ['Handbrake','Space'],['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
+ ['Headlights','L'],['Indicators',',','.'],['Hazard lights','/'],['Radio power','K'],['Tune radio','[',']'],
  ['Look around','Drag'],['Look back','B'],['Face forward','Z'],['Look at console','Y'],['Driver close-up','Shift C'],['Time of day','T'],['Sound','O'],['Full screen','Alt ↵'],['Toggle HUD','U'],['Save a photo','X']
 ]
 const touchHelp='Hold the arrows on the left to steer and the pedals on the right to brake and drive. Use − and + to shift or tap the gear display to change transmission mode. Drag a finger across the view to look around. A tap works the cab controls. Tap the phone for directions.'
@@ -96,7 +96,7 @@ export class Menu {
         <details><summary>Radio</summary><p>The radio is on when your shift starts, tuned to Turbo. Press V to open it. Pick Narodna, Turbo, Rap or Tape and use the arrows or the bracket keys to change songs. K switches the radio on or off without opening it. In the cab, click the left knob for power, the right knob to tune or the display for stations, and scroll a knob to adjust it. Your own files${import.meta.env.MODE==='patch'?' are':' and live FM, which connects to the broadcaster over the internet, are'} at the bottom of the radio.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
           ${handheld?'':`<p>${touchHelp}</p>`}
-          <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Press A for the handbrake and B for the camera. Hold the left bumper and press Y to take a fare. At a gas station press X to refuel, or hold the left bumper and press X to repair. Press X again to stop early. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
+          <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Hold A for the handbrake to drift and B for the camera. Hold the left bumper and press Y to take a fare. At a gas station press X to refuel, or hold the left bumper and press X to repair. Press X again to stop early. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
         </details>
       </div>
       <div class="tab-page text-content" hidden>

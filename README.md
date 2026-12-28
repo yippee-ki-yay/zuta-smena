@@ -49,6 +49,7 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | W / S | Accelerate / brake and reverse |
 | A / D | Steer |
 | Q / E | Shift down / up. This switches to manual with an assisted clutch. |
+| Space | Handbrake. Hold it while steering to drift through a corner |
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, or find a gas station |
@@ -69,7 +70,6 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | Mouse drag, Z, B, Y | Hold a mouse button and drag to look around, recenter, look back or glance down at the console. A plain click presses what is under the pointer and never moves the view. |
 | 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. **E** reaches the higher gears of the other cars. |
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
-| Space | Handbrake |
 | Backspace | Skip an offer or cancel an active ride |
 | V, K, [ and ] | Open the radio, switch it on or off, or change songs |
 | Comma, period, slash | Left indicator, right indicator or hazards |
@@ -209,7 +209,7 @@ Run `node scripts/driver/hands.mjs` and `node scripts/driver/forearm.mjs` to reb
 
 ## Driving the Yugo
 
-Tap **A** or **D** to make a small correction. Hold to take a tight turn. The wheel reaches its stop in about a fifth of a second, so the nose turns in as the key goes down, and at town speeds the driver keeps more lock: the taxi turns inside a 5 m radius at 20 km/h. At higher speeds the driver uses smaller steering angles and can wind on more opposite lock if the rear breaks loose. Steering, braking and acceleration all draw on the grip at each tyre. Try easing off the accelerator if the nose runs wide. A short pull on **Space** progressively locks the rear wheels. Release it and steer into the slide to recover.
+Tap **A** or **D** to make a small correction. Hold to take a tight turn. The wheel reaches its stop in about a fifth of a second, so the nose turns in as the key goes down, and at town speeds the driver keeps more lock: the taxi turns inside a 5 m radius at 20 km/h. At higher speeds the driver uses smaller steering angles and can wind on more opposite lock if the rear breaks loose. Steering, braking and acceleration all draw on the grip at each tyre. Try easing off the accelerator if the nose runs wide. Pull **Space** with the wheel turned to drift: the rear locks and breaks loose, and as long as you hold the key the driver works the lever and the front wheels to keep the car sideways at up to about 30° (`src/physics/drift.ts`). Steer less for a smaller angle or the other way to swing the tail across. Let go of Space to straighten out. With **S** held as well the rear stays locked, which spins the car around.
 
 Hard braking now leaves rubber on the road and makes itself heard: a full stop from any speed howls at the tyres and lays a pair of dark stripes that stay for a few minutes, while the handbrake, a locked or spinning wheel and a fast bend taken at the limit each leave their own marks. The Yugo's worn brakes rush under the pedal and squeal over the last metres of a stop, and all of it is softer in the rain.
 

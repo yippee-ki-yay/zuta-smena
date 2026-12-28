@@ -231,7 +231,7 @@ export class Input {
       digitalSteer:this.digitalSteer,
       digitalPedals:!!brake||stop||!!gas&&!value(6),
       steer:clamp(steer,-1,1),
-      handbrake:!!lever||value(0)>.5,
+      handbrake:!!lever||value(0)>.5,drift:true,
       horn,lookBack,flash,nitro
     }
   }

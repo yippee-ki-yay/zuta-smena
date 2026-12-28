@@ -52,7 +52,7 @@ export class Tyre {
     rest: number,
     resistance: number,
     brake: number,
-    handbrake: boolean,
+    lever: number,
     digital: boolean
   ) {
     this.vx = vx
@@ -75,7 +75,7 @@ export class Tyre {
     this.lateral = -this.relax / ((front ? 0.172 : 0.129) * shape)
     this.pressure = brake
     // Lever travel and cable tension take time to build at the drums.
-    this.cable = clamp(this.cable + DT * (handbrake ? 7 : -14))
+    this.cable += clamp(lever - this.cable, -14 * DT, 7 * DT)
     if (this.cable) this.pressure = Math.max(this.pressure, 2250 * this.cable * this.cable)
     else if (digital && brake > 0 && speed > 1.7) {
       // A binary pedal gets a driver easing off at the threshold. A

@@ -11,9 +11,9 @@ export interface Career{rides:number;dinars:number;car:string;
   busy:boolean}
 
 const pressed:Record<Controls,readonly (readonly [string,...string[]])[]>={
-  keys:[['Drive','W','A','S','D'],['Accept a ride','Enter'],['Nitro','W + N'],['Honk','H'],['Map','M'],['Žika’s shop','J'],['Camera','C'],['Settings','Esc']],
+  keys:[['Drive','W','A','S','D'],['Drift','Space'],['Accept a ride','Enter'],['Nitro','W + N'],['Honk','H'],['Map','M'],['Žika’s shop','J'],['Camera','C'],['Settings','Esc']],
   touch:[['Steer','Left arrows'],['Gas and brake','Right pedals'],['Accept a ride','Tap the phone'],['Look around','Drag']],
-  pad:[['Steer','Left stick'],['Gas and brake','RT','LT'],['Accept a ride','LB + Y'],['Nitro','Right stick'],['Honk','Left stick click'],['Camera','B'],['Map','View'],['Settings','Menu']]
+  pad:[['Steer','Left stick'],['Gas and brake','RT','LT'],['Drift','A'],['Accept a ride','LB + Y'],['Nitro','Right stick'],['Honk','Left stick click'],['Camera','B'],['Map','View'],['Settings','Menu']]
 }
 const steps=(how:Controls):[Icon,string,string][]=>[
   ['person','Accept a ride','It comes in on the phone on your dash. '+(how==='touch'?'Tap Accept.':how==='pad'?'Press LB + Y.':'Press Enter.')],
