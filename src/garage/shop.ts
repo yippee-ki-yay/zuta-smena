@@ -138,10 +138,6 @@ export class Shop{
     if(i.supply)return b.stock(i.id)>=pocket?{label:i.supply==='life'?'Even a cat has only nine':'The glovebox is full',can:false}:{label:free?'Take one':'Buy one',can:b.canBuy(i.id)}
     if(i.refill)return !b.bottleFull?{label:'Refill · +'+Math.max(.1,b.nitroSize-b.nitro).toFixed(1)+' s',can:b.canBuy(i.id)}:{label:'The bottle is full',can:false}
     if(i.colour&&b.owns(i.id))return {label:on?'Back to taxi yellow':'Paint it again',can:true}
-    if(i.subject){
-      if(on)return b.isFixed(i.id)?{label:'You know this one',can:false}:{label:'Forget it',can:true}
-      return {label:'Learn it',can:b.owns(i.id)||b.canBuy(i.id)}
-    }
     if(on)return b.isFixed(i.id)?{label:'Fitted for good',can:false}:{label:'Take it off',can:true}
     if(b.owns(i.id))return {label:'Fit it again',can:true}
     return {label:free?i.colour?'Paint it':'Fit it':i.colour?'Buy and paint':'Buy and fit',can:b.canBuy(i.id)}
@@ -172,7 +168,7 @@ export class Shop{
       row.setAttribute('aria-selected',String(item===i))
       row.dataset.state=state
       row.classList.toggle('dear',state==='sale'&&b.dinars<(item.car?b.swapPrice(item.car):price))
-      tag.textContent=state==='on'?item.car?'Your car':item.subject?'Learned':'On the car':state==='owned'?item.colour&&!b.trial?'Paid for':'In the garage':item.refill&&b.bottleFull?'Full':(n?n+(item.supply==='life'?' to spend · ':' in the glovebox · '):'')+(item.refill&&b.trial?'Free':rsd(item.refill?price:item.price))
+      tag.textContent=state==='on'?item.car?'Your car':'On the car':state==='owned'?item.colour&&!b.trial?'Paid for':'In the garage':item.refill&&b.bottleFull?'Full':(n?n+(item.supply==='life'?' to spend · ':' in the glovebox · '):'')+(item.refill&&b.trial?'Free':rsd(item.refill?price:item.price))
     }
     const {label,can}=this.offer,price=i.car?i.car===b.car?0:b.swapPrice(i.car):b.priceOf(i.id),short=price-b.dinars,sale=i.supply||!b.owns(i.id)
     // A part that shares its place with another says what it replaces.
@@ -181,7 +177,6 @@ export class Shop{
     this.detail.querySelector('h2')!.textContent=i.local
     this.detail.querySelector('p')!.textContent=i.about
     this.detail.querySelector('small')!.textContent=i.colour?rival?'Goes over the '+rival.name.toLowerCase().replace('danube','Danube')+'. You can have either back for free.':b.fitted.includes(i.id)?'':'You can go back to taxi yellow for free.':rival?'Replaces the '+rival.name.toLowerCase()+', which '+(rival.name.endsWith('s')?'stay':'stays')+' in the garage.':i.permanent&&!b.trial&&!b.owns(i.id)?'Fitted for good.':''
-    if(i.subject)this.detail.querySelector('small')!.textContent='Riders bring it up on the way. A good answer makes a big tip likelier.'
     if(b.trial)this.detail.querySelector('small')!.textContent=i.car==='yugo'?'Every shift starts in this one.':i.refill?'':rsd(i.price)+' in a real shift.'
     else if(i.car){
       const now=carOf(b.car)!

@@ -5,9 +5,9 @@
 With no names every missing clip is made; naming clips (f2-hurry, d-idiot, or a line such as
 hurry for all four passengers) records them again; --mix only repeats the mix. Words are in
 src/taxi/dialogue.json, destinations in stops-voice.json, and src/taxi/topics.json lists the
-subjects that belong to one passenger only. src/taxi/knowhow.json has those sold at Žika's shop. Raw takes stay in .cache/cab-voices.
+subjects that belong to one passenger only. Raw takes stay in .cache/cab-voices.
 The five riders with their own rides have their words in src/taxi/cast.json and a direction
-for every line in cast-voice.json, as knowhow-voice.json has for the subjects from the shop. Their sounds (fx-) come from effects.py.
+for every line in cast-voice.json. Their sounds (fx-) come from effects.py.
 """
 import concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
@@ -48,23 +48,19 @@ MOOD = {
 MOODS = {
     'angry': 'watch careful turn tank jam killus watch2 watch3 watch6 killus3 killus4 bump3 turn3 slower4 slower9', 'scared': 'slower2 slower3 slower5 slower6 slower8 mama2 mama3 mama4 mama5 mama6 watch4 watch5 killus2 bump2 bump5 alive slower mama awake frosting bump teeth living', 'hurried': 'late hurry deadline missed keys hurry2 hurry3 hurry6 late2 late3',
     'moan': 'prices roadworks kafana youth neighbour pension rough gone later rain weather hurry4 hurry5 jam2 jam3 jam4 rough2 rough3 rough4 turn2',
-    'happy': 'thanks2 thanks3 thanks4 thanks5 greeting2 greeting3 greeting4 turn4 turn5 bump4 slower7 hello wave smile tune made tiers thanks slept wow laugh impressed impressed2 impressed3',
+    'happy': 'thanks2 thanks3 thanks4 thanks5 greeting2 greeting3 greeting4 turn4 turn5 bump4 slower7 hello wave smile tune made tiers thanks slept wow laugh',
     'sleepy': 'snooze', 'curse': 'd-damn d-hole d-axle d-spoon d-paint d-where d-bumper d-parked',
     'shout': 'd-idiot d-faster d-horn d-licence d-blow d-late d-over d-carpet',
     'dry': 'd-work d-traffic d-fastest d-order d-garage d-oldhole d-who d-chopper d-shortcut d-card d-agree d-no d-heard d-mine d-god '
-           'd-dunno d-dunno2 d-dunno3 d-dunno4 d-horoscope d-burek d-dream d-draught d-cup d-bag d-goal d-tattoo d-catfish d-knee',
+           'd-horoscope d-burek d-dream d-draught d-cup d-bag d-goal d-tattoo d-catfish d-knee',
     'warm': 'd-stroll d-tyres d-eyes d-slowing d-fallapart d-scenic d-awake d-piston d-earlier d-notrain d-buff d-tough d-relax d-proud d-buckle d-notime d-fuckit d-bravo d-bangs d-viral d-ajvar d-biscuit d-married d-cousin d-baby d-lap d-plum',
     'tale': 'd-money d-germany d-francuska d-yugo d-doctor d-wedding d-wisdom d-son d-lottery d-city d-gps d-famous d-parking d-diet d-bus '
             'd-goodday d-tram d-scooter d-zika d-singer d-climate d-rain d-night',
 }
 TOPICS = json.loads((ROOT / 'src/taxi/topics.json').read_text())
-KNOWHOW = json.loads((ROOT / 'src/taxi/knowhow.json').read_text())
 owner = {talk[0]: who for who, talks in TOPICS.items() for talk in talks}
-owner |= {lines[0]: who for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'}
 DIRECTION = json.loads((ROOT / 'scripts/taxi/cast-voice.json').read_text())
-mood = {line: MOOD['gossip'] for line in owner} | {lines[1]: MOOD['warm'] for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'} | {line: MOOD['tale'] for subject in KNOWHOW.values() for line in subject['tales']} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
-for line, how in json.loads((ROOT / 'scripts/taxi/knowhow-voice.json').read_text()).items():
-    mood[line] += ' ' + how
+mood = {line: MOOD['gossip'] for line in owner} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
 
 
 def script():
