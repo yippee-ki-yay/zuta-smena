@@ -113,6 +113,21 @@ test('starting over neither refunds a stake nor takes back a win',()=>withStorag
   assert.equal(new ShiftBook().dinars,1000+win,'the save is accepted')
 }))
 
+test('bets are free in a test drive, and nothing won there reaches the shift',()=>withStorage(()=>{
+  const shift=new ShiftBook()
+  shift.credit(400,5)
+  const kept=localStorage.getItem('zuta-smena.counter.v2'),b=new TestDrive().book
+  assert.equal(b.dinars,0)
+  assert.ok(b.bet(single,1000),'an empty pocket is no obstacle');assert.equal(b.dinars,0)
+  rig(b,true)
+  const win=b.follow(matchSeconds).result!.pays
+  assert.ok(win>1000);assert.deepEqual([b.dinars,b.gross],[win,0])
+  assert.ok(b.bet(single,1000));rig(b,false);b.follow(matchSeconds)
+  assert.equal(b.dinars,win,'a lost free bet costs nothing')
+  assert.equal(localStorage.getItem('zuta-smena.counter.v2'),kept)
+  assert.equal(new ShiftBook().dinars,400)
+}))
+
 test('a save from before the app, or a bent one, still opens',()=>{
   const b=new TestDrive().book,old=JSON.parse(JSON.stringify(b.snapshot()))
   delete old.won;delete old.round;delete old.slip

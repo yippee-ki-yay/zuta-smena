@@ -80,15 +80,25 @@ function handle(c:Ink,color:string){
 }
 
 /** Where the betting app sits on the glass: beside the map button while there
- * is room, or under the directions during a ride. */
+ * is room, or on the clear side of the map during a ride. */
 export function betIcon(t:TaxiShift,guided:boolean):[number,number]|undefined{
   if(t.wrecked)return
-  if(t.stage==='offer'||t.stage==='off'&&!guided)return [258,118]
-  return t.stage==='receipt'||t.stage==='missed'?[334,118]:[334,320]
+  if(t.stage==='offer'||t.stage==='off'&&!guided)return [207,116]
+  return t.stage==='receipt'||t.stage==='missed'?[284,116]:[16,320]
 }
-export const iconSize:[number,number]=[67,62]
+export const iconSize:[number,number]=[120,66]
 /** A line from the betting app, laid over the screen for a few seconds. */
 export interface Alert{title:string;line:string;good:boolean}
+function football(c:Ink,x:number,y:number){
+  plate(c,x-15,y-15,30,30,15,milk)
+  c.fillStyle=ink;c.beginPath()
+  for(let i=0;i<5;i++)c.lineTo(x+6.6*Math.sin(i*Math.PI*.4),y-6.6*Math.cos(i*Math.PI*.4))
+  c.fill()
+  for(let i=0;i<5;i++){
+    const s=Math.sin(i*Math.PI*.4),k=-Math.cos(i*Math.PI*.4)
+    stroke(c,[[x+6*s,y+6*k],[x+13.5*s,y+13.5*k]],2.4,ink)
+  }
+}
 function betting(c:Ink,t:TaxiShift,guided:boolean,alert?:Alert){
   const at=betIcon(t,guided)
   if(!at)return
@@ -101,8 +111,10 @@ function betting(c:Ink,t:TaxiShift,guided:boolean,alert?:Alert){
     return
   }
   const {slip}=t.book
-  plate(c,x,y,w,h,18,'#0f7a49')
-  text(c,slip?minuteText(minuteOf(slip)):'BET',x+w/2,y+h/2+1,33,sun,w-8,'center',true)
+  plate(c,x,y,w,h,20,milk)
+  plate(c,x+4,y+4,w-8,h-8,16,'#00a859')
+  football(c,x+29,y+h/2)
+  text(c,slip?minuteText(minuteOf(slip)):'BET',x+79,y+h/2+2,slip?34:42,milk,68,'center',true)
 }
 
 export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiShift,nav:Navigation,alert?:Alert){

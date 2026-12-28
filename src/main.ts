@@ -608,7 +608,7 @@ async function run(){
     bets.ended(result)
     phone.flash({title:pays?'SLIP WON':'SLIP LOST',line:pays?'+'+rsd(pays):missed===1&&result.games.length>1?'One match let you down':missed+' of '+result.games.length+' missed',good:!!pays},6)
     audio.till(!!pays)
-    if(pays)hud.notify('Bethoven Bet · Your slip came in · +'+rsd(pays),3200)
+    if(pays)hud.notify('Bethoven Bet · Your slip came in · +'+rsd(pays)+(test?' · Test drive only':''),3200)
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
   const priceTag=(n:number)=>taxi.book.trial?'Free':rsd(n)

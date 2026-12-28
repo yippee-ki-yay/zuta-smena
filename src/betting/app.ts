@@ -73,7 +73,7 @@ export class BetApp{
     best?.focus();best?.scrollIntoView({block:'nearest'})
   }
   private show(){
-    this.root.querySelector('header strong')!.textContent=rsd(this.book.dinars)
+    this.root.querySelector('header strong')!.textContent=this.book.trial?'Free bets':rsd(this.book.dinars)
     const {slip}=this.book
     if(slip)this.live(slip)
     else if(this.last)this.over(this.last)
@@ -99,7 +99,7 @@ export class BetApp{
       this.price()
     }
     this.foot.innerHTML=`<div class="bet-stakes" role="group" aria-label="Stake in dinars">${stakes.map(n=>`<button type="button" data-stake="${n}">${n}</button>`).join('')}</div>
-      <p class="bet-sum" aria-live="polite"></p><button type="button" class="bet-go"></button><small>In-game dinars only. The house has the edge, always.</small>`
+      <p class="bet-sum" aria-live="polite"></p><button type="button" class="bet-go"></button><small>${this.book.trial?'Free in a test drive. You keep none of the winnings.':'In-game dinars only. The house has the edge, always.'}</small>`
     for(const b of this.foot.querySelectorAll<HTMLElement>('[data-stake]'))b.onclick=()=>{this.stake=+b.dataset.stake!;this.price()}
     this.foot.querySelector<HTMLElement>('.bet-go')!.onclick=()=>this.place()
     this.body.scrollTop=0
@@ -108,7 +108,7 @@ export class BetApp{
   }
   /** What the picks add up to. */
   private price(){
-    const n=picked(this.picks),odds=totalOdds(this.round,this.picks),win=prize(odds,this.stake),cash=this.book.dinars
+    const n=picked(this.picks),odds=totalOdds(this.round,this.picks),win=prize(odds,this.stake),free=this.book.trial,cash=free?Infinity:this.book.dinars
     for(const b of this.body.querySelectorAll<HTMLElement>('[data-mark]'))b.setAttribute('aria-pressed',String(this.picks[+b.dataset.game!]===b.dataset.mark))
     for(const b of this.foot.querySelectorAll<HTMLElement>('[data-stake]')){
       const n=Number(b.dataset.stake)
@@ -119,7 +119,7 @@ export class BetApp{
     const go=this.foot.querySelector<HTMLButtonElement>('.bet-go')!
     // It stays a button either way: a disabled one would drop the focus.
     go.setAttribute('aria-disabled',String(!this.book.canBet(this.picks,this.stake)))
-    go.textContent=cash<stakes[0]?'Drive a fare first · '+stakes[0]+' RSD minimum':cash<this.stake?'Not enough cash':n?'Pay '+rsd(this.stake):'Pick a match'
+    go.textContent=cash<stakes[0]?'Drive a fare first · '+stakes[0]+' RSD minimum':cash<this.stake?'Not enough cash':n?free?'Place free bet':'Pay '+rsd(this.stake):'Pick a match'
   }
   private place(){
     if(!this.book.bet(this.picks,this.stake)){this.front.refused();return}
@@ -134,7 +134,7 @@ export class BetApp{
     }).join('')
   }
   private money(slip:Slip,label:string,win:number){
-    return `<p class="bet-sum"><span>Stake ${rsd(slip.stake)} · odds ${price(slip.odds)}</span><b>${label} ${rsd(win)}</b></p>`
+    return `<p class="bet-sum"><span>${this.book.trial?'Free bet':'Stake'} ${rsd(slip.stake)} · odds ${price(slip.odds)}</span><b>${label} ${rsd(win)}</b></p>`
   }
   private button(label:string,run:()=>void){
     const go=document.createElement('button')
@@ -151,7 +151,7 @@ export class BetApp{
     const title=r.pays?'Ode to Joy!':r.missed===1&&r.games.length>1?'Da-da-da-dum.':'Fate knocked.'
     const line=r.pays?'Every pick came in.':r.games.length===1?'It did not come in.':r.missed===1?'One match let you down.':r.missed+' of '+r.games.length+' picks missed.'
     this.body.innerHTML=`<div class="bet-clock ${r.pays?'won':'lost'}"><b>${title}</b><span>${line}</span></div>`+this.list(r.games,true)
-    this.foot.innerHTML=this.money(r.slip,r.pays?'Won':'Lost',r.pays||r.slip.stake)
+    this.foot.innerHTML=this.money(r.slip,r.pays?'Won':'Lost',r.pays||(this.book.trial?0:r.slip.stake))
     this.button('New coupon',()=>{this.last=undefined;this.show()})
   }
 }

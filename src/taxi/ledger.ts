@@ -314,14 +314,15 @@ export class ShiftBook{
     this.save(true)
   }
   canBet(picks:Picks,stake:number){
-    return !this.slip&&!this.totaled&&picked(picks)>0&&stakes.includes(stake as typeof stakes[number])&&this.dinars>=stake
+    return !this.slip&&!this.totaled&&picked(picks)>0&&stakes.includes(stake as typeof stakes[number])&&this.dinars>=this.charge(stake)
   }
   /** Pay for a slip. The games start at once, and there is no taking it back:
    * the stake leaves the saved shift too, or starting over would refund a bad bet. */
   bet(picks:Picks,stake:number){
     if(!this.canBet(picks,stake))return false
-    this.dinars-=stake
-    if(this.checkpoint)this.checkpoint.dinars=Math.max(0,this.checkpoint.dinars-stake)
+    const cost=this.charge(stake)
+    this.dinars-=cost
+    if(this.checkpoint)this.checkpoint.dinars=Math.max(0,this.checkpoint.dinars-cost)
     this.slip={round:this.round,luck:newSeed(),picks:[...picks],stake,odds:totalOdds(drawRound(this.round),picks),time:0}
     this.save(true)
     return true

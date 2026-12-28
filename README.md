@@ -130,6 +130,8 @@ The games run for two and a half minutes of driving, and only while driving. Goa
 
 Odds and scores come from the same goal model (`src/betting/match.ts`), and the bookmaker keeps 7% on every pick, so a long slip loses more on average. A slip pays 50,000 RSD at most. The result is drawn when the slip is paid for and saved with it: reloading the page changes nothing, and starting over neither refunds a stake nor takes back a win.
 
+In a test drive every bet is free and nothing won is kept.
+
 The clubs, games and odds are made up. The names are deliberate bends of well-known ones, with two plain colours in place of a crest, and no club or bookmaker has any connection with the game. It is all in-game dinars, which cannot be bought or cashed out.
 
 ### Cars
