@@ -59,7 +59,7 @@ import {TestDrive} from './taxi/test-drive'
 import type {FuelSite} from './fuel/sites'
 import {handheld,toShop} from './device'
 import {desktopTip} from './desktop-tip'
-import {season,setSeason} from './winter/season'
+import {season,setSeason,snowCover} from './winter/season'
 import {Decorations} from './winter/decorations'
 
 const splash=$('splash')
@@ -265,22 +265,27 @@ async function run(){
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
     view.pipeline.motionBlur=prefs.motionBlur
-    hud.hints=prefs.hints
+    hud.hints=prefs.hints;hud.dress(prefs.newYear)
     audio.setMuted(prefs.muted);audio.setVoices(prefs.voices);radio.setMuted(prefs.muted)
     view.refreshTime()
     rerender=true
   }
+  let lying=+season.on
   function celebrate(){
     setSeason(prefs.newYear)
     weather.winter=season.on
     if(!season.on)weather.snow=0
-    winterRoads()
+    // On the road the snow settles or melts, so the grip never changes under the wheels at once.
+    if(!canDrive())lying=+season.on
+    winterRoads(0)
     decorations.show(season.on);car.festive(season.on)
     people.redress();radio.season()
     rerender=true
   }
-  function winterRoads(){
-    roads.snow=season.on?.78+.22*weather.snow:0
+  function winterRoads(dt:number){
+    lying=clamp(lying+(season.on?dt:-dt)/3,0,1)
+    snowCover.value=lying
+    roads.snow=lying*(.78+.22*weather.snow)
     view.snowing=weather.snow>.05
   }
   function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
@@ -568,6 +573,7 @@ async function run(){
         note(err||(stopped?'Engine started':'Engine running'));break
       }
       case 'time':edit('time',(view.time+1)%times.length);note(times[view.time]);break
+      case 'newYear':edit('newYear',!prefs.newYear);note(prefs.newYear?'New Year mode on':'New Year mode off');break
       case 'sound':edit('muted',!prefs.muted);note(prefs.muted?'Sound off':'Sound on');break
       case 'camera':edit('camera',view.portrait?view.mode:(view.mode+1)%cameras.length);note(cameras[view.mode]);break
       case 'turnLeft':car.switches.select(-1);break
@@ -786,7 +792,7 @@ async function run(){
     weather.advance(dt)
     roads.wet=palette.rain.value=weather.wet
     view.raining=weather.rain>.035
-    winterRoads()
+    winterRoads(dt)
     view.overcast(weather.clouds)
     if(taxi.locked||service){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1

@@ -1,4 +1,4 @@
-import {icon,logo,type Icon} from './icons'
+import {hat,icon,logo,type Icon} from './icons'
 import type {TestDrive} from './taxi/test-drive'
 import {testSeconds} from './taxi/test-drive'
 import './start-screen.css'
@@ -25,11 +25,6 @@ const notes:[Icon,string][]=[
   ['forward','Clean rides build a reputation that brings better fares.'],
   ['mechanic','Crashes damage the car. Gas stations repair and refuel it.']
 ]
-const hat=`<svg viewBox="0 0 56 46" width="52" height="43" aria-hidden="true">
-  <path class="cloth" d="M7 34C10 17 18 4 28 3c10-1 18 7 21 22l-6 1c-2-6-4-9-8-11 3 6 4 12 4 19z"/>
-  <path class="fold" d="M35 15c-3-2-6-2-9-1M31 24c-4-2-8-2-12 0"/>
-  <rect class="fur" x="2" y="31" width="42" height="11" rx="5.5"/>
-  <circle class="fur" cx="47" cy="29" r="6"/></svg>`
 const escape=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]!)
 const plural=(n:number,one:string)=>n+' '+one+(n===1?'':'s')
 
@@ -94,7 +89,7 @@ export class StartScreen{
       cap.setAttribute('aria-pressed',String(on))
       cap.title=on?'New Year mode is on':'Turn on New Year mode'
     }
-    cap.type='button';cap.className='start-hat';cap.innerHTML=hat
+    cap.type='button';cap.className='start-hat hat';cap.innerHTML=hat
     cap.setAttribute('aria-label','New Year mode')
     cap.onclick=()=>{this.newYear.pick(!this.newYear.on());show()}
     show()

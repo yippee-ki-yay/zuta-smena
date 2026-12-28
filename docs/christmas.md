@@ -1,6 +1,6 @@
 # New Year mode
 
-Snow, decorations, slippery streets, Santa hats, a dressed-up taxi and a radio station of its own. The Santa hat on the start screen turns it on and off. It is never on by itself.
+Snow, decorations, slippery streets, Santa hats, a dressed-up taxi and a radio station of its own. The Santa hat turns it on and off, on the start screen and among the buttons at the top while driving. It is never on by itself.
 
 ## What Belgrade looks like, winter 2026/27
 

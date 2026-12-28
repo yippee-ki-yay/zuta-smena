@@ -1,4 +1,4 @@
-import {icon,button,type Icon} from './icons'
+import {hat,icon,button,type Icon} from './icons'
 import {segments} from './segments'
 import type {Action} from './input'
 import type {VehicleState} from './physics'
@@ -37,6 +37,7 @@ export class Hud {
           ${button('radio','radio','Car radio (V)')}
           ${button('camera','camera','Change camera (C)')}
           ${button('shopButton','shop','Kod Žike, cars and parts (J)')}
+          <button type="button" class="square hat" id="newYear" aria-label="New Year mode">${hat}</button>
         </div>
         <button id="settings" type="button" aria-label="Settings" title="Settings (Esc)" aria-haspopup="dialog">${icon('settings',22,2)}<span>Settings</span></button>
       </div>
@@ -62,7 +63,7 @@ export class Hud {
       <a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
       <output id="speed" class="assistive" aria-live="off" aria-label="Speed in kilometres per hour">0</output>`
     this.speedEl=$('speed')
-    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',shopButton:'shop',settings:'pause',guidance:'map'})){
+    for(const [id,key] of Object.entries({atlasButton:'map',radio:'radio',gear:'gearbox',upshift:'upshift',downshift:'downshift',ignition:'restartTap',camera:'camera',shopButton:'shop',newYear:'newYear',settings:'pause',guidance:'map'})){
       const btn=$(id)
       const fire=()=>{this.command(key as Action);btn.blur()}
       const paddle=id==='upshift'||id==='downshift'||id==='ignition'
@@ -78,6 +79,12 @@ export class Hud {
     set('notices',text)
     $('notices').classList.add('show')
     this.toastTime=performance.now()+duration
+  }
+  /** The Santa hat, on or off. */
+  dress(on:boolean){
+    const btn=$('newYear')
+    btn.setAttribute('aria-pressed',String(on))
+    btn.title=on?'New Year mode is on':'Turn on New Year mode'
   }
   showHints(){this.lastBindings=''}
   toggle(){

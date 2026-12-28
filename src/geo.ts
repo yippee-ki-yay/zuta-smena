@@ -318,7 +318,7 @@ export class Roads {
   }
   // No allocations in the inner segment loop. refY keeps a wheel on its chosen deck at a crossing.
   ground=(x:number,z:number,refY:number):{y:number;surface:Surface;grip:number}=>{
-    const base=this.land.at(x,z),slick=this.wet*.28+this.snow*.34
+    const base=this.land.at(x,z),slick=Math.max(this.wet*.28,this.snow*.34)
     let edge=1e6,deck=0,match=1e6,best=1e6,pad=0,roadGrip=1,covered=false
     for(const s of this.grid.at(x,z)){
       const t=closestT(s,x,z),d=Math.sqrt(d2Seg(s,x,z,t))-s.road.width*.5-(s.flare?flareAt(s,t*s.length):0)
@@ -350,6 +350,6 @@ export class Roads {
     if(edge>-.035&&this.railAt?.(x,z,1.48,base))return {y:base,surface:'road',grip:.95-slick}
     if(edge<.04)return {y:base+CURB*clamp((edge+.035)*5),surface:'road',grip:roadGrip-slick}
     const cover=this.cover?.(x,z)??(edge>3&&this.isWater(x,z)?'water':'paving')
-    return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-this.wet*.22-this.snow*.46}
+    return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-Math.max(this.wet*.22,this.snow*.46)}
   }
 }

@@ -50,7 +50,11 @@ test('snow is slippery, worse off the road, and stays out of the tunnel',()=>{
     roads.snow=1
     assert.ok(above()<dry-.25&&above()>.5,`${above()}`)
     assert.equal(below(),1)
-  }finally{roads.snow=0}
+    // Switched on in the rain, the last of the water does not add to the snow.
+    const snowy=above()
+    roads.wet=1
+    assert.equal(above(),snowy)
+  }finally{roads.snow=roads.wet=0}
   assert.equal(above(),dry)
 })
 

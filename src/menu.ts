@@ -17,7 +17,7 @@ export interface Preferences {
   hints:boolean
   muted:boolean
   voices:boolean
-  /** Snow, lights and holiday radio. On only when the player clicks the Santa hat on the start screen. */
+  /** Snow, lights and holiday radio. On only when the player clicks the Santa hat. */
   newYear:boolean
 }
 export const modes:Transmission[]=['auto','manual','clutch']
@@ -91,7 +91,7 @@ export class Menu {
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
           <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
-          <p>Click the Santa hat on the start screen for snow, city lights and holiday radio. Click it again to go back. Ploughed lanes grip better than the edges, and tunnels stay dry. Riders allow a little more time.</p>
+          <p>Click the Santa hat at the top of the screen for snow, city lights and holiday radio. Click it again to go back. The snow takes about three seconds to settle or melt. Ploughed lanes grip better than the edges, and tunnels stay dry. Riders allow a little more time.</p>
         </details>
         <details><summary>Radio</summary><p>The radio is on when your shift starts, tuned to Turbo. Press V to open it. Pick Narodna, Turbo, Rap or Tape and use the arrows or the bracket keys to change songs. K switches the radio on or off without opening it. In the cab, click the left knob for power, the right knob to tune or the display for stations, and scroll a knob to adjust it. Your own files${import.meta.env.MODE==='patch'?' are':' and live FM, which connects to the broadcaster over the internet, are'} at the bottom of the radio.</p></details>
         <details><summary>Touch &amp; gamepad</summary>

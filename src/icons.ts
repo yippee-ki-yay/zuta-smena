@@ -59,3 +59,9 @@ export function button(id:string,name:Icon,label:string){
  return `<button type="button" class="square" id="${id}" aria-label="${label}" title="${label}">${icon(name)}</button>`
 }
 export const logo=`<span class="wordmark" aria-label="Žuta Smena"><svg viewBox="0 0 40 24" fill="currentColor" aria-hidden="true"><path transform="translate(7) skewX(-16)" d="M0 0h8v8H0zm16 0h8v8h-8zm-8 8h8v8H8zm16 0h8v8h-8zM0 16h8v8H0zm16 0h8v8h-8z"/></svg><span>ŽUTA <i>SMENA</i></span></span>`
+/** The switch for New Year mode, in its own colours. */
+export const hat=`<svg viewBox="0 0 56 46" width="52" height="43" aria-hidden="true">
+  <path class="cloth" d="M7 34C10 17 18 4 28 3c10-1 18 7 21 22l-6 1c-2-6-4-9-8-11 3 6 4 12 4 19z"/>
+  <path class="fold" d="M35 15c-3-2-6-2-9-1M31 24c-4-2-8-2-12 0"/>
+  <rect class="fur" x="2" y="31" width="42" height="11" rx="5.5"/>
+  <circle class="fur" cx="47" cy="29" r="6"/></svg>`

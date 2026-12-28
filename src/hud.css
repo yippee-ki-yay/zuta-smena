@@ -68,6 +68,15 @@ svg{display:block;flex-shrink:0}
 #hud .switches button:active,#radio.on,#radio[aria-expanded=true]{transform:none;background:linear-gradient(#0f1011,#17181a 47%,#2a2c2d 53%,#36383a);box-shadow:inset 0 2px 3px #000,inset 0 -1px 0 #ffffff2e}
 .switches .square svg{filter:drop-shadow(0 0 3px #ff7a1a70)}
 #radio.on{color:#ffd9a0}
+/* New Year mode, here and on the start screen. The hat is faded until it is put on. */
+.switches .hat svg{width:31px;height:26px;filter:none}
+.hat .cloth{fill:#80373a}
+.hat .fur{fill:#b5b1a6}
+.hat .fold{fill:none;stroke:#0005;stroke-width:1.6;stroke-linecap:round}
+.hat:hover .cloth{fill:#ab2f35}
+.hat[aria-pressed=true] .cloth{fill:#d8232c}
+.hat[aria-pressed=true] .fur{fill:#fffaf0}
+.hat[aria-pressed=true] svg{filter:drop-shadow(0 0 6px #ff4a3a99)}
 .switches #time{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 10px 0 8px;border-radius:3px;color:var(--lit);background:linear-gradient(170deg,#321e11,#160d07 75%);box-shadow:inset 0 2px 5px #000}
 #time .figures{height:17px}
 #time.wet>svg:first-child{color:#a4dfff}
@@ -114,6 +123,7 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .switches .square,.switches #time{height:33px}
   .switches .square{width:36px}
   .switches button svg{width:18px;height:18px}
+  .switches .hat svg{width:27px;height:22px}
   #settings{width:42px;height:39px;padding:0}
   #settings svg{width:23px;height:23px}
   #settings span{display:none}
