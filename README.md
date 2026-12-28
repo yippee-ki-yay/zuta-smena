@@ -113,10 +113,7 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Paint | Six resprays: cream, white, red, Danube blue, olive and graphite. Taxi yellow is always free to go back to |
 | Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog, an icon of Saint Nicholas, a hanging cross and leopard seat covers, all for tips |
 | Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
-| Talk | Seven subjects the driver can learn: gossip, football, medicine, politics, conspiracy theories, law and theology. See below |
 | Kafana | Šljivovica (about 10% more top speed for a minute), coffee (sharper steering for 90 seconds) and ratluk (+25% tips on this ride) |
-
-Riders bring up the subjects of the **Talk** shelf on ordinary rides. A driver who has learned one has an answer ready and stories of his own, and each time that happens the chance of a *bakšiš* on that ride goes up by 25%, by 50% at most. One who has not mumbles something, and the game says once what to read up on. The more he knows, the more often they come up. Riders with a story keep to their own. A subject is learned for good, but like a part it is lost by starting over if it was bought after the save. The lines are in `src/taxi/knowhow.json` and `src/taxi/dialogue.json`. The recording script is [docs/know-how-voices.md](docs/know-how-voices.md).
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
@@ -295,11 +292,13 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
-Version 0.23.0 puts Bethoven Bet on the driver's phone: six made-up football games a coupon, backed with the shift's dinars. The games run for two and a half minutes of driving, and goals come up on the phone. Bets are free in a test drive, where nothing won is kept. In Automatic, a held brake now keeps the taxi still for a second before it selects reverse. The subjects of the Talk shelf are on `main` but not in this release.
+Version 0.24.0 makes the handbrake drift. Hold **Space** and steer, and the tail swings out and stays out at an angle set by the steering, where it used to spin the car within a second. Let go to straighten out, or press the brake as well to spin around. It works with touch and a gamepad too, and Space has joined the keys along the bottom of the screen.
 
-Version 0.22.0 adds a New Year mode. The Santa hat on the start screen and among the driving buttons puts it on and takes it off, and it is off until the player picks it. Snow falls and lies on streets, roofs and bare trees, and the roads are slippery. Knez Mihailova, Trg republike and Trg Nikole Pašića get lights and decorations after pictures of December 2026, and the street lamps carry stars and snowflakes. The taxi wears antlers, a red nose and strings of lights, some pedestrians a Santa hat, and the radio has a Christmas station. Santa crosses the sky with his reindeer every couple of minutes. The driver on the bridge loading screen sits at the wheel on the left. The subjects of the Talk shelf are on `main` but not in this release.
+Version 0.23.0 puts Bethoven Bet on the driver's phone: six made-up football games a coupon, backed with the shift's dinars. The games run for two and a half minutes of driving, and goals come up on the phone. Bets are free in a test drive, where nothing won is kept. In Automatic, a held brake now keeps the taxi still for a second before it selects reverse.
 
-Version 0.21.0 brings the streets closer to photographs of Belgrade. Daylight is clearer, asphalt is mid-grey, lawns vary, and twice as many cars are parked. Novi Beograd has fewer trees, strips of grass at the kerb and eighteen more modelled offices and institutions. Brankov most has its own lamps and railings, and the rivers are teal under a clear sky. The steps, terraces, pedestals and planters of the landmarks stop the taxi, the staircase of the Skupština included. A taxi stuck on its roof rolls back onto its wheels. The subjects of the Talk shelf are on `main` but not in this release.
+Version 0.22.0 adds a New Year mode. The Santa hat on the start screen and among the driving buttons puts it on and takes it off, and it is off until the player picks it. Snow falls and lies on streets, roofs and bare trees, and the roads are slippery. Knez Mihailova, Trg republike and Trg Nikole Pašića get lights and decorations after pictures of December 2026, and the street lamps carry stars and snowflakes. The taxi wears antlers, a red nose and strings of lights, some pedestrians a Santa hat, and the radio has a Christmas station. Santa crosses the sky with his reindeer every couple of minutes. The driver on the bridge loading screen sits at the wheel on the left.
+
+Version 0.21.0 brings the streets closer to photographs of Belgrade. Daylight is clearer, asphalt is mid-grey, lawns vary, and twice as many cars are parked. Novi Beograd has fewer trees, strips of grass at the kerb and eighteen more modelled offices and institutions. Brankov most has its own lamps and railings, and the rivers are teal under a clear sky. The steps, terraces, pedestals and planters of the landmarks stop the taxi, the staircase of the Skupština included. A taxi stuck on its roof rolls back onto its wheels.
 
 Version 0.20.6 lets a wrecked shift start again after the page is reopened. The slip at the end of a shift used to appear over the start screen, where its buttons did nothing. Now it waits until the driver continues the shift.
 
@@ -360,7 +359,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.23.0 npm run build:patch
+PCH_VERSION=0.24.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

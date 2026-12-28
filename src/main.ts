@@ -50,7 +50,7 @@ import {PumpPanel,type PumpOffer} from './fuel/panel'
 import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
 import {burnRate,reserveLitres} from './fuel/tank'
-import {bestChance,carOf,gearsOf,items,setupOf} from './garage/catalogue'
+import {bestChance,carOf,gearsOf,setupOf} from './garage/catalogue'
 import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
@@ -205,16 +205,9 @@ async function run(){
   await showCar(taxi.book.car,taxi.book.fitted)
   if(season.on)car.festive(true)
   taxi.charm=()=>{
-    const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance+taxi.rapport)
+    const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance)
     fresh.treat=false
     return chance
-  }
-  const stumped=new Set<string>()
-  taxi.onSubject=(subject,known)=>{
-    const name=items.find(i=>i.subject===subject)!.name
-    if(known)hud.notify(name+' · The rider is impressed · Better chance of a tip',2600)
-    // One hint for each subject is enough.
-    else if(!stumped.has(subject)){stumped.add(subject);hud.notify(name+' · Read up on it at '+(handheld?'the shop':'Žika’s shop · J'),2900)}
   }
   let display:{angle:Parameters<typeof stageFor>[0];lamp:boolean;turn:number}|undefined
   const shop=new Shop(taxi.book,{
