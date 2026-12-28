@@ -280,6 +280,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.21.0 brings the streets closer to photographs of Belgrade. Daylight is clearer, asphalt is mid-grey, lawns vary, and twice as many cars are parked. Novi Beograd has fewer trees, strips of grass at the kerb and eighteen more modelled offices and institutions. Brankov most has its own lamps and railings, and the rivers are teal under a clear sky. The steps, terraces, pedestals and planters of the landmarks stop the taxi, the staircase of the Skupština included. A taxi stuck on its roof rolls back onto its wheels. The subjects of the Talk shelf are on `main` but not in this release.
+
 Version 0.20.6 lets a wrecked shift start again after the page is reopened. The slip at the end of a shift used to appear over the start screen, where its buttons did nothing. Now it waits until the driver continues the shift.
 
 Version 0.20.5 makes the walls of the city solid. Retaining walls, fortress walls and guard rails used to be scenery that a taxi drove through, as above the loop of Brankov most. They now stop it, with gaps where a street or an alley passes. The taxi also stops at the railing beside an underpass ramp instead of halfway into it, and the wall of the ramp on Tadeuša Košćuška no longer runs across the lanes at its top. Hedges still give way.
@@ -339,7 +341,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.20.6 npm run build:patch
+PCH_VERSION=0.21.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
