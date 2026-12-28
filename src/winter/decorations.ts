@@ -42,7 +42,7 @@ export class Decorations{
     this.root.name='Christmas decorations';this.root.visible=false
     this.root.add(this.fixed.points,this.near.points)
     const land=(x:number,z:number)=>city.roads.land.at(x,z)
-    this.santa=new Santa(palette,land,(x,z)=>city.obstacles(x,z,14).reduce((top,w)=>Math.max(top,w.y+w.height),land(x,z)))
+    this.santa=new Santa(palette,land,(x,z,reach)=>city.obstacles(x,z,reach))
     scene.add(this.root,this.santa.root)
     this.show(season.on)
   }

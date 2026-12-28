@@ -2,12 +2,15 @@ import * as T from 'three'
 import {clamp,random} from '../geo'
 import {geometry,type Palette} from '../materials'
 import {Builder,add,unit,type P} from '../mesh'
+import type {Collider} from '../physics'
 import {Bulbs,LightField} from './lights'
 
 const coat=0xb0141d,wool=0xf4f1ea,skin=0xd99a78,leather=0x231a16,gilt=0xc9963a,paint=0x8f1620,wood=0x5b3b22
 const fur=0x80532f,pale=0xc4a27a,horn=0xb08a5c
 /** Larger than life, or nobody would make him out from the street. */
 const size=3
+/** The first flight starts this far before the middle of its way. */
+const lead=110
 const pace=34,half=470,rows=4,abreast=.62
 /** Where the pairs run in front of the sleigh, and the one with the red nose ahead of them. */
 export const team:P[]=[...Array.from({length:rows*2},(_,i):P=>[i%2?abreast:-abreast,0,-3.4-2.3*(i>>1)]),[0,0,-3.4-2.3*rows]]
@@ -107,8 +110,9 @@ function leg(){
 const hips:[number,number,number,number][]=[[-.13,.95,-.46,0],[.13,.95,-.46,.5],[-.12,.95,.52,2.7],[.12,.95,.52,3.2]]
 
 const turn=new T.Euler(),one=new T.Vector3(1,1,1),spin=new T.Quaternion(),at=new T.Vector3(),body=new T.Matrix4(),limb=new T.Matrix4()
-interface Trip{x:number;z:number;y:number;heading:number;t:number}
-/** Santa crosses the sky in front of the driver, every couple of minutes while New Year mode is on. */
+interface Taxi{x:number;y:number;z:number;heading:number}
+interface Trip{x:number;z:number;y:number;heading:number;t:number;start:number}
+/** Santa crosses the sky in front of the driver as soon as New Year mode is on, and every couple of minutes from then on. */
 export class Santa{
   readonly root=new T.Group()
   private herd!:T.InstancedMesh
@@ -116,15 +120,16 @@ export class Santa{
   private wave!:T.Mesh
   private lights:LightField
   private trip?:Trip
-  private wait:number
+  private wait=0
+  /** The first flight after the mode was switched on begins in view. */
+  private debut=true
   private clock=0
-  /** `roof` gives the highest thing near a place, so that he never flies through a tower. */
-  constructor(private palette:Palette,private land:(x:number,z:number)=>number,private roof:(x:number,z:number)=>number,private random=Math.random){
+  /** `walls` gives the houses around a place, so that he keeps clear of towers and in sight. */
+  constructor(private palette:Palette,private land:(x:number,z:number)=>number,private walls:(x:number,z:number,reach:number)=>Collider[],private random=Math.random){
     this.lights=new LightField({seconds:palette.time,night:palette.night})
     this.root.name='Santa';this.root.visible=false
     this.root.rotation.order='YXZ'
     this.root.userData.motionRoot=this.root.userData.omitFromProbe=true
-    this.wait=18+14*random()
   }
   get flying(){return !!this.trip}
   /** Nothing is made until he first sets out. */
@@ -167,44 +172,70 @@ export class Santa{
     this.root.add(tub,this.wave,this.herd,this.legs,this.lights.points)
     for(const m of [tub,this.wave,this.herd,this.legs])m.frustumCulled=false
   }
-  /** Set out on a way across the view, or not at all when a tower stands in it. */
-  launch(from:{x:number;z:number;heading:number}){
-    const ahead=300+90*this.random(),side=this.random()<.5?-1:1,heading=from.heading+side*(.75+.65*this.random())+(this.random()<.5?Math.PI:0)
-    const x=from.x+Math.sin(from.heading)*ahead,z=from.z-Math.cos(from.heading)*ahead
-    const y=Math.max(this.land(from.x,from.z),this.land(x,z))+48+12*this.random()
-    for(let d=-half;d<=half;d+=24)if(this.roof(x+Math.sin(heading)*d,z-Math.cos(heading)*d)>y-6)return false
+  /** Set out on the way across the view that the houses hide least. Not at all when towers
+   * stand in every one, and for the first flight not until there is open sky to see him in. */
+  launch(from:Taxi){
+    let best:Omit<Trip,'t'|'start'>|undefined,most=-1
+    const {debut}=this,ahead=(d:number,right:number)=>[from.x+Math.sin(from.heading)*d+Math.cos(from.heading)*right,from.z-Math.cos(from.heading)*d+Math.sin(from.heading)*right] as const
+    for(let i=0;i<8&&most<5;i++){
+      // The first flight begins to the right of the middle, clear of the meters, and leads away to the left.
+      const [x,z]=ahead(300+90*this.random(),debut?30:0)
+      const heading=from.heading+(debut?-.7-.2*this.random():(this.random()<.5?-1:1)*(.75+.65*this.random())+(this.random()<.5?Math.PI:0))
+      // Each new try goes a little higher, over the houses that hid the last one.
+      const y=Math.max(from.y,this.land(x,z))+48+12*this.random()+2.5*i
+      const at=(d:number)=>[x+Math.sin(heading)*d,z-Math.cos(heading)*d] as const
+      let free=true
+      for(let d=-half;d<=half&&free;d+=24)free=this.walls(...at(d),14).every(w=>w.y+w.height<=y-6)
+      if(!free)continue
+      const seen=[-lead,-50,0,60,130].filter(d=>this.sees(from,...at(d),y+6)).length
+      if(seen>most){most=seen;best={x,y,z,heading}}
+    }
+    if(!best||debut&&most<3)return false
     if(!this.herd)this.build()
-    this.trip={x,y,z,heading,t:0}
+    const start=debut?(half-lead)/pace:0
+    this.trip={...best,t:start,start}
     this.root.visible=true
     this.place(0)
     return true
   }
-  stop(){this.trip=undefined;this.root.visible=false;this.wait=18+14*this.random()}
+  /** Whether no house stands between the taxi and a place in the sky. */
+  sees(from:{x:number;y:number;z:number},x:number,z:number,y:number){
+    const eye=from.y+1.6,dx=x-from.x,dz=z-from.z,run=Math.hypot(dx,dz)
+    for(let d=0;d<run;d+=12)for(const w of this.walls(from.x+dx*d/run,from.z+dz*d/run,12)){
+      if(w.kind!=='wall')continue
+      const ex=w.x2-w.x1,ez=w.z2-w.z1,det=dx*ez-dz*ex
+      if(Math.abs(det)<1e-5)continue
+      const ox=w.x1-from.x,oz=w.z1-from.z,t=(ox*ez-oz*ex)/det,u=(ox*dz-oz*dx)/det
+      if(t>0&&t<1&&u>=0&&u<=1&&w.y+w.height>eye+(y-eye)*t)return false
+    }
+    return true
+  }
+  stop(){this.trip=undefined;this.root.visible=false;this.wait=0;this.debut=true}
   /** `open` is false where there is no sky, in a tunnel. */
-  update(dt:number,from:{x:number;z:number;heading:number},open:boolean){
+  update(dt:number,from:Taxi,open:boolean){
     if(!this.trip){
       if((this.wait-=dt)>0||!open)return
       // Another way is tried soon when this one is blocked.
-      if(!this.launch(from))this.wait=2
+      if(!this.launch(from))this.wait=this.debut?.4:2
       return
     }
     this.trip.t+=dt
-    if(this.trip.t*pace>half*2){this.stop();this.wait=75+75*this.random();return}
+    if(this.trip.t*pace>half*2){this.stop();this.debut=false;this.wait=75+75*this.random();return}
     this.place(dt)
   }
   private place(dt:number){
     const p=this.trip!,d=p.t*pace-half,{root}=this
     this.clock+=dt
-    const c=this.clock,edge=clamp(Math.min(p.t,(half*2-p.t*pace)/pace)/1.6),grown=size*edge*edge*(3-2*edge)
+    const c=this.clock,edge=clamp(Math.min(p.t-p.start,(half*2-p.t*pace)/pace)/1.6),grown=size*edge*edge*(3-2*edge)
     root.position.set(p.x+Math.sin(p.heading)*d,p.y+1.6*Math.sin(c*.9)+7*(1-(d/half)**2),p.z-Math.cos(p.heading)*d)
     root.rotation.set(-.05*d/half+.03*Math.cos(c*.9),-p.heading,.05*Math.sin(c*.7))
     root.scale.setScalar(Math.max(.001,grown))
     this.wave.rotation.z=-.15+.38*Math.sin(c*5.2)
     team.forEach(([x,y,z],i)=>{
       // The leader keeps his head still: his nose is part of the harness.
-      const phase=c*9.5-(i>>1)*.8,lead=i===team.length-1,rock=lead?0:.05
+      const phase=c*9.5-(i>>1)*.8,first=i===team.length-1,rock=first?0:.05
       spin.setFromEuler(turn.set(rock*Math.sin(phase+.6),0,0))
-      body.compose(at.set(x,y+(lead?0:.05*Math.sin(phase)),z),spin,one)
+      body.compose(at.set(x,y+(first?0:.05*Math.sin(phase)),z),spin,one)
       this.herd.setMatrixAt(i,body)
       hips.forEach(([hx,hy,hz,lag],k)=>{
         spin.setFromEuler(turn.set((k<2?.25:-.2)+.72*Math.sin(phase+lag),0,0))

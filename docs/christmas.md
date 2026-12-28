@@ -39,7 +39,7 @@ Sources:
 - The big pieces are solid, and pedestrians walk around them.
 - A snowy street has 34 percent less grip and open ground 46 percent less. Tunnels stay dry. Riders are 18 percent more patient.
 - The melodies of **Božić** on the radio are older than any copyright. See `scripts/radio/winter.py`.
-- Santa flies across the sky in front of the taxi about half a minute after the mode is switched on, and again every 75 to 150 seconds. The sleigh, eight reindeer in pairs and a ninth with a red nose are modelled in `src/winter/santa.ts` at three times life size, since they pass 300 metres away. He keeps clear of towers and stays away while the taxi is in a tunnel.
+- Santa flies across the sky in front of the taxi as soon as the mode is switched on, or as soon as the shift begins when that was done on the start screen. That first flight begins in the middle of the picture and waits for open sky. He comes again every 75 to 150 seconds. The sleigh, eight reindeer in pairs and a ninth with a red nose are modelled in `src/winter/santa.ts` at three times life size, since they pass 300 metres away. Of up to eight ways across he takes the one that the houses hide least. He keeps clear of towers and stays away while the taxi is in a tunnel.
 
 ## Speed
 
