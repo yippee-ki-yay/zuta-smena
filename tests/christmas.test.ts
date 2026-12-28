@@ -7,6 +7,8 @@ import {look} from '../src/people/ensemble'
 import {Fabric} from '../src/people/model'
 import {comingYear,season,setSeason,snowCover} from '../src/winter/season'
 import {Snowfall} from '../src/winter/snowfall'
+import {Santa,team} from '../src/winter/santa'
+import type {Palette} from '../src/materials'
 import {roads} from './roads'
 
 test('New Year mode is off until the player picks it, whatever the date',()=>{
@@ -86,4 +88,24 @@ test('the Christmas station has all its recordings',()=>{
   const src=readFileSync('src/radio.ts','utf8'),files=[...src.matchAll(/\.\/audio\/winter\/([a-z-]+\.mp3)'}/g)].map(m=>m[1])
   assert.equal(files.length,3)
   for(const f of [...files,'jingle-1.mp3','jingle-2.mp3','jingle-3.mp3'])assert.ok(existsSync('public/audio/winter/'+f),f)
+})
+
+test('Santa crosses the sky now and then, over the houses and never through a tower',()=>{
+  const palette={time:{value:0},night:{value:0}} as unknown as Palette,from={x:0,z:0,heading:1}
+  let tower=0,seed=.1
+  const santa=new Santa(palette,()=>100,()=>tower,()=>seed=(seed*7.13+.31)%1)
+  const step=(seconds:number,open=true)=>{for(let i=0;i<seconds*10;i++)santa.update(.1,from,open)}
+  assert.equal(team.length,9)
+  step(60,false);assert.ok(!santa.flying,'nobody sees him from a tunnel')
+  tower=260;step(20);assert.ok(!santa.flying,'a tower stands in the way')
+  tower=0;step(3);assert.ok(santa.flying&&santa.root.visible)
+  let low=Infinity,near=Infinity,flight=0
+  while(santa.flying&&flight<100){step(.1);flight+=.1;if(santa.flying){low=Math.min(low,santa.root.position.y);near=Math.min(near,santa.root.position.length())}}
+  assert.ok(flight>20&&flight<35,`${flight}`);assert.ok(low>140,`${low}`);assert.ok(near<360,`${near}`)
+  assert.equal(santa.root.visible,false)
+  step(70);assert.ok(!santa.flying,'he takes his time')
+  let more=0
+  while(!santa.flying&&more<100){step(.1);more+=.1}
+  assert.ok(more<85,`${more}`)
+  santa.stop();assert.equal(santa.root.visible,false)
 })

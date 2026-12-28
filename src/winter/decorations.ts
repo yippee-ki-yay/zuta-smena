@@ -8,7 +8,9 @@ import type {Collider} from '../physics'
 import {lowGraphics} from '../render/low'
 import {Bulbs,LightField} from './lights'
 import {angel,bauble,cool,curtain,flake,gold,greatTree,kiosk,numerals,Spot,star,starArch,warm} from './pieces'
+import {Santa} from './santa'
 import {comingYear,season} from './season'
+import {isInTunnel} from '../spans/profiles'
 
 /** What stands where follows pictures of December 2026, listed in docs/christmas.md.
  * The motifs on the street lamps are this game's own. */
@@ -24,6 +26,7 @@ const pasic={west:345,east:505,north:-245,south:-55}
 interface Post{x:number;z:number;r:number;h:number}
 export class Decorations{
   readonly root=new T.Group()
+  readonly santa:Santa
   private posts:Post[]=[]
   private stalls:Post[]=[]
   private fixed:LightField
@@ -38,11 +41,14 @@ export class Decorations{
     this.fixed=new LightField(shared);this.near=new LightField(shared)
     this.root.name='Christmas decorations';this.root.visible=false
     this.root.add(this.fixed.points,this.near.points)
-    scene.add(this.root)
+    const land=(x:number,z:number)=>city.roads.land.at(x,z)
+    this.santa=new Santa(palette,land,(x,z)=>city.obstacles(x,z,14).reduce((top,w)=>Math.max(top,w.y+w.height),land(x,z)))
+    scene.add(this.root,this.santa.root)
     this.show(season.on)
   }
   show(on:boolean){
     this.root.visible=on
+    if(!on)this.santa.stop()
     if(on&&!this.standing)this.build()
     const {fixed}=this.palette.lamps
     if(on)for(const l of this.lamps){if(!fixed.includes(l))fixed.push(l)}
@@ -149,8 +155,9 @@ export class Decorations{
     this.hanging=b.indices.length?this.mesh(b):undefined
     this.near.show(l)
   }
-  update(_dt:number,at:{x:number;z:number}){
+  update(dt:number,at:{x:number;y:number;z:number;heading:number}){
     if(!season.on)return
+    this.santa.update(dt,at,!isInTunnel(this.city.roads,at))
     // Again after a longer way, and when a tile of the city has come or gone.
     const stamp=[Math.round(at.x/70),Math.round(at.z/70),lowGraphics.on,...this.city.tiles.keys()].join()
     if(stamp!==this.stamp){this.stamp=stamp;this.dress(at.x,at.z)}
