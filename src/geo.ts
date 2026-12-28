@@ -207,6 +207,13 @@ export function flareAt(s:Segment,d:number){
   return f?Math.max(0,f[0]*(1-d/f[2]),f[1]*(1-(s.length-d)/f[2])):0
 }
 
+/** The drive in front of the Skupština, as mapped, runs through its steps and both flagpoles.
+ * Take it round them. Decimetres, like the map. */
+const detours:Record<number,number[]>={
+  590881012:[4139,-1700,4214,-1604,4261,-1552,4393,-1430,4448,-1386,4540,-1322],
+  1010492017:[4540,-1322,4577,-1306,4614,-1300,4618,-1263,4613,-1226,4593,-1160,4562,-1024,4554,-990,4544,-931,4531,-880],
+  1010492018:[4139,-1700,4121,-1729,4107,-1754,3894,-1903,3717,-1999,3602,-2073,3528,-2110]
+}
 export class Roads {
   readonly grid=new Buckets<Segment>(42)
   readonly nodes=new Map<number,RoadNode>()
@@ -232,7 +239,8 @@ export class Roads {
       this.hydro.insert(poly,xmin,zmin,xmax,zmax)
     }
     const [names,raw,flags]=data
-    for(const [id,idx,bits,lanes,width,forward,limit,n,coords,profile,turns] of raw) {
+    for(const [id,idx,bits,lanes,width,forward,limit,n,mapped,profile,turns] of raw) {
+      const coords=detours[id]??mapped
       const road:Road={id,idx,bits:cobbles.has(id)?bits|16:bits,lanes,width:width*.1,forward,limit,name:names[n],turns,one:!!(bits&1),bridge:!!(bits&2),tunnel:!!(bits&4),points:[],segments:[],length:0}
       this.roads.push(road);this.byId.set(id,road)
       let prev:RoadNode|undefined

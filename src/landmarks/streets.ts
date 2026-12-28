@@ -62,7 +62,16 @@ const platoBoxes=[
   ...[-1,1].map(d=>[-175.53+d*3.456,-910.87+d*3.38,-2.33,2.11,1.11,.71]),
   [-153.73,-914.64,2.414,23.96,3.99,.54]
 ]
-export const customBoxes=[...savaHillsBoxes,...oldTownBoxes,...west65Boxes,...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
+/** The front steps of the Skupština, the pedestals of the horses on either side and the two flagpoles.
+ * The outline of the building ends at the wall behind them. Same axes as scripts/landmarks/parliament.mjs. */
+const parliamentTurn=42.76*Math.PI/180
+export const parliamentBoxes=[
+  // The bumper reaches over the lowest step and the wheels stop at it.
+  [0,41.2,14.2,14.8,4],[-7.72,41.45,1.72,15.7,4.5],[7.72,41.45,1.72,15.7,4.5],
+  [-27.42,46.12,1.4,1.4,4],[27.42,46.12,1.4,1.4,4]
+].map(([u,v,w,l,h])=>[467.95+u*Math.cos(parliamentTurn)-v*Math.sin(parliamentTurn),
+  -187.21+u*Math.sin(parliamentTurn)+v*Math.cos(parliamentTurn),parliamentTurn,w,l,h])
+export const customBoxes=[...parliamentBoxes,...savaHillsBoxes,...oldTownBoxes,...west65Boxes,...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
   ...marakanaBoxes,...partizanBoxes,...grobljeBoxes,...tehnickiBoxes,...konakBoxes,...pijaceBoxes,...tasmajdanBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
   ...waterfrontBoxes,...maderaBoxes,...nemanjinaBoxes,...fortBoxes,...hramBoxes,...slavijaSwBoxes,
   ...slavijaNeBoxes,...slavijaNwBoxes,...jgwBoxes,...jgsBoxes,...zemunBoxes
