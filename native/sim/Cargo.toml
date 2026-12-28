@@ -1,0 +1,23 @@
+[package]
+name = "zuta-sim"
+version = "0.1.0"
+edition = "2024"
+license-file = "../../LICENSE.md"
+publish = false
+
+# Its own workspace, so that it builds and tests without the game engine.
+[workspace]
+
+[dependencies]
+# The release that @dimforge/rapier3d-compat 0.19.3 was built from. Later
+# ones changed the solver, and with it every crash.
+rapier3d = "=0.30.1"
+parry3d = "=0.25.3"
+libm = "0.2"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip reads numbers exactly as JavaScript does.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.dev]
+opt-level = 2
