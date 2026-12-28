@@ -1,3 +1,4 @@
+import {snowCover} from '../winter/season'
 import {lowGraphics} from '../render/low'
 import * as T from 'three'
 import {lampHeader} from '../lighting'
@@ -230,8 +231,34 @@ const twigs=`
     if(ink<.2+.75*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
     return vec3(.085,.066,.052);
   }
+  // In winter only pine, spruce and the hedges keep their leaves. On the
+  // others every spray of leaves becomes a spray of bare twigs.
+  bool winterBare(vec2 at,float bark){
+    vec2 cell=vec2(floor(at.x*4.),floor((1.-at.y)*3.));
+    float leaf=cell.x+cell.y*4.;
+    return snowCover>.5&&bark<.5&&leaf!=4.&&leaf!=6.&&leaf!=7.;
+  }
+  vec3 winterSpray(vec2 at){
+    return winterTwig(fract(vec2(at.x*4.,at.y*3.)),floor(at.x*4.)+floor((1.-at.y)*3.)*4.);
+  }
 #endif
 `
+/** The shadow of a tree, which loses its leaves with the tree. */
+function shade(map:T.Texture){
+  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map,alphaTest:.45})
+  m.customProgramCacheKey=()=>'noviGroveShade'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.snowCover=snowCover
+    shader.vertexShader='attribute float kind; varying float groveBark;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ngroveBark=kind==1.?1.:0.;')
+    shader.fragmentShader='#define CITY_SNOW\nvarying float groveBark; uniform float snowCover;\n'+twigs+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        if(winterBare(vMapUv,groveBark)){winterSpray(vMapUv);diffuseColor.a=1.;}
+      `)
+  }
+  return m
+}
 function foliage(mat:Palette){
   const m=new T.MeshStandardMaterial({map:mat.textures['novi-leaves'],roughness:.8,metalness:0,vertexColors:true,alphaTest:.45,side:T.DoubleSide})
   m.name='Trees • leaves and bark'
@@ -267,14 +294,11 @@ function foliage(mat:Palette){
         diffuseColor.a*=mix(smoothstep(.1,.34,abs(dot(plane,normalize(vViewPosition)))),1.,groveBark);
 #ifdef CITY_SNOW
         snowOpen=groveBark>.5?.55:.8;
-        // In winter only pine, spruce and the hedges keep their leaves. On the
-        // others every spray of leaves becomes a spray of bare twigs.
-        vec2 leafCell=vec2(floor(vMapUv.x*4.),floor((1.-vMapUv.y)*3.));
-        float leafId=leafCell.x+leafCell.y*4.;
-        if(snowCover>.5&&groveBark<.5&&leafId!=4.&&leafId!=6.&&leafId!=7.){
-          vec2 at=fract(vec2(vMapUv.x*4.,vMapUv.y*3.));
-          diffuseColor=vec4(winterTwig(at,leafId),1.);
-          snowOpen=.62;
+        if(winterBare(vMapUv,groveBark)){
+          diffuseColor=vec4(winterSpray(vMapUv),1.);
+          // The same dusting all over a crown. The layer for whatever faces the sky would turn its top white.
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.65,.7),.32*snowDrift(vMapUv*90.));
+          snowOpen=0.;
         }
 #endif
       `)
@@ -312,14 +336,14 @@ export class NoviGrove{
   readonly meshes:T.InstancedMesh[][]=[]
   private body=new T.Object3D()
   constructor(mat:Palette){
-    const material=foliage(mat)
+    const material=foliage(mat),dark=shade(mat.textures['novi-leaves'])
     for(let kind=0;kind<names.length;kind++){
       const small=kind===HEDGE||kind===BUSH
       this.meshes.push((small?[900,1500]:kind===GIANT?[1,1,1]:[240,800,2000]).map((room,level)=>{
         const mesh=new T.InstancedMesh(geometry(build(kind,level).finish()),material,room)
         mesh.setColorAt(0,new T.Color(1,1,1))
         mesh.name='Novi '+names[kind]+' / '+level
-        mesh.castShadow=level===0;mesh.receiveShadow=level<2
+        mesh.customDepthMaterial=dark;mesh.castShadow=level===0;mesh.receiveShadow=level<2
         mesh.frustumCulled=false;mesh.count=0
         this.root.add(mesh)
         return mesh

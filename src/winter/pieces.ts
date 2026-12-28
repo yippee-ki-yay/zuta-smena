@@ -173,6 +173,12 @@ export function kiosk(b:Builder,l:Bulbs,s:Spot,yaw:number){
   part(0,.5,0,W,1.2,D,wood);part(0,H-.12,0,W,.3,D,wood);part(0,1.6,-D/2+.05,W,1.1,.1,wood)
   for(const u of [-W/2+.06,W/2-.06])part(u,1.6,0,.12,1.1,D,wood)
   part(0,1.12,D/2+.12,W,.07,.34,dark)
+  // The gaps between the boards, all round below the counter and on three sides above it.
+  for(const v of [.2,.42,.64,.86])part(0,v,0,W+.016,.022,D+.016,dark)
+  for(const v of [1.3,1.52,1.74,1.96]){
+    part(0,v,-D/2,W+.016,.022,.02,dark)
+    for(const u of [-W/2,W/2])part(u,v,0,.016,.022,D,dark)
+  }
   // Lit inside, over the counter.
   l.string(s.at(-W/2+.2,H-.34,D/2-.25),s.at(W/2-.2,H-.34,D/2-.25),0,.3,warm,.13)
   const e=W/2+.24,f=D/2+.32
