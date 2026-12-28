@@ -152,8 +152,6 @@ export class ShiftBook{
     this.save(true)
     return true
   }
-  /** What the driver has read up on. */
-  get subjects(){return this.fitted.flatMap(id=>itemOf(id)?.subject??[])}
   owns(id:string){return this.parts.includes(id)}
   stock(id:string){return this.pantry[id]??0}
   /** What an item costs now. A refill is charged by what is missing from the bottle. */

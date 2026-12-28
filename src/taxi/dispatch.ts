@@ -7,7 +7,6 @@ import {castFor,isEffect,perform,roles,type Act,type CastId} from './cast'
 import {CleanPass} from './clean-pass'
 import {CabTalk,characterOf} from './banter'
 import {ShiftBook} from './ledger'
-import {rapportGain,rapportMost,type Subject} from './knowhow'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
 import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
@@ -228,10 +227,6 @@ export class TaxiShift{
   readonly passes=new CleanPass()
   /** Chance of a big tip, from the parts on the car and what the rider was offered. Asked once for each ride paid. */
   charm=()=>0
-  /** Added to that by what the driver had to say on this ride. */
-  rapport=0
-  /** A subject came up that the driver knows about, or does not. */
-  onSubject:(subject:Subject,known:boolean)=>void=()=>{}
   /** The big tip in the last ride's pay, if the rider left one. */
   bakshish=0
   /** The rider saw the taxi hit someone, and leaves nothing on top of the fare. */
@@ -360,7 +355,6 @@ export class TaxiShift{
     const wrongTurn=this.rides.detours!==this.detours
     this.detours=this.rides.detours
     this.talk.behind(this.book.car)
-    this.talk.knows(this.book.subjects)
     const busy=this.messageFor>0||!!this.voice()?.talking||this.locked||this.collecting
     const act=riding&&!this.walkout?this.act:undefined,had=act?.bonus??0
     const own=act?.update(dt,s,{busy,passed,wrongTurn,hit:metal.length>0,hole:s.impacts.some(i=>i.wheel),
@@ -379,13 +373,7 @@ export class TaxiShift{
       retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.remaining<20
     })
     if(own)this.converse(own.lines,own.urgent)
-    else if(said){
-      this.converse(said.lines,said.urgent)
-      if(said.subject){
-        if(said.known)this.rapport=Math.min(rapportMost,this.rapport+rapportGain)
-        this.onSubject(said.subject,!!said.known)
-      }
-    }
+    else if(said)this.converse(said.lines,said.urgent)
   }
   private enter(stage:Duty){
     // A rider with a story finishes the sentence on the pavement.
@@ -573,7 +561,6 @@ export class TaxiShift{
   private startRide(s:Position,radio:boolean){
     this.passes.reset()
     this.tipless=false
-    this.rapport=0
     this.enter('riding')
     const {drop,via,intro,urgent,duration}=this.fare
     this.budget=this.remaining=duration
