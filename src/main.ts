@@ -80,7 +80,7 @@ async function run(){
   const tip=desktopTip()
   const canvas=$<HTMLCanvasElement>('world')
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
-  setSeason(prefs.christmas);weather.winter=season.on
+  setSeason(prefs.newYear);weather.winter=season.on
   const palette=new Palette(),view=new View(palette,canvas)
   // Update the splash as each real asset arrives. Façade sheets are
   // individually decoded so a slower connection still shows progress.
@@ -229,7 +229,7 @@ async function run(){
     close:()=>change('drive')
   })
   const leaderboard=new Leaderboard(boards,cloud)
-  const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()})
+  const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()},{on:()=>prefs.newYear,pick:on=>edit('newYear',on)})
   if(leaderboard.available)start.board=()=>leaderboard.show()
   const testClock=document.createElement('div')
   testClock.id='testClock';testClock.hidden=true
@@ -271,7 +271,7 @@ async function run(){
     rerender=true
   }
   function celebrate(){
-    setSeason(prefs.christmas)
+    setSeason(prefs.newYear)
     weather.winter=season.on
     if(!season.on)weather.snow=0
     winterRoads()
@@ -290,7 +290,7 @@ async function run(){
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
-      if(key==='christmas'){prefs.christmasPicked=true;celebrate()}
+      if(key==='newYear')celebrate()
       if(key==='quality'){prefs.graphicsPicked=true;view.setQuality(prefs.quality);car.lighten(prefs.quality<0);city.replan()}
       persist(prefs)
     }

@@ -1,6 +1,6 @@
-# Christmas mode
+# New Year mode
 
-Snow, decorations, slippery streets, Santa hats, a dressed-up taxi and a radio station of its own. The switch is **Christmas** in Settings. Until the player uses it, the date decides: on from 1 December to 14 January.
+Snow, decorations, slippery streets, Santa hats, a dressed-up taxi and a radio station of its own. The Santa hat on the start screen turns it on and off. It is never on by itself.
 
 ## What Belgrade looks like, winter 2026/27
 
@@ -32,10 +32,10 @@ Sources:
 
 ## How it works
 
-- `src/winter/season.ts` holds the switch, the dates and the uniform for the snow cover.
+- `src/winter/season.ts` holds the switch and the uniform for the snow cover.
 - `src/render/snow.ts` adds snow to every opaque standard material, by the slope of the surface. Roads keep dark wheel tracks. The taxi, glass, people and rivers stay clear.
 - `src/winter/snowfall.ts` draws all the flakes in one call. The showers of the forecast become heavier snow.
-- `src/winter/decorations.ts` places the pieces. Everything that glows is one of two point clouds, without real lights. Four entries in the street-lamp atlas light the ground.
+- `src/winter/decorations.ts` places the pieces. Everything that glows is one of two point clouds, without real lights. They show in the reflections on the taxi, which are drawn with a flipped camera, so their size uses the absolute vertical scale. Four entries in the street-lamp atlas light the ground.
 - The big pieces are solid, and pedestrians walk around them.
 - A snowy street has 34 percent less grip and open ground 46 percent less. Tunnels stay dry. Riders are 18 percent more patient.
 - The melodies of **Božić** on the radio are older than any copyright. See `scripts/radio/winter.py`.

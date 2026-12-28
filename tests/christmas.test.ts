@@ -1,26 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
+import * as T from 'three'
 import {Weather} from '../src/weather'
 import {look} from '../src/people/ensemble'
 import {Fabric} from '../src/people/model'
-import {comingYear,festive,preferred,season,setSeason,snowCover} from '../src/winter/season'
+import {comingYear,season,setSeason,snowCover} from '../src/winter/season'
 import {Snowfall} from '../src/winter/snowfall'
 import {roads} from './roads'
 
-test('the season runs from the first of December to the Orthodox New Year',()=>{
-  const on=(m:number,d:number)=>festive(new Date(2026,m,d,12))
-  assert.deepEqual([on(10,30),on(11,1),on(11,31),on(0,1),on(0,14),on(0,15),on(6,1)],[false,true,true,true,true,false,false])
+test('New Year mode is off until the player picks it, whatever the date',()=>{
+  assert.equal(season.on,false)
+  const menu=readFileSync('src/menu.ts','utf8')
+  assert.match(menu,/defaults:Preferences=\{.*newYear:false\}/)
+  assert.doesNotMatch(readFileSync('src/winter/season.ts','utf8'),/getDate/)
   assert.equal(comingYear(new Date(2026,11,5)),2027)
   assert.equal(comingYear(new Date(2027,0,9)),2027)
 })
 
-test('the calendar decides until the player does',()=>{
-  const december=new Date(2026,11,20),july=new Date(2026,6,1)
-  assert.deepEqual(preferred({},december),{christmasPicked:false,christmas:true})
-  assert.equal(preferred({christmas:true},july).christmas,false,'a value nobody chose follows the date')
-  for(const christmas of [true,false])for(const date of [december,july])
-    assert.deepEqual(preferred({christmas,christmasPicked:true},date),{christmasPicked:true,christmas})
+test('lamps and flakes keep their size in the reflection around the taxi',()=>{
+  // A cube camera draws upside down, so its vertical scale is negative. Without
+  // abs() the lamps came out thousands of times too bright in the paint and trim.
+  const eye=new T.CubeCamera(.18,244,new T.WebGLCubeRenderTarget(8))
+  assert.ok((eye.children[0] as T.PerspectiveCamera).projectionMatrix.elements[5]<0)
+  for(const f of ['lights','snowfall']){
+    const src=readFileSync('src/winter/'+f+'.ts','utf8')
+    assert.ok(src.includes('abs(projectionMatrix[1][1])'),f)
+    assert.equal(src.split('projectionMatrix[1][1]').length,src.split('abs(projectionMatrix[1][1])').length,f)
+  }
 })
 
 test('winter turns every shower into snow and leaves the other seasons alone',()=>{

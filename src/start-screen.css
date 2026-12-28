@@ -67,3 +67,16 @@
   .start-choice small{font-size:11px}
   .start-choice kbd{display:none}
 }
+.start-problem{grid-column:1/-1}
+/* New Year mode. The hat hangs beside the name, faded until it is put on. */
+.start-hat{display:inline-grid;place-items:center;width:58px;height:48px;margin:-14px 0 -10px 8px;padding:0;border:0;border-radius:6px;background:none;vertical-align:middle;cursor:pointer}
+.start-hat svg{transform:rotate(-7deg);transition:transform .16s}
+.start-hat:hover svg{transform:rotate(3deg) scale(1.08)}
+.start-hat .cloth{fill:#80373a}
+.start-hat .fur{fill:#b5b1a6}
+.start-hat .fold{fill:none;stroke:#0005;stroke-width:1.6;stroke-linecap:round}
+.start-hat:hover .cloth{fill:#ab2f35}
+.start-hat[aria-pressed=true] .cloth{fill:#d8232c}
+.start-hat[aria-pressed=true] .fur{fill:#fffaf0}
+.start-hat[aria-pressed=true] svg{filter:drop-shadow(0 0 6px #ff4a3a99)}
+@media(prefers-reduced-motion:reduce){.start-hat svg{transition:none}}

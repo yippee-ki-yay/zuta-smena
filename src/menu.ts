@@ -5,7 +5,6 @@ import type {Transmission} from './physics'
 import type {Action} from './input'
 import './panels.css'
 import {handheld} from './device'
-import {preferred} from './winter/season'
 
 export interface Preferences {
   transmission:Transmission
@@ -18,9 +17,8 @@ export interface Preferences {
   hints:boolean
   muted:boolean
   voices:boolean
-  /** Snow, lights and holiday radio. By itself on in December and until 14 January. */
-  christmas:boolean
-  christmasPicked:boolean
+  /** Snow, lights and holiday radio. On only when the player clicks the Santa hat on the start screen. */
+  newYear:boolean
 }
 export const modes:Transmission[]=['auto','manual','clutch']
 export const modeNames=['Automatic','Manual','Manual + clutch']
@@ -41,13 +39,12 @@ const touchHelp='Hold the arrows on the left to steer and the pedals on the righ
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
-export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,lowAsked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false,christmas:false,christmasPicked:false}
+export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,lowAsked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false,newYear:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
     const clean={...defaults}
-    Object.assign(clean,preferred(v))
-    for(const k of ['muted','hints','voices','motionBlur'] as const)if(typeof v[k]==='boolean')clean[k]=v[k]
+    for(const k of ['muted','hints','voices','motionBlur','newYear'] as const)if(typeof v[k]==='boolean')clean[k]=v[k]
     // Saves from before automatic became the default hold 'manual' whether or
     // not anyone picked it. Those start in automatic once.
     if(modes.includes(v.transmission)&&(v.gearbox||v.transmission!=='manual'))clean.transmission=v.transmission
@@ -56,7 +53,7 @@ export function settings():Preferences{
     clean.graphicsPicked=v.graphicsPicked===true||clean.quality!==defaults.quality
     clean.lowAsked=v.lowAsked===true
     return clean
-  }catch{return {...defaults,...preferred()}}
+  }catch{return {...defaults}}
 }
 export function persist(v:Preferences){try{localStorage.setItem('bg45.settings',JSON.stringify({...v,gearbox:true}))}catch{}}
 export class Menu {
@@ -81,7 +78,7 @@ export class Menu {
         <div class="setting"><span>Camera</span>${choices('viewChoices',cameras)}</div>
         <div class="setting"><span>Time of day</span>${choices('timeChoices',times)}</div>
         <div class="setting"><span>Graphics</span>${choices('qualityChoices',profiles)}</div>
-        <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}${check('christmas','tree','Christmas')}</div>
+        <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}</div>
       </div>
       <div class="tab-page" hidden>
         <p>Accept on the VOZI phone. Stop in yellow for pickup and green for drop-off. Honk to ask for space. ${handheld?'Tap the headlight button':'Tap F'} for a double flash or hold to repeat. Drivers make room when the road is clear. Open the map to find repairs between fares, and Žika’s shop to refill nitro.</p>
@@ -94,7 +91,7 @@ export class Menu {
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
           <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
-          <p>Christmas mode brings snow. It comes on by itself in December and until 14 January, and you can switch it in Settings. Ploughed lanes grip better than the edges, and tunnels stay dry. Riders allow a little more time.</p>
+          <p>Click the Santa hat on the start screen for snow, city lights and holiday radio. Click it again to go back. Ploughed lanes grip better than the edges, and tunnels stay dry. Riders allow a little more time.</p>
         </details>
         <details><summary>Radio</summary><p>The radio is on when your shift starts, tuned to Turbo. Press V to open it. Pick Narodna, Turbo, Rap or Tape and use the arrows or the bracket keys to change songs. K switches the radio on or off without opening it. In the cab, click the left knob for power, the right knob to tune or the display for stations, and scroll a knob to adjust it. Your own files${import.meta.env.MODE==='patch'?' are':' and live FM, which connects to the broadcaster over the internet, are'} at the bottom of the radio.</p></details>
         <details><summary>Touch &amp; gamepad</summary>
@@ -134,7 +131,7 @@ export class Menu {
     for(const [id,f] of [['timeChoices','time'],['viewChoices','camera'],['qualityChoices','quality']] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit(f,f==='quality'?i-1:i);this.sync()}))
     }
-    for(const [id,k] of [['motionBlur','motionBlur'],['muteAudio','muted'],['voices','voices'],['toggleTips','hints'],['christmas','christmas']] as const){
+    for(const [id,k] of [['motionBlur','motionBlur'],['muteAudio','muted'],['voices','voices'],['toggleTips','hints']] as const){
       const el=$<HTMLInputElement>(id)
       el.addEventListener('change',()=>{edit(k,k==='muted'?!el.checked:el.checked);this.sync()})
     }
@@ -168,7 +165,6 @@ export class Menu {
     $<HTMLInputElement>('muteAudio').checked=!this.prefs.muted
     $<HTMLInputElement>('voices').checked=this.prefs.voices
     $<HTMLInputElement>('toggleTips').checked=this.prefs.hints
-    $<HTMLInputElement>('christmas').checked=this.prefs.christmas
   }
   visible(on:boolean){
     this.root.hidden=!on

@@ -38,7 +38,8 @@ export class LightField{
           float d=max(.3,-p.z);
           p.xyz*=1.-min(.4,.12/d);
           gl_Position=projectionMatrix*p;
-          float size=look.x*3.4*pixels*projectionMatrix[1][1]*.5/d;
+          // The faces of the street probe are drawn upside down, with a negative scale.
+          float size=look.x*3.4*pixels*abs(projectionMatrix[1][1])*.5/d;
           float shown=clamp(size,2.,64.);
           gl_PointSize=shown;
           fine=smoothstep(3.,9.,shown);
@@ -58,8 +59,6 @@ export class LightField{
     this.points.onBeforeRender=r=>{pixels.value=r.getRenderTarget()?.height??r.domElement.height}
     this.points.frustumCulled=false;this.points.renderOrder=5;this.points.visible=false
     this.points.name='Christmas lights'
-    // In the small reflection around the taxi every lamp would be as big as a window.
-    this.points.userData.omitFromProbe=true
   }
   show(b:Bulbs){
     const g=new T.BufferGeometry()

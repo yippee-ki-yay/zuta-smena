@@ -24,7 +24,7 @@ export class Snowfall{
           alpha=smoothstep(birth*.9,birth*.9+.1,amount)*(1.-smoothstep(11.,15.9,d))*smoothstep(1.3,2.8,d);
           vec4 eye=viewMatrix*vec4(v+cameraPosition,1.);
           gl_Position=projectionMatrix*eye;
-          float size=(.03+.04*b)*projectionMatrix[1][1]*pixels*.5/max(.4,-eye.z);
+          float size=(.03+.04*b)*abs(projectionMatrix[1][1])*pixels*.5/max(.4,-eye.z);
           // A flake smaller than a pixel dims instead of shrinking away.
           alpha*=min(1.,size/1.6);
           gl_PointSize=alpha>.004?clamp(size,1.6,26.):0.;
@@ -38,6 +38,8 @@ export class Snowfall{
     })
     this.points=new T.Points(g,mat)
     this.points.name='Snowfall'
+    // Flakes beside the taxi would be specks of light in its paint.
+    this.points.userData.omitFromProbe=true
     this.points.frustumCulled=false;this.points.visible=false;this.points.renderOrder=8
     this.points.onBeforeRender=r=>{this.uniforms.pixels.value=r.getRenderTarget()?.height??r.domElement.height}
   }
