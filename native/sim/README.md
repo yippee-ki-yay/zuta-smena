@@ -1,6 +1,6 @@
 # zuta-sim
 
-The driving half of Žuta Smena in Rust: the streets, the ground, the car and what it sounds like. A library without graphics, ported line by line from the TypeScript in `../../src`, which stays the original.
+What moves in Žuta Smena, in Rust: the streets, the ground, the taxi and what it sounds like, traffic and people. A library without graphics, ported line by line from the TypeScript in `../../src`, which stays the original.
 
 World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 
@@ -9,8 +9,10 @@ World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 - `roads`: the road graph with its lanes, kerbs, bridges, tunnels, railway and motorway cuts; the terrain; what lies under a point; potholes; tram rails as something a wheel can catch.
 - `car`: the car at 120 steps a second, with engine, gearbox, clutch, tyres, suspension, crashes (Rapier) and tuning parts, and the outlines of the eight cars.
 - `sound`: engine, road, tyres, brakes, suspension, crashes, city hum, rain and wipers, mixed to 48 kHz stereo.
+- `traffic`: other cars, buses, bicycles and scooters with their lanes, tempers, right of way, crashes and parking. The caller supplies the city through the trait `Town`.
+- `people`: walkers with their routes, crossings, gestures and leaps, and the couriers' riders. `look` dresses them, `tumble` throws those who are hit.
 
-Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, `navigation.ts`, traffic, weather, taxi work; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
+Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, trams in traffic, visits to shops, spilled takeaways, the holes between the decks by Ada (`spans/pockets.ts`), `navigation.ts`, weather and New Year, taxi work; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
 
 ## Use
 
@@ -57,6 +59,10 @@ The tests repeat what the TypeScript did and compare. Its answers are in `golden
 - `ground`: thousands of questions to the real map.
 - `sound`: how loud and how high everything is, over five drives.
 - `drive`: four drives through the real streets, over Brankov most and through Terazijski tunel among them.
+- `course`: hundreds of cars on their way through the lanes, alone.
+- `traffic`: whole streets of traffic, with a taxi that behaves and one that does not.
+- `people`: crowds, a taxi on the pavement among them.
+- `look`: faces and clothes.
 
 After a change in `src/`, the map or the rails, make them again from the root of the repository. The tests then show what the port still has to follow:
 
@@ -65,6 +71,10 @@ node --import tsx native/sim/golden/car.mts
 node --import tsx native/sim/golden/ground.mts
 node --import tsx native/sim/golden/drive.mts
 node --import tsx native/sim/golden/sound.mts
+node --import tsx native/sim/golden/course.mts
+node --import tsx native/sim/golden/traffic.mts
+node --import tsx native/sim/golden/people.mts
+node --import tsx native/sim/golden/look.mts
 ```
 
 `data/` holds copies of tables from `src/`. A test fails when they are out of date. `src/cars/anchors.json` is read from its place when building.
@@ -72,6 +82,7 @@ node --import tsx native/sim/golden/sound.mts
 ## Known differences
 
 - Not every number is the same to the last bit. Over the four drives the car stays within 1e-12 in every value; the ground is only compared to 0.01 mm, and the car on made-up ground to nine digits, since those golden files are rounded. The likely cause is that sine, cosine and the like are not the same code in V8 and in Rust.
+- For the same reason traffic parts from the web game's after 40 seconds or more. With one sine for both, every recorded scene agrees to the last bit.
 - Rapier must stay at 0.30.1, the release inside the JavaScript package. Others solve crashes differently.
 - A pothole counts as the one struck before, and a wall as the one touched before, when their values are equal. The original compares objects.
 - Tram rails with fewer heights than points are an error when loading. The original gets NaN.

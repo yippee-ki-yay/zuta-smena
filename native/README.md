@@ -5,7 +5,9 @@ same Rapier physics as the web version. No browser inside.
 
 An early build. You can drive the Yugo through the middle of Belgrade by day,
 evening, dusk and night, wet or dry, with the web game's engine, tyre, road and
-rain sounds. There is no traffic, no people and no fares yet.
+rain sounds. Cars, buses, couriers and people move as they do there and mind the
+lights, the zebras and the taxi. They are silent, and there are no trams, no horn
+and no fares yet.
 
 ## Run it
 
@@ -16,6 +18,9 @@ Needs Rust (`rustup`, stable) and Node with the web game's packages installed.
 node --import tsx native/tools/bake.mts
 node --import tsx native/tools/bake-art.mts
 sh native/tools/bake-sound.sh
+node --import tsx native/tools/bake-walks.mts   # footways, after bake.mts
+node --import tsx native/tools/bake-fleet.mts   # cars
+node --import tsx native/tools/bake-crowd.mts   # people
 # Then, in native/
 cargo run --release
 ```
@@ -43,10 +48,12 @@ A gamepad works too: triggers for the pedals, left stick to steer.
 
 - `tools/` runs the web game's generators under Node and writes meshes, textures
   and walls to `baked/`.
-- `sim/` is the driving and its sound, without graphics: roads, ground heights,
-  potholes, the car and the mixer, ported line by line from the web game. Its tests
+- `sim/` is what moves and its sound, without graphics: roads, ground heights,
+  potholes, the taxi, traffic, people and the mixer, ported line by line from the web game. Its tests
   compare it with recordings of the TypeScript game: `cargo test --release` there.
-- `src/` loads the city, lights it and moves the camera.
+- `src/` loads the city, lights it and moves the camera. `street.rs` hands the
+  taxi, the traffic and the people to each other every frame, `fleet.rs` draws up
+  to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings
@@ -58,15 +65,21 @@ cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1
 `--at x,z,degrees` sets the place, `--back 0` sits in the cabin, `--gas 4` drives
 off for four seconds first, `--orbit` turns the camera round the car, `--window 1`
 uses a real window, `--frames` sets the length of the run and `--without
-ssr,ssao,contact,sky,bloom` leaves out effects. The log gives milliseconds a
+ssr,ssao,contact,sky,bloom,cars,people` leaves out effects, traffic or people. The log gives milliseconds a
 frame. `--scale 0.5` to `1` sets how finely the street is drawn in the window.
+
+For close looks, `ZS_EYE=x,y,z,x,y,z` holds the camera at one point, facing another.
+`ZS_FLEET=row` lines up every vehicle and `ZS_CROWD=row` a dozen people instead of
+the moving ones. `RUST_LOG=zuta_smena_native=debug` lists whom the taxi hits.
 
 `--shot x --probe all` times what each part of the picture costs, by switching
 one off at a time. Give parts by name to time only those, see `src/probe.rs`.
 
 `tools/cost.py --size 1920,1200 --time night --rain 1` gives the true cost of a
 frame from macOS's own totals, and the memory. On a MacBook Air with an M5 that
-is 12 ms by day, 16 at dusk or at night in the rain, and 2.5 GB.
+is about 12 ms by day, 16 to 18 at dusk or at night in the rain, and 2.5 GB. Cars
+and people are about 1 ms of it. Measure on a cool, idle Mac: a warm or busy one
+takes a third longer.
 
 Materials cost more than triangles: pieces that share one are drawn together.
 Never hide a headlight, only dim it: hiding a light that casts shadows hangs the

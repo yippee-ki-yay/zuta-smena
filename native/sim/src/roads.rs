@@ -27,6 +27,7 @@ pub use heights::{Heights, LevelData};
 pub use potholes::{Hole, Potholes};
 pub use trams::TramRails;
 
+use crate::car::math;
 use crate::{Ground, GroundHit, Surface};
 use buckets::FastMap;
 use js::{clamp, clamp01, mix, sq};
@@ -91,8 +92,8 @@ pub struct Placed { pub x: f64, pub y: f64, pub z: f64, pub heading: f64, pub ro
 pub struct Travel { pub seg: SegId, pub rev: bool }
 
 pub fn keyed(x: f64, z: f64) -> i64 { js::round(x * 10.) as i64 * 1048576 + js::round(z * 10.) as i64 }
-pub fn delta(a: f64, b: f64) -> f64 { (b - a).sin().atan2((b - a).cos()) }
-pub fn heading(a: XZ, b: XZ) -> f64 { (b.x - a.x).atan2(a.z - b.z) }
+pub fn delta(a: f64, b: f64) -> f64 { math::atan2(math::sin(b - a), math::cos(b - a)) }
+pub fn heading(a: XZ, b: XZ) -> f64 { math::atan2(b.x - a.x, a.z - b.z) }
 pub fn lane_offset(road: &Road, rev: bool, lane: f64) -> f64 {
     if road.lanes == 1 { return if road.one { 0. } else { (road.width * 0.5 - 1.24).max(0.) } }
     let w = road.width / road.lanes as f64;
@@ -122,6 +123,13 @@ pub fn in_ring(x: f64, z: f64, ring: &[f64]) -> bool {
 /// Polygons of rings, outer one first, as x and z in turn.
 #[derive(Deserialize, Default)]
 pub struct Outline { pub water: Vec<Vec<Vec<f64>>>, pub green: Vec<Vec<Vec<f64>>> }
+/// The drive in front of the Skupština, as mapped, runs through its steps and
+/// both flagpoles. This takes it round them. Decimetres, like the map.
+const DETOURS: [(i64, &[i32]); 3] = [
+    (590881012, &[4139, -1700, 4214, -1604, 4261, -1552, 4393, -1430, 4448, -1386, 4540, -1322]),
+    (1010492017, &[4540, -1322, 4577, -1306, 4614, -1300, 4618, -1263, 4613, -1226, 4593, -1160, 4562, -1024, 4554, -990, 4544, -931, 4531, -880]),
+    (1010492018, &[4139, -1700, 4121, -1729, 4107, -1754, 3894, -1903, 3717, -1999, 3602, -2073, 3528, -2110]),
+];
 /// Way id, class, flags, lanes, width, forward lanes, speed, name, points, heights and turn lanes.
 type RawRoad = (i64, i64, i64, i64, f64, i64, f64, usize, Vec<i64>, Option<Vec<f64>>, String);
 pub type RoadData = (Vec<String>, Vec<RawRoad>, Vec<(i64, i64, i64, i64)>);
@@ -220,7 +228,8 @@ impl Roads {
             land, water, green, hydro, roads: Vec::with_capacity(raw.len()), segs: vec![], nodes: vec![], grid: Buckets::new(42.),
             by_key: FastMap::default(), by_id: FastMap::default(), controls: vec![], cover: None, rail_at: None, potholes: None, wet: 0.,
         };
-        for (id, idx, bits, lanes, width, forward, limit, n, coords, profile, turns) in raw {
+        for (id, idx, bits, lanes, width, forward, limit, n, mapped, profile, turns) in raw {
+            let coords = DETOURS.iter().find(|d| d.0 == id).map_or(mapped, |d| d.1.iter().map(|&v| v.into()).collect());
             let r = g.roads.len();
             let name = names.get(n).cloned().ok_or_else(|| invalid(format!("way {id} has no name {n}")))?;
             if profile.as_ref().is_some_and(|p| p.len() < coords.len() / 2) { return Err(invalid(format!("way {id} has a short profile"))) }
@@ -250,7 +259,7 @@ impl Roads {
                     let y = |j: usize| profile.as_ref().map_or(0., |p| p[j] * 0.01);
                     g.segs.push(Segment {
                         road: r, i: j as f64 - 1., a: prev, b: node, ax: p.x, az: p.z, bx: g.nodes[node].x, bz: g.nodes[node].z,
-                        along: road.length, dx: dx / length, dz: dz / length, length, angle: dx.atan2(-dz), ya: y(j - 1), yb: y(j),
+                        along: road.length, dx: dx / length, dz: dz / length, length, angle: math::atan2(dx, -dz), ya: y(j - 1), yb: y(j),
                         elevated: profile.is_some(), cut: false, bank: false, flare: None, shore_a: None, shore_b: None, walk: None,
                     });
                     g.nodes[prev].links.push(s);
@@ -315,7 +324,7 @@ impl Roads {
             let p = on_seg(s, t, 0.);
             let h = if s.elevated { mix(s.ya, s.yb, t) } else { self.land.at(p.x, p.z) };
             let score = (d2.sqrt() - road.width * 0.42).max(0.) + 0.08 * d2.sqrt() + y.map_or(0., |y| (h - y).abs() * 2.)
-                + aim.map_or(0., |aim| 2. * (1. - if road.one { (aim - s.angle).cos() } else { (aim - s.angle).cos().abs() }))
+                + aim.map_or(0., |aim| 2. * (1. - if road.one { math::cos(aim - s.angle) } else { math::cos(aim - s.angle).abs() }))
                 + if road.idx == 0 { 0.6 } else { 0. };
             if score >= best { return }
             best = score;
@@ -328,7 +337,7 @@ impl Roads {
     pub fn place(&self, x: f64, z: f64, dir: Option<f64>, allow_small: bool, y: Option<f64>) -> Option<Placed> {
         let hit = self.snap(x, z, 130., y, !allow_small, dir).or_else(|| self.snap(x, z, 300., y, false, dir))?;
         let (s, road) = (&self.segs[hit.seg], self.road(hit.seg));
-        let rev = !road.one && dir.is_some_and(|dir| (s.angle - dir).cos() < 0.);
+        let rev = !road.one && dir.is_some_and(|dir| math::cos(s.angle - dir) < 0.);
         let t = clamp(hit.t, 0.025, 0.975);
         let p = on_seg(s, t, (if rev { -1. } else { 1. }) * lane_offset(road, rev, 0.));
         Some(Placed {

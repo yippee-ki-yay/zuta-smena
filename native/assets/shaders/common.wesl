@@ -15,6 +15,8 @@ struct Settings {
     glow: f32,
     /// 1 on tiles with building plots by the rivers.
     bare: f32,
+    /// Seconds by which the traffic lights are ahead of the engine's time.
+    clock: f32,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;

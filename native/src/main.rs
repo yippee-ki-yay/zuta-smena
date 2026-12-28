@@ -1,7 +1,9 @@
 //! Žuta Smena for the Mac.
 mod car;
 mod city;
+mod crowd;
 mod drive;
+mod fleet;
 mod hud;
 mod material;
 mod mirror;
@@ -11,6 +13,7 @@ mod screen;
 mod shot;
 mod sky;
 mod sound;
+mod street;
 
 use bevy::{
     pbr::DefaultOpaqueRendererMethod, prelude::*, window::PresentMode,
@@ -113,10 +116,10 @@ fn main() {
     }
     let mut mood = sky::Mood::named(&args.time);
     mood.rain = args.rain;
+    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin));
     app.insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
-        .insert_resource(args)
         .init_resource::<city::Lights>()
         .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin))
         .add_systems(Startup, (clusters, city::load, drive::load, sky::setup, start, hud::setup).chain())

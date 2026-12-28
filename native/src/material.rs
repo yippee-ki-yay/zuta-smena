@@ -46,6 +46,8 @@ pub struct Settings {
     pub night: f32,
     pub glow: f32,
     pub bare: f32,
+    /// Seconds by which the traffic lights are ahead of the engine's time.
+    pub clock: f32,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]

@@ -1,0 +1,476 @@
+//! People on the pavements and couriers in the saddle, up to 176 of them. The
+//! processor bends 13 joints for each, the shader fits one mesh to every body.
+//! From src/people/{ensemble,delivery-gear}.ts.
+//!
+//! Fill `Crowd` in `CrowdSet::Fill`, every frame, in the order they matter.
+mod parade;
+mod pose;
+
+use crate::{city::{Weight, baked}, drive, sky::{Eye, Sun}};
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::{primitives::Aabb, visibility::{NoAutoAabb, NoFrustumCulling, RenderLayers}},
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    light::{NotShadowCaster, NotShadowReceiver},
+    material::OpaqueRendererMethod,
+    math::{Affine3A, Vec3A},
+    mesh::{Indices, MeshTag, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues, VertexFormat},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
+    prelude::*,
+    render::{
+        render_resource::{
+            AsBindGroup, Extent3d, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+        },
+        storage::ShaderBuffer,
+    },
+    shader::ShaderRef,
+};
+use pose::{BONES, Pose, euler, holding, pose, smooth};
+use serde::Deserialize;
+use std::collections::VecDeque;
+use zuta_sim::{figure::Figure, look::{FABRICS, Fabric}};
+
+/// Everyone in the streets. Whoever simulates them writes this each frame.
+#[derive(Resource, Default)]
+pub struct Crowd {
+    pub figures: Vec<Figure>,
+    /// Seconds, for breath and talking hands.
+    pub clock: f64,
+    /// 0 dry clothes, 1 soaked.
+    pub wet: f64,
+}
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CrowdSet { Fill, Draw }
+
+const CAPACITY: usize = 176;
+/// Metres to the simpler models, and to where nobody is drawn.
+const NEAR: f32 = 14.;
+const FAR: f32 = 43.;
+const REACH: f32 = 210.;
+// The buffer of assets/shaders/crowd_data.wesl, in entries of four numbers.
+const PEOPLE: usize = 48;
+const JOINTS: usize = BONES * 3;
+const ROW: usize = 128;
+const PATCHES: usize = PEOPLE + ROW * CAPACITY;
+const _: () = assert!(JOINTS * 2 + FABRICS == ROW);
+/// Shadow maps draw stand-ins on this layer, the next simpler model. The
+/// lights look at it, the camera does not.
+const STAND_INS: usize = 1;
+
+const WAY: MeshVertexAttribute = MeshVertexAttribute::new("CrowdNormal", 0x5a53_0001, VertexFormat::Snorm8x4);
+const RIG: MeshVertexAttribute = MeshVertexAttribute::new("CrowdRig", 0x5a53_0002, VertexFormat::Uint8x4);
+const SWELL: MeshVertexAttribute = MeshVertexAttribute::new("CrowdSwell", 0x5a53_0003, VertexFormat::Snorm8x4);
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct People {
+    #[storage(0, read_only)]
+    crowd: Handle<ShaderBuffer>,
+    #[texture(1, dimension = "2d_array")]
+    #[sampler(2)]
+    cloths: Handle<Image>,
+}
+impl Material for People {
+    fn prepass_vertex_shader() -> ShaderRef { "shaders/crowd.wesl".into() }
+    fn deferred_vertex_shader() -> ShaderRef { "shaders/crowd.wesl".into() }
+    fn deferred_fragment_shader() -> ShaderRef { "shaders/crowd.wesl".into() }
+    fn opaque_render_method(&self) -> OpaqueRendererMethod { OpaqueRendererMethod::Deferred }
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // The engine also prepares a forward pipeline, which nobody draws with.
+        if descriptor.vertex.shader_defs.contains(&"PREPASS_PIPELINE".into()) {
+            descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+                Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+                WAY.at_shader_location(1),
+                RIG.at_shader_location(2),
+                SWELL.at_shader_location(3),
+            ])?];
+            descriptor.primitive.cull_mode = Some(Face::Back);
+        }
+        Ok(())
+    }
+}
+
+/// The dark patches under feet, which no lamp here would cast.
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+struct Patches {
+    #[storage(0, read_only)]
+    crowd: Handle<ShaderBuffer>,
+}
+impl Material for Patches {
+    fn vertex_shader() -> ShaderRef { "shaders/crowd_patch.wesl".into() }
+    fn fragment_shader() -> ShaderRef { "shaders/crowd_patch.wesl".into() }
+    fn alpha_mode(&self) -> AlphaMode { AlphaMode::Blend }
+    fn enable_prepass() -> bool { false }
+    fn enable_shadows() -> bool { false }
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            // Depth grows toward the eye: over the paving, under the shoe.
+            depth.bias.constant = 4;
+            depth.bias.slope_scale = 1.;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct File { people: Vec<Body>, finishes: Vec<[f32; 4]>, gear: Vec<Body> }
+#[derive(Deserialize)]
+struct Body { vertices: usize, indices: usize, at: usize }
+
+/// The place someone keeps for as long as they are in the picture.
+struct Seat { slot: usize, frame: u64, bones: [[f32; 4]; JOINTS] }
+type Shape = (Handle<Mesh>, usize);
+#[derive(Resource)]
+struct Stage {
+    buffer: Handle<ShaderBuffer>,
+    finishes: Vec<[f32; 4]>,
+    /// By sex, then distance.
+    shapes: Vec<Shape>,
+    bodies: Vec<Entity>,
+    stand_ins: Vec<Entity>,
+    seats: HashMap<u64, Seat>,
+    /// The place that has been empty for longest comes first. One given away in
+    /// the frame it was left would smear from the old body to the new.
+    free: VecDeque<usize>,
+    /// Near pack and helmet by brand, the same far off, cranks, pedals.
+    gear: Vec<Shape>,
+    print: Handle<StandardMaterial>,
+    worn: HashMap<(u64, u8), (Entity, u64)>,
+    frame: u64,
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<Crowd>()
+        .add_plugins((MaterialPlugin::<People>::default(), MaterialPlugin::<Patches>::default()))
+        .configure_sets(Update, (CrowdSet::Fill, CrowdSet::Draw).chain().after(drive::drive))
+        .add_systems(Startup, setup)
+        .add_systems(Update, (reach_stand_ins, draw.after(drive::watch)).chain().in_set(CrowdSet::Draw));
+    parade::plugin(app);
+}
+
+/// A picture with its mips, as `bake-crowd.mts` writes it.
+fn picture(name: &str, dimension: ImageAddressMode, anisotropy: u16) -> Image {
+    let bytes = std::fs::read(baked().join("crowd").join(name)).unwrap_or_else(|e| panic!("{name}: {e}. Run native/tools/bake-crowd.mts"));
+    let n: Vec<u32> = bytes[..24].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+    let mut image = Image::new_uninit(
+        Extent3d { width: n[1], height: n[2], depth_or_array_layers: n[3] },
+        TextureDimension::D2,
+        if n[5] == 1 { TextureFormat::Rgba8UnormSrgb } else { TextureFormat::Rgba8Unorm },
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_descriptor.mip_level_count = n[4];
+    image.data = Some(bytes[24..].to_vec());
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: dimension,
+        address_mode_v: dimension,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: anisotropy,
+        ..default()
+    });
+    image
+}
+
+fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut people: ResMut<Assets<People>>,
+    mut patches: ResMut<Assets<Patches>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
+) {
+    let bytes = std::fs::read(baked().join("crowd/people.zsp")).expect("Run native/tools/bake-crowd.mts first");
+    let n = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+    let file: File = serde_json::from_slice(&bytes[8..8 + n]).unwrap();
+    let data = &bytes[8 + n..];
+    let float = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
+    let empty = || Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let index = |b: &Body, stride: usize| {
+        let from = b.at + b.vertices * stride;
+        Indices::U32(data[from..from + b.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect())
+    };
+    let shapes = file.people.iter().map(|b| {
+        let corners = || data[b.at..b.at + b.vertices * 24].chunks_exact(24);
+        let signed = |o: usize| VertexAttributeValues::Snorm8x4(corners().map(|v| [0, 1, 2, 3].map(|k| v[o + k] as i8)).collect());
+        let mesh = empty()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners().map(|v| [0, 4, 8].map(|o| float(&v[o..o + 4]))).collect::<Vec<_>>())
+            .with_inserted_attribute(WAY, signed(12))
+            .with_inserted_attribute(RIG, VertexAttributeValues::Uint8x4(corners().map(|v| [0, 1, 2, 3].map(|k| v[16 + k])).collect()))
+            .with_inserted_attribute(SWELL, signed(20))
+            .with_inserted_indices(index(b, 24));
+        (meshes.add(mesh), b.indices / 3)
+    }).collect::<Vec<_>>();
+    let gear = file.gear.iter().map(|b| {
+        let floats: Vec<f32> = data[b.at..b.at + b.vertices * 48].chunks_exact(4).map(float).collect();
+        let v = || floats.chunks_exact(12);
+        let mesh = empty()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, v().map(|f| [f[0], f[1], f[2]]).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, v().map(|f| [f[3], f[4], f[5]]).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, v().map(|f| [f[6], f[7], f[8], f[9]]).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, v().map(|f| [f[10], f[11]]).collect::<Vec<_>>())
+            .with_inserted_indices(index(b, 48));
+        (meshes.add(mesh), b.indices / 3)
+    }).collect();
+
+    let buffer = buffers.add(ShaderBuffer::new(vec![[0f32; 4]; PATCHES + CAPACITY * 9], RenderAssetUsages::RENDER_WORLD));
+    let look = people.add(People { crowd: buffer.clone(), cloths: images.add(picture("cloth.zst1", ImageAddressMode::Repeat, 1)) });
+    let mut pool = |stand_in: bool| (0..CAPACITY).map(|slot| {
+        let mut e = commands.spawn((
+            Mesh3d(shapes[0].0.clone()),
+            MeshMaterial3d(look.clone()),
+            MeshTag::new(slot as u32),
+            Transform::default(),
+            Visibility::Hidden,
+            // A full stride, arms flung out and the lean over a handlebar.
+            Aabb { center: Vec3A::new(0., 0.95, 0.), half_extents: Vec3A::new(1., 1.2, 1.2) },
+            NoAutoAabb,
+        ));
+        if stand_in { e.insert((RenderLayers::layer(STAND_INS), NotShadowReceiver)) }
+            else { e.insert((NotShadowCaster, Weight("people", 0))) };
+        e.id()
+    }).collect::<Vec<_>>();
+    let (bodies, stand_ins) = (pool(false), pool(true));
+
+    // Every patch in one mesh. A corner knows only its place and its number.
+    let count = CAPACITY as u32 * 3;
+    let corners = (0..count).flat_map(|i| [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]].map(|[x, z]| [x, z, i as f32])).collect::<Vec<[f32; 3]>>();
+    let squares = (0..count).flat_map(|i| [0, 2, 1, 0, 3, 2].map(|k| i * 4 + k)).collect();
+    commands.spawn((
+        Mesh3d(meshes.add(empty().with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners).with_inserted_indices(Indices::U32(squares)))),
+        MeshMaterial3d(patches.add(Patches { crowd: buffer.clone() })),
+        NoFrustumCulling,
+        NotShadowCaster,
+        NotShadowReceiver,
+    ));
+    let print = plain.add(StandardMaterial {
+        base_color_texture: Some(images.add(picture("print.zst1", ImageAddressMode::ClampToEdge, 4))),
+        perceptual_roughness: 0.67,
+        metallic: 0.07,
+        opaque_render_method: OpaqueRendererMethod::Deferred,
+        ..default()
+    });
+    commands.insert_resource(Stage {
+        buffer,
+        finishes: file.finishes,
+        shapes,
+        bodies,
+        stand_ins,
+        seats: default(),
+        free: (0..CAPACITY).collect(),
+        gear,
+        print,
+        worn: default(),
+        frame: 0,
+    });
+}
+
+/// Lights that cast shadows also look at the stand-ins.
+#[allow(clippy::type_complexity)]
+fn reach_stand_ins(mut commands: Commands, lights: Query<Entity, (Or<(With<Sun>, With<drive::Beam>)>, Without<RenderLayers>)>) {
+    for light in &lights {
+        commands.entity(light).insert(RenderLayers::from_layers(&[0, STAND_INS]));
+    }
+}
+
+type Part<'a> = (&'a mut Transform, &'a mut Mesh3d, &'a mut Visibility, Option<&'a mut Weight>);
+
+fn draw(
+    mut commands: Commands,
+    crowd: Res<Crowd>,
+    mut stage: ResMut<Stage>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+    eye: Single<&Transform, With<Eye>>,
+    mut parts: Query<Part, Without<Eye>>,
+) {
+    let stage = &mut *stage;
+    stage.frame += 1;
+    let now = stage.frame;
+    let eye = eye.translation;
+    let mut data = vec![[0f32; 4]; PATCHES + CAPACITY * 9];
+    data[0][0] = crowd.wet as f32;
+    data[1..=stage.finishes.len()].copy_from_slice(&stage.finishes);
+    let mut patch = PATCHES;
+
+    // Couriers come first when there are too many.
+    let away = |a: &Figure| Vec2::new(a.x as f32 - eye.x, a.z as f32 - eye.z).length();
+    let (couriers, walkers): (Vec<_>, Vec<_>) = crowd.figures.iter().partition(|a| a.delivery.is_some());
+    let shown: Vec<_> = couriers.into_iter()
+        .chain(walkers.into_iter().filter(|a| away(a) < REACH))
+        .take(CAPACITY)
+        .collect();
+    // Whoever has gone gives their place away first.
+    let known: bevy::platform::collections::HashSet<u64> = shown.iter().map(|a| a.id).collect();
+    stage.seats.retain(|id, seat| {
+        let stays = known.contains(id);
+        if !stays { stage.free.push_back(seat.slot) }
+        stays
+    });
+    let mut taken = [false; CAPACITY];
+
+    for a in shown {
+        // Two with one number would share a body: the first has it.
+        let fresh = !stage.seats.contains_key(&a.id);
+        if fresh {
+            let Some(slot) = stage.free.pop_front() else { continue };
+            stage.seats.insert(a.id, Seat { slot, frame: 0, bones: [[0.; 4]; JOINTS] });
+        }
+        let seat = stage.seats.get_mut(&a.id).unwrap();
+        if seat.frame == now { continue }
+        let (d, look, how) = (away(a), &*a.look, pose(a, crowd.clock));
+
+        // ---- the row of the buffer ----
+        let row = PEOPLE + seat.slot * ROW;
+        let mut bones = [[0f32; 4]; JOINTS];
+        for (k, b) in how.bones.iter().enumerate() {
+            let m = b.matrix3.transpose();
+            for (j, (r, t)) in [m.x_axis, m.y_axis, m.z_axis].into_iter().zip(b.translation.to_array()).enumerate() {
+                bones[k * 3 + j] = Vec3::from(r).extend(t).to_array();
+            }
+        }
+        data[row..row + JOINTS].copy_from_slice(&bones);
+        data[row + JOINTS..row + JOINTS * 2].copy_from_slice(if seat.frame + 1 == now { &seat.bones } else { &bones });
+        (seat.bones, seat.frame) = (bones, now);
+        let wardrobe = &mut data[row + JOINTS * 2..row + ROW];
+        for (to, from) in wardrobe.iter_mut().zip(look.colors.chunks_exact(4)) { to.copy_from_slice(from) }
+        if a.delivery.is_none() {
+            let h = holding(a);
+            wardrobe[Fabric::Act as usize] = [h.speech, h.right, h.left, h.screen];
+            wardrobe[Fabric::Phone as usize][3] = h.phone as u8 as f32;
+            wardrobe[Fabric::Screen as usize][3] = (h.screen > 0.) as u8 as f32;
+            wardrobe[Fabric::Cup as usize][3] = h.cup as u8 as f32;
+        }
+
+        // ---- the body ----
+        let place = stand(a, &how);
+        let slot = seat.slot;
+        taken[slot] = true;
+        let level = if d < NEAR { 0 } else if d < FAR { 1 } else { 2 };
+        let first = if look.female { 3 } else { 0 };
+        if let Ok((mut t, mut mesh, mut seen, weight)) = parts.get_mut(stage.bodies[slot]) {
+            *t = place;
+            let shape = &stage.shapes[first + level];
+            if mesh.0 != shape.0 { mesh.0 = shape.0.clone() }
+            seen.set_if_neq(Visibility::Visible);
+            if let Some(mut w) = weight { w.1 = shape.1 }
+        }
+        if let Ok((mut t, mut mesh, mut seen, _)) = parts.get_mut(stage.stand_ins[slot]) {
+            if level < 2 {
+                *t = place;
+                let shape = &stage.shapes[first + level + 1];
+                if mesh.0 != shape.0 { mesh.0 = shape.0.clone() }
+                seen.set_if_neq(Visibility::Visible);
+            } else {
+                seen.set_if_neq(Visibility::Hidden);
+            }
+        }
+
+        if a.delivery.is_some() {
+            dress(&mut commands, stage, &mut parts, a, &how, place, d);
+        } else if d < 98. && a.fall.is_none() && a.dodge.is_none() {
+            footprints(&mut data, &mut patch, a, &how, d);
+        }
+    }
+    for (slot, _) in taken.iter().enumerate().filter(|(_, t)| !**t) {
+        for e in [stage.bodies[slot], stage.stand_ins[slot]] {
+            if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); }
+        }
+    }
+    stage.worn.retain(|_, (e, frame)| {
+        let kept = *frame == now;
+        if !kept { commands.entity(*e).despawn() }
+        kept
+    });
+    if let Some(mut buffer) = buffers.get_mut(&stage.buffer) {
+        *buffer = ShaderBuffer::new(data, RenderAssetUsages::RENDER_WORLD);
+    }
+}
+
+/// Where the feet stand, and how the whole body is turned about them.
+fn stand(a: &Figure, how: &Pose) -> Transform {
+    let look = &*a.look;
+    let (scale, heading) = (look.scale as f32, a.heading as f32);
+    let mut at = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    let mut pitch = a.delivery.map(|r| r.pitch).or(a.fall.map(|f| f.pitch)).unwrap_or(0.) as f32;
+    if a.dodge.is_some() && a.fall.is_none() {
+        pitch = how.pitch;
+        at += Vec3::new(how.shift * heading.sin(), how.rise, -how.shift * heading.cos()) * scale;
+    }
+    Transform {
+        translation: at,
+        rotation: euler(pitch, -heading, a.delivery.map_or(0., |r| r.roll) as f32),
+        scale: Vec3::new(scale * look.width as f32, scale, scale),
+    }
+}
+
+/// One wide patch under the body and, close by, one under each posed foot. A
+/// lifted shoe leaves a fainter, wider one.
+fn footprints(data: &mut [[f32; 4]], patch: &mut usize, a: &Figure, how: &Pose, d: f32) {
+    let (scale, width) = (a.look.scale as f32, a.look.width as f32);
+    let (sn, cs) = (a.heading as f32).sin_cos();
+    let slope = a.slope as f32;
+    let close = 1. - smooth(24. * 24., 35. * 35., d * d);
+    let mut put = |at: Vec3, w: f32, l: f32, strength: f32| {
+        let turn = euler(slope, -a.heading as f32, 0.);
+        data[*patch] = at.extend(strength).to_array();
+        data[*patch + 1] = (turn * Vec3::X * w * 0.5).extend(0.).to_array();
+        data[*patch + 2] = (turn * Vec3::Z * l * 0.5).extend(0.).to_array();
+        *patch += 3;
+    };
+    let feet = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    put(feet + Vec3::Y * 0.022, 0.96, 1.09, 0.38 - 0.155 * close);
+    if close > 0. {
+        for (side, foot) in [(-1., pose::L_FOOT), (1., pose::R_FOOT)] {
+            let p = how.bones[foot].transform_point3(Vec3::new(side * if a.look.female { 0.088 } else { 0.082 }, 0.011, -0.064));
+            let (x, z) = (p.x * scale * width, p.z * scale);
+            let lift = ((p.y * scale + z * slope - 0.014) * 5.).clamp(0., 1.);
+            let at = feet + Vec3::new(x * cs - z * sn, 0.017 - z * slope, z * cs + x * sn);
+            put(at, 0.31 + 0.20 * lift, 0.55 + 0.14 * lift, close * (0.67 - 0.58 * lift));
+        }
+    }
+}
+
+/// Pack, helmet, cranks and pedals of a courier.
+fn dress(commands: &mut Commands, stage: &mut Stage, parts: &mut Query<Part, Without<Eye>>, a: &Figure, how: &Pose, place: Transform, d: f32) {
+    let Some(r) = a.delivery else { return };
+    let base = place.compute_affine();
+    let brand = if r.motor { 2 } else { 0 } + if d > 32. { 4 } else { 0 };
+    let mut wear = |part: u8, shape: usize, at: Affine3A| {
+        let place = Transform::from_matrix(Mat4::from(at));
+        let (mesh, weight) = &stage.gear[shape];
+        let worn = stage.worn.entry((a.id, part)).or_insert_with(|| (commands.spawn((
+            Mesh3d(mesh.clone()), MeshMaterial3d(stage.print.clone()), Weight("people", *weight), place, Visibility::Visible,
+        )).id(), 0));
+        worn.1 = stage.frame;
+        if let Ok((mut t, mut m, _, _)) = parts.get_mut(worn.0) {
+            *t = place;
+            if m.0 != *mesh { m.0 = mesh.clone() }
+        }
+    };
+    // The pack comes off in a fall and tumbles on its own.
+    if r.thrown.is_none() { wear(0, brand, base * how.bones[pose::CHEST]) }
+    wear(1, brand + 1, base * how.bones[pose::HEAD]);
+    if !r.motor && d < 47. {
+        // The cranks stay on the bicycle, also when that lies on the ground.
+        let frame = r.machine.map_or(base, |[x, y, z, heading, pitch, roll]| Affine3A::from_rotation_translation(
+            euler(pitch as f32, -heading as f32, roll as f32), Vec3::new(x as f32, y as f32, z as f32)));
+        let (sin, cos) = (r.pedal as f32).sin_cos();
+        let at = |x, y, z| frame * Affine3A::from_translation(Vec3::new(x, y, z));
+        wear(2, 8, at(0., pose::CRANK_Y, pose::CRANK_Z) * Affine3A::from_rotation_x(-r.pedal as f32));
+        for (part, s) in [(3, -1.), (4, 1.)] {
+            wear(part, 9, at(s * 0.133, pose::CRANK_Y + s * pose::CRANK * cos, pose::CRANK_Z - s * pose::CRANK * sin));
+        }
+    }
+}

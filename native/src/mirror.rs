@@ -1,10 +1,11 @@
-//! Two repairs to the engine's screen space reflections, made in its shader as
+//! Three repairs to the engine's screen space reflections, made in its shader as
 //! it loads. It marched a ray for every pixel, even for the sky and for walls
 //! far too rough to mirror anything, and added the sky's light to those twice.
-//! And one stray bright sample per pixel left wet streets grainy.
+//! It also searched where a twentieth of the light or less would come back; the
+//! plain sky does there. And one stray bright sample per pixel left wet streets grainy.
 use bevy::{prelude::*, shader::{Shader, Source}};
 
-const REPAIRS: [(&str, &str); 2] = [
+const REPAIRS: [(&str, &str); 3] = [
     (
         "    var min_fade: f32;",
         "    if (frag_coord.z == 0.0 || perceptual_roughness > ssr_settings.max_perceptual_roughness) { return fragment; }\n    var min_fade: f32;",
@@ -12,6 +13,10 @@ const REPAIRS: [(&str, &str); 2] = [
     (
         "sample_specular_brdf(V_tangent, roughness, F0, urand, N_tangent)",
         "sample_specular_brdf(V_tangent, roughness * 0.55, F0, urand, N_tangent)",
+    ),
+    (
+        "    let ssr_specular = evaluate_ssr(R_stochastic, world_position, raymarch_jitter);",
+        "    var ssr_specular = vec4(0.0, 0.0, 0.0, 1.0);\n    let mirrored = brdf_sample_value_over_pdf * fade;\n    if (max(mirrored.x, max(mirrored.y, mirrored.z)) > 0.05) { ssr_specular = evaluate_ssr(R_stochastic, world_position, raymarch_jitter); }",
     ),
 ];
 

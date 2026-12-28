@@ -85,7 +85,7 @@ pub fn camera(mood: &Mood) -> impl Bundle {
                 min_perceptual_roughness: 0.0..0.0,
                 max_perceptual_roughness: 0.42..0.58,
                 thickness: 0.6,
-                linear_steps: 12,
+                linear_steps: 10,
                 linear_march_exponent: 1.6,
                 bisection_steps: 4,
                 use_secant: true,

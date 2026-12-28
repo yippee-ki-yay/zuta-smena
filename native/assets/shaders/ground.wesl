@@ -407,7 +407,7 @@ fn shade_street(s: ptr<function, Surface>) {
         (*s).film = lane.water;
         add_rain(s, lane.water);
     } else if c >= 6.0 && c <= 11.0 {
-        let phase = modulo(seconds() + 16.0 * step(8.5, c), 32.0);
+        let phase = modulo(seconds() + settings.clock + 16.0 * step(8.5, c), 32.0);
         var current = 0.0;
         if phase < 12.8 { current = 2.0; } else if phase < 15.0 { current = 1.0; }
         let lamp = modulo(c, 3.0);

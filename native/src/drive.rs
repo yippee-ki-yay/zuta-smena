@@ -1,9 +1,9 @@
 //! Driving: input, the car's physics on the real roads, its moving parts,
 //! its lights, and the camera behind it.
-use crate::{Args, car::Bit, city::baked, sky::{Eye, Mood}};
+use crate::{Args, car::Bit, city::baked, sky::{Eye, Mood}, street::Street};
 use bevy::prelude::*;
 use serde::Deserialize;
-use std::{collections::HashMap, f32::consts::PI};
+use std::{collections::HashMap, f32::consts::PI, sync::Arc};
 use zuta_sim::{
     Collider, Movable, Nearby, Shape, Surface,
     car::{DriveInput, Physics, VehicleState},
@@ -11,6 +11,7 @@ use zuta_sim::{
         Roads, TaxiGround,
         profiles::{branko_roof, is_in_tunnel},
     },
+    town::Walk,
 };
 
 #[derive(Deserialize)]
@@ -22,11 +23,18 @@ enum Stored {
 }
 
 const CELL: f64 = 12.;
-/// Everything the taxi can hit that stands still.
+type Covers = HashMap<(i32, i32), Vec<u8>>;
+/// Everything that stands still, and what the ground is made of.
 #[derive(Default)]
-struct Walls {
+pub struct Walls {
     all: Vec<Collider>,
     cells: HashMap<(i32, i32), Vec<u32>>,
+    covers: Arc<Covers>,
+    walks: Vec<Walk>,
+}
+fn sample(covers: &Covers, x: f64, z: f64) -> Option<u8> {
+    let tile = covers.get(&((x / 512.).floor() as i32, (z / 512.).floor() as i32))?;
+    Some(tile[(z.rem_euclid(512.) as usize) * 512 + x.rem_euclid(512.) as usize])
 }
 impl Walls {
     fn add(&mut self, stored: Stored) {
@@ -102,10 +110,31 @@ impl Nearby for Walls {
     }
 }
 
+impl zuta_sim::town::Town for Walls {
+    fn sample(&self, x: f64, z: f64) -> Option<u8> {
+        sample(&self.covers, x, z)
+    }
+    fn obstacles(&self, x: f64, z: f64, r: f64, out: &mut Vec<Collider>) {
+        self.nearby(x, z, r, out);
+    }
+    fn walks(&self) -> &[Walk] {
+        &self.walks
+    }
+}
+/// What the taxi can run into: the city, its traffic and its people.
+struct InTheWay<'a>(&'a Walls, &'a Street);
+impl Nearby for InTheWay<'_> {
+    fn nearby(&self, x: f64, z: f64, radius: f64, out: &mut Vec<Collider>) {
+        self.0.nearby(x, z, radius, out);
+        self.1.traffic.colliders(x, z, radius, out);
+        self.1.people.colliders(x, z, radius, out);
+    }
+}
+
 #[derive(Resource)]
 pub struct Town {
     pub roads: Roads,
-    walls: Walls,
+    pub walls: Walls,
 }
 #[derive(Resource)]
 pub struct Taxi {
@@ -148,10 +177,13 @@ pub fn public() -> std::path::PathBuf {
 pub fn load(mut commands: Commands, args: Res<Args>) {
     let mut roads = Roads::load_for_driving(&public()).expect("road data");
     let mut walls = Walls::default();
-    let mut covers: HashMap<(i32, i32), Vec<u8>> = HashMap::new();
-    for entry in std::fs::read_dir(baked().join("tiles")).unwrap().flatten() {
-        let name = entry.file_name().into_string().unwrap();
-        let bytes = || std::fs::read(entry.path()).unwrap();
+    let mut covers = Covers::new();
+    let mut files: Vec<_> = std::fs::read_dir(baked().join("tiles")).unwrap().flatten().map(|e| e.path()).collect();
+    // Always in the same order, so that every start brings the same street.
+    files.sort();
+    for path in files {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let bytes = || std::fs::read(&path).unwrap();
         if let Some(key) = name.strip_suffix(".surface.bin") {
             let (x, z) = key.split_once('_').unwrap();
             covers.insert((x.parse().unwrap(), z.parse().unwrap()), bytes());
@@ -159,11 +191,17 @@ pub fn load(mut commands: Commands, args: Res<Args>) {
             for w in serde_json::from_slice::<Vec<Stored>>(&bytes()).expect("walls") {
                 walls.add(w);
             }
+        } else if name.ends_with(".walks.json") {
+            walls.walks.extend(serde_json::from_slice::<Vec<Walk>>(&bytes()).expect("walks"));
         }
     }
+    if walls.walks.is_empty() {
+        warn!("No footways: run tools/bake-walks.mts");
+    }
+    walls.covers = Arc::new(covers);
+    let covers = walls.covers.clone();
     roads.cover = Some(Box::new(move |x, z| {
-        let tile = covers.get(&((x / 512.).floor() as i32, (z / 512.).floor() as i32))?;
-        Some(match tile[(z.rem_euclid(512.) as usize) * 512 + x.rem_euclid(512.) as usize] {
+        Some(match sample(&covers, x, z)? {
             3 => Surface::Water,
             2 | 5 => Surface::Grass,
             _ => Surface::Paving,
@@ -262,6 +300,7 @@ pub fn drive(
     mood: Res<Mood>,
     town: ResMut<Town>,
     taxi: ResMut<Taxi>,
+    mut street: ResMut<Street>,
     mut view: ResMut<View>,
     mut root: Single<&mut Transform, With<Yugo>>,
 ) {
@@ -274,15 +313,19 @@ pub fn drive(
         if let Some(p) = town.roads.place(s.x, s.z, Some(s.heading), false, Some(s.y)) {
             taxi.physics.reset(p.x, p.y, p.z, p.heading, 0., &TaxiGround(&town.roads));
             taxi.nitro = BOTTLE;
+            street.fresh = true;
             *view = View { cabin: view.cabin, zoom: 1., ..default() };
         }
     }
-    taxi.physics.step(time.delta_secs_f64(), &taxi.input, taxi.nitro, &TaxiGround(&town.roads), &town.walls);
+    taxi.physics.step(time.delta_secs_f64(), &taxi.input, taxi.nitro, &TaxiGround(&town.roads), &InTheWay(&town.walls, &street));
     taxi.nitro = (taxi.nitro - taxi.physics.nitro_used).max(0.);
     taxi.state = taxi.physics.render_state();
     for hit in &taxi.state.impacts {
         if let Some(id) = hit.id.filter(|_| hit.vx != 0. || hit.vz != 0.) {
-            town.walls.knock(id as u32);
+            if id < town.walls.all.len() as u64 {
+                town.walls.knock(id as u32);
+                street.people.gone(id);
+            }
         }
     }
     let s = &taxi.state;
