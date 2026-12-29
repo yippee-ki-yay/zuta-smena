@@ -295,6 +295,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.24.2 links the game's Discord server from the start screen and from the bottom of the settings menu, for bug reports, ideas and records. It holds everything in 0.24.1, which fixed roads, kerbs and blocked passages and fitted buildings and landmarks to sloping streets. Since 0.24.1 the releases carry the subjects of the Talk shelf too.
+
 Version 0.24.0 makes the handbrake drift. Hold **Space** and steer, and the tail swings out and stays out at an angle set by the steering, where it used to spin the car within a second. Let go to straighten out, or press the brake as well to spin around. It works with touch and a gamepad too, and Space has joined the keys along the bottom of the screen. The subjects of the Talk shelf are on `main` but not in this release.
 
 Version 0.23.0 puts Bethoven Bet on the driver's phone: six made-up football games a coupon, backed with the shift's dinars. The games run for two and a half minutes of driving, and goals come up on the phone. Bets are free in a test drive, where nothing won is kept. In Automatic, a held brake now keeps the taxi still for a second before it selects reverse. The subjects of the Talk shelf are on `main` but not in this release.
@@ -362,7 +364,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.24.0 npm run build:patch
+PCH_VERSION=0.24.2 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
