@@ -2,7 +2,7 @@ import {hat,icon,logo,type Icon} from './icons'
 import type {TestDrive} from './taxi/test-drive'
 import {testSeconds} from './taxi/test-drive'
 import './start-screen.css'
-import {discord} from './links'
+import {discordLink} from './links'
 
 const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
 const minutes=testSeconds/60
@@ -70,7 +70,7 @@ export class StartScreen{
         <small>${going?escape(rsd(career.dinars)+' · '+career.car+' · '+plural(career.rides,'ride')):'Earn dinars and buy better cars. Your progress is saved.'}</small></span>${key(how==='pad'?'Menu':'Enter')}</button>
       <button type="button" class="start-choice test"><span><b>${again?'Another '+minutes+' minutes':'Test drive · '+minutes+' min'}</b>
         <small>${career.busy?'Ends your current ride. ':''}Any car, any part, all free. Nothing is saved.</small></span>${how==='pad'?key('X'):''}</button>
-      <a class="start-talk" href="${discord}" target="_blank" rel="noopener">${icon('voice',17,2.2)}<span><b>Join the Discord</b> · bugs, ideas and records</span></a>
+      ${discordLink('start-talk',icon('voice',17,2.2))}
     </footer>`
   }
   private fill(html:string){
