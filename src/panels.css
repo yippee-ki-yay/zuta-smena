@@ -71,6 +71,12 @@
 .tab-page summary:after{content:"";float:right;width:8px;height:8px;border:solid var(--lit);border-width:0 2px 2px 0;transform:rotate(45deg);margin:4px}
 .tab-page details[open] summary:after{transform:translateY(3px) rotate(225deg)}
 
+/* The way out to the other drivers, under every page of the menu. */
+.talk{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #ffffff1f;font-size:13px;color:#d3cebf;text-decoration:none}
+.talk b{font:700 18px/1 var(--display);color:#f6f3ea}
+.talk svg{color:var(--lit)}
+.talk:hover b{color:#ffc21c}
+
 /* One switch per choice. The one in use is pushed in, with its lamp on. */
 .setting{min-height:52px}
 .setting>span{width:98px;flex-shrink:0;font:700 18px/1 var(--display);color:var(--cream)}

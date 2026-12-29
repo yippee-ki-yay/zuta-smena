@@ -2,6 +2,7 @@ import {hat,icon,logo,type Icon} from './icons'
 import type {TestDrive} from './taxi/test-drive'
 import {testSeconds} from './taxi/test-drive'
 import './start-screen.css'
+import {discord} from './links'
 
 const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
 const minutes=testSeconds/60
@@ -45,7 +46,7 @@ export class StartScreen{
       if(this.root.hidden||this.busy||ev.repeat||ev.altKey||ev.ctrlKey||ev.metaKey)return
       const [first,second]=this.root.querySelectorAll<HTMLButtonElement>('.start-choice')
       if(ev.code==='ArrowDown'||ev.code==='ArrowUp'){(document.activeElement===first?second:first).focus();ev.preventDefault()}
-      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!(ev.target instanceof HTMLButtonElement)){first.click();ev.preventDefault()}
+      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!(ev.target instanceof HTMLButtonElement||ev.target instanceof HTMLAnchorElement)){first.click();ev.preventDefault()}
     })
   }
   get visible(){return !this.root.hidden}
@@ -69,6 +70,7 @@ export class StartScreen{
         <small>${going?escape(rsd(career.dinars)+' · '+career.car+' · '+plural(career.rides,'ride')):'Earn dinars and buy better cars. Your progress is saved.'}</small></span>${key(how==='pad'?'Menu':'Enter')}</button>
       <button type="button" class="start-choice test"><span><b>${again?'Another '+minutes+' minutes':'Test drive · '+minutes+' min'}</b>
         <small>${career.busy?'Ends your current ride. ':''}Any car, any part, all free. Nothing is saved.</small></span>${how==='pad'?key('X'):''}</button>
+      <a class="start-talk" href="${discord}" target="_blank" rel="noopener">${icon('voice',17,2.2)}<span><b>Join the Discord</b> · bugs, ideas and records</span></a>
     </footer>`
   }
   private fill(html:string){

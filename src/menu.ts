@@ -5,6 +5,7 @@ import type {Transmission} from './physics'
 import type {Action} from './input'
 import './panels.css'
 import {handheld} from './device'
+import {discord} from './links'
 
 export interface Preferences {
   transmission:Transmission
@@ -112,6 +113,7 @@ export class Menu {
         <p>Original <a href="./audio/tapes.txt" target="_blank" rel="noopener">radio music</a>.${import.meta.env.MODE==='patch'?'':' Optional live radio from <a href="https://rts.rs/lat/radio/frekvencije.html" target="_blank" rel="noopener">Radio Beograd</a> and <a href="https://www.playradio.rs/" target="_blank" rel="noopener">Play Radio</a>. Broadcasts belong to their respective owners.'}</p>
         <p>Built with Three.js, Rapier and Blender. <a href="./licenses.txt" target="_blank" rel="noopener">Software licenses</a>. Signs and routes in this game are for simulation only.</p>
       </div>
+      <a class="talk" href="${discord}" target="_blank" rel="noopener">${icon('voice',18)}<span><b>Join the Discord</b> · bugs, ideas and records</span></a>
     </div>`
     document.body.append(this.root)
     const fullscreen=()=>{
