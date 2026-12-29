@@ -1,3 +1,5 @@
+import {ministry} from '../../src/landmarks/drives.ts'
+import {passage} from './passage.mjs'
 import {scene,hull,edge,level,pi,sides,indexed,pane,frieze,doors,flag,coat,plaque,sign,ribbon} from './nemanjina-common.mjs'
 
 // Ministries opposite Manjež. Upper ribbon, dark service floor, thin
@@ -129,6 +131,7 @@ export default function build(m){
     m.box(0x928d82,250.919,155.485,37.13,55.917,2.563,6.714,'d')
     m.box(metal,285.492,156.66,36.311,9.152,4.831,9.384,'d')
     entry(m)
+    passage(m,...ministry,116.67,107.3,concrete)
   })
 }
 

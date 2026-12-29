@@ -23,8 +23,8 @@ function walled(s:Segment,r:Roads,p:Section,off:number){
   return spans.filter(([d,e])=>e-d>1.5||e-d>s.length-.01)
 }
 
-function entrance(s:Segment,p:Section,b:Builder,light:Builder,half:number,h:number,end:boolean){
-  const d=end?s.length:0,f=end?1:-1
+function entrance(s:Segment,p:Section,b:Builder,light:Builder,half:number,h:number,end:boolean,d:number){
+  const f=end?1:-1
   const q=(r:number,y:number,t=0):P=>p(d+f*t,r,y)
   const box=(r:number,y:number,t:number,w:number,a:number,l:number,col:number,tex=0)=>b.box(...q(r,y,t),w,a,l,col,s.angle,tex)
   // Cast headwall, coping, reveals and expansion line around the portal.
@@ -57,6 +57,11 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
   const p=frame(s),l=s.length,w=s.road.width/2,outer=w+.935
   const a=s.along,open=cuts.has(s),ter=s.road.id===23672605
   const h=ter?5.23:s.road.idx>=10?5.47:4.41
+  // Both YUBC passages start directly at a cross street. Set the
+  // headwall and its collision rails behind the kerb, while keeping
+  // the driving surface connected all the way to the junction.
+  const yubc=s.road.id===1110818371||s.road.id===1110818372
+  const start=yubc&&!s.i?4.15:0,end=yubc&&s===s.road.segments.at(-1)?l-4.15:l
   flat(open?b:skin,p,-outer-.33,outer+.33,.01,-.13,l+.13,0xffffff,open?4:1,a)
   for(const k of [-1,1]){
     const right=outer*k,inner=k*w
@@ -64,7 +69,7 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
     // reserve. A wide retaining wall here would occupy the opposing lane.
     const shared=open&&k<0&&[166474856,943918350].includes(s.road.id)
     if(shared)continue
-    const spans=open?walled(s,r,p,right+k*COPING/2):[[0,l]]
+    const spans=open?walled(s,r,p,right+k*COPING/2):[[start,end]]
     for(const [d,e] of spans){
       flat(open?b:skin,p,inner,right,.135,d,e,0xada4a1,open?2:5,a)
       wall(open?b:skin,p,inner,.01,.135,d,e,0x80786b,open?0:5,a)
@@ -96,16 +101,17 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
         }
       }
     }else{
-      wall(skin,p,right,.12,h,0,l,0xe5cbb3,2,a)
-      wall(skin,p,right-k*.027,.12,1.26,0,l,0x6a5140,2,a)
-      wall(skin,p,right-k*.046,1.22,1.29,0,l,0x3c3830,5,a)
-      wall(skin,p,right-k*.026,3.89,4.015,0,l,0x8b6044,5,a)
-      beam(skin,p,right-k*.15,.24,h-.32,h,0,l,0x493e33,5)
+      wall(skin,p,right,.12,h,start,end,0xe5cbb3,2,a)
+      wall(skin,p,right-k*.027,.12,1.26,start,end,0x6a5140,2,a)
+      wall(skin,p,right-k*.046,1.22,1.29,start,end,0x3c3830,5,a)
+      wall(skin,p,right-k*.026,3.89,4.015,start,end,0x8b6044,5,a)
+      beam(skin,p,right-k*.15,.24,h-.32,h,start,end,0x493e33,5)
       const lights=k*w*.55
-      beam(skin,p,lights,.38,h-.118,h,0,l,0x4e3e34,5)
-      flat(skin,p,lights-.137,lights+.137,h-.122,0,l,0xffffee,4,a)
-      run(s,3.9,d=>skin.box(...p(d,right-k*.082,.55),.08,.11,.225,0xffe7a6,s.angle,5))
+      beam(skin,p,lights,.38,h-.118,h,start,end,0x4e3e34,5)
+      flat(skin,p,lights-.137,lights+.137,h-.122,start,end,0xffffee,4,a)
+      run(s,3.9,d=>d>=start&&d<=end&&skin.box(...p(d,right-k*.082,.55),.08,.11,.225,0xffe7a6,s.angle,5))
       run(s,24.2,d=>{
+        if(d<start||d>end)return
         skin.box(...p(d,right-k*.063,2.35),.105,4.38,.088,0x856b5c,s.angle,5)
         skin.box(...p(d,right-k*.104,1.28),.14,.97,.54,0xa03223,s.angle,5)
         skin.box(...p(d,right-k*.19,1.49),.06,.32,.28,0xeff1df,s.angle,5)
@@ -123,9 +129,9 @@ export function tunnel(s:Segment,r:Roads,b:Builder,rail:Builder,skin:Builder,lig
     }
   }
   if(open)return
-  flat(skin,p,-outer,outer,h,0,l,0x746e64,3,a)
-  flat(b,p,-outer-.8,outer+.8,h+.23,0,l,0x9e988e,3,a)
-  for(const k of [-1,1])wall(b,p,k*(outer+.08),-.24,h+.23,0,l,0xacaa9f,3,a,.62)
-  if(!s.i&&!s.a.links.some(q=>q!==s&&q.road.tunnel))entrance(s,p,b,light,outer,h,false)
-  if(s===s.road.segments.at(-1)&&!s.b.links.some(q=>q!==s&&q.road.tunnel))entrance(s,p,b,light,outer,h,true)
+  flat(skin,p,-outer,outer,h,start,end,0x746e64,3,a)
+  flat(b,p,-outer-.8,outer+.8,h+.23,start,end,0x9e988e,3,a)
+  for(const k of [-1,1])wall(b,p,k*(outer+.08),-.24,h+.23,start,end,0xacaa9f,3,a,.62)
+  if(!s.i&&!s.a.links.some(q=>q!==s&&q.road.tunnel))entrance(s,p,b,light,outer,h,false,start)
+  if(s===s.road.segments.at(-1)&&!s.b.links.some(q=>q!==s&&q.road.tunnel))entrance(s,p,b,light,outer,h,true,end)
 }

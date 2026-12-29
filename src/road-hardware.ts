@@ -1,7 +1,7 @@
 import {type Heights, type Shape, CURB, TILE, inRing, mix, random, rings} from './geo'
 import {type Builder, type P, UP} from './mesh'
 import {isMouth} from './spans/portals'
-import {gridStep} from './ground-grid'
+import {asphaltSampler} from './ground-grid'
 import {FAST,ROW} from './motorway/edges'
 
 /** Fit dry utilities to the actual carriageway cuts, including curved
@@ -23,14 +23,7 @@ export function roadHardware(batch:Builder, land:Heights, ox:number, oz:number,
     }
     return true
   }
-  // Match the diagonal split in the road mesh, even when a drain
-  // straddles adjacent height-field cells with slightly different grades.
-  const floor=(x:number,z:number)=>{
-    const n=gridStep(land,Math.floor(x/32)*32,Math.floor(z/32)*32,true)
-    const x0=Math.floor(x/n)*n,z0=Math.floor(z/n)*n,u=(x-x0)/n,v=(z-z0)/n
-    const a=land.at(x0,z0),b=land.at(x0+n,z0+n)
-    return a*(1-Math.max(u,v))+b*Math.min(u,v)+(u>v?land.at(x0+n,z0):land.at(x0,z0+n))*Math.abs(u-v)
-  }
+  const floor=asphaltSampler(land)
   const place=(x:number,z:number,dx:number,dz:number,w:number,d:number,kind:number)=>{
     const walk=kind===42||kind===43
     const p=(u:number,v:number):P=>{

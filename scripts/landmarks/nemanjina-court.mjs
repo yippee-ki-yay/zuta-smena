@@ -1,3 +1,4 @@
+import {opening as fit} from './ground.mjs'
 import {scene,shape,courts,edge,pi,cos,sides,indexed,pane,frieze,classical,doors,stairs,flag,plaque} from './nemanjina-common.mjs'
 
 // Supreme Court at Nemanjina 9.
@@ -5,6 +6,8 @@ import {scene,shape,courts,edge,pi,cos,sides,indexed,pane,frieze,classical,doors
 const Y=90.82,white=0xe3dfd4,trim=0xd1c9b8,basalt=0x8d7c6e,ash=0x74685e
 const metal=0x393638,pitch=0x29282a,glass=0x52616c
 function window(m,x,y,w,h,lit,n=4,lower=false,z=.136){
+  ;[y,h]=fit(m,x,y,z,w,h,.32)
+  if(h<.45)return
   pane(m,x,y,z,w,h,0,glass,{lit,sill:false,split:false})
   if(!m.near)return
   for(let i=1;i<n;i++)m.wall(metal,x+w*(i/n-.5),y,z+.066,.077,h)

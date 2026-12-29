@@ -1,3 +1,4 @@
+import {setback} from '../../src/landmarks/setbacks.ts'
 // Local survey rings include two blocks with open courts and a T-shaped
 // municipal building with three inner windows. Keep all rings intact.
 import {gunzipSync} from 'node:zlib'
@@ -13,7 +14,7 @@ for(const [i,j] of tiles){
   const src=new URL(`../../public/map/b/${i}_${j}.bg`,import.meta.url)
   for(const [id,floors,height,,,r,address,shops,,,doors] of JSON.parse(gunzipSync(readFileSync(src)))){
     const rings=Array.isArray(r[0])?r:[r]
-    const [p,...holes]=rings.map(loop=>Array.from({length:loop.length*.5},(_,k)=>[512*i+.1*loop[2*k],512*j+.1*loop[2*k+1]]))
+    const [p,...holes]=rings.map(loop=>Array.from({length:loop.length*.5},(_,k)=>setback(id,512*i+.1*loop[2*k],512*j+.1*loop[2*k+1])))
     plans.set(id,{id,p,holes,floors,height:height*.1,address,shops:shops||[],doors:doors||[]})
   }
 }

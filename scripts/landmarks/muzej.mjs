@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 import {rad,pi,sin,cos,range} from './kit.mjs'
 import {pediment,windowArc,tricolor} from './ornament.mjs'
 import {sign} from './lettering.mjs'
@@ -117,10 +118,16 @@ function atlas(m,x,b,z){
   m.box(cream,x,b+2.637,z+.066,.449,.149,.501,'b')
   for(const k of sides)m.rod(stone,[x+k*.237,b+2.006,z+.158],[x+k*.142,b+2.466,z+.227],.086,6,.052)
 }
+function cellar(m,x,y,z,w,h,col){
+  const [centre,height]=opening(m,x,y,z,w,h,.18)
+  if(height<.4)return
+  m.reflect(()=>m.wall(col,x,centre,z,w,height))
+  if(m.near)m.box(stone,x,centre-height/2-.06,z,w+.18,.12,.24,'b')
+}
 function bay(m,x,width,pair,shape,col=shutter){
   m.at(x,0,0,0,()=>{
     windowArc(m,0,2.487,.203,1.277,2.838,col===shutter?0x924e2f:col,cream,cedar,false)
-    m.reflect(()=>m.wall(0x4a4a46,0,.114,.224,1.366,1.311))
+    cellar(m,0,.114,.224,1.366,1.311,0x4a4a46)
     window(m,0,7.663,.159,1.163,2.671,col)
     if(pair){
       for(const k of sides)window(m,k*.539,12.536,.116,.778,2.833,col)
@@ -274,13 +281,15 @@ function elevation(m,width,face,entrance=false){
   range(count,-k+2.547,k-2.547,(x,j)=>{
     const color=j%4===1?shutter:0x65594e
     if(entrance&&Math.abs(x)<2){
-      windowArc(m,x,-1.265,.251,3.527,6.116,0x3b3431,cream,cedar)
+      const [,height]=opening(m,x,1.793,.251,3.527,6.116,.065)
+      windowArc(m,x,4.851-height,.251,3.527,height,0x3b3431,cream,cedar)
       m.box(iron,0,4.913,.932,5.214,.197,2.376)
       m.box(shade,0,5.151,.924,5.018,.227,2.204)
       if(m.near)sign(m,cream,'НАРОДНИ МУЗЕЈ',0,4.404,.289,.241)
     }else{
-      windowArc(m,x,2.356,.205,1.464,2.961,color,stone,cedar,false)
-      m.reflect(()=>m.wall(0x4b4844,x,.079,.216,1.432,1.285))
+      const [,height]=opening(m,x,3.8365,.205,1.464,2.961)
+      if(height>1.22)windowArc(m,x,5.317-height,.205,1.464,height,color,stone,cedar,false)
+      cellar(m,x,.079,.216,1.432,1.285,0x4b4844)
     }
     window(m,x,7.673,.139,1.417,2.771,color)
     window(m,x,12.479,.132,1.464,2.879,color)
@@ -292,6 +301,7 @@ function elevation(m,width,face,entrance=false){
   })
 }
 export default function muzej(m){
+  survey(m,-26.65,-752.9)
   m.at(0,-.692,0,-40.79*rad,()=>{
     const centre=front-d/2
     m.box(stone,0,7.64,centre,w-.137,24.66,d-.136,'d')

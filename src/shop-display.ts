@@ -1,7 +1,8 @@
 // Products and door positions come from the existing photographic shop
 // panels. Each panel is cut around its entrance and folded over a shallow
 // display case in the building's coordinate system.
-import {clamp,type XZ} from './geo'
+import {clamp,CURB,type Heights,type XZ} from './geo'
+import type {Plots} from './quarters/plots'
 import {type Builder,type P,type UV} from './mesh'
 import {aisleHalf,marketInterior,type Market} from './market-interior'
 import {moulding,shopPoint,type ShopFace} from './frontage-trim'
@@ -48,10 +49,11 @@ function inside(x:number,z:number,loops:XZ[][]){
 
 // Check the surveyed footprint before opening a wall. Kiosks, tiny
 // returns and shops opening onto a narrow courtyard keep the flush panel.
+export const displayDepth=(width:number)=>clamp(width*.182,.56,1.34)
 export function recess(s:ShopFace,b:Bay,loops:XZ[][],roof:number){
   const w=b.right-b.left
   if(!doorBounds[b.code]||w<2.32||b.lintel-b.bottom<1.65||b.lintel>=roof-.04)return 0
-  return insetDepth(s,b.left,b.right,loops,clamp(w*.182,.56,1.34))
+  return insetDepth(s,b.left,b.right,loops,displayDepth(w))
 }
 
 export function insetDepth(s:ShopFace,left:number,right:number,loops:XZ[][],depth:number){
@@ -105,7 +107,12 @@ export function cutFront(m:Builder,s:ShopFace,bays:Opening[],wall:Wall){
     m.quad(shopPoint(s,x0,Math.min(high-.01,lower(x0))),shopPoint(s,x0,high),
       shopPoint(s,x1,high),shopPoint(s,x1,Math.min(high-.01,lower(x1))),trim,15,[x0/6,0,x1/6,.32],.46)
     panel(x0,x1,base,sill)
-    if(through)panel(x0,x1,Math.max(base,through.lintel),top)
+    if(through){
+      // Downhill, an entire entrance can sit in the exposed foundation.
+      if(through.lintel<base)m.quad(shopPoint(s,x0,through.lintel),shopPoint(s,x0,base),
+        shopPoint(s,x1,base),shopPoint(s,x1,through.lintel),trim,15,[x0/6,0,x1/6,(base-through.lintel)/6])
+      panel(x0,x1,Math.max(base,through.lintel),top)
+    }
   }
   let x=0
   for(const b of bays){
@@ -207,6 +214,24 @@ function doorLayout(b:Bay){
   const rightWidth=(w-door)*(1-photoR)/(1-photoR+photoL)
   const xR=rightWidth<.215?w:w-rightWidth,xL=xR-door
   return {photoL,photoR,double,door,xL,xR}
+}
+// A shop on a slope has a level display with a short flight at its door.
+// Limit the projection on narrow pavements.
+export function shopSteps(m:Builder,s:ShopFace,b:Bay,land:Heights,plots:Plots){
+  if(!doorBounds[b.code])return
+  const {xL,xR}=doorLayout(b),l=b.right-xR,r=b.right-xL
+  const [x,,z]=shopPoint(s,(l+r)*.5,0,.2)
+  const y=b.bottom+.04,rise=y-land.at(x,z)-CURB
+  if(rise<.17)return
+  const gap=Math.min(...[l,(l+r)*.5,r].map(at=>{
+    const [u,,v]=shopPoint(s,at,0,.2)
+    return plots.roadway(u,v)
+  }))
+  const n=Math.min(4,Math.floor(gap/.25),Math.ceil(rise/.18))
+  for(let i=0;i<n;i++){
+    const top=y-rise*i/n
+    moulding(m,s,l,r,y-rise-.36,top,.25*i,.25*(i+1),i?0x8e8a81:0xaaa59b,0)
+  }
 }
 export function automaticEntrance(s:ShopFace,b:Bay,loops:XZ[][]):Market|undefined{
   if(b.code!==46||!b.depth||b.right-b.left<5.15||b.lintel-b.bottom<2.24)return

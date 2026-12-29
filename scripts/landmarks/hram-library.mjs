@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 // Narodna biblioteka Srbije. Ivo Kurtović's main reading volume has a high
 // ventilated copper roof and a narrow connecting gallery to the offices.
 import {pi,sin,cos,mix,tint,range} from './kit.mjs'
@@ -214,22 +215,26 @@ function offices(m,w,south){
     for(let i=0;i<n;i++){
       const x=(i+.5)*gap-w/2
       const cold=south&&i<9
+      const [centre,height]=opening(m,x,y,.095,gap,1.996)
+      if(height<.48)continue
+      const sill=centre-height/2
+      if(height<1.995)m.box(0x908678,x,sill-.086,.126,gap,.173,.391,'btd')
       if(!m.near){
-        glass(m,x,y,.095,gap-.317,1.943,cold?0x61717a:0x52606a)
+        glass(m,x,centre,.095,gap-.317,height,cold?0x61717a:0x52606a)
         continue
       }
       for(let j=0;j<4;j++){
         const u=x+(j-1.5)*step
         const dim=m.random()
         const c=dim<.13?0x838783:cold?0x5a6873:0x4c5d69
-        glass(m,u,y,.093,step-.114,1.996,m.shade(c,.089))
+        glass(m,u,centre,.093,step-.114,height,m.shade(c,.089))
         if(dim<.471){
-          const h=.396+m.random()*1.57
+          const h=Math.min(height-.03,.396+m.random()*1.57)
           m.wall(m.shade(0xcac6b9,.124),u,y+.973-h*.5,.122,step-.144,h)
         }
-        m.wall(pewter,u+step*.5,y,.146,.126,2.155)
+        m.wall(pewter,u+step*.5,centre,.146,.126,height+.159)
       }
-      if(m.random()<(south?.451:.178))unit(m,x+(m.random()-.5)*5.219,y-1.487,.216)
+      if(height>1.995&&m.random()<(south?.451:.178))unit(m,x+(m.random()-.5)*5.219,y-1.487,.216)
       if(i%4===0)m.wall(0x9d9382,x+.074,y-1.36,.137,gap-.183,.032)
     }
     m.box(0x908678,0,y-1.064,.126,w,.173,.391,'btd')
@@ -257,8 +262,11 @@ function annex(m){
         if(short){
           m.wall(0xaa9d8b,0,6.439,.039,width,8.289)
           for(let y of [3.143,6.175,9.281]){
-            glazing(m,width-1.011,y-.809,y+.86,10,1,.076)
-            m.box(0x877d6d,0,y-.931,.129,width,.198,.319,'b')
+            const [centre,height]=opening(m,0,y+.0255,.076,width,1.669)
+            if(height<.48)continue
+            const sill=centre-height/2
+            glazing(m,width-1.011,sill,y+.86,10,1,.076)
+            m.box(0x877d6d,0,sill-.122,.129,width,.198,.319,'b')
           }
           for(let x of [-6,0,6])m.box(0x9a9180,x,6.228,.153,.364,8.194,.319,'btd')
         }else offices(m,width,j===0)
@@ -285,6 +293,7 @@ function annex(m){
 }
 
 export default function nationalLibrary(m){
+  survey(m,...library)
   const {local}=site(m,library)
   local(519.81,1371.59,-.175,g=>{
     m.at(W*.5,0,D*.5,0,()=>{

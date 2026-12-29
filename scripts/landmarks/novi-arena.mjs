@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 // Beogradska arena. 144 x 114 m oval rectangle under its shallow cable roof.
 import {pi,rad,range,sin,cos,tint,lerp} from './kit.mjs'
 import {sign} from './lettering.mjs'
@@ -177,7 +178,9 @@ function curtain(m,side){
       const x=w*((i+.5)/cols-.5)
       m.wall(m.shade(0x27323e,.187),x,15.843,0,w/cols,15.706)
       m.wall(m.shade(0x3e4853,.1),x,6.404,0,w/cols,3.18)
-      m.wall(0x57677a,x,2.005,0,w/cols,5.72)
+      const [y,h]=opening(m,x,2.005,0,w/cols,5.72,.19)
+      m.wall(0x57677a,x,y,0,w/cols,h)
+      if(h<5.72)m.dressed(()=>m.wall(edge,x,y-h/2-(5.72-h)/2,0,w/cols,5.72-h),0)
     }
   })
   range(side?30:43,-w/2,w/2,x=>{
@@ -375,6 +378,7 @@ function sideDeck(m,east){
 }
 
 export default function arena(m){
+  survey(m,-3054.4,-458.6)
   m.at(0,0,0,32*rad,()=>{
     for(const s of signs){
       // Each corner uses the positive quadrant in its own local frame.

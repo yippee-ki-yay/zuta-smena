@@ -1,6 +1,7 @@
 // Studentski trg 12–16. A low screen on cylindrical supports faces the
 // park. The much taller laboratories are set back behind this gallery.
 // The two tunnel sections are separated by the fourth mapped light well.
+import {opening} from './ground.mjs'
 import {section,range,door,glassPanel,ink,ac,address,tint,iron,both,pi} from './vasina-kit.mjs'
 import ground from '../../src/landmarks/pmf-ground.json' with {type:'json'}
 
@@ -10,15 +11,16 @@ const pane=[0x41535d,0x37434b,0x42484a,0x464546,0x344246,0x5c5850]
 function labs(m,w,base,bays,levels,step=3.63){
   const dx=(w-1.28)/bays,span=Math.min(1.32,dx*.746)
   for(let j=0;j<levels;j++){
-    const y=base+j*step
     range(bays,-(bays-1)*dx*.5,(bays-1)*dx*.5,(x,i)=>{
-      m.reflect(()=>m.wall(m.shade(pane[(i*5+j*7)%pane.length],.083),x,y,.032,span,2.31))
+      const [y,h]=opening(m,x,base+j*step,.032,span,2.31)
+      if(h<.46)return
+      m.reflect(()=>m.wall(m.shade(pane[(i*5+j*7)%pane.length],.083),x,y,.032,span,h))
       if(!m.near)return
-      m.wall(0x3f403c,x,y,.012,span+.137,2.41)
+      m.wall(0x3f403c,x,y,.012,span+.137,h+.1)
       m.wall(m.random()<.32?0xa29c88:metal,x,y-.106,.055,span,.071)
-      if((9*i+7*j)%17===4)m.wall(m.shade(0xbaaf98),x,y+.706,.063,span-.061,.829)
-      m.box(shadow,x,y-1.201,.054,span+.151,.096,.178,'bd')
-      if((3*i+7*j)%26===1)ac(m,x+.08,y-1.586,.029,.808)
+      if(h>1&&(9*i+7*j)%17===4)m.wall(m.shade(0xbaaf98),x,y+h/2-.449,.063,span-.061,.829)
+      m.box(shadow,x,y-h/2-.046,.054,span+.151,.096,.178,'bd')
+      if(h>=2.3&&(3*i+7*j)%26===1)ac(m,x+.08,y-1.586,.029,.808)
     })
   }
 }
@@ -103,16 +105,17 @@ function colonnade(m,a){
 
 
 function passage(m,a){
+  // Each return sits .82 m farther back, matching pmf-ground.json.
   const d=Math.hypot(26.1,25.43)
   m.at(-58.995,a.floor,-1022.96,Math.atan2(26.1,25.43),()=>{
     for(const [start,end] of [[.014,9.44],[17.035,d-.022]]){
       const c=-(start+end)/2,len=end-start
-      m.box(0x878172,0,beam+.092,c,7.774,.19,len+.104)
+      m.box(0x878172,0,beam+.092,c,9.414,.19,len+.104)
       for(const s of both){
-        m.box(0x625e53,s*3.812,beam-.329,c,.094,.664,len)
-        m.box(0x55504c,s*3.793,-.983,c,.092,2.399,len)
+        m.box(0x625e53,s*4.632,beam-.329,c,.094,.664,len)
+        m.box(0x55504c,s*4.613,-.983,c,.092,2.399,len)
         if(!m.near)continue
-        m.box(0x8b7860,s*3.731,beam-.33,c,.107,.116,len)
+        m.box(0x8b7860,s*4.551,beam-.33,c,.107,.116,len)
         m.box(0x5c6563,s*2.404,beam-.075,c,.09,.132,len)
         const n=Math.round(len/3.775)
         range(n,-start-1.724,-end+1.724,z=>{
@@ -120,13 +123,13 @@ function passage(m,a){
           m.lit(()=>m.box(0xffdfac,s*2.404,beam-.219,z,.337,.049,1.593))
           for(const i of both)m.box(0x444444,s*2.404,beam-.218,z+.746*i,.38,.065,.068)
           if(start<1&&z>-3)return
-          m.box(0x615d53,s*3.791,1.352,z,.135,5.032,.073)
-          m.box(0xefdec1,s*3.708,1.564,z,.057,.482,.19)
-          m.wall(0xbf432e,s*3.707,1.586,z+.097,.065,.103)
+          m.box(0x615d53,s*4.611,1.352,z,.135,5.032,.073)
+          m.box(0xefdec1,s*4.528,1.564,z,.057,.482,.19)
+          m.wall(0xbf432e,s*4.527,1.586,z+.097,.065,.103)
         })
       }
       for(const [z,t]of [[-start,0],[-end,pi]])m.at(0,0,z,t,()=>{
-        m.box(0x9f9785,0,beam+.213,.067,7.959,.415,.25,'b')
+        m.box(0x9f9785,0,beam+.213,.067,9.599,.415,.25,'b')
         if(m.near){
           for(const s of both){
             m.box(0x554c41,s*2.738,beam+.195,.234,1.609,.264,.078,'b')

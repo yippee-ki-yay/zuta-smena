@@ -110,3 +110,11 @@ test('curtain wall trim leaves the ground floor glass clear at shops and entranc
   assert.ok(covered(trim,3.5,3.6*1.74,0))
   assert.ok(trim.pos.some((v,i)=>i%3===2&&v<-.12))
 })
+
+test('a downhill lobby below the first window row has a solid wall above its lintel',()=>{
+  const shell=new Builder()
+  const door={left:5,right:6.2,bottom:0,lintel:2.4,depth:.67}
+  cutFront(shell,face,[door],{base:4,top:10,bottom1:-.4,bottom2:-.4,color:0xffffff,trim:0x70684a,tags:9,uv:UV01,ao:.7})
+  assert.equal(covered(shell,5.5,1.5,0),false)
+  for(const y of [2.41,3.5,4,5])assert.ok(covered(shell,5.5,y,0))
+})

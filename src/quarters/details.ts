@@ -1,3 +1,4 @@
+import type {Heights} from '../geo'
 import {shopPoint,type ShopFace} from '../frontage-trim'
 import {colorScale,type Builder,type P,type RGB,type UV} from '../mesh'
 import {noviDetails} from '../novi/facade-details'
@@ -5,7 +6,7 @@ import {axisOf,kindOf,kits,type Skin} from './families'
 import {NOVI} from '../novi/families'
 import type {Look} from './looks'
 
-export interface Front {floor:number;story:number;floors:number;bays:number;start:number;phase:number;base:number;shops:boolean;doors:number[];street:boolean}
+export interface Front {land?:Heights;floor:number;story:number;floors:number;bays:number;start:number;phase:number;base:number;shops:boolean;doors:number[];street:boolean}
 type Range=[left:number,right:number]
 const AC:UV=[6.08/9,.5+.17/6,7.12/9,.5+1.03/6]
 

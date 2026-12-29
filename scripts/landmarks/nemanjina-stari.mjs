@@ -1,3 +1,4 @@
+import {opening as fit} from './ground.mjs'
 import {scene,hull,edge,palette as p,pi,sin,cos,sides,indexed,pane,pilaster,frieze,classical,balustrade,pediment,stairs,doors,flag} from './nemanjina-common.mjs'
 
 // Generalštab's earlier headquarters, behind the surviving A building.
@@ -10,6 +11,8 @@ function wedge(m,x,y,z,r,t,a,b,c){
   m.face(c,q(a,r),q(a,r+t),q(b,r+t),q(b,r))
 }
 function opening(m,x,y,w,h,z=.149,lit=false,arch=false){
+  ;[y,h]=fit(m,x,y,z,w,h,.32)
+  if(h<.45)return
   pane(m,x,y,z,w,h,0xf1ebe0,glass,{arch,lit})
   if(!m.near)return
   for(const s of sides)m.wall(lime,x+s*w*.217,y,z+.093,.082,h*.934)

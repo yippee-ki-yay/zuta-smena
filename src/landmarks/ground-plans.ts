@@ -1,3 +1,5 @@
+import {courtyardDrives} from './drives'
+import {setbackRings} from './setbacks'
 import {dist, type XZ} from '../geo'
 import {pressStreetLevel} from './press-footings'
 import {kaplariStreetLevel} from './kaplari-footings'
@@ -9,7 +11,7 @@ import pmf from './pmf-ground.json'
 // Recess the west edge under the overhang and keep closed jambs either
 // side of the covered cross lane, including the inside faces of the cut.
 export function streetLevel(id:number, rings:XZ[][]) {
-  const custom=pressStreetLevel(id)??kaplariStreetLevel(id)??petarStreetLevel(id)
+  const custom=courtyardDrives(id,rings)??pressStreetLevel(id)??kaplariStreetLevel(id)??petarStreetLevel(id)
   if(custom)return custom
   // Studentski trg 12–16. The gallery sits above an arcade and the two
   // streets through it meet daylight in the small central courtyard.
@@ -33,7 +35,7 @@ export function streetLevel(id:number, rings:XZ[][]) {
     if(start>=0&&end>start)return [[...wall.slice(0,start+1),
       ...exit.map(([x,z])=>({x,z})).reverse(),...wall.slice(end)],...rings.slice(1)]
   }
-  if ((id!==393057209 && id!==473148380 && id!==392651895) || rings[0]?.length!==4) return rings
+  if ((id!==393057209 && id!==473148380 && id!==392651895) || rings[0]?.length!==4) return setbackRings(id,rings)
   const [a,b,c,d]=rings[0]
   const left=dist(a,b),right=dist(d,c)
   const at=(a:XZ,b:XZ,k:number)=>({x:a.x+k*(b.x-a.x),z:a.z+k*(b.z-a.z)})

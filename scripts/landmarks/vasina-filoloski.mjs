@@ -32,11 +32,11 @@ function row(F,num,out=0,mid=false){
     const a=mid&&Math.abs(j-(num-1)*.5)<.1
     if(!a){
       const h=2.734,bot=mid?1.623:1.604
-      sash(m,x,bot+h/2,z+.049,1.355,h,{n:3,frame:ivory,trim:limestone,fan:true,reveal:true})
-      if(m.near){
+      const drawn=sash(m,x,bot+h/2,z+.049,1.355,h,{n:3,frame:ivory,trim:limestone,fan:true,reveal:true})
+      if(m.near&&drawn){
         mould(m,x,4.518,z+.057,1.768,.208,.179,limestone)
         mould(m,x,4.61,z+.114,.249,.438,.246,ivory)
-        if(j%3!==2){
+        if(j%3!==2&&Math.max(y(x-.6),y(x+.6))<.4){
           m.wall(0x655f5a,x,.633,z+.23,1.178,.287)
           range(7,x-.516,x+.516,q=>m.wall(0x373437,q,.631,z+.249,.034,.287))
         }

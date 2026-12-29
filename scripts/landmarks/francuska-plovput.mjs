@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 // Opposite corners of Simina. The historic waterways office at number 9
 // faces the black-glass return and raised bank hall at number 6.
 import {parcel,plots,sash,bays,ledge,cornice,pilaster,crown,barred,tint,plaque,
@@ -72,9 +73,12 @@ function basement(m,x,b,entry,low){
     m.rod(0x49525b,[x,5.334,.301],[x,5.334,.322],.638,16,.638,true)
     return
   }
-  const h=1.31,w=Math.min(1.511,b*.531)
-  sash(m,x,h,.132,w,1.381,{frame:iron,sill:rust,blinds:.16})
-  barred(m,x,h,.272,w,1.279)
+  const w=Math.min(1.511,b*.531)
+  const [y,h]=opening(m,x,1.31,.132,w,1.381)
+  if(h>=.45){
+    sash(m,x,y,.132,w,h,{frame:iron,sill:rust,blinds:.16})
+    barred(m,x,y,.272,w,h-.102)
+  }
   sash(m,x,5.332,.179,1.426,2.541,{frame,sill:rust,blinds:.261})
   if(m.near){
     m.wall(0x51453b,x,6.474,.267,1.531,.386)
@@ -184,6 +188,7 @@ function pale(m,w,n){
   ledge(m,w,22.37,.754,.279,trim)
 }
 export default function build(m){
+  survey(m,...origin)
   parcel(m,origin,plots[392954538],[1,2],top,0xd4cebb,(front,side)=>{
     front((w,g)=>classical(m,w,g,true))
     side(0,1,(w,g)=>classical(m,w,g,false))

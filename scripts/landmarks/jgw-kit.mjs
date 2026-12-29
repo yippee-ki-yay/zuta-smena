@@ -1,3 +1,4 @@
+import {setback} from '../../src/landmarks/setbacks.ts'
 // Western end of Jurija Gagarina. Read the same decimetre rings and shop
 // stations that drive collisions in the city. Everything in this file runs
 // offline, in metres. +Z is the outward normal of a shopfront.
@@ -15,7 +16,7 @@ for(let i=-14;i<=-10;i++)for(let j=0;j<=2;j++){
   for(const [id,n,h,,,poly,num,shops,,,doors] of JSON.parse(gunzipSync(readFileSync(source)))){
     const raw=Array.isArray(poly[0])?poly[0]:poly
     const pts=[]
-    for(let k=0;k<raw.length;k+=2)pts.push([raw[k]*.1+i*512,raw[k+1]*.1+j*512])
+    for(let k=0;k<raw.length;k+=2)pts.push(setback(id,raw[k]*.1+i*512,raw[k+1]*.1+j*512))
     plan.set(id,{id,n,h:h*.1,pts,shops:shops||[],doors:doors||[],num})
   }
 }

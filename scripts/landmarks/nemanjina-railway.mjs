@@ -1,3 +1,4 @@
+import {opening as fit} from './ground.mjs'
 import {scene,hull,edge,palette as p,level,pi,sin,cos,sides,indexed,pane,pilaster,frieze,classical,pediment,doors,stairs,hip,coat,flag,plaque} from './nemanjina-common.mjs'
 
 // Ministry of Transport, now the railway offices and museum. The three
@@ -5,6 +6,8 @@ import {scene,hull,edge,palette as p,level,pi,sin,cos,sides,indexed,pane,pilaste
 const Y=87.47,limestone=0xccc0ae,light=0xddd2c0,rust=0xab9c8b
 const ash=0x827467,glass=0x48565b,mull=0x504b43,tile=0x914833
 function opening(m,x,y,w,h,arch=false,lit=false,fine=false,z=.124){
+  ;[y,h]=fit(m,x,y,z,w,h,.32)
+  if(h<.45)return
   pane(m,x,y,z,w,h,mull,glass,{arch,lit,sill:false})
   if(!m.near)return
   for(const s of sides){

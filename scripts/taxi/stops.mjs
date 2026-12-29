@@ -6,6 +6,8 @@ import {TramNetwork} from '../../src/trams/network.ts'
 import {routeBetween} from '../../src/navigation.ts'
 import {staticGap,parkedCenters} from './stops-clearance.mjs'
 import {noStopping} from './stops-restrictions.mjs'
+import {createPhysics} from '../../src/physics.ts'
+import {departure} from './departure.mjs'
 import {targets} from './stops-anchors.mjs'
 
 const read=file=>gunzipSync(readFileSync('public/'+file))
@@ -133,13 +135,25 @@ function reach(anchor,incoming){
   }
   return q=>!!(seen.get(q.seg)&(q.rev?2:1))
 }
+// A level parking spot can lead straight onto a steep cross slope or
+// downhill run. Check the actual rounded coordinates sent to the game.
+const taxi=await createPhysics(roads.ground,()=>[])
+taxi.setTransmission('manual')
+const position=q=>({...q,x:+q.x.toFixed(2),z:+q.z.toFixed(2),heading:+q.heading.toFixed(5)})
+function driveable(q){
+  for(const rain of [0,1]){
+    roads.wet=rain
+    if(!departure(taxi,roads,position(q)).pass)return false
+  }
+  return true
+}
 const stops=[]
 let connected=()=>true
 const list=process.argv.includes('--list')
 let missing=0
 for(const [district,venues] of targets)for(const target of venues){
   const candidates=laneCandidates(target,district)
-  const best=candidates.find(q=>connected(q)&&stops.every(prev=>dist(q,prev)>74)&&clear(q))
+  const best=candidates.find(q=>connected(q)&&stops.every(prev=>dist(q,prev)>74)&&clear(q)&&driveable(q))
   if(!best){console.error('No curb:',target[0]);missing++;continue}
   if(!stops.length){
     const outward=reach(best,false),inward=reach(best,true)
@@ -147,8 +161,10 @@ for(const [district,venues] of targets)for(const target of venues){
   }
   if(list)console.log(best.id,best.street,Math.round(best.d),best.seg.road.one?'→':'↔',best.seg.road.id,
     best.x.toFixed(1),best.z.toFixed(1))
-  stops.push({...best,x:+best.x.toFixed(2),z:+best.z.toFixed(2),heading:+best.heading.toFixed(5)})
+  stops.push(position(best))
 }
+taxi.dispose()
+roads.wet=0
 if(missing)throw Error(missing+' missing curb positions')
 if(!process.argv.includes('--quick')){
   const all=process.argv.includes('--all-pairs')

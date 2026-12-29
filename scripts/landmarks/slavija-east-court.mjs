@@ -1,3 +1,5 @@
+import {survey,opening} from './ground.mjs'
+import {setback} from '../../src/landmarks/setbacks.ts'
 // Rear elevations seen over the parking lots, on both sides of Prote Mateje.
 // The site at no. 10 has a blank mural wall followed by a recessed elevation
 // with a pink plinth, four banks of ceramic screens and top-floor galleries.
@@ -8,7 +10,7 @@ import {roofBox,unit,plate,valance} from './bulevar-detail.mjs'
 import {facade,glass,band,disc,baguette,faces,glazing,topGear} from './slavija-east-kit.mjs'
 
 const origin=[617.62,802.49]
-const pm10=[[629.01,809.75],[637.38,816.63],[639.92,813.56],[663.89,833.25],[676.88,817.54],[657.24,801.4],[656.21,802.65],[651.76,798.99],[658.68,790.62],[660.76,788.11],[652.52,781.33],[650.43,783.86]]
+const pm10=[[629.01,809.75],[637.38,816.63],[639.92,813.56],[663.89,833.25],[676.88,817.54],[657.24,801.4],[656.21,802.65],[651.76,798.99],[658.68,790.62],[660.76,788.11],[652.52,781.33],[650.43,783.86]].map(([x,z])=>setback(393230622,x,z))
 const pm5=[[600.87,796.82],[613.13,806.88],[619.27,799.46],[607.06,789.38]]
 const pm7=[[607.06,789.38],[619.27,799.46],[624.91,792.58],[612.67,782.62]]
 const pm9=[[598.34,770.11],[607.48,777.53],[610.79,773.49],[616.03,777.75],[612.29,782.32],[612.67,782.62],[624.91,792.58],[632.24,783.62],[619.49,773.24],[614.73,769.46],[605.34,761.66]]
@@ -51,11 +53,18 @@ function parkingFace(m,w,g){
   m.wall(0xe3dfd3,0,15.624,.031,w,18.748)
   m.box(0x4b4644,0,6.208,.258,w,.148,.623,'b')
   m.box(0xdfd9cb,0,6.396,.266,w,.199,.631,'bd')
+  // The base course is one inclined face between the two end grades.
+  const left=g(-w/2,.168)+.482,right=g(w/2,.168)+.482
+  const bandTop=x=>left+(right-left)*(x/w+.5)
   for(let i=0;i<11;i++){
     const x=(i-5)*2.707
     const small=i<2
     if(i===7)continue
-    sash(m,x,small?5.131:4.529,.109,small?.88:1.123,small?.779:1.407,{parts:1,frame:soot,blinds:.12,color:0x222933,cross:false})
+    const width=small?.88:1.123
+    const [y,h]=opening(m,x,small?5.131:4.529,.109,width,small?.779:1.407)
+    const top=y+h/2
+    const sill=Math.max(y-h/2,.12+Math.max(bandTop(x-width/2),bandTop(x+width/2)))
+    if(top-sill>=.4)sash(m,x,(top+sill)/2,.109,width,top-sill,{parts:1,frame:soot,blinds:.12,color:0x222933,cross:false})
     if(m.near&&i%2===0)unit(m,x+.632,5.681,.12)
   }
   const step=(w-6.665)/4
@@ -339,6 +348,7 @@ function eightA(m){
   })
 }
 export default function parkingCourt(m){
+  survey(m,...origin)
   office(m)
   cottage(m)
   garage(m)

@@ -45,8 +45,8 @@ test('Both Studentski trg lanes clear the two covered passages and the open cour
       const x=a.x+(b.x-a.x)*i/50,z=a.z+(b.z-a.z)*i/50
       return Math.sqrt(Math.min(...rings.flatMap(r=>r.map((p,j)=>d2Line(x,z,p,r[(j+1)%r.length])))))
     }))
-    assert.ok(Math.min(...gaps)>1.94,'PMF lacks lateral clearance for '+id+' at '+Math.min(...gaps))
-    if(id>=569310274&&id<=569310277)assert.ok(Math.min(...gaps)<2.85,'Missing covered way wall at '+id)
+    assert.ok(Math.min(...gaps)>2.72,'PMF lacks lateral clearance for '+id+' at '+Math.min(...gaps))
+    if(id>=569310274&&id<=569310277)assert.ok(Math.min(...gaps)<3.67,'Missing covered way wall at '+id)
   }
 })
 

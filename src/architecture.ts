@@ -2,13 +2,15 @@ import earcut from 'earcut'
 import {hasApartmentDetails,type ApartmentFace} from './apartment-details'
 import {lobby,moulding,streetWindows} from './frontage-trim'
 import type {Market} from './market-interior'
-import {automaticEntrance,canopy,cutFront,insetDepth,signProjection,type Opening,recess,shopFrame,shopInterior,shopLight,shopPoint as pt,type ShopLight,type ShopFace as Face,type Bay} from './shop-display'
+import {automaticEntrance,canopy,cutFront,displayDepth,insetDepth,shopSteps,signProjection,type Opening,recess,shopFrame,shopInterior,shopLight,shopPoint as pt,type ShopLight,type ShopFace as Face,type Bay} from './shop-display'
 import {frontagePlan} from './entrances'
+import {foundation,threshold} from './foundation'
 import {paintBoard,frontage,postal} from './shopfronts'
 import {Builder, colorScale, UP, type P, type UV} from './mesh'
 import {Heights, random, decode, rings, clamp, CURB, type RawBuilding, type XZ} from './geo'
 import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
+import {recessDriveway} from './landmarks/setbacks'
 import type {Collider} from './physics'
 import {span} from './passages'
 import {cladding,NOVI} from './novi/families'
@@ -140,7 +142,6 @@ type StreetFace={shell:Builder;m:Builder;s:Face;loops:XZ[][];openings:Opening[];
 function doorway(front:StreetFace,door:ReturnType<typeof frontagePlan>['doors'][number]){
   const {shell,m,s,loops,openings,retail,sheet,land,seed,style,floors,stone,ceiling}=front
   const {at,evidence,label,plateOnly}=door
-  const p=pt(s,at,0,.22),bottom=land.at(p[0],p[2])+CURB
   // Face orientation is reversed when the observer looks in from the street.
   const panel=(l:number,r:number,b:number,t:number,out:number,col:number,k=0,uv?:UV,ao=1)=>
     m.quad(pt(s,l,b,out),pt(s,l,t,out),pt(s,r,t,out),pt(s,r,b,out),col,k,uv,ao)
@@ -150,7 +151,7 @@ function doorway(front:StreetFace,door:ReturnType<typeof frontagePlan>['doors'][
     panel(x-wide,x+wide,y-.115,y+.115,ext,0xffffff,31,[uv[2],uv[1],uv[0],uv[3]])
   }
   if(plateOnly){
-    if(label)plate(at,bottom+1.71,.155)
+    if(label)plate(at,threshold(land,s,at,at,0)+1.71,.155)
     return
   }
   const roll=seed%11
@@ -158,13 +159,15 @@ function doorway(front:StreetFace,door:ReturnType<typeof frontagePlan>['doors'][
     style===8||style===10?(roll===3?5:7):
     floors<3?[6,2,6,3,5,4,6,1,3,6,2][roll]:[4,5,7,5,4,6,5,4,5,4,7][roll]
   const old=variant<2,multi=floors>=3
+  const inset=retail||evidence===2
+  const bottom=threshold(land,s,at-.7,at+.7,inset?.67:0)
   const h=Math.min(ceiling-bottom-.135,old?2.78:multi?2.43:2.19)
   if(h<1.86)return
   const half=Math.min(h*(old?.249:multi?.238:.218),Math.min(at,s.len-at)-.14)
   const l=at-half,r=at+half,t=bottom+h
   const edge=colorScale(stone,.79),shadow=colorScale(stone,.43)
   const outer=Math.min(.83,at-.05,s.len-at-.05),out=old?.143:.104
-  const depth=retail||evidence===2?insetDepth(s,l,r,loops,.67):0
+  const depth=inset?insetDepth(s,l,r,loops,.67):0
   if(depth){
     openings.push({left:l,right:r,bottom,lintel:t,depth})
     lobby(shell,m,s,l,r,bottom+.04,t,depth,variant,stone,ceiling)
@@ -313,6 +316,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     let shops=body[7],doorsteps=body[10]
     const ignore=omit.has(id)
     const outlines=rings(poly).map(r=>decode(r,ox,oz))
+    if(!ignore)recessDriveway(id,outlines[0])
     const loops=ignore?streetLevel(id,outlines):outlines
     let outer=loops[0]
     if(!outer||outer.length<3)continue
@@ -330,14 +334,16 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     const full=look&&derived(levels,st,h*.1)?levels*look.storey+.4:actual?.height??h*.1
     // The top floor of a mansard is part of the roof.
     const floors=levels-+(look?.roof==='mansard'),ht=full*floors/Math.max(1,levels)
-    const elevations=outer.map(p=>land.at(p.x,p.z))
-    const max=Math.max(...elevations),min=Math.min(...elevations)
-    const floor=(flags&8)?71.6:(max+min)*.5+CURB
-    const y=floor+ht,cut=bridgeBases.get(id)
+    const cut=bridgeBases.get(id)
     // Mihajla Pupina 3 is tagged for the slab above the street. The
     // landmark includes the shops below it, right down to pavement level.
     const shopPodium=ignore&&id===497699393
     const base=shopPodium?0:cut??(b[9]?b[9]*.1:flags&4?ht-.48:0)
+    // Keep the original datum of suspended parts, passages and custom models.
+    const grounded=!base&&!ignore&&!(flags&8)
+    const {min,max}=foundation(land,loops,grounded)
+    const floor=(flags&8)?71.6:(grounded?max:(max+min)*.5)+CURB
+    const y=floor+ht
     const seed=Math.abs(id)%2147483647,rng=random(seed)
     const pitched=!look&&(actual?.roof??!!(flags&1))
     const trimCol=look?colorScale(look.tint,.97):colorScale(baseColors[style]||0xcccccc,style<4?.98:.94)
@@ -380,8 +386,8 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         if(ignore)continue
         const s={x:a.x,z:a.z,u:dx/l,v:dz/l,len:l,angle:Math.atan2(dz,dx)}
         if(l>maxL&&r===0){preferred=s;maxL=l}
-        const bottom1=base?floor+base:land.at(a.x,a.z)-.4
-        const bottom2=base?floor+base:land.at(v.x,v.z)-.4
+        const bottom1=base?floor+base:grounded?min-.4:land.at(a.x,a.z)-.4
+        const bottom2=base?floor+base:grounded?min-.4:land.at(v.x,v.z)-.4
         const bands=style===8||style===9||style===10
         // A wall against a neighbour is blind, whatever the front is like.
         const blind=!!look&&r===0&&sides![i]===PARTY,own=!!look&&(blind||look.skin>=0)
@@ -409,12 +415,12 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         const entries=active&&usable&&!blind?doorsteps?.filter(t=>t[0]===i):undefined
         const units=usable&&(front?.length||entries?.length)?frontagePlan(l,front??[],entries??[]):undefined
         const displays=units?.shops.map(({left,right,shop:[,,k,nm,trade]},j)=>{
-          const a=pt(s,(left+right)*.5,0),bottom=land.at(a[0],a[2])+CURB
+          const bottom=threshold(land,s,left,right,displayDepth(right-left))
           const top=Math.max(bottom+2.6,Math.min(bottom+4.2,floor+story-.045,y-.1))
           const lintel=top-clamp((right-left)/5,.46,Math.min(.93,(top-bottom)*.27,top-bottom-2.14))
           const key=seed+j*2141+i*947
           const bay:Bay={left,right,bottom,top,lintel,depth:0,code:frontage(k,nm,trade,key),seed:key,name:nm,category:k,postal:postal(nm,trade)}
-          if(lintel>baseY+.04)bay.depth=recess(s,bay,loops,y)
+          bay.depth=recess(s,bay,loops,y)
           return bay
         })
         const uv:UV=[start,phase,start+tx,phase+(tags===15?ht/6:(floors-base/story)*.5)]
@@ -434,7 +440,7 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
         }else{
           shell.quad(pt(s,0,baseY),pt(s,0,y),pt(s,l,y),pt(s,l,baseY),color,tags,uv,shade)
           // Uphill the plinth ends at the wall, or the two would lie in one plane.
-          if(!base)shell.quad(pt(s,0,Math.min(bottom1,baseY-.01)),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,Math.min(bottom2,baseY-.01)),own?0x6d6860:colorScale(trimCol,.78),15,[0,0,l/6,.32],.46)
+          if(!base)shell.quad(pt(s,0,Math.min(bottom1,baseY-.01)),pt(s,0,baseY),pt(s,l,baseY),pt(s,l,Math.min(bottom2,baseY-.01)),own?0x6d6860:colorScale(trimCol,.78),15,[0,0,l/6,Math.max(.32,(baseY-bottom1)/6)],.46)
         }
         if(!active)continue
         if(id===295105653&&i===9&&r===0)gvozdara(trimBatch,s,l,floor,land)
@@ -457,16 +463,17 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           apartments.push(apartment)
         }
         if(clad&&!gable){
-          noviDetails(trimBatch,s,kits[family],NOVI+family,{floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
+          noviDetails(trimBatch,s,kits[family],NOVI+family,{land,floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
             shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[]},random(key))
         }
-        if(own&&!blind)quarterDetails(trimBatch,s,look,{floor,story,floors,bays:Math.round(tx*3),start,phase,base:Math.max(bottom1,bottom2)+.4,
+        if(own&&!blind)quarterDetails(trimBatch,s,look,{land,floor,story,floors,bays:Math.round(tx*3),start,phase,base:land.at(a.x,a.z),
           shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[],street:sides![i]===STREET},random(key))
         if(units&&displays){
           for(const bay of displays){
             const market=automaticEntrance(s,bay,loops)
             if(market)markets.push(market)
             display(shell,trimBatch,s,bay,sheet,market)
+            shopSteps(trimBatch,s,bay,land,plots)
             shopLights.push(shopLight(s,bay))
           }
           if(!residential&&!clad&&!own&&displays.length)streetWindows(trimBatch,s,style,tx,floor,story,floors,openings,trimCol)

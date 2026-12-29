@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 // Technical Faculty building, Bulevar kralja Aleksandra 73. Sources are listed in tehnicki.md.
 import {pi,tau,round} from './kit.mjs'
 import {edge} from './banovo-kit.mjs'
@@ -20,7 +21,9 @@ function rect(m,x,y,w,h,z=.04){
 // One vertical bay of the long façades.
 function bay(m,x,w){
   const k=Math.min(1.55,w*.42)
-  rect(m,x,.45,k,.8);rect(m,x,3.8,k,2.5)
+  const [y,h]=opening(m,x,.45,.04,k,.8)
+  if(h>=.4)rect(m,x,y,k,h)
+  rect(m,x,3.8,k,2.5)
   rect(m,x,8.6,k,2.9)
   windowArc(m,x,11.7,.02,k*.95,2.15,glass,trim,sash,false)
   for(const s of w>3?sides:[0])rect(m,x+s*.72,17.7,w>3?1.05:k,1.6)
@@ -114,6 +117,7 @@ function forecourt(m){
   edge(m,at(1283.7,511.6),at(1311.9,538.5),w=>m.at(0,y0-.55,0,0,()=>balustrade(m,0x9c8f7e,5,w-1,-.15,-.8,1)))
 }
 export default function build(m){
+  survey(m,1278,486)
   const p=ring.map(q=>at(...q)),h=courts.map(c=>c.map(q=>at(...q)))
   m.dressed(()=>m.plan(rust,p,y0-6,y0+6.5,rust,h))
   m.plan(stone,p,y0+6.5,y0+19.6,0x8a8177,h)

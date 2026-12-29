@@ -2,7 +2,7 @@
 // the later, more austere wings, and the clock above Braće Jugovića.
 import {plots,court,edge,stone,bone,iron,trim,pi,steel,bays,sash,arched,joints,ledge,
   blockwork,doorway,sconce,ink,cooler} from './francuska-kit.mjs'
-import {ground} from './ground.mjs'
+import {ground,survey,opening} from './ground.mjs'
 
 const origin=[201,-801], p=plots[-9877524], face=0xb9ae9a, reveal=0x897b6a
 const dressed=0xb1a590, plinth=0x877663, concrete=0xb5a48e, split=8.923, top=23.814
@@ -192,8 +192,10 @@ function returnWing(m,w,n,street){
       }else if(francuska&&j===8){
         doorway(m,x,h,.186,2.672,3.437,steel)
         m.arch(trim,x,h+3.409,.29,1.432,.618,.161,.28,13,3.409)
-      }else if(h<.342)
-        sash(m,x,low-.184,.18,1.434,1.193,{parts:2,blinds:.32,frame:trim})
+      }else if(h<.342){
+        const [y,size]=opening(m,x,low-.184,.18,1.434,1.193)
+        if(size>=.45)sash(m,x,y,.18,1.434,size,{parts:2,blinds:.32,frame:trim})
+      }
       arched(m,x,3.432,.042,1.562,3.435,0xab9b86,{blind:j%4!==0,shade:j%4?0xd6cfbf:0x5b615c})
       if(street==='Emilijana'&&j>0&&j<5&&m.near)
         m.rod(0x51483c,[x,22.044,.04],[x,22.044,.092],.504,13,.492,true)
@@ -210,6 +212,7 @@ function returnWing(m,w,n,street){
   ledge(m,w,top,.36,.19,0x625951)
 }
 export default function build(m){
+  survey(m,...origin)
   m.at(-origin[0],datum-ground(...origin),-origin[1],0,()=>{
     shell(m)
     edge(m,p[0],p[3],w=>main(m,w))

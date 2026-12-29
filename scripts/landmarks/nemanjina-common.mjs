@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 import {rad,pi,sin,cos,tint,lerp} from './kit.mjs'
 import {shape,courts} from './nemanjina-data.mjs'
 import {ground,sides,edge} from './slavija-nw-common.mjs'
@@ -9,7 +10,10 @@ export {shape,courts,ground,edge,sign,rad,pi,sin,cos,tint,lerp,sides}
 const theta=40.45*rad,c=cos(theta),s=sin(theta),X=20.98,Z=473.85
 export const uv=(u,v)=>[X+c*u-s*v,Z+s*u+c*v]
 export const level=(u,v)=>ground(...uv(u,v))+.129
-export const scene=(m,x,z,fn)=>m.at(X-x,-ground(x,z)-.115,Z-z,theta,fn)
+export const scene=(m,x,z,fn)=>{
+  survey(m,x,z)
+  m.at(X-x,-ground(x,z)-.115,Z-z,theta,fn)
+}
 export function indexed(n,w,fn,mid=0){
   for(let i=0;i<n;i++)fn(mid+w*((i+.5)/n-.5),i,w/n)
 }
@@ -27,6 +31,8 @@ export function frieze(m,color,x,y,w,h=.15,z=0,d=.29){
   m.box(color,x,y,z+d*.38,w,h,d,'b')
 }
 export function pane(m,x,y,z,w,h,trim=p.white,col=p.glass,options={}){
+  ;[y,h]=opening(m,x,y,z,w,h)
+  if(h<.45)return
   const {lit=false,sill=true,arch=false,transom=.21,gloss=true,split=true}=options
   const front=lit?0xf6cf8e:col
   const rx=w*.5,rh=arch?Math.min(.46*h,.5*w):0

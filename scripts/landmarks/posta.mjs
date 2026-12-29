@@ -1,3 +1,6 @@
+import {postWest,postEast} from '../../src/landmarks/drives.ts'
+import {survey,opening} from './ground.mjs'
+import {passage} from './passage.mjs'
 import {tau,pi,rad,range,sin,cos} from './kit.mjs'
 import {tricolor} from './ornament.mjs'
 import {sign} from './lettering.mjs'
@@ -9,6 +12,8 @@ const marble=0xcac9c7, muted=0xb9b6b2,pale=0xe9e6de, oak=0x493b35, lead=0x403c39
 const floors=[2.43,6.15,10.01,13.96,17.91,21.86]
 function pane(m,x,y,z,w,h,detail=true){
   const paint=m.shade(glass,.262)
+  ;[y,h]=opening(m,x,y,z,w,h)
+  if(h<.4)return
   m.reflect(()=>m.wall(paint,x,y,z+.044,w,h))
   if(!m.near||!detail)return
   m.wall(oak,x,y,z+.07,.074,h)
@@ -174,6 +179,7 @@ function center(m){
 }
 const edgeColor=0xe2d8c5
 export default function posta(m){
+  survey(m,583.16,-71.66)
   m.at(0,0,0,131.03*rad,()=>{
     m.dressed(()=>m.plan(marble,plan,-6,25.95,0x888784,courts))
     side(m,plan[8],plan[9],3,'corner')
@@ -195,5 +201,6 @@ export default function posta(m){
         })
       }
     }
+    for(const drive of [postWest,postEast])passage(m,...drive,5.08,-3,marble)
   })
 }

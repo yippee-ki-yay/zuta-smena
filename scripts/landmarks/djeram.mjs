@@ -1,3 +1,4 @@
+import {setback} from '../../src/landmarks/setbacks.ts'
 // Pijaca Smederevski đeram. Sources are listed in djeram.md.
 import {readFileSync} from 'node:fs'
 import {place} from './monument-kit.mjs'
@@ -6,7 +7,7 @@ import {block,stands,parasol,gate,yard} from './pijaca-kit.mjs'
 const P=place(2142,975),{at,level}=P
 const read=f=>JSON.parse(readFileSync(new URL(f,import.meta.url),'utf8'))
 const plan=read('pijace.json').djeram,rings=read('djeram-plan.json')
-const ring=i=>rings[762869500+i]
+const ring=i=>rings[762869500+i].map(([x,z])=>setback(762869500+i,x,z))
 const white=0xe2e0d8,green=0x2d7354,grey=0x858c89
 
 // Fronts along the inner alleys: white cabins, short green awnings, few signs.

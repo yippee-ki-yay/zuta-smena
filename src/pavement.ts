@@ -1,3 +1,4 @@
+import {asphaltAt} from './ground-grid'
 import {lowGraphics} from './render/low'
 import * as T from 'three'
 import {lettered,slavijaPaint,transitLanes,transitLettering,yellow} from './markings'
@@ -32,14 +33,39 @@ export function lightPhase(t:number,axis:number) {
 const paint=0xfff9e8
 const line=(s:Segment,roads:Roads,d:number,r:number,dy=0):P=>{
   const t=d/s.length,p=onSeg(s,t,r)
-  return [p.x,(s.elevated?mix(s.ya,s.yb,t):roads.land.at(p.x,p.z))+dy,p.z]
+  return [p.x,(s.elevated?mix(s.ya,s.yb,t):asphaltAt(roads.land,p.x,p.z))+dy,p.z]
+}
+// Long lines and wide stop bars can bridge a hollow or disappear into a
+// crest even with their ends on the asphalt. Split only where the surface
+// departs from the paint. Decks and tunnels have their own linear profiles.
+function stripe(m:Builder,roads:Roads,a:P,b:P,c:P,d:P,col:number,k:number,w:number,l:number,h:number,depth=0){
+  if(k===5&&depth<6&&Math.max(w,l)>.16){
+    const across=w>l,p=across?d:b,q=across?b:d
+    const sample=(u:P,v:P,t:number)=>asphaltAt(roads.land,mix(u[0],v[0],t),mix(u[2],v[2],t))+h
+    const y=sample(a,p,.5),t=sample(q,c,.5)
+    const bends=(u:P,v:P)=>Math.abs(sample(u,v,.25)-mix(u[1],v[1],.25))>.014||
+      Math.abs(sample(u,v,.75)-mix(u[1],v[1],.75))>.014
+    if(Math.max(w,l)>3.6||Math.abs(y-(a[1]+p[1])*.5)>.014||Math.abs(t-(q[1]+c[1])*.5)>.014||
+      Math.abs(sample(a,c,.5)-(a[1]+c[1])*.5)>.014||bends(a,p)||bends(q,c)){
+      const u:P=[(a[0]+p[0])*.5,y,(a[2]+p[2])*.5],v:P=[(q[0]+c[0])*.5,t,(q[2]+c[2])*.5]
+      if(across){
+        stripe(m,roads,a,b,v,u,col,k,w/2,l,h,depth+1)
+        stripe(m,roads,u,v,c,d,col,k,w/2,l,h,depth+1)
+      }else{
+        stripe(m,roads,a,u,v,d,col,k,w,l/2,h,depth+1)
+        stripe(m,roads,u,b,c,v,col,k,w,l/2,h,depth+1)
+      }
+      return
+    }
+  }
+  m.quad(a,b,c,d,col,k,[0,0,w,l],1,UP)
 }
 function strip(b:Builder,s:Segment,roads:Roads,d0:number,d1:number,r:number,w:number,col=paint,h=.032,k=5){
   const n=Math.ceil((d1-d0)/3.6)
   if(s.elevated)k=s.road.tunnel?18:17
   for(let j=0;j<n;j++){
     const a=mix(d0,d1,j/n),c=mix(d0,d1,(j+1)/n)
-    b.quad(line(s,roads,a,r-w*.5,h),line(s,roads,c,r-w*.5,h),line(s,roads,c,r+w*.5,h),line(s,roads,a,r+w*.5,h),col,k,[0,0,w,c-a],1,UP)
+    stripe(b,roads,line(s,roads,a,r-w*.5,h),line(s,roads,c,r-w*.5,h),line(s,roads,c,r+w*.5,h),line(s,roads,a,r+w*.5,h),col,k,w,c-a,h)
   }
 }
 function arrow(b:Builder,s:Segment,roads:Roads,d:number,r:number,turn:string){
@@ -64,14 +90,14 @@ function rule(b:Builder,s:Segment,roads:Roads,lanes:Lanes,k:number,d0:number,d1:
   })
   const at=(i:number,q:number):P=>{
     const {d,off}=spots[i],p=lanes.on(s,d,off+q)
-    return [p.x,(s.elevated?mix(s.ya,s.yb,d/s.length):roads.land.at(p.x,p.z))+.032,p.z]
+    return [p.x,(s.elevated?mix(s.ya,s.yb,d/s.length):asphaltAt(roads.land,p.x,p.z))+.032,p.z]
   }
   for(let i=0;i<n;){
     if(!lanes.clear(s,onSpot(spots[i].p,spots[i+1].p),spots[i].between,!!edge)){i++;continue}
     let j=i+1
     // Two steps to a piece on a plain stretch, as long as the paint goes on.
     if(j<n&&lanes.clear(s,onSpot(spots[j].p,spots[j+1].p),spots[j].between,!!edge))j++
-    b.quad(at(i,-w*.5),at(j,-w*.5),at(j,w*.5),at(i,w*.5),col,kind,[0,0,w,spots[j].d-spots[i].d],1,UP)
+    stripe(b,roads,at(i,-w*.5),at(j,-w*.5),at(j,w*.5),at(i,w*.5),col,kind,w,spots[j].d-spots[i].d,.032)
     i=j
   }
 }

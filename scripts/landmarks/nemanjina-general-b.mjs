@@ -1,3 +1,4 @@
+import {opening} from './ground.mjs'
 import {scene,palette as p,hull,indexed,iron,sign,pi,sides,coat,level} from './nemanjina-common.mjs'
 
 const red=0xaa6954,light=0xcbbdae,dark=0x4c4c48
@@ -92,12 +93,23 @@ function stack(m){
         const h=i*H,d=(i===0?8:i===1?5:i<6?1.63:0)
         const w=56.21-d
         m.dressed(()=>m.box(light,-d/2,h+.938,0,w,1.978,.37,'bd'),3)
-        m.wall(0x231f20,-d/2,h+2.61,-.377,w,1.691)
+        // Step the marble up at the uphill end of the damaged ribbon.
+        if(i===0)indexed(Math.round(w/1.83),w,(x,j,pitch)=>{
+          const u=x-d*.5
+          const [y,size]=opening(m,u,2.61,-.377,pitch,1.691)
+          const top=y-size/2
+          if(top>1.927)m.box(light,u,(top+1.927)/2,0,pitch,top-1.927,.37,'b')
+          if(size>.35)m.wall(0x231f20,u,y,-.377,pitch,size)
+        })
+        else m.wall(0x231f20,-d/2,h+2.61,-.377,w,1.691)
         if(m.near){
           indexed(Math.round(w/1.83),w,(x,j)=>{
             const k=x-d*.5
             m.wall(j%4===0?0x847c75:0x67615d,k,h+2.61,-.231,.084,1.694)
-            if((j*7+i*5)%13<5)m.reflect(()=>m.wall(m.shade(0x475053,.14),k+.807,h+2.625,-.211,1.36,1.481))
+            if((j*7+i*5)%13<5){
+              const [y,size]=opening(m,k+.807,h+2.625,-.211,1.36,1.481)
+              if(size>.35)m.reflect(()=>m.wall(m.shade(0x475053,.14),k+.807,y,-.211,1.36,size))
+            }
           })
         }
       }
@@ -116,8 +128,10 @@ function stack(m){
     m.at(77.86,0,68.89,-pi/2,()=>{
       for(let j=0;j<10;j++){
         const y=j*H
-        m.box(0xbab3a4,0,y+.941,-.31,53.65,1.846,.31,'b')
-        m.reflect(()=>m.wall(0x444b4a,0,y+2.601,-.38,53.21,1.63))
+        const [mid,size]=opening(m,0,y+2.601,-.38,53.21,1.63)
+        const rise=1.63-size
+        m.box(0xbab3a4,0,y+.941+rise/2,-.31,53.65,1.846+rise,.31,'b')
+        m.reflect(()=>m.wall(0x444b4a,0,mid,-.38,53.21,size))
       }
     })
     m.at(119.17,0,31.37,-pi/2,()=>{
@@ -139,20 +153,23 @@ function tower(m){
   const H=3.23,n=19,height=n*H
   m.at(73.84,102.16,104.2,0,()=>{
     m.box(0x6b6d68,0,height*.5-3.11,0,29.09,height+6.2,14.23,'d')
+    // Keep one continuous sill around the tower, including its uphill corner.
+    const rise=Math.max(0,...sides.flatMap(s=>sides.map(t=>m.pavement(15*s,7.4*t)+.24-.897)))
     for(const s of sides){
       for(const [a,w,d] of [[s*pi/2,14.71,14.951],[s===1?0:pi,29.88,7.36]]){
         m.at(0,0,0,a,()=>{
           m.at(0,0,d,0,()=>{
-            m.reflect(()=>m.wall(0x67706d,0,height*.5,-.131,w-.341,height))
+            const sill=.897+rise
+            m.reflect(()=>m.wall(0x67706d,0,(height+sill)/2,-.131,w-.341,height-sill))
             for(let i=0;i<n;i++){
-              const h=H*i
-              m.box(i%2===0?0xcac5b8:0xbcb9ad,0,h+.43,0,w,.934,.211,'b')
+              const h=H*i,lift=i===0?rise:0
+              m.box(i%2===0?0xcac5b8:0xbcb9ad,0,h+.43+lift/2,0,w,.934+lift,.211,'b')
               if(m.near){
-                m.wall(0x6e675f,0,h+.965,.115,w,.125)
+                m.wall(0x6e675f,0,h+.965+lift,.115,w,.125)
                 indexed(Math.round(w/1.881),w,(x,j)=>{
                   const k=(i*13+j*7)%27
-                  if(k<7)m.reflect(()=>m.wall(k%2===0?0x535c5b:0x819192,x,h+2.022,-.06,1.68,2.091))
-                  if(k===10)m.lit(()=>m.wall(0xe0bc7a,x,h+2.021,-.045,1.687,2.063))
+                  if(k<7)m.reflect(()=>m.wall(k%2===0?0x535c5b:0x819192,x,h+2.022+lift/2,-.06,1.68,2.091-lift))
+                  if(k===10)m.lit(()=>m.wall(0xe0bc7a,x,h+2.021+lift/2,-.045,1.687,2.063-lift))
                 })
               }
             }
@@ -170,7 +187,11 @@ function tower(m){
   hull(m,393198779,100.4,29.78,0xbdb6aa)
   m.at(87.5,103.41,133.276,0,()=>{
     for(let j=0;j<9;j++){
-      m.reflect(()=>m.wall(0x536364,0,j*2.898+1.84,0,42.837,1.47))
+      if(j===0)indexed(25,42.837,(x,i,w)=>{
+        const [y,h]=opening(m,x,1.84,0,w,1.47)
+        if(h>.45)m.reflect(()=>m.wall(0x536364,x,y,0,w,h))
+      })
+      else m.reflect(()=>m.wall(0x536364,0,j*2.898+1.84,0,42.837,1.47))
       m.wall(p.lime,0,j*2.898+2.61,.042,43.42,.34)
     }
     if(m.near)indexed(25,42.83,x=>m.box(p.concrete,x,12.31,.057,.151,28,.29,'b'))
