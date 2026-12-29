@@ -27,6 +27,7 @@ function overlap(p:Box,q:Box,pad:number){
     Math.abs(x*q.s-z*q.c)<q.l+p.l*c+p.w*s+pad
 }
 interface Plan {actor:Agent|VehicleState;where:Box[];inside:boolean;goal:number;rate:number;limit:number}
+const samples=Array.from({length:3},()=>({x:0,z:0,y:0,elevated:false}))
 function fill(plan:Plan,a:Agent|VehicleState,goal:number){
   const course='route'in a?a.route:null
   plan.actor=a
@@ -47,7 +48,7 @@ function fill(plan:Plan,a:Agent|VehicleState,goal:number){
       continue
     }
     const d=t*speed
-    const back=course.target(d-span),front=course.target(d+span),mid=course.target(d)
+    const back=course.target(d-span,samples[0]),front=course.target(d+span,samples[1]),mid=course.target(d,samples[2])
     footprint(p,mid.x*.52+(back.x+front.x)*.24,mid.z*.52+(back.z+front.z)*.24,front.x-back.x,front.z-back.z,w,l)
   }
 }

@@ -15,6 +15,7 @@ export class DriveAudio {
   private paused = false
   private honking = false
   private dialogue = true
+  get exterior(){return this.paused||this.muted?undefined:this.mix?.exterior}
   get voices(){return this.mix?.voices}
   setVoices(value:boolean){this.dialogue=value;this.voices?.setEnabled(value&&!this.muted);this.mix?.bystanders.setEnabled(value&&!this.muted)}
 

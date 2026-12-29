@@ -52,6 +52,8 @@ const local={
   tape:{tracks:tape,name:'Tape',dial:'TAPE'},
   praznik:{tracks:praznik,name:'Božić',dial:'BOŽ'}
 }
+// The network carries only indices into the shipped soundtrack.
+export const sharedTracks=Object.values(local).flatMap(b=>b.tracks)
 type Local=keyof typeof local
 const isLocal=(band:string):band is Local=>band in local
 const rts=(id:number)=>'https://rtsradio-live.morescreens.com/RTS_2_00'+id+'/playlist.m3u8'
@@ -98,6 +100,15 @@ export class Radio {
   private get channels(){return this.band==='fm'?stations:this.band==='file'?this.playlist:local[this.band].tracks}
   private get current(){return this.channels[this.index[this.band]]}
   private get live(){return this.band==='fm'}
+  get presenterClip(){
+    const clip=this.host??(this.banter?this.audio:undefined)
+    return clip&&!clip.paused&&this.mixLevel?clip:undefined
+  }
+  get broadcast(){
+    if(!isLocal(this.band)||this.banter||!this.audio||this.audio.paused||!this.mixLevel)return 0
+    return sharedTracks.indexOf(this.current)+1
+  }
+  get playhead(){return this.audio?.currentTime??0}
   get powered(){return this.active}
   get mixLevel(){
     if(!this.active||this.paused||this.muted||this.connecting)return 0

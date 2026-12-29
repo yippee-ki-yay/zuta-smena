@@ -1,3 +1,5 @@
+import {Session} from './online/session'
+import {Lobby} from './online/lobby'
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource/barlow-condensed/700.css'
 import {Roads,read,clamp,inside,onMap,dist} from './geo'
@@ -105,17 +107,22 @@ async function run(){
   if(prefs.quality!==1)view.setQuality(prefs.quality)
   if(prefs.quality<0)car.lighten(true)
   const city=new City(view.scene,roads,palette)
+  // Overlap skyline construction and the second HDR decode with initial world loading.
+  // Both used to execute synchronously during the first seconds at the wheel.
+  const background=Promise.all([city.skyline().catch(console.warn),view.loadSky(1).catch(console.warn)])
   const grove=new Grove(palette)
   const props=new StreetLife(city)
   const effects=new Effects(view.scene,roads)
   const decorations=new Decorations(view.scene,city,palette)
   city.festive=decorations
+  let network:Session|undefined
   const traffic=new Traffic(roads,fleet,city)
   const forecourt=new Forecourt(view.scene,roads,palette.solid)
   const [people,trams,stone,physics]=await Promise.all([loadPeople(city),loadTrams(city),read<number[][]>('./landmarks/solids.bg').then(o=>solids(o,roads.land)),createPhysics((x,z,y)=>(roads.potholes??roads).ground(x,z,y),nearby)])
   function nearby(x:number,z:number,r:number):Collider[]{
     const out=city.obstacles(x,z,r)
     for(const c of stone.within(x,z,r))out.push(c)
+    network?.collide(x,z,r,out)
     traffic.colliders(x,z,r,out);people.colliders(x,z,r,out);props.collide(x,z,r,out);trams.colliders(x,z,r,out);forecourt.collide(x,z,r,out);decorations.collide(x,z,r,out)
     return out
   }
@@ -232,7 +239,15 @@ async function run(){
   })
   const bets=new BetApp(taxi.book,{placed:()=>audio.till(true),refused:()=>audio.till(false),close:()=>change('drive')})
   const leaderboard=new Leaderboard(boards,cloud)
-  const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()},{on:()=>prefs.newYear,pick:on=>edit('newYear',on)})
+  const online=network=new Session(view,hud.root,atlas)
+  const accountEarn=shift.onEarn
+  shift.onEarn=amount=>{accountEarn?.(amount);online.credit(amount)}
+  traffic.taxis=online.nearby
+  const lobby=new Lobby(async(room,name)=>{
+    await toShift()
+    if(canDrive())online.join(room,name)
+  })
+  const start=new StartScreen({online:()=>lobby.open(),shift:()=>void toShift(),test:()=>void toTest()},{on:()=>prefs.newYear,pick:on=>edit('newYear',on)})
   if(leaderboard.available)start.board=()=>leaderboard.show()
   const testClock=document.createElement('div')
   testClock.id='testClock';testClock.hidden=true
@@ -295,7 +310,7 @@ async function run(){
     view.snowing=weather.snow>.05
   }
   function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
-    if(key==='time'){view.setTime(+value);view.automaticLights=true}
+    if(key==='time'){online.setTime(+value);view.setTime(+value);view.automaticLights=true}
     else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
     else{
       Object.assign(prefs,{[key]:value})
@@ -331,6 +346,8 @@ async function run(){
     if(before===next)return
     input.clear()
     menuState=next
+    if(next==='start')online.leave()
+    else if(next!=='drive')online.away()
     hud.root.hidden=next!=='drive'
     // A shift that was saved as a wreck has drawn its slip before the start screen opens.
     if(next!=='drive')shiftStatus.away()
@@ -726,7 +743,8 @@ async function run(){
     }
     finishService()
     if(!keepRide)taxi.off()
-    busy=true;input.clear();audio.pause(true);radio.pause(true)
+    online.away();busy=true;input.clear();audio.pause(true);radio.pause(true)
+    const loading=window.setTimeout(()=>{splash.hidden=false},150)
     if(!first&&dist(p,state)>190){
       splash.hidden=false;progress(.12,p.road.name||'Beograd')
     }
@@ -752,6 +770,7 @@ async function run(){
       return false
     }finally{
       busy=false;audio.pause(!canDrive());radio.pause(!canDrive())
+      clearTimeout(loading)
       if(!first)splash.hidden=true
     }
   }
@@ -772,6 +791,8 @@ async function run(){
   // the address or on the map places the taxi anywhere else.
   await beginShift(false)
   busy=true
+  await background
+  passenger.update(0,state,taxi.passenger,exchange.reach)
   trams.prime(state,view.time===2||weather.headlights)
   await view.pipeline.warmup(view.scene,view.camera,view.quality,n=>progress(.60+n*.24,'Lighting the streets…'))
   // The first draw uploads the city meshes and can block the main thread.
@@ -789,6 +810,7 @@ async function run(){
     if(busy||focusLost)return
     const controls=input.poll(dt,physics.willStep(dt))
     if(!canDrive()){
+      if(menuState==='map')online.map()
       if(menuState==='start'&&!switching&&start.how!==controlsInUse())greet()
       if((menuState==='shop'||menuState==='start')&&!busy&&!first)render(dt,true)
       else if(rerender&&menuState==='pause')render(0,false)
@@ -802,7 +824,7 @@ async function run(){
       // A last crash plays out before the drive ends.
       if(!wreck.playing&&(test.over||taxi.wrecked)){endTest();return}
     }
-    if(taxi.wrecked&&!wreck.playing){if(rerender)render(0,true);return}
+    if(taxi.wrecked&&!wreck.playing){online.away();if(rerender)render(0,true);return}
     if(wreck.playing){
       dt=wreck.advance(dt)
       if(!wreck.playing){
@@ -815,8 +837,9 @@ async function run(){
       Object.assign(controls,{throttle:0,brake:.4,steer:0,clutch:1,brakeOnly:true,handbrake:false,
         horn:false,flash:false,nitro:false,lookBack:false})
     }
-    view.advanceTime(dt)
-    weather.advance(dt)
+    const roomAge=online.clock(weather)
+    if(roomAge===undefined){view.advanceTime(dt);weather.advance(dt)}
+    else traffic.clock=roomAge-dt
     showWeather(dt)
     if(taxi.locked||service){
       controls.throttle=0;controls.brake=1;controls.steer=0;controls.clutch=1
@@ -1002,7 +1025,8 @@ async function run(){
     car.forHire(taxi.free,palette.night.value)
     audio.horn(car.arms.honking)
     audio.instruments(car,s,rain,view.inCabin)
-    view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights,view.time===2||weather.headlights,view.quality)
+    if(canDrive())online.update(dt,s,car,audio,radio,fresh.beacon,taxi.free)
+    view.pipeline.surfaces.roadLights.update(s,traffic.cars,trams.vehicles,view.lights,view.time===2||weather.headlights,view.quality,online.nearby)
     view.update(dt,s,car,city)
     if(menuState==='drive'){
       phone.update(dt,s,lastStreet)
@@ -1026,6 +1050,7 @@ async function run(){
   let prev=performance.now()
   document.addEventListener('visibilitychange',()=>{
     focusLost=document.hidden
+    if(focusLost)online.away()
     audio.pause(!canDrive()||taxi.wrecked&&!wreck.playing);radio.pause(!canDrive()||taxi.wrecked)
     prev=performance.now()
     view.pipeline.reset()
@@ -1055,8 +1080,8 @@ async function run(){
   // Not before the start screen: a browser refuses music until the driver presses something.
   radio.pause(!canDrive())
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,bets,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
-  requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,online,shop,bets,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
+  requestAnimationFrame(frame);city.begin()
 }
 run().catch(e=>{
   stopped(String(e))

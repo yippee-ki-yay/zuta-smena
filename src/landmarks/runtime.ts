@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { waterJets } from './fountain'
 import { gunzipSync } from 'fflate'
-import { windowLayout } from './windows'
+import {decodeMesh,decodeSite,finishes,type DecodedMesh} from './decode'
 
 export interface Landmark {
   id: string
@@ -18,13 +18,6 @@ export interface Landmark {
 // oblique angles where individual carved features have left the silhouette.
 const textures = new Map<number, THREE.Texture>()
 
-// Finishes 10 and up use a small tiling image. Each one loads with the first
-// site that needs it and is then shared. Distant models never use them.
-const finishes: [name: string, metres: number][] = [
-  ['sheet', 4.8], ['canvas', 3.84], ['boards', 4.8], ['asphalt', 9.6],
-  ['slabs', 4.8], ['foliage', 1.25], ['shelves', 4.8], ['tiles', 6.4],
-  ['flowers', 1.5], ['fruit', .75]
-]
 const flat = new Set([13, 14, 15, 16, 18, 19])
 const arriving = new Map<number, Promise<void>>()
 function finishMap(kind: number) {
@@ -156,67 +149,14 @@ function masonry(kind: number) {
   return map
 }
 
-// See scripts/landmarks/bake.mjs. Positions are signed 5.5 mm units.
-// Coordinates, normals and indices are stored as separate delta byte planes.
-// A single draw per material keeps repeated mouldings and columns inexpensive.
-function readMesh(view: DataView, offset: number, detailed: boolean) {
-  const count = view.getUint32(offset, true)
-  const indices = view.getUint32(offset + 4, true)
-  const finish = offset + 12 + count * 12 + indices * 4
-  const code = view.getUint32(offset + 8, true)
-  const kind = code & 255, grain = (code >>> 8) / 4096 * 2 * Math.PI
-  const positions = new Float32Array(count * 3)
-  const normals = new Int8Array(count * 3)
-  const src = new Uint8Array(view.buffer, view.byteOffset + offset + 12)
-  for (let k = 0; k < 3; k++) {
-    let q = 0, normal = 0
-    for (let i = k, j = k * count; i < count * 3; i += 3, j++) {
-      q = (q + src[j] + (src[3 * count + j] << 8)) << 16 >> 16
-      positions[i] = q * .0055
-      normal += src[6 * count + j]
-      normals[i] = normal
-    }
-  }
-  const colors = src.slice(9 * count, 12 * count)
-  const faces = count < 65536 ? new Uint16Array(indices) : new Uint32Array(indices)
-  let previous = 0
-  for (let i = 0, j = 12 * count; i < indices; i++, j++) {
-    previous += src[j] | (src[j+indices] << 8) | (src[j+2*indices] << 16) | (src[j+3*indices] << 24)
-    faces[i] = previous
-  }
+function buildMesh({kind,positions,normals,colors,faces,windows,uv}:DecodedMesh,detailed:boolean){
   const geometry = new THREE.BufferGeometry()
   geometry.setIndex(new THREE.BufferAttribute(faces, 1))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3, true))
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
-  if(kind===1)geometry.setAttribute('windowData',new THREE.BufferAttribute(windowLayout(positions,normals,faces),4,true))
-  if (kind !== 1 && kind !== 8) {
-    const uv = new Float32Array(count * 2)
-    const metres = kind < 10 ? 9.6 : finishes[kind - 10][1]
-    const c = Math.cos(grain), s = Math.sin(grain)
-    for (let i = 0; i < count; i++) {
-      const j = 3 * i
-      const x = positions[j], y = positions[j + 1], z = positions[j + 2]
-      const nx = normals[j] / 127, nz = normals[j + 2] / 127
-      if (kind >= 18) {
-        // Flowers and fruit lie on low mounds.
-        uv[2 * i] = (x + .6 * y) / metres
-        uv[2 * i + 1] = (z + .8 * y) / metres
-        continue
-      }
-      if (kind >= 10) {
-        // Ribs, tiles and folds run down the slope. Level surfaces follow the site.
-        const slope = Math.hypot(nx, nz)
-        uv[2 * i] = (slope > .2 ? (x * nz - z * nx) / slope : x * c + z * s) / metres
-        uv[2 * i + 1] = (slope > .2 ? y / slope : z * c - x * s) / metres
-        continue
-      }
-      const vertical = Math.abs(normals[j + 1]) < 89
-      uv[2 * i] = (vertical ? x * nz - z * nx : x) / 9.6
-      uv[2 * i + 1] = (vertical ? y : z) / 9.6
-    }
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  }
+  if(windows)geometry.setAttribute('windowData',new THREE.BufferAttribute(windows,4,true))
+  if(uv)geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2))
   geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, finishMaterial(kind))
   // The curtain walls are opaque glass. They also have to cast shadows or
@@ -224,7 +164,7 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
   // Paving, planting, stock and fruit would only add passes, not visible shade.
   mesh.castShadow = detailed && !flat.has(kind)
   mesh.receiveShadow = true
-  return { mesh, finish }
+  return mesh
 }
 
 export function finishMaterial(kind: number) {
@@ -239,6 +179,35 @@ export function finishMaterial(kind: number) {
   return material
 }
 
+// One serial decoder keeps large models off the driving thread. The skyline
+// still opens its small, shared archive slices synchronously within its budget.
+type Job={resolve:(levels:DecodedMesh[][])=>void,reject:(err:Error)=>void}
+let worker:Worker|undefined,serial=0,unavailable=false
+const jobs=new Map<number,Job>()
+function unpack(data:Uint8Array){
+  if(typeof Worker==='undefined'||unavailable)return decodeSite(data)
+  if(!worker){
+    try{worker=new Worker(new URL('./decode.worker.ts',import.meta.url),{type:'module'})}
+    catch{unavailable=true;return decodeSite(data)}
+    worker.onmessage=({data:{id,levels,error}})=>{
+      const job=jobs.get(id)
+      jobs.delete(id)
+      if(error)job?.reject(new Error(error))
+      else job?.resolve(levels)
+    }
+    worker.onerror=event=>{
+      unavailable=true;worker?.terminate();worker=undefined
+      for(const job of jobs.values())job.reject(new Error(event.message))
+      jobs.clear()
+    }
+  }
+  return new Promise<DecodedMesh[][]>((resolve,reject)=>{
+    const id=++serial
+    jobs.set(id,{resolve,reject})
+    worker!.postMessage({id,data},[data.buffer])
+  })
+}
+
 async function load(id: string, radius: number) {
   const url = './landmarks/' + id + '.lm'
   const response = await fetch(url)
@@ -246,25 +215,24 @@ async function load(id: string, radius: number) {
   const data = response.body && typeof DecompressionStream === 'function'
     ? new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
     : gunzipSync(new Uint8Array(await response.arrayBuffer()))
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
-  if (view.getUint32(0, true) !== 0x324d4c42) throw new Error('Damaged landmark ' + id)
+  const levels=await unpack(data)
   const obj = new THREE.LOD()
   obj.name = id
-  let at = 4
-  for (const distance of [0, radius]) {
+  const needed = new Set<Promise<void>>()
+  for (const [i,level] of levels.entries()) {
+    const distance=i?radius:0
     const part = new THREE.Group()
-    const meshes = view.getUint32(at, true)
-    at += 4
-    for (let j = 0; j < meshes; j++) {
-      const { mesh, finish } = readMesh(view, at, distance === 0)
+    for (const decoded of level) {
+      const mesh=buildMesh(decoded,i===0)
+      const texture = arriving.get(mesh.material.userData.landmarkFinish)
+      if (texture) needed.add(texture)
       part.add(mesh)
-      at = finish
     }
     if (id === 'slavija' && !distance) part.add(waterJets())
     obj.addLevel(part, distance, .09)
     part.visible = distance === 0
   }
-  await Promise.all(arriving.values())
+  await Promise.all(needed)
   return obj
 }
 
@@ -303,8 +271,8 @@ export function skylineArchive(data:Uint8Array){
     const obj=new THREE.Group()
     obj.name=id
     for(let j=0;j<size;j++){
-      const {mesh,finish}=readMesh(view,off,false)
-      obj.add(mesh);off=finish
+      const decoded=decodeMesh(view,off)
+      obj.add(buildMesh(decoded,false));off=decoded.finish
     }
     return obj
   }

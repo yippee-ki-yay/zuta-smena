@@ -23,7 +23,7 @@ export interface Voice {
   readonly speaker?:'driver'|'rider'|undefined
 }
 type ClipData={buffer:AudioBuffer,level:Float32Array}
-type Play={driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
+type Play={key?:string,driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
 const ofDriver=(line:Clip)=>line.startsWith('d-')
 const file=(person:Rider,line:Clip)=>ofDriver(line)||inCast(line)?line:characterOf(person)+'-'+line
@@ -102,6 +102,15 @@ export class PassengerVoices implements Voice{
     smooth(this.seat.gain,inside?.98:.56,t,.11)
     smooth(this.pan.pan,inside?.48*Math.sin(1.25-yaw):.11,t,.06)
   }
+  get audible(){return this.enabled&&!this.paused}
+  get recording(){
+    const a=this.active
+    return a?.key&&!a.effect?a:undefined
+  }
+  get playhead(){
+    const a=this.active
+    return a?Math.max(0,a.from+(this.ctx.currentTime-a.started)*a.rate):0
+  }
   get talking(){
     return this.enabled&&this.available?!!this.active||this.pending>0:undefined
   }
@@ -135,7 +144,7 @@ export class PassengerVoices implements Voice{
         const line=lines[i],driver=ofDriver(line),effect=isEffect(line)
         // Where only some of a conversation is recorded, leave time to read the rest.
         const heard=data??(this.available&&!effect&&line in script?this.silence(reading(line as Line)):undefined)
-        if(heard)this.queue.push({driver,effect,data:heard,rate:driver||effect||inCast(line)?1:rate,from:0,started:0})
+        if(heard)this.queue.push({key:data?file(person,line):undefined,driver,effect,data:heard,rate:driver||effect||inCast(line)?1:rate,from:0,started:0})
       })
       this.advance()
     })

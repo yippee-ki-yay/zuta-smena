@@ -106,6 +106,9 @@ export const temporal=sampling+`
     return max(vec3(0.),vec3(rb+v.y,v.x+v.z,rb-v.y))/max(.001,1.-v.x);
   }
   vec3 visibility(vec2 uv,float depth){
+    #ifdef BARE
+    return vec3(1.,0.,0.);
+    #else
     if(depth<=0.)return vec3(1.,0.,0.);
     // Bilateral reconstruction prevents shadows leaking from a dashboard
     // edge onto the asphalt, or a pole onto the bright sky behind it.
@@ -124,6 +127,7 @@ export const temporal=sampling+`
       sum+=a.rba*weight;
     }
     return sum/weights;
+    #endif
   }
   vec4 history(vec2 uv){
     // Five bilinear taps approximate a separable cubic reconstruction.

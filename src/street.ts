@@ -1,3 +1,4 @@
+import {upload} from './render/upload'
 import {lowGraphics} from './render/low'
 import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
@@ -515,6 +516,7 @@ export class StreetLife {
         pool.setMatrixAt(pool.count++,this.temp.matrix)
       }
     }
-    pool.instanceMatrix.needsUpdate=true
+    pool.visible=pool.count>0
+    upload(pool.instanceMatrix,pool.count)
   }
 }

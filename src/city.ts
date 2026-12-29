@@ -243,13 +243,17 @@ export class City{
     this.refresh=true
   }
   begin(){
-    this.skyline().catch(console.warn)
     this.models.begin().catch(console.warn)
   }
   update(x:number,z:number){
-    if(this.refresh||Math.hypot(x-this.lastX,z-this.lastZ)>30)this.plan(x,z,this.radius)
+    const planning=this.refresh||Math.hypot(x-this.lastX,z-this.lastZ)>30
+    if(planning)this.plan(x,z,this.radius)
     for(const block of this.tiles.values())if(block.distance<180)block.apartments.update(x,z)
-    this.models.update()
-    if(this.completed.length)this.attach(x,z)
+    // A tile also triggers tree planting and new GPU buffers this frame.
+    // Avoid stacking it on terrain planning or a skyline sector merge.
+    if(!planning){
+      if(this.completed.length)this.attach(x,z)
+      else this.models.update()
+    }
   }
 }

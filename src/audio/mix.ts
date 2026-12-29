@@ -103,7 +103,7 @@ export class DriveMix {
   private readonly ctx: BaseAudioContext
   private readonly master: AudioParam
   private readonly mix: GainNode
-  private readonly exterior: BiquadFilterNode
+  readonly exterior: BiquadFilterNode
   private readonly exteriorLevel: AudioParam
   private readonly intake: BiquadFilterNode
   private readonly fallback: Note

@@ -1,3 +1,4 @@
+import {upload} from '../render/upload'
 import {lowGraphics} from '../render/low'
 import {season} from '../winter/season'
 import * as T from 'three'
@@ -787,12 +788,13 @@ export class Ensemble {
     for(const mesh of this.groups){
       mesh.visible=!!mesh.count
       if(mesh.count){
-        mesh.instanceMatrix.needsUpdate=true
-        mesh.geometry.getAttribute('actor').needsUpdate=true
+        upload(mesh.instanceMatrix,mesh.count)
+        upload(mesh.geometry.getAttribute('actor') as T.BufferAttribute,mesh.count)
       }
     }
-    this.contact.instanceMatrix.needsUpdate=true
-    this.contact.geometry.getAttribute('contactStrength').needsUpdate=true
+    this.contact.visible=this.contact.count>0
+    upload(this.contact.instanceMatrix,this.contact.count)
+    upload(this.contact.geometry.getAttribute('contactStrength') as T.BufferAttribute,this.contact.count)
   }
   dispose(){
     this.gear?.dispose()

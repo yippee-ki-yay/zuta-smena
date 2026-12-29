@@ -42,6 +42,7 @@ export class CityMap {
         ${button('zoomOut','minus','Zoom out')}
         ${button('findMe','locate','Centre on the taxi')}
       </div>
+      <details id="drivers" hidden><summary>Room standings</summary><div></div></details>
       <aside id="mapShelf">
         <div class="shelf-title"><h2><i>VOZI</i> City map</h2><span id="mapPay"></span></div>
         <section id="mapTrip">
@@ -107,6 +108,24 @@ export class CityMap {
       this.note('Route to '+this.chart.route.destination.title)
     }
     this.resize.observe(this.root)
+  }
+  drivers(rows:{name:string,rides:number,earned:number,point?:Destination}[]){
+    const panel=$('drivers'),list=panel.querySelector('div')!
+    panel.hidden=!rows.length
+    if(!this.chart)return
+    this.chart.drivers=rows.flatMap(row=>row.point?[row.point]:[])
+    this.chart.invalidate()
+    while(list.children.length>rows.length)list.lastElementChild!.remove()
+    rows.forEach(({name,rides,earned,point},i)=>{
+      let button=list.children[i] as HTMLButtonElement
+      if(!button){
+        button=document.createElement('button');button.type='button';list.append(button)
+      }
+      const text=name+' · '+rides+(rides===1?' ride':' rides')+' · '+amount(earned)
+      if(button.textContent!==text)button.textContent=text
+      button.disabled=!point
+      button.onclick=()=>{if(point){this.select(point,true);panel.removeAttribute('open')}}
+    })
   }
   get visible(){return !this.root.hidden}
   open(){

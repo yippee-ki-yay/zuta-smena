@@ -45,6 +45,7 @@ export class Chart {
   private dragStart?:XZ
   private panning=false
   private pointers=new Map<number,XZ>()
+  drivers:Destination[]=[]
   pos!:Position
   route?:Route
   future?:Route
@@ -371,6 +372,12 @@ export class Chart {
       c.arc(0,-21,13,Math.PI,Math.PI*2)
       c.bezierCurveTo(13,-13,3,-4,0,0);c.fill();c.stroke()
       fill(c,0,-21,5.2,'#fff');c.restore()
+    }
+    for(const value of this.drivers){
+      const x=this.px(value.x),z=this.pz(value.z)
+      fill(c,x,z,9,'#122832');fill(c,x,z,6,'#54eed1')
+      label(value.title,x,z-17,12,800,'#adfff2','#102529')
+      this.markers.unshift({x,z,value})
     }
     c.save();c.translate(px,pz);c.rotate(this.pos.heading)
     if(small)c.scale(.69,.69)
