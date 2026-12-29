@@ -107,16 +107,19 @@ export class ShiftBook{
     return true
   }
   /** Everything a save holds, as plain data. */
-  snapshot(){
+  private serialize(){
     const {savedNitro,savedFuel,onSave,onEarn,...data}=this
-    return JSON.parse(JSON.stringify(data)) as Record<string,unknown>&{career:number;best:number;reputation:number;at:number;rides:number}
+    return JSON.stringify(data)
+  }
+  snapshot(){
+    return JSON.parse(this.serialize()) as Record<string,unknown>&{career:number;best:number;reputation:number;at:number;rides:number}
   }
   /** Write the shift down. `keep` marks a moment worth a copy off this device. */
   private save(keep=false){
     this.savedNitro=this.nitro;this.savedFuel=this.fuel
     if(!this.#kept)return
     this.at=Date.now()
-    try{localStorage.setItem(record,JSON.stringify(this.snapshot()))}
+    try{localStorage.setItem(record,this.serialize())}
     catch{/* Session only */}
     if(keep)this.onSave?.()
   }

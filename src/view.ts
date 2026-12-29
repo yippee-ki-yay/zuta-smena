@@ -186,6 +186,13 @@ export class View {
     this.time=k
     this.refreshTime()
   }
+  roomTime(initial:number,seconds:number){
+    const stage=(initial+Math.floor(seconds/stageSeconds))%times.length
+    const age=seconds%stageSeconds
+    if(this.time!==stage||age<this.stageAge-.2)this.setTime(stage)
+    this.stageAge=age
+    this.advanceTime(0)
+  }
   advanceTime(dt:number){
     this.stageAge+=dt
     if(this.stageAge>=stageSeconds){

@@ -23,4 +23,4 @@ Geometry drawn inside `finish` goes to its own mesh. The image multiplies the ba
 
 Showing and hiding a whole market in the same view changed the frame time by about 0.3 ms, with a measurement noise of 0.5 ms. Fruit and flower textures replaced about 60,000 triangles of modelled heaps and petals at the two newer markets.
 
-Add a finish by drawing it in `finishes.mjs`, appending its name to `finishes` in `kit.mjs` and its tile size to `finishes` in `src/landmarks/runtime.ts`, in the same order.
+Add a finish by drawing it in `finishes.mjs`, appending its name to `finishes` in `kit.mjs` and its tile size to `finishes` in `src/landmarks/decode.ts`, in the same order.

@@ -1,3 +1,4 @@
+import {InstanceBounds} from './render/instance-bounds'
 import {lowGraphics} from './render/low'
 import * as T from 'three'
 import {groundPlants,pit,soil} from './tree-beds'
@@ -45,10 +46,12 @@ export class Grove{
   private up=new T.Vector3(0,1,0)
   private slope=new T.Vector3()
   private plants:NoviGrove
+  private bounds:InstanceBounds[]
   root=new T.Group()
   constructor(mat:Palette){
     this.plants=new NoviGrove(mat)
     this.beds={grass:groundPlants(mat),soil:soil(mat),pit:pit(mat)}
+    this.bounds=[...this.plants.meshes.flat(),this.shade,...Object.values(this.beds)].map(m=>new InstanceBounds(m))
     this.shade.count=0
     this.root.add(this.shade,...Object.values(this.beds),this.plants.root)
   }
@@ -85,7 +88,9 @@ export class Grove{
         this.shade.setMatrixAt(this.shade.count++,s.matrix)
       }
     }
-    for(const m of [...this.plants.meshes.flat(),this.shade,...Object.values(this.beds)]){
+    for(const batch of this.bounds){
+      const m=batch.mesh
+      batch.update()
       m.visible=m.count>0
       const local=m.count
       m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,local*16)

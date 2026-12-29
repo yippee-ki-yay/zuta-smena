@@ -1,3 +1,4 @@
+import {L} from '../online/protocol'
 import {cab} from '../cars/shape'
 import {BICYCLE,SCOOTER} from '../traffic/kinds'
 import * as T from 'three'
@@ -49,7 +50,7 @@ export class RoadLights{
     pair.axis.set(dir*angle*flat,dir*rise,dir*north*flat,(front?-1:1)*width*.354)
     this.list.push(pair)
   }
-  update(s:VehicleState,cars:Agent[],trams:Tram[],lamps:boolean,litTraffic:boolean,q:number){
+  update(s:VehicleState,cars:Agent[],trams:Tram[],lamps:boolean,litTraffic:boolean,q:number,peers:readonly (Source&{flags:number,width:number,length:number})[]=[]){
     const src=this.sources.value,axes=this.axes.value
     this.toCab.value.makeRotationFromQuaternion(s.quaternion).setPosition(s.x,s.y,s.z).invert()
     let n=0
@@ -66,8 +67,14 @@ export class RoadLights{
       }
     }
     this.list.length=0
-    if(q&&(litTraffic||cars.some(c=>c.warning))){
+    if(q&&(peers.length||litTraffic||cars.some(c=>c.warning))){
       this.seek.set(s.x,s.y,s.z)
+      for(const p of peers){
+        const f=p.flags
+        if(f&(L.head|L.high))this.candidate(p,p.length,p.width,false,true,f&L.high?2260:880)
+        if(f&(L.stop|L.head))this.candidate(p,p.length,p.width,false,false,f&L.stop?-5.6:-.94)
+        if(f&L.reverse)this.candidate(p,p.length,p.width,false,false,18)
+      }
       for(const c of cars){
         if(!litTraffic&&!c.warning||c.parked||c.fall||c.type===BICYCLE||Math.abs(c.x-s.x)>68||Math.abs(c.z-s.z)>68)continue
         const {width,length,height}=dimensions[c.type]

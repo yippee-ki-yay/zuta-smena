@@ -475,6 +475,7 @@ export class Yugo {
     const lever=this.part('Gearstick')
     return out.set(0,.13,.041).applyQuaternion(lever.quaternion).add(lever.position)
   }
+  get bodyColour(){return this.part('Lacquer').material.color.getHex()}
   paint(hex: string): void {
     for(const name of ['Lacquer','DoorLacquer'])this.part(name).material.color.set(hex)
   }
@@ -718,7 +719,7 @@ export class Yugo {
 const loader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const garage = new Map<string, ReturnType<typeof binaryAsset>>()
 /** The file of a car, fetched once. Every fitting changes its geometry, so each gets a fresh copy. */
-function model(id: string) {
+export function model(id: string) {
   let file = garage.get(id)
   if (!file) {
     file = binaryAsset(import.meta.env.BASE_URL + (id === 'yugo' ? 'yugo/yugo45.glb' : 'cars/' + id + '.glb'))

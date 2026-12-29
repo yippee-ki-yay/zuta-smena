@@ -128,7 +128,7 @@ export class Pipeline{
       this.quality=q
       this.bare=lowGraphics.on
       this.ao.defines={AO_TAPS:[5,9,15][q],SUN_TAPS:[3,5,8][q],...(this.bare?{BARE:1}:{})}
-      this.resolve.defines=q?{CUBIC_HISTORY:1}:{}
+      this.resolve.defines=this.bare?{BARE:1}:q?{CUBIC_HISTORY:1}:{}
       this.present.defines={BLUR_SAMPLES:[4,6,9][q]}
       this.ao.needsUpdate=this.resolve.needsUpdate=this.present.needsUpdate=true
     }
@@ -277,7 +277,7 @@ export class Pipeline{
 
     this.ao.uniforms.strength.value=(1.-day*.92)*(1.-wet*.67)
     this.ao.uniforms.phase.value=(this.frame%8)*.375
-    this.blit(this.ao,this.indirect)
+    if(!this.bare)this.blit(this.ao,this.indirect)
     if(this.quality)this.scatter.draw(r,cam)
     this.resolve.uniforms.trust.value=ready?Math.min(1,this.frame/(this.frame+1)*1.15):0
     this.resolve.uniforms.oldFrame.value=this.history[this.slot].texture

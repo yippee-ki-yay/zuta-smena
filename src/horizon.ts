@@ -13,31 +13,31 @@ export class Horizon {
   private readonly root:T.Mesh
   /** The old map's ground, fetched once the taxi can see past the city's. */
   private readonly old={value:null as T.Texture|null}
-  private readonly mat:T.MeshStandardMaterial
+  private readonly ready={value:false}
   private asked=false
   constructor(scene:T.Scene,private heights:Heights){
     const tex=this.load('terrain-far')
     const mat=new T.MeshStandardMaterial({name:'Distant terrain',color:0xd6d6cd,map:tex,roughness:.94})
-    this.mat=mat
+    this.old.value=tex
     mat.onBeforeCompile=shader=>{
       shader.uniforms.oldGround=this.old
+      shader.uniforms.oldReady=this.ready
       const x=(city.east-city.west)/(XMAX-XMIN),z=(city.south-city.north)/(ZMAX-ZMIN)
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_pars_fragment>',[
         '#include <map_pars_fragment>',
-        '#ifdef OLD_GROUND',
         'uniform sampler2D oldGround;',
-        '#endif'
+        'uniform bool oldReady;'
       ].join('\n')).replace('#include <map_fragment>',[
-        '#ifdef OLD_GROUND',
+        'if(oldReady){',
         // The map uv runs over the city alone and leaves 0 to 1 beyond it.
         `vec2 wideUv=vMapUv*vec2(${x.toFixed(8)},${z.toFixed(8)})+vec2(${((city.west-XMIN)/(XMAX-XMIN)).toFixed(8)},${((ZMAX-city.south)/(ZMAX-ZMIN)).toFixed(8)});`,
         'vec4 wideColor=texture2D(oldGround,wideUv);',
         'vec4 cityColor=texture2D(map,vMapUv);',
         'vec2 rim=min(vMapUv,1.-vMapUv);',
         'diffuseColor*=mix(wideColor,cityColor,smoothstep(0.,.012,min(rim.x,rim.y)));',
-        '#else',
+        '}else{',
         '#include <map_fragment>',
-        '#endif',
+        '}',
         '#ifdef CITY_SNOW',
         // Rivers stay open.
         'snowOpen=1.-smoothstep(-.005,.03,diffuseColor.b-diffuseColor.r);',
@@ -67,9 +67,7 @@ export class Horizon {
       this.asked=true
       this.load('terrain-old',t=>{
         this.old.value=t
-        // On the material itself, so that three compiles a new program.
-        Object.assign((this.mat as unknown as {defines:Record<string,string>}).defines,{OLD_GROUND:''})
-        this.mat.needsUpdate=true
+        this.ready.value=true
       })
     }
     const pos=this.geometry.getAttribute('position'),uv=this.geometry.getAttribute('uv')

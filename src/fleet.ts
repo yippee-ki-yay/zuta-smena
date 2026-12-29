@@ -1,3 +1,4 @@
+import {upload} from './render/upload'
 import {lowGraphics} from './render/low'
 import type {Fall} from './traffic/tumble'
 import * as THREE from 'three'
@@ -593,12 +594,6 @@ function dynamic(geo: THREE.BufferGeometry, mat: THREE.Material) {
   return mesh
 }
 
-function upload(attribute:THREE.BufferAttribute, count:number) {
-  attribute.clearUpdateRanges()
-  attribute.addUpdateRange(0,count * attribute.itemSize)
-  attribute.needsUpdate=true
-}
-
 // Include mirrors, tyres through a full spin and roof furniture.
 export function vehicleBounds(dim:typeof fleetDimensions[number]){
   return new THREE.Sphere(new THREE.Vector3(0,dim.height*.5,0),
@@ -686,7 +681,7 @@ export class Fleet {
       const {mesh}=batch
       mesh.visible=mesh.count>0
       // The dark patch under each car has to do.
-      mesh.castShadow=!lowGraphics.on
+      mesh.castShadow=mesh.receiveShadow&&!lowGraphics.on
       if(!mesh.visible)continue
       upload(mesh.instanceMatrix,mesh.count)
       upload(mesh.instanceColor!,mesh.count)

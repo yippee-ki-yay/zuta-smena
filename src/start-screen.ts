@@ -36,7 +36,7 @@ export class StartScreen{
   how:Controls='keys'
   /** Opens the leaderboard, where there is one. */
   board?:()=>void
-  constructor(private go:{shift():void;test():void},private newYear:{on():boolean;pick(on:boolean):void}){
+  constructor(private go:{online():void;shift():void;test():void},private newYear:{on():boolean;pick(on:boolean):void}){
     this.root.id='start';this.root.hidden=true
     this.root.setAttribute('role','dialog');this.root.setAttribute('aria-labelledby','startTitle')
     document.body.append(this.root)
@@ -69,6 +69,7 @@ export class StartScreen{
         <small>${going?escape(rsd(career.dinars)+' · '+career.car+' · '+plural(career.rides,'ride')):'Earn dinars and buy better cars. Your progress is saved.'}</small></span>${key(how==='pad'?'Menu':'Enter')}</button>
       <button type="button" class="start-choice test"><span><b>${again?'Another '+minutes+' minutes':'Test drive · '+minutes+' min'}</b>
         <small>${career.busy?'Ends your current ride. ':''}Any car, any part, all free. Nothing is saved.</small></span>${how==='pad'?key('X'):''}</button>
+      ${import.meta.env.MODE==='patch'?'':'<button type="button" class="online-choice">Multiplayer · Drive together</button>'}
     </footer>`
   }
   private fill(html:string){
@@ -83,6 +84,7 @@ export class StartScreen{
     this.busy=false;this.root.classList.remove('waiting')
     this.root.querySelector<HTMLElement>('.shift')!.onclick=()=>this.go.shift()
     this.root.querySelector<HTMLElement>('.test')!.onclick=()=>this.go.test()
+    this.root.querySelector('.online-choice')?.addEventListener('click',()=>this.go.online())
     const cap=document.createElement('button')
     const show=()=>{
       const on=this.newYear.on()

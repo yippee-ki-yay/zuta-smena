@@ -22,6 +22,7 @@ export class LandmarkLayer {
   private x=Infinity
   private z=Infinity
   private ready=false
+  private queue:Landmark[]=[]
   constructor(private scene:T.Scene,private roads:Roads,private palette:Palette){
     this.skyline=new Skyline(scene,landmarks,id=>this.archive?.(id),(x,z)=>roads.land.at(x,z),palette)
   }
@@ -90,13 +91,22 @@ export class LandmarkLayer {
     const viewRange=this.range
     this.x=x;this.z=z
     if(!this.ready)return
+    this.queue.length=0
     for(const l of landmarks){
       const d=this.distance(l)
       // Without the archive every site in view has to be its own model.
-      if(d<(this.archive?l.radius+buffer:viewRange))this.request(l).catch(console.warn)
+      if(d<(this.archive?l.radius+buffer:viewRange)){
+        if(!this.places.has(l.name)&&!this.pending.has(l.id))this.queue.push(l)
+      }
       else if(d>(this.archive?l.radius+buffer+183:viewRange+buffer))this.detach(l)
     }
+    this.queue.sort((a,b)=>(this.distance(b)-b.radius)-(this.distance(a)-a.radius))
     if(this.archive)this.skyline.plan(x,z,viewRange,buffer)
   }
-  update(){if(this.ready)this.skyline.update()}
+  update(){
+    if(!this.ready)return
+    // Keep nearby teleport preparation independent of background streaming.
+    if(this.queue.length&&this.pending.size<2)this.request(this.queue.pop()!).catch(console.warn)
+    this.skyline.update(1.4)
+  }
 }

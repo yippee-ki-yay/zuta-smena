@@ -1,3 +1,4 @@
+import {containsAny} from './yards'
 import {site} from './runtime'
 import type {Kind} from '../city-trees/species'
 
@@ -19,14 +20,6 @@ export const oldTownSites:ReturnType<typeof site>[]=[
 ]
 
 type P=[x:number,z:number]
-const inside=(p:P[],x:number,z:number)=>{
-  let hit=false
-  for(let i=0,j=p.length-1;i<p.length;j=i++){
-    const [a,b]=p[i],[c,d]=p[j]
-    if(b>z!==d>z&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit
-  }
-  return hit
-}
 // Yards that carry their own planting: no random trees, bins or walkers.
 const yards:P[][]=[
   [[-656.8,-897],[-618.3,-859],[-577.8,-898.2],[-606,-921]],
@@ -35,7 +28,7 @@ const yards:P[][]=[
   // Stairs of the 25 May Museum and the fountain in its basin.
   [[-608.6,2441.3],[-633.2,2422.6],[-610.5,2392.6],[-588,2409.6]],[[-594,2383],[-586,2383],[-586,2393],[-594,2393]]
 ]
-export const oldTownClear=(x:number,z:number)=>x>-1900&&x<1230&&yards.some(p=>inside(p,x,z))
+export const oldTownClear=containsAny(yards)
 
 // Pavements without street trees, so that the fronts show as in photographs.
 const views:P[][]=[
@@ -60,7 +53,7 @@ const views:P[][]=[
   [[-1392.4,3290],[-1408.1,3279.3],[-1416,3288],[-1399,3301]],[[-1289,3194],[-1288,3208],[-1304,3209],[-1305,3194]],
   [[-1835.3,3687.2],[-1836.4,3669.2],[-1829,3661.5],[-1808.5,3661.5],[-1808,3679],[-1815.8,3687]]
 ]
-export const oldTownView=(x:number,z:number)=>x>-1900&&x<1230&&views.some(p=>inside(p,x,z))
+export const oldTownView=containsAny(views)
 
 /** Trees that photographs show, in the models' yards: x, z, height. */
 export const oldTownTrees:[number,number,number][]=[

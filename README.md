@@ -21,9 +21,29 @@ npm run dev
 
 Open [the local game](http://127.0.0.1:5173/). For the optimized local build, run `npm run build`, then `npm run preview -- --port 4173 --strictPort` and open [the preview](http://127.0.0.1:4173/). Serve the folder over HTTP. Opening `index.html` as a file prevents the browser from loading the city worker and compressed tiles.
 
+## Private multiplayer
+
+Use one Node process for both the production game and the WebSocket relay. Run these commands in the project directory with Node 24.
+
+```sh
+npm ci
+npm run build
+GAME_ORIGIN=https://taxi.example.com npm start
+```
+
+Replace the example origin with the public HTTPS origin, without a trailing slash. Point the private tunnel at `http://127.0.0.1:8080` on the same host. Forward the whole hostname including the WebSocket upgrade on `/drive`, preserving the public Host header. Keep the hostname behind your access controls. Room names group drivers and do not authenticate them. Run one instance, since room state lives in memory. Restart it after rebuilding. Use `HOST` and `PORT` to change the listening address if needed.
+
+For a local check, omit `GAME_ORIGIN` and open [the server](http://127.0.0.1:8080/). The Vite dev server also includes the relay. Run `npm run check:online` against the dev server with Chrome installed. Static hosting and Vite preview alone cannot run rooms.
+
+Run `npm run check:relay` for a standalone 16-client loopback benchmark. With the dev server running, `npm run check:districts` measures five 20-second drives in Chrome at 1280×720. It reports scripted map loading separately and counts frames over 100 ms. Set `GAME_URL` for a different dev server port. Neither benchmark measures latency through the tunnel.
+
+Choose **Multiplayer · Drive together**, enter a name and use the same room code as your friends. Up to 16 drivers can join a room. Your usual save determines where you start. Drivers at the same stop become visible and solid after pulling apart. **M** shows other drivers and room standings. Select an active driver to plan a route to their last position. Earnings and rides count from joining. Pausing, shopping, opening the map or switching tabs removes your car from the road temporarily. Returning to the start screen leaves the room.
+
+The relay shares player cars, lights, horns, the clock and weather cycle. The holiday setting stays local. Nearby taxis play muffled versions of bundled songs through the exterior sound mix. Nearby driver, passenger and radio presenter lines play more clearly than the music. Live FM and personal files stay local. The relay receives recording numbers and timing, never audio files. The browser remembers your last driver name. Each browser simulates traffic, trams, pedestrians, fares and impacts locally. The standings are for friendly play and trust the clients. The game keeps driving during a connection interruption and retries automatically.
+
 ## Start screen
 
-After loading, the game explains a ride in three steps and the main controls, and offers two ways to play. **Esc**, then **Start screen**, brings it back during a shift.
+After loading, the game explains a ride in three steps and the main controls, and offers solo shifts, multiplayer on private servers and test drives. **Esc**, then **Start screen**, brings it back during a shift.
 
 - **Start your shift**, or **Continue your shift** when there is a save. Rides earn dinars, dinars buy cars and parts, and progress is saved.
 - **Test drive**: ten minutes in any car with any parts, all free at Žika's shop, where it starts. The clock runs only while driving. Fares work as usual and their pay is shown, but it counts for nothing. A wrecked car is replaced on the spot. The drive ends with a list of the cars and parts tried and what they cost in a real shift. **Esc**, then **End test drive**, stops it early.

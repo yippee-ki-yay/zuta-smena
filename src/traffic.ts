@@ -400,7 +400,8 @@ export class Course {
     next.merge={source:this,origin:next.s,start,end:start+span,side}
     return next
   }
-  target(distAhead:number):{x:number;z:number;y:number;elevated:boolean}{
+  private samples=Array.from({length:3},()=>({x:0,z:0,y:0,elevated:false}))
+  target(distAhead:number,out={x:0,z:0,y:0,elevated:false}){
     const t=this.s+distAhead
     let i=this.current
     while(i>0&&this.line[i].d>t)i--
@@ -459,7 +460,8 @@ export class Course {
       x+=k*(r.dx+dx*r.c-dz*r.s)
       z+=k*(r.dz+dz*r.c+dx*r.s)
     }
-    return {x,z,y,elevated:b.path.seg.elevated}
+    out.x=x;out.z=z;out.y=y;out.elevated=b.path.seg.elevated
+    return out
   }
   rejoin(car:Agent){
     // Find the closest point after a low-energy bump. Preserve the exact
@@ -492,7 +494,7 @@ export class Course {
     while(this.current<this.line.length-2&&this.line[this.current+1].d<this.s)this.current++
     const riding=courier(car.type),lastHeading=car.heading
     const axle=this.bus?3.7:riding?.64:1.9
-    const back=this.target(-axle),front=this.target(axle),mid=this.target(0)
+    const back=this.target(-axle,this.samples[0]),front=this.target(axle,this.samples[1]),mid=this.target(0,this.samples[2])
     const x=mid.x*.52+(back.x+front.x)*.24,z=mid.z*.52+(back.z+front.z)*.24
     car.x=x;car.z=z
     car.heading=Math.atan2(front.x-back.x,back.z-front.z)
@@ -617,14 +619,15 @@ function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
 function lying({x,y,z,vx,vz,heading,pitch}:Thrown){
   return {type:BICYCLE,id:-1,route:null,x,y:y-hips*Math.cos(pitch),z,vx,vz,heading,speed:0} as unknown as Agent
 }
-function following(a:Agent,b:Agent|VehicleState,speed:number){
+type OtherTaxi=XYZ&{heading:number,width:number,length:number,vx:number,vz:number}
+function following(a:Agent,b:Agent|VehicleState|OtherTaxi,speed:number){
   if(Math.abs(a.y-b.y)>2.3)return speed
   const dx=b.x-a.x,dz=b.z-a.z
   if(dx*dx+dz*dz>56**2)return speed
   const c=Math.cos(a.heading),s=Math.sin(a.heading)
   const along=s*dx-c*dz,lat=c*dx+s*dz
   if(along<.05)return speed
-  const l=('type'in b?length(b.type):3.5+cab.longer)/2,w=('type'in b?width(b.type):1.56+cab.wider)/2
+  const l=('type'in b?length(b.type):'length'in b?b.length:3.5+cab.longer)/2,w=('type'in b?width(b.type):'width'in b?b.width:1.56+cab.wider)/2
   const parallel=Math.cos(a.heading-b.heading),cross=Math.abs(Math.sin(a.heading-b.heading))
   if(parallel<-.7&&Math.abs(lat)>1.02)return speed
   const gap=along-l*Math.abs(parallel)-w*cross-length(a.type)*.5
@@ -644,6 +647,7 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
   return Math.min(speed,Math.sqrt(theirSpeed*theirSpeed+Math.max(0,gap-safe)*6.8))
 }
 export class Traffic {
+  taxis:readonly OtherTaxi[]=[]
   cars:Agent[]=[]
   /** Horns sounded during the last update. They ask nothing of the taxi. */
   honks:TrafficHonk[]=[]
@@ -898,6 +902,7 @@ export class Traffic {
       if(!a.route)continue
       if(a.driver?.bold)this.drivers.impatient(a,s,this.cars,this.city,people,this.clock)
       let v=following(a,s,a.route.speed(this.clock,a))
+      for(const taxi of this.taxis)if(v>0)v=following(a,taxi,v)
       for(const b of this.cars)if(a!==b&&v>0){
         v=following(a,b,v)
         // Whoever came off is as much in the way as the bike.
@@ -941,7 +946,7 @@ export class Traffic {
     if(think){this.compute(s,people);this.controlTime=.09}
     // Nobody leans on the horn at a blue light.
     if(!signals?.beacon)this.drivers.vent(s,this.cars,this.city,people,this.clock,think,this.honks,signals?.waiting)
-    const bodies=[s,...this.cars,...this.city.trams?.sections??[]]
+    const bodies=[s,...this.taxis,...this.cars,...this.city.trams?.sections??[]]
     let others:Parameters<typeof slide>[4]|undefined
     const old={x:0,y:0,z:0,heading:0,type:0}
     for(const a of this.cars){

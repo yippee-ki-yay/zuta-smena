@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {XYZ} from './geo'
+import {Buckets,type XYZ} from './geo'
 import type {City} from './city'
 import type {ShopLight} from './shop-display'
 
@@ -24,6 +24,7 @@ export class CityLighting {
   private texture=new T.DataTexture(this.pixels,resolution,resolution)
   private origin=new T.Vector2(-50000,-50000)
   private lamps:Lamp[]=[]
+  private nearby=new Buckets<Lamp>(45)
   get local():readonly Lamp[]{return this.lamps}
   private positions=new T.BufferAttribute(new Float32Array(capacity*3),3)
   private tint=new T.BufferAttribute(new Float32Array(capacity),1)
@@ -139,11 +140,12 @@ export class CityLighting {
       const i=this.lamps.length
       if(Math.abs(l.x-p.x)>418||Math.abs(l.z-p.z)>418||i>=capacity)return
       this.lamps.push(l)
+      this.nearby.insert(l,l.x,l.z,l.x,l.z,Math.sqrt(500))
       this.positions.setXYZ(i,l.x,l.y,l.z)
       this.tint.setX(i,l.warm?1:0)
       this.stamp(l)
     }
-    this.lamps.length=0
+    this.lamps.length=0;this.nearby.cells.clear()
     this.fixed.forEach(add)
     for(const b of city.tiles.values()){
       b.lamps.forEach(add)
@@ -166,7 +168,7 @@ export class CityLighting {
       this.version=total
     }
     let a:Lamp|undefined,b:Lamp|undefined,u=500,v=500
-    for(const l of this.lamps){
+    for(const l of this.nearby.at(p.x,p.z)){
       const d=(l.x-p.x)**2+(l.z-p.z)**2+.45*(l.y-p.y-8)**2
       if(d<u){v=u;b=a;u=d;a=l}
       else if(d<v){v=d;b=l}

@@ -1,3 +1,4 @@
+import {containsAny} from './yards'
 import {site} from './runtime'
 import plan from '../../scripts/landmarks/pijace.json'
 
@@ -16,18 +17,11 @@ export const pijaceBoxes:number[][]=[
   ...plan.bajloni.shops.map(shops),...plan.bajloni.stands.map(row),...plan.djeram.stands.map(row),
   [506.5,-984.5,.39,3.4,3.4,4.6]
 ]
-const inside=(ring:number[][],x:number,z:number)=>{
-  let hit=false
-  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-    const [a,b]=ring[i],[c,d]=ring[j]
-    if(b>z!==d>z&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit
-  }
-  return hit
-}
 const yards=[
   [[532,-1004],[549,-964.5],[567,-945.5],[599.8,-907],[640,-922],[638,-985],[634,-996],[617.2,-1059.2]],
   [[2094,1002],[2153,1035],[2190,971],[2136,940]]
 ]
+const inYard=containsAny(yards)
 export function pijaceClear(x:number,z:number){
-  return yards.some(ring=>inside(ring,x,z))||(x-506.5)**2+(z+984.5)**2<4.2**2
+  return inYard(x,z)||(x-506.5)**2+(z+984.5)**2<4.2**2
 }

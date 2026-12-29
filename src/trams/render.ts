@@ -1,3 +1,4 @@
+import {upload} from '../render/upload'
 import * as T from 'three'
 import {roadShadow} from '../fleet-shadow'
 import {geometry} from '../materials'
@@ -93,13 +94,13 @@ export class Vehicles {
       this.priorDoors.set(t,t.doors)
     }
     this.shadows.visible=this.shadows.count>0
-    if(this.shadows.count)this.shadows.instanceMatrix.needsUpdate=true
+    upload(this.shadows.instanceMatrix,this.shadows.count)
     for(const {set,data} of this.batches.values()){
       set.visible=set.count>0
       if(set.count){
-        data.needsUpdate=true
-        set.geometry.getAttribute('priorDoors').needsUpdate=true
-        set.instanceMatrix.needsUpdate=true
+        upload(data,set.count)
+        upload(set.geometry.getAttribute('priorDoors') as T.BufferAttribute,set.count)
+        upload(set.instanceMatrix,set.count)
       }
     }
   }

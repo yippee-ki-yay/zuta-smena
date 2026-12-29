@@ -28,9 +28,9 @@ interface State extends Travel {
   g:number
   f:number
 }
-class Queue {
-  a:State[]=[]
-  push(s:State){
+export class Queue<T extends {f:number}=State> {
+  a:T[]=[]
+  push(s:T){
     const a=this.a
     let i=a.length
     while(i>0&&s.f<a[(i-1)>>1].f){
@@ -92,6 +92,8 @@ function routeFrom(start:Snapped,end:Snapped,goal:Destination,path:Travel[]):Rou
 function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:boolean){
   const approach = (rev:boolean)=>!goal.curb||goal.heading===undefined||
     Math.cos(end.seg.angle+(rev?Math.PI:0)-goal.heading)>.25
+  // No incoming edge can enter a one-way segment from its far end.
+  if(end.seg.road.one&&!approach(false))return null
   const forward=Math.cos(start.seg.angle-heading)*(start.t>end.t?-1:1)>-.23
   if(start.seg===end.seg&&approach(start.t>end.t)&&(forward||!goal.curb)&&(end.t>=start.t||!start.seg.road.one)){
     return routeFrom(start,end,goal,[{seg:start.seg,rev:start.t>end.t}])

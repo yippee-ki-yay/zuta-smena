@@ -1,3 +1,4 @@
+import {upload} from '../render/upload'
 import * as T from 'three'
 import {woltPrint} from '../delivery-print'
 import { Bone } from './model'
@@ -210,7 +211,7 @@ export class DeliveryGear {
   finish(){
     for(const mesh of this.meshes){
       mesh.visible=!!mesh.count
-      if(mesh.count)mesh.instanceMatrix.needsUpdate=true
+      if(mesh.count)upload(mesh.instanceMatrix,mesh.count)
     }
   }
   dispose(){
