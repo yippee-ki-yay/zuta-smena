@@ -84,6 +84,13 @@ export const drives=[
   curb('kumodraz-2'),curb('jajinci'),curb('spomen-park'),curb('dedinje'),curb('stari-kosutnjak'),
   curb('zarkovo','Žarkovo'),curb('hala-zarkovo'),curb('kosutnjak','Košutnjak','Bazeni'),curb('filmski'),
   curb('bele-vode','Bele vode'),curb('cerak'),
+  pick('Ada Ciganlija','Kameni grad · Glavni ulaz',-3489.16,2396.51,.0114,'kameni grad Ada ulaz'),
+  pick('Savsko jezero','Ada Ciganlija · Vidikovac',-3504.18,2416.97,-2.98,'gejzir Ada pontoni lake'),
+  pick('Plaža Ada','Severna obala · Druga kuća',-4332.92,2336.26,-1.884,'ada plaza beach'),
+  pick('Makiška strana','Savsko jezero · Obrenovački drum',-5992.65,3358.51,-2.164,'Makiš Ada'),
+  pick('Ada · Zapadna brana','Savsko jezero',-6861.15,3646.11,2.494,'ada brana taložnik'),
+  curb('kc-cukarica',undefined,'teatar na brdu'),
+  pick('Opština Čukarica','Šumadijski trg',-3492.91,3040.61,-2.085,'pošta čukarica'),
   ...streetStarts.values(),
 ]
 const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'

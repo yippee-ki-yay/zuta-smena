@@ -264,6 +264,11 @@ async function load(id: string, radius: number) {
       at = finish
     }
     if (id === 'slavija' && !distance) part.add(waterJets())
+    if(id==='ada-jezero'&&!distance){
+      const spray=waterJets(true)
+      spray.position.y=-1.69 // Nozzle on the raft above the lake, relative to the site datum.
+      part.add(spray)
+    }
     obj.addLevel(part, distance, .09)
     part.visible = distance === 0
   }

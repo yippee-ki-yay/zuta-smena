@@ -108,8 +108,10 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     path(ctx,plaza.map((a,i)=>(a-(i%2?oz:ox))*10));ctx.fill()
   }
   const novi=isNovi(ox),between=novi&&hasBloks(ox,oz)
-  for(const k of [5,2,3,1,4,7,6,8]){
-    ctx.fillStyle=novi&&k>5&&k<8?ASPHALT:k===5?between?LAWN:WILD:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
+  for(const k of [5,2,3,1,9,4,7,6,8]){
+    // Gravel is open ground. Paint it before the water and paths so the
+    // margins retain the same shoreline and the cycle route stays clear.
+    ctx.fillStyle=k===9?'#c8fc65':novi&&k>5&&k<8?ASPHALT:k===5?between?LAWN:WILD:k===4||k===8?'#00fcff':k===1?'#00ff00':k===2?'#00ec00':k===3?'#00c700':k===7?'#fcba00':'#fff700'
     for(const [type,s] of areas){
       if(type!==k)continue
       if(type===8)continue // fountains have their own raised pool geometry
@@ -287,7 +289,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   assemblyPad(ctx,areas,ox,oz,path)
   return {mask:q.transferToImageBitmap(),samples}
 }
-function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Builder){
+function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Builder,beaches:Shape[]){
   const batch=new Builder()
   for(const shape of water){
     const flat:number[]=[],holes:number[]=[],points:P[]=[]
@@ -300,7 +302,7 @@ function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Build
         const x=ox+line[j]*.1,z=oz+line[j+1]*.1
         points.push([x,Math.max(SEA,heights.at(x,z)-2.12),z])
       }
-      shore(line,shape,water,points,first,heights,street)
+      shore(line,shape,water,points,first,heights,street,beaches)
     }
     const triangles=earcut(flat,holes)
     for(let i=0;i<triangles.length;i+=3)batch.tri(points[triangles[i]],points[triangles[i+1]],points[triangles[i+2]],0xffffff,0,UP)
@@ -496,7 +498,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   roadHardware(street,heights,ox,oz,edges,cut,wear)
   for(const edge of edges)curbs(edge,ox,oz,heights,street)
   edgeStrip(fast,ox,oz,heights,street)
-  const water=addWater(ox,oz,heights,lakes,street)
+  const water=addWater(ox,oz,heights,lakes,street,data[2].filter(([k])=>k===9).map(([,s])=>s))
   const walls=mappedWalls(data[3],ox,oz,heights,streetRows(wear,foot),street)
   const floor=m.finish()
   // Use the same height samples on both sides of tile boundaries and every

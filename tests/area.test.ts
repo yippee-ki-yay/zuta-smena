@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {roads,raw} from './roads'
-import {inside,onSeg,tileKey,GRID,TILE,W,XMIN,XMAX,ZMIN,ZMAX} from '../src/geo'
+import {inside,onSeg,tileKey,inRing,type RawSurface,GRID,TILE,W,XMIN,XMAX,ZMIN,ZMAX} from '../src/geo'
 import {hasTile,clearance,grid,cityGrid,boundary,onMap} from '../src/area'
 import {zoneExit} from '../src/zone'
 import {landmarks} from '../src/landmarks'
@@ -23,7 +23,7 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
     assert.ok(Math.abs(clearance(a.x,a.z))<.000001)
   }
   assert.ok(Math.abs(Math.abs(twice)/2e6-manifest.areaKm2)<.00001)
-  assert.ok(manifest.areaKm2>173&&manifest.areaKm2<174)
+  assert.ok(manifest.areaKm2>176&&manifest.areaKm2<177)
   const files=[]
   for(let i=XMIN/TILE;i<XMAX/TILE;i++)for(let j=ZMIN/TILE;j<ZMAX/TILE;j++)
     if(hasTile(i,j))files.push(tileKey(i,j)+'.bg')
@@ -112,4 +112,36 @@ test('boards mark the way out of the taxi zone',()=>{
     boards++
   }
   assert.ok(boards>=100)
+})
+
+test('Savsko jezero and the beaches on both shores stay inside the taxi zone',()=>{
+  const lake=roads.water.find(([ring])=>inRing(-4850,2650,ring))
+  assert.ok(lake)
+  const beaches=roads.beaches.filter(([r])=>r[0]< -4000&&r[0]> -7000&&r[1]>2300&&r[1]<3800)
+  assert.equal(beaches.length,5)
+  for(const [r] of [lake,...beaches]){
+    for(let i=0;i<r.length;i+=2)assert.ok(inside(r[i],r[i+1],32))
+  }
+  // Check both the overview and the streamed surface, including the
+  // previously grey west end. Coordinates in a surface tile are decimetres.
+  const tiles=new Set<string>()
+  for(const [r] of beaches)for(let j=0;j<r.length;j+=2){
+    const tx=Math.floor(r[j]/TILE),tz=Math.floor(r[j+1]/TILE)
+    tiles.add(tileKey(tx,tz))
+  }
+  for(const key of tiles){
+    const surface:RawSurface=raw('map/s/'+key)
+    assert.ok(surface[2].some(([type])=>type===9),key)
+  }
+  const book=new PlaceBook(roads),from=roads.place(792,204)!
+  for(const title of ['Ada Ciganlija','Savsko jezero','Plaža Ada','Makiška strana','Ada · Zapadna brana',
+      'Kulturni centar Čukarica','Opština Čukarica']){
+    const result=book.search(title,{x:0,z:0})[0]
+    assert.equal(result.title,title)
+    assert.ok(result.landmark&&inside(result.x,result.z,32))
+    assert.ok(!roads.isWater(result.x,result.z))
+    const route=routeBetween(roads,from,result)
+    assert.ok(route?.legs.length,title)
+    for(const point of route.points)assert.ok(inside(point.x,point.z,10),title)
+  }
 })

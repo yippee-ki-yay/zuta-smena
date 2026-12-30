@@ -82,6 +82,7 @@ def gather():
         if (t.get('amenity')=='parking' or t.get('highway') in ('pedestrian','footway') or t.get('area:highway') in ('footway','pedestrian') or t.get('place')=='square' or t.get('man_made')=='pier' or t.get('surface') in ('paving_stones','paved','concrete','asphalt') and not typ) and 'building' not in t:
             typ=6 if t.get('amenity')!='parking' else 7
         if t.get('amenity')=='fountain':typ=8
+        if t.get('natural')=='beach':typ=9
         if not typ or t.get('location')=='underground' or num(t.get('layer'))<0:continue
         for g in polygons(p,h):
             if g.area>2:polys.push(g.simplify(.23),typ)

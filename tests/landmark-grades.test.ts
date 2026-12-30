@@ -16,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'ada-ulaz','ada-jezero','ada-plaza','ada-makis','ada-kultura','ada-opstina',
   'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
   'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
@@ -29,6 +30,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'ada-plaza','ada-makis','ada-kultura','ada-opstina',
   'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
   'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',

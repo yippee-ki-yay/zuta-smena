@@ -39,6 +39,7 @@ export class Chart {
   private painted=new Map<string,Path2D|null>()
   private overview=Array.from({length:6},()=>new Path2D())
   private water:Path2D[]=[]
+  private beaches=new Path2D()
   private green=new Path2D()
   private zone=zonePath()
   /** Showing the whole taxi zone, or the whole map with the old part around it. */
@@ -54,6 +55,7 @@ export class Chart {
     this.c=canvas.getContext('2d',{alpha:false})!
     read<District[]>('./map/districts.bg').then(labels=>{this.zones=labels.filter(([name])=>!name.includes('(')&&name!=='Beograd');this.invalidate()})
     for(const r of roads.roads)if(r.points.length)trace(this.overview[avg(r)],r.points)
+    for(const poly of roads.beaches)for(const r of poly)addRing(this.beaches,r)
     for(const poly of roads.green)for(const r of poly)addRing(this.green,r)
     for(const poly of roads.water){
       const p=new Path2D()
@@ -213,6 +215,7 @@ export class Chart {
     c.beginPath();c.rect(XMIN,ZMIN,XMAX-XMIN,ZMAX-ZMIN);c.clip()
     c.fillStyle='#273845';c.fillRect(XMIN,ZMIN,XMAX-XMIN,ZMAX-ZMIN)
     c.fillStyle='#285648';c.fill(this.green)
+    c.fillStyle='#c7b58d';c.fill(this.beaches,'evenodd')
     c.fillStyle='#1b6685';c.strokeStyle='#4291a5';c.lineWidth=1/s
     for(const lake of this.water){c.fill(lake,'evenodd');c.stroke(lake)}
     const a=this.unproject({x:this.left,z:0}),b=this.unproject({x:w,z:h})

@@ -100,6 +100,8 @@ export function setbackRings(id:number,rings:XZ[][]){
 // a bend. Recess only the affected wall, keeping the neighbouring wings
 // and the rest of the plot in place. Indices refer to the outer ring.
 const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>([
+  // Radnička 15, the south return on the delivery lane.
+  [1193331094,[[8,0,.29,-.48]]],
   // Garage returns between the two Paunova driveways.
   [399049138,[[9,10,-.32,.12],[11,12,.32,-.12]]],
   // Turn into the southern arm of Kedrova above TC Vidikovac.

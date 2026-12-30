@@ -1,3 +1,4 @@
+import garage from './cukarica-garage.json'
 import {rudoBase} from './rudo'
 import {courtyardDrives} from './drives'
 import {setbackRings} from './setbacks'
@@ -12,6 +13,10 @@ import pmf from './pmf-ground.json'
 // Recess the west edge under the overhang and keep closed jambs either
 // side of the covered cross lane, including the inside faces of the cut.
 export function streetLevel(id:number, rings:XZ[][]) {
+  // The Šumadijski trg driveway runs under the first parking bay.
+  if(id===404277667){
+    return [[...garage.map(([x,z])=>({x,z})),...rings[0].slice(2)],...rings.slice(1)]
+  }
   const custom=rudoBase(id)??courtyardDrives(id,rings)??pressStreetLevel(id)??kaplariStreetLevel(id)??petarStreetLevel(id)
   if(custom)return custom
   // Studentski trg 12–16. The gallery sits above an arcade and the two

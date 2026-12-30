@@ -1,6 +1,13 @@
+import {adaClear} from './ada-clear'
 import {site} from './runtime'
 
 export const banovoSites:ReturnType<typeof site>[]=[
+  site('ada-ulaz','Ada Ciganlija',-3465,2406,338,[]),
+  site('ada-jezero','Savsko jezero',-3710,2430,490,[]),
+  site('ada-plaza','Plaža Ada',-4375,2420,322,[465975614,465975615,466079328]),
+  site('ada-makis','Sunset 1999 · Makiška obala',-5552,3060,254,[466141570,466141571]),
+  site('ada-kultura','Kulturni centar Čukarica',-3366,2951,225,[38966490]),
+  site('ada-opstina','Opština Čukarica',-3505,3023,246,[404277665,404277667,404277668]),
   site('banovo-ada','Ada Mall, Radnička 9',-3284,2545,343,[485874154]),
   site('banovo-beteks','Beteks, Požeška 42a',-3352,3075,206,[404293032]),
   site('banovo-maxi','Maxi i Woby Haus, Požeška 41',-3191,3093,193,[38966481]),
@@ -49,6 +56,7 @@ const openPaving=[
   [-3345.19,2482.88],[-3354.9,2488.3],[-3210.87,3075.56],[-3199.11,3068.86],[-3329.78,3091.89]
 ]
 export function banovoClear(x:number,z:number){
+  if(adaClear(x,z))return true
   if(x< -3630||x> -3170||z<2394||z>4031||(z>2650&&z<3050)||(z>3103&&z<3951))return false
   if(z>2510&&z<2650){
     // Upper service court lies within the mall's footprint.

@@ -103,7 +103,7 @@ export function inFootprints(polygons:[number,number][][]){
     return false
   }
 }
-export interface Outline { water:number[][][]; green:number[][][] }
+export interface Outline { water:number[][][]; green:number[][][]; beaches?:number[][][] }
 export type RawBuilding = [id:number,levels:number,height:number,style:number,flags:number,shape:Shape,no:string,shops?:Shop[]|0,color?:string,base?:number,entries?:Entry[]]
 // Entrance confidence 2 marks a tagged door, 1 a wall address and 0 an inferred frontage.
 export type Entry = [edge:number,offset:number,evidence:number,plate:string]
@@ -239,6 +239,7 @@ export class Roads {
   readonly roads:Road[]=[]
   readonly byId=new Map<number,Road>()
   readonly green:number[][][]
+  readonly beaches:number[][][]
   readonly water:number[][][]
   readonly controls:RoadNode[]=[]
   readonly hydro=new Buckets<number[][]>(320)
@@ -249,8 +250,8 @@ export class Roads {
   /** Packed snow, from 0 for a clear street to 1 in a heavy fall. Ploughs and grit keep the lanes better than the rest. */
   snow=0
   constructor(public land:Heights, data:RoadData, outline:Outline={water:[],green:[]},turns:TurnRule[]=[]){
-    this.water=outline.water;this.green=outline.green
-    for(const group of [this.water,this.green])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
+    this.water=outline.water;this.green=outline.green;this.beaches=outline.beaches??[]
+    for(const group of [this.water,this.green,this.beaches])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
     for(const poly of this.water){
       let xmin=Infinity,zmin=Infinity,xmax=-Infinity,zmax=-Infinity
       for(let i=0;i<poly[0].length;i+=2){
