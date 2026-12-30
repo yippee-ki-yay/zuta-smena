@@ -295,6 +295,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.24.4 makes driving smoother, especially on rainy nights. The main camera, mirrors and reflections now share one update of the scene per frame. The game skips drawing hidden parts of the city and calculating light from headlights that cannot reach the surface. Preparing sound effects while the game loads shortens the pause on the first input. Graphics settings, traffic and handling stay the same.
+
 Version 0.24.3 makes the Discord link work on Patch. The game runs there in a frame that cannot open a tab, so the link did nothing. It now copies the invite and says so, and shows the address if it cannot copy.
 
 Version 0.24.2 links the game's Discord server from the start screen and from the bottom of the settings menu, for bug reports, ideas and records. It holds everything in 0.24.1, which fixed roads, kerbs and blocked passages and fitted buildings and landmarks to sloping streets. Since 0.24.1 the releases carry the subjects of the Talk shelf too.
@@ -366,14 +368,14 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.24.3 npm run build:patch
+PCH_VERSION=0.24.4 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
 
 The two leaderboards are defined in `scripts/patch/stats.json` and the text of the game's Patch page in `scripts/patch/listing.md`. Send changes with `pch game settings yippee/zuta-smena --stats scripts/patch/stats.json` and `pch project update yippee/zuta-smena --description-file scripts/patch/listing.md`. A board's order and how it keeps scores are fixed once it has any. `pch dev yippee/zuta-smena artifacts/patch/game` plays a build against Patch's sandbox, where `?test=1` is a signed-in test player whose scores never reach the real boards.
 
-Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **public** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. Publishing puts the game live for everyone once Patch's file checks pass, and a published release cannot be taken down. The project's source setting on Patch is closed. The deployment contains the browser distribution only. The direct Patch game address works for guests.
+Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **public** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. Publishing puts the game live for everyone once Patch's file checks pass, and a published release cannot be taken down. Publishing the browser build leaves the separate source repository on Patch untouched. The direct Patch game address works for guests.
 
 ## Verification
 
