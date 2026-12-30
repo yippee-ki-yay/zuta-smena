@@ -284,6 +284,10 @@ export class Roads {
       const node=this.nodes.get(x*1048576+z)
       if(node){node.direction=direction;node.signal=flag;this.controls.push(node)}
     }
+    // At Saborna crkva the light belongs at Kralja Petra. Keep the
+    // separate zebra 35 m up Kneza Sime Markovića without a second light.
+    const church=this.nodes.get(keyed(-645,-871.3))
+    if(church?.signal===3)church.signal=2
     coordinateSignals(this.nodes.values())
     for(const rule of turns){
       const node=this.nodes.get(rule[1]*1048576+rule[2])

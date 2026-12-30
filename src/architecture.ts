@@ -22,7 +22,7 @@ import {PARTY,Plots,rounded,STREET} from './quarters/plots'
 import {baysOf,cornerBalconies,quarterDetails} from './quarters/details'
 import {crown} from './quarters/roofs'
 import {garden} from './quarters/fences'
-import {scenery} from './waterfront/scenery'
+import {scenery,stationTile} from './waterfront/scenery'
 import {raise,streetLevel as podium} from './waterfront/towers'
 
 // Where the Terazije cut-and-cover tunnel crosses a building outline, keep
@@ -310,7 +310,8 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
     for(const label of ['01','02','03'])plates.add(label)
   }
   const count=Math.ceil(plates.size/4)+blocks.reduce((n,b)=>n+(b[7]?b[7].length:0)+(addresses[b[0]]?.board?1:0),0)
-  const sheet=new SignSheet(low?1:Math.max(1,Math.ceil(count/4)))
+  const station=!low&&stationTile(ox,oz)
+  const sheet=new SignSheet(low?1:Math.max(1,Math.ceil((count+Number(station))/4)))
   for(const b of blocks){
     const body=podium(b),[id,levels,h,st,flags,poly,,,paint]=body,actual=addresses[id]
     let shops=body[7],doorsteps=body[10]
@@ -538,6 +539,6 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       if(seed%5<2)trimBatch.tube([x,y,z],[x,y+4.8,z],.066,0x535153,4)
     }
   }
-  if(!low)scenery(shell,trimBatch,walls,ox,oz,land)
+  if(!low)scenery(shell,trimBatch,walls,ox,oz,land,station?sheet.write('Beograd na vodi',6):undefined)
   return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.picture(compact)}
 }

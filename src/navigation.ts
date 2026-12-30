@@ -1,3 +1,4 @@
+import {vehicleControl} from './signals'
 import {
   type XZ, type XYZ, type RoadNode, type Segment, type Road, type Travel, type Snapped, type Roads,
   angle, delta, dist, factor, inside, mix, onMap, permitted, to
@@ -129,7 +130,8 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:bo
       if(a.seg===seg)continue
       const next={seg,rev}
       if(Math.abs(delta(angle(a),angle(next)))>2.65&&Math.max(a.seg.road.width,seg.road.width)<10.5)continue
-      const control=(n.signal&1?31:n.signal&4?16:0)
+      const signal=vehicleControl(n,a.seg)
+      const control=(signal&1?31:signal&4?16:0)
       const g=a.g+turnCost(a,next)+control
       if(seg===end.seg&&approach(rev)){
         const finishCost=g+seg.length*(rev?1-end.t:end.t)*cost(seg.road)

@@ -1,6 +1,6 @@
 import {BusTrip,busNetwork} from './traffic/buses'
 import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
-import {signalAxis} from './signals'
+import {signalAxis,vehicleControl} from './signals'
 import {cab} from './cars/shape'
 import {type XZ,type XYZ, type Travel, type Road, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
 import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
@@ -333,7 +333,7 @@ export class Course {
       old.sharpness=Math.abs(delta(h,Math.atan2(x-old.x,old.z-z)))
     }
     const y=this.roads.height(it.seg,it.rev?0:1)
-    const stop=node.direction!==0&&(node.direction>0)===it.rev?0:node.signal
+    const stop=vehicleControl(node,it.seg)
     let clearance=stop?laneStop(node,it.seg,off):0
     // The left turn from Terazije crosses the other carriageway on a
     // short link between two signals. While the second signal is red,

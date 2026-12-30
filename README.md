@@ -308,6 +308,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.26.1 restores the missing links from Braće Krsmanović and Svetozara Radića to the roundabout by the Zadruga, fixes two-way traffic there and removes extra traffic lights near Saborna crkva. Bristol Park has trees and paths, and a construction fence surrounds the former bus station site. Dialogue captions now follow the start of each line, and a stalled recording no longer holds up the conversation.
+
 Version 0.26.0 features three bus designs across 13 mapped Belgrade lines, with directional signs and stops. Settings now remember a fixed time of day, and Auto has longer transitions. Narodna, Turbo and Rap gain 12 songs, 12 song introductions, 18 longer segments and 15 short exchanges between the hosts.
 
 Version 0.25.2 brings 32 new passenger reactions to smooth driving, hard stops and sharp turns. Repeated hard braking and sharp cornering now cost stars even on a crash-free ride. A single brief stop can still earn five stars.
@@ -393,7 +395,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.26.0 npm run build:patch
+PCH_VERSION=0.26.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

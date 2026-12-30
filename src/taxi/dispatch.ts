@@ -13,6 +13,7 @@ import {stops,type TaxiStop} from './stops'
 import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
 
 export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
+type Caption={text:string,time:number,driver:boolean}
 type Quote={price:number; duration:number; distance:number}
 export type KeyVisit={id:number;x:number;z:number;heading:number;elapsed:number}
 type Fare=Quote&{
@@ -219,7 +220,7 @@ export class TaxiShift{
   messageFor=0
   /** The current caption belongs to the driver. */
   driverSpeaking=false
-  private captions:{text:string,time:number,driver:boolean}[]=[]
+  private captions:Caption[]=[]
   private readonly talk:CabTalk
   private detours=0
   private praised=0
@@ -374,27 +375,39 @@ export class TaxiShift{
   }
   private say(line:Line,time=5,place?:TaxiStop,urgent=['keys','change','now','pension'].includes(line)){
     const clips:Clip[]=[line]
-    this.message=script[line][0]
+    let text=script[line][0]
     if(place){
       clips.push(destinationLine(place))
-      this.message+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
+      text+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
     }
-    this.messageFor=time
-    this.driverSpeaking=false
-    this.captions=[]
-    this.voice()?.say(this.fare,clips,urgent)
+    this.speak(clips,[{text,time,driver:false}],urgent)
     this.sound('talk')
   }
-  /** Remarks and conversations about the drive, with a caption for each turn. */
   private converse(lines:readonly Line[],urgent:boolean){
-    this.captions=lines.filter(line=>!isEffect(line)).map(line=>({text:script[line][0],time:reading(line),driver:line.startsWith('d-')}))
-    this.nextCaption()
-    this.voice()?.say(this.fare,[...lines],urgent)
+    this.speak([...lines],lines.map(line=>isEffect(line)?undefined:
+      {text:script[line][0],time:reading(line),driver:line.startsWith('d-')}),urgent)
   }
-  private nextCaption(){
+  private speak(clips:Clip[],captions:(Caption|undefined)[],urgent:boolean){
+    const actor=this.voice()
+    if(urgent||!actor?.talking){
+      this.captions=[]
+      this.messageFor=0
+      this.message=''
+      this.driverSpeaking=false
+    }
+    for(const caption of captions)if(caption)this.captions.push(caption)
+    actor?.say(this.fare,clips,urgent,(index,duration)=>{
+      const caption=captions[index]
+      if(caption&&this.captions[0]===caption)this.nextCaption(duration)
+      // The destination completes the preceding sentence in the same box.
+      else if(clips[index].startsWith('to-'))this.messageFor=Math.max(this.messageFor,duration)
+    })
+    if(!actor?.talking)this.nextCaption()
+  }
+  private nextCaption(duration=0){
     const next=this.captions.shift()
     if(!next)return
-    this.message=next.text;this.messageFor=next.time;this.driverSpeaking=next.driver
+    this.message=next.text;this.messageFor=Math.max(next.time,duration);this.driverSpeaking=next.driver
   }
   private react(dt:number,s:VehicleState,signals:Signals,feedback:Drive['feedback']){
     const {stage}=this,riding=stage==='riding'&&!this.collecting
@@ -722,11 +735,8 @@ export class TaxiShift{
     else this.elapsed+=dt
     this.messageFor=Math.max(0,this.messageFor-dt)
     this.border(s)
-    // Turn the caption over with the recording. The timer covers muted voices.
-    const actor=this.captions.length?this.voice():undefined,speaker=actor?.speaker
-    if(speaker&&(speaker==='driver')!==this.driverSpeaking)this.nextCaption()
-    else if(actor?.talking)this.messageFor=Math.max(this.messageFor,.1)
-    else if(!this.messageFor)this.nextCaption()
+    // Muted or blocked playback still gets a finite reading time for each line.
+    if(!this.messageFor&&this.captions.length&&!this.voice()?.talking)this.nextCaption()
     if(this.walkout&&this.stage==='riding'){this.letOut(s);return}
     const {stage,fare:a}=this
     const hit=s.impacts.some(felt)
@@ -774,7 +784,7 @@ export class TaxiShift{
     }
     if(stage==='riding'){
       const value=this.story.bonus
-      this.story.update(dt,s,signals,this.messageFor>0||!!this.via,this.meter)
+      this.story.update(dt,s,signals,this.messageFor>0||!!this.voice()?.talking||!!this.via,this.meter)
       if(value<this.story.bonus)this.sound('bonus')
     }
     if(stage==='riding'&&a.via&&!this.asked&&(this.elapsed>=this.viaAt||this.meter>68||dist(s,a.drop)<40)){

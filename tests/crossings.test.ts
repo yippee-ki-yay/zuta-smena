@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {roads} from './roads'
+import {repeatsLight,vehicleControl} from '../src/signals'
 import {crossingsOf,stopLine} from '../src/crossings'
 import {lettered,transitLanes} from '../src/markings'
 import {lanesOf} from '../src/lanes'
@@ -57,4 +58,24 @@ test('no zebra lies in the middle of a junction whose arms have their own',()=>{
     assert.ok(n.signal&2)
     assert.equal(crossings.zebra(n),undefined)
   }
+})
+
+test('Saborna crkva keeps the zebra and one vehicle light per approach to Kralja Petra',()=>{
+  const [first,approach]=roads.byId.get(676108750)!.segments
+  const [exit,opposite]=roads.byId.get(676108751)!.segments
+  const zebra=first.b,centre=approach.b
+  assert.equal(zebra.signal,2)
+  assert.ok(crossings.zebra(zebra))
+  assert.ok(!crossings.stop(zebra,first)&&!crossings.stop(zebra,approach))
+  assert.equal(vehicleControl(centre,approach),1)
+  assert.ok(crossings.stop(centre,approach))
+  assert.ok(!repeatsLight(centre,approach,1))
+  assert.ok(repeatsLight(centre,approach,-1))
+  assert.equal(vehicleControl(centre,exit),0)
+  assert.equal(vehicleControl(exit.b,exit),2)
+  assert.equal(vehicleControl(exit.b,opposite),3)
+  assert.ok(crossings.zebra(exit.b))
+  assert.ok(crossings.stop(exit.b,opposite))
+  assert.ok(!crossings.stop(exit.b,exit))
+  assert.ok(repeatsLight(exit.b,opposite,1)&&!repeatsLight(exit.b,opposite,-1))
 })

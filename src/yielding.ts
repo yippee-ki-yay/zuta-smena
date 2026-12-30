@@ -192,7 +192,8 @@ function keepClear(follower:Plan,lead:Plan){
     // On short one-way exits a slowing queue can still be rolling
     // when the follower reaches the stop line. Waiting for a complete
     // stop leaves the follower in the crossing for the whole next phase.
-    if(b.speed>.5&&(!(p.stop&1)||!(exit.stop&1)||!exit.path.seg.road.one||exit.d-p.d>20))continue
+    // Check the junction and zebra even when they share one stop upstream.
+    if(b.speed>.5&&(!(node.signal&1)||!(to(exit.path).signal&1)||!exit.path.seg.road.one||exit.d-p.d>20))continue
     for(let j=s.current;j>0;j--){
       const q=s.line[j],past=s.s-q.d
       if(past>16)break

@@ -70,6 +70,7 @@ export class DriveAudio {
   }
 
   update(dt: number, state: VehicleState, throttle: number, cockpit: boolean, nearbyCars: AudibleCar[], trams: readonly AudibleTram[] = [], radioLevel=0) {
+    this.voices?.update(dt)
     this.mix?.update(dt, state, throttle, cockpit, nearbyCars, trams, radioLevel)
   }
 

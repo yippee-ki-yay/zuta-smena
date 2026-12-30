@@ -14,17 +14,15 @@ export type Clip=Line|`to-${string}`
 export interface Rider {id:number;female:boolean}
 export interface Voice {
   prepare(person:Rider,lines:Clip[]):void
-  say(person:Rider,lines:Clip[],interrupt?:boolean):void
+  say(person:Rider,lines:Clip[],interrupt?:boolean,onStart?:(index:number,duration:number)=>void):void
   stop():void
   readonly mouth:number|undefined
   readonly talking:boolean|undefined
   /** Whether it is the passenger who is talking, not the driver. */
   readonly riderTalking?:boolean|undefined
-  /** Whose recording is playing right now. */
-  readonly speaker?:'driver'|'rider'|undefined
 }
 type ClipData={buffer:AudioBuffer,level:Float32Array}
-type Play={driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
+type Play={driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,caption?:(duration:number)=>void,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
 const ofDriver=(line:Clip)=>line.startsWith('d-')
 const file=(person:Rider,line:Clip)=>ofDriver(line)||inCast(line)||line in driving?line:characterOf(person)+'-'+line
@@ -51,15 +49,17 @@ export class PassengerVoices implements Voice{
   private readonly pan:StereoPannerNode
   private readonly seat:GainNode
   private readonly ctx:BaseAudioContext
-  private queue:Play[]=[]
+  private readonly live?:AudioContext
+  private queue:{play?:Play}[]=[]
   private active?:Play
-  private generation=0
-  private pending=0
+  private lastTime=-1
+  private stalled=0
   private enabled=true
   private paused=false
-  private available=false
   constructor(bus:AudioNode){
     this.ctx=bus.context
+    // Offline captures deliberately suspend between frames and own their clock.
+    if(!('startRendering' in this.ctx))this.live=this.ctx as AudioContext
     const pan=this.pan=this.ctx.createStereoPanner()
     pan.connect(filter(bus,'highpass',85))
     pan.pan.value=.37
@@ -74,7 +74,13 @@ export class PassengerVoices implements Voice{
     if(this.unrecorded.has(key))return Promise.resolve(undefined)
     const old=this.clips.get(key)
     if(old){this.clips.delete(key);this.clips.set(key,old);return old}
-    const decoded=fetch('./audio/dialogue/'+key+'.mp3')
+    // Bound decoding too. Aborting a fetch alone cannot cancel decodeAudioData.
+    const controller=new AbortController()
+    let timer:ReturnType<typeof setTimeout>
+    const timeout=new Promise<undefined>(resolve=>{
+      timer=setTimeout(()=>{controller.abort();resolve(undefined)},3000)
+    })
+    const request=fetch('./audio/dialogue/'+key+'.mp3',{signal:controller.signal})
       .then(response=>{
         // The development server answers with the page itself instead of a 404.
         if(response.status===404||response.headers.get('content-type')?.startsWith('text/html'))this.unrecorded.add(key)
@@ -82,7 +88,12 @@ export class PassengerVoices implements Voice{
         return response.arrayBuffer()
       })
       .then(bytes=>this.ctx.decodeAudioData(bytes)).then(analyse)
-      .catch(()=>{this.clips.delete(key);return undefined})
+      .catch(()=>undefined)
+    const decoded:Promise<ClipData|undefined>=Promise.race([request,timeout]).then(data=>{
+      clearTimeout(timer)
+      if(!data&&this.clips.get(key)===decoded)this.clips.delete(key)
+      return data
+    })
     this.clips.set(key,decoded)
     if(this.clips.size>24)this.clips.delete(this.clips.keys().next().value!)
     return decoded
@@ -104,50 +115,70 @@ export class PassengerVoices implements Voice{
     smooth(this.pan.pan,inside?.48*Math.sin(1.25-yaw):.11,t,.06)
   }
   get talking(){
-    return this.enabled&&this.available?!!this.active||this.pending>0:undefined
+    return this.enabled?!!this.active||this.queue.length>0:undefined
   }
   get riderTalking(){
-    return this.talking&&!(this.active??this.queue[0])?.driver
-  }
-  get speaker(){
-    if(this.active&&!this.active.effect)return this.active.driver?'driver':'rider'
+    if(!this.enabled||this.active&&!this.active.data.level.length)return
+    return !!this.active&&!this.active.driver&&!this.active.effect
   }
   get mouth(){
-    if(!this.enabled||!this.available)return
     const a=this.active
+    if(!this.enabled||a&&!a.data.level.length)return
     if(!a||a.driver||a.effect)return 0
     const f=Math.round((a.from+(this.ctx.currentTime-a.started)*a.rate+.027)*fps)
     const k=a.data.level
     return ((k[f-1]||0)+2*(k[f]||0)+(k[f+1]||0))*.25
   }
-  say(person:Rider,lines:Clip[],interrupt=false){
+  say(person:Rider,lines:Clip[],interrupt=false,onStart?:(index:number,duration:number)=>void){
     if(!this.enabled||!lines.length)return
-    // Give the rider time to finish a question before a fast player's
-    // response. Immediate safety and route changes supersede any chatter.
     if(interrupt)this.stop()
-    const ticket=this.generation
     const rate=[1.01,1,.98,1.025,.985,1.02,.98,1.01][person.id%8]
-    this.pending++
-    void Promise.all(lines.map(key=>this.read(file(person,key)))).then(buffers=>{
-      if(this.generation!==ticket)return
-      this.pending--
-      this.available=buffers.some(Boolean)
-      buffers.forEach((data,i)=>{
-        const line=lines[i],driver=ofDriver(line),effect=isEffect(line)
-        // Where only some of a conversation is recorded, leave time to read the rest.
-        const heard=data??(this.available&&!effect&&line in script?this.silence(reading(line as Line)):undefined)
-        if(heard)this.queue.push({driver,effect,data:heard,rate:driver||effect||inCast(line)?1:rate,from:0,started:0})
+    // Reserve places synchronously. A slow reply must neither hold up the
+    // question nor let a later conversation jump ahead of it.
+    lines.forEach((line,i)=>{
+      const slot:{play?:Play}={}
+      this.queue.push(slot)
+      void this.read(file(person,line)).then(data=>{
+        const index=this.queue.indexOf(slot)
+        if(index<0)return // interrupted, muted or a different fare
+        const driver=ofDriver(line),effect=isEffect(line)
+        const heard=data??(!effect&&line in script?this.silence(reading(line as Line)):undefined)
+        if(heard)slot.play={driver,effect,data:heard,rate:driver||effect||inCast(line)?1:rate,
+          from:0,started:0,caption:duration=>onStart?.(i,duration)}
+        else this.queue.splice(index,1)
+        if(!index)this.advance()
       })
-      this.advance()
     })
   }
+  /** The audio clock also covers a missing or delayed source ended event. */
+  update(dt:number){
+    if(this.paused||!this.talking)return
+    const ctx=this.live,t=this.ctx.currentTime
+    if(ctx&&(ctx.state!=='running'||t===this.lastTime)){
+      if(!this.stalled&&ctx.state!=='closed'&&ctx.state!=='running')void ctx.resume().catch(()=>{})
+      this.stalled+=dt
+      // Release the remaining captions to their reading timers if playback is blocked.
+      if(this.stalled>=1.5)this.stop()
+      return
+    }
+    this.lastTime=t
+    this.stalled=0
+    const a=this.active
+    if(a&&t>a.started+(a.data.buffer.duration-a.from)/a.rate+.1){
+      a.node?.disconnect()
+      a.send?.disconnect()
+      this.active=undefined
+    }
+    if(!this.active)this.advance()
+  }
   private advance(){
-    if(this.paused||this.active)return
-    const next=this.queue.shift()
+    if(this.paused||this.active||this.live&&this.live.state!=='running')return
+    const next=this.queue[0]?.play
     if(!next)return
+    this.queue.shift()
     this.active=next
     const ctx=this.ctx
-    next.started=ctx.currentTime+.028
+    next.started=ctx.currentTime
     const src=next.node=ctx.createBufferSource()
     const send=next.send=gain(next.driver?this.seat:this.out)
     send.gain.linearRampToValueAtTime(1,next.started+.015)
@@ -163,6 +194,8 @@ export class PassengerVoices implements Voice{
       }
     }
     src.start(next.started,next.from)
+    next.caption?.(next.data.buffer.duration/next.rate)
+    next.caption=undefined
   }
   private halt(resume:boolean){
     const a=this.active
@@ -173,20 +206,19 @@ export class PassengerVoices implements Voice{
       a.send?.gain.setTargetAtTime(0,t,.011)
       a.node?.stop(t+.05)
       a.from+=Math.max(0,t-a.started)*a.rate
-      if(resume&&a.from<a.data.buffer.duration-.025)this.queue.unshift(a)
+      if(resume&&a.from<a.data.buffer.duration-.025)this.queue.unshift({play:a})
     }
   }
   pause(value:boolean){
     if(value===this.paused)return
+    this.stalled=0
     this.paused=value
     if(value)this.halt(true)
     else this.advance()
   }
   stop(){
-    this.generation++
     this.queue=[]
-    this.pending=0
-    this.available=false
+    this.stalled=0
     this.halt(false)
   }
 }

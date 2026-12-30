@@ -1,4 +1,5 @@
-import {secondPhase,signalAxis} from './signals'
+import {repeatsLight,secondPhase,signalAxis} from './signals'
+import {stopLine} from './crossings'
 import {lowGraphics} from './render/low'
 import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
@@ -275,6 +276,28 @@ export class StreetLife {
     }
     yield
     things.fountain();things.fences()
+    // Park Bristol. Face the seats in toward the circular meeting place,
+    // keeping the four approaches clear for walkers.
+    if(inside(-535,-174)){
+      const flowers=random(23680923)
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+.64,c=Math.cos(a),s=Math.sin(a)
+        const x=-535+c*8,z=-174+s*8,y=yAt(x,z),yaw=a+Math.PI/2
+        begin();bench(m,x,y,z,yaw);breaks(box(x,y,z,yaw,1.81,.58,.86),60)
+        for(const side of [-1,1]){
+          const u=x-s*1.65*side,v=z+c*1.65*side,h=yAt(u,v)
+          planter(m,u,h,v,a,flowers);pole(u,h,v,1,.43)
+        }
+      }
+    }
+    if(oz===-512&&(ox===-1024||ox===-512)){
+      for(const [x,z,a] of [[-539,-227,3],[-541,-207,-.13],[-534,-191,3],[-536,-158,-.18],
+        [-525,-136,3],[-579,-173,1.48],[-558,-169,-1.66],[-513,-183,1.32],[-491,-161,2.52],[-496,-124,-1.9]]){
+        if(!clear(x,z,1))continue
+        const y=yAt(x,z)
+        lamp(lamps,m,x,y,z,a,-1,5.4);pole(x,y,z,5.4,.11)
+      }
+    }
     yield
     things.containers()
     // Mapped individual fixtures.
@@ -326,10 +349,13 @@ export class StreetLife {
         if(s!==primary)continue
         for(const t of [1,-1]){
           if(r.one&&t<0||n.direction&&n.direction!==t)continue
+          if(n.signal&1&&repeatsLight(n,s,t))continue
           const a=s.angle+(t<0?Math.PI:0)
-          const amount=n.signal&1?1.1:.74
-          const [dx,dz]=right(a,r.width*.5+amount,n.signal&2?-3.1:-1.1)
           const lit=(n.signal&1)!==0
+          // A light mapped to the centre would land in the cross street
+          // and be discarded. Put it beside the stop bar on the near kerb.
+          const back=lit&&n.links.length>=3?stopLine(n,s)+.25:n.signal&2?3.1:1.1
+          const [dx,dz]=right(a,r.width*.5+(lit?1.1:.74),-back)
           // At a wide mouth the kerb lies further out than the lanes end. Where a
           // house stands at the kerb, the post keeps to the edge of the footway.
           let out=0

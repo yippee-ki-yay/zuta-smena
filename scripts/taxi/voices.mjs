@@ -23,6 +23,10 @@ try{
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForFunction(()=>!!window.game)
   await page.waitForTimeout(670)
+  // Hold the greeting until after boarding. The phone must not print it early.
+  let release
+  const held=new Promise(resolve=>{release=resolve})
+  await page.route('**/audio/dialogue/f-intro.mp3',async route=>{await held;await route.continue()})
   await page.keyboard.press('k')
   await page.keyboard.press('Enter')
   await page.evaluate(async()=>{
@@ -54,6 +58,8 @@ try{
     view.orbit=1.32;view.tilt=-.115;view.hold=100
     if(t.stage!=='riding')throw Error(t.stage+' at '+t.distance)
   })
+  assert.ok(await page.evaluate(()=>game.audio.voices.talking&&!game.taxi.messageFor&&!game.taxi.message))
+  release()
   await page.waitForFunction(()=>game.audio.voices.mouth>.21&&window.amplitude()>.013,null,{timeout:6000})
   const result=await page.evaluate(async()=>{
     const {audio,taxi,radio,passenger,tick}=game
@@ -66,7 +72,7 @@ try{
     return {samples,scene:taxi.message,busy:actor.talking}
   })
   await shot('mila')
-  assert.ok(result.busy)
+  assert.ok(result.busy&&result.scene)
   assert.ok(result.samples.some(([x,y])=>x>.28&&y>.006))
   assert.ok(result.samples.every(([x,_,lip])=>Math.abs(x-lip)<.46))
   assert.ok(result.samples.at(-1)[3]<.33)
@@ -88,10 +94,10 @@ try{
   await page.keyboard.up('h')
   await shot('reply')
   assert.equal(await page.evaluate(()=>game.taxi.story.bonus),60)
-  await page.keyboard.press('n')
+  await page.keyboard.press('o')
   await page.waitForTimeout(145)
   assert.ok(await page.evaluate(()=>game.prefs.muted&&!!game.taxi.message&&!game.audio.voices.talking&&window.amplitude()<.01))
-  await page.keyboard.press('n')
+  await page.keyboard.press('o')
   await page.evaluate(()=>{
     const {taxi:t,physics,view}=game
     const q=t.fare.drop

@@ -679,6 +679,25 @@ test('a pickup across the median keeps turn instructions through Terazije on scr
   assert.equal(t.line?.length,1)
 })
 
+test('a waiting voice never prints ahead of playback or holds a caption indefinitely',()=>{
+  let playing=false,start:((index:number,duration:number)=>void)|undefined
+  const actor:Voice={
+    say:(_,clips,urgent,onStart)=>{playing=true;start=onStart},
+    get talking(){return playing},mouth:undefined,prepare:()=>{},stop:()=>{playing=false}
+  }
+  const t=new TaxiShift(roads,undefined,()=>actor)
+  t.first()
+  const s=board(t)
+  pass(t,s,2)
+  assert.equal(t.messageFor,0)
+  assert.equal(t.message,'')
+  start!(0,2)
+  assert.equal(t.message,lines.intro[0])
+  assert.ok(t.messageFor>0)
+  pass(t,s,5)
+  assert.equal(t.messageFor,0)
+})
+
 test('conversation captions follow the speaker and wait until a favour is settled',()=>{
   const spoken:Clip[][]=[]
   const actor:Voice={say:(_,line)=>spoken.push(line),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}

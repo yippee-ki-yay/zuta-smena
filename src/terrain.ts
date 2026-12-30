@@ -136,7 +136,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
         ctx.restore()
       }
     }
-    if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape))}
+    if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape),props.walks)}
   }
   ovalGround(ctx,ox,oz)
   aprons(ctx,ox,oz,buildings,shape=>path(ctx,shape))
