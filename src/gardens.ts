@@ -1,3 +1,5 @@
+import {rakovicaClear} from './landmarks/rakovica-clear'
+
 export function sivBasin(x:number,z:number){
   const a=x+2651.8,b=z+996.6
   return Math.abs(.853*a+.522*b)<16.8&&Math.abs(.853*b-.522*a)<35.4
@@ -13,6 +15,7 @@ export function stationPlaza(x:number,z:number){
   return v> -8&&v<75&&(u-5.7)**2+(v-7)**2<74**2
 }
 export function clearGarden(x:number,z:number){
+  if(rakovicaClear(x,z))return true
   if((x-429.67)**2+(z-15.11)**2<9||(x-455.8)**2+(z+11.1)**2<9)return true
   if(sivBasin(x,z)||stationPlaza(x,z)||(x-533.6)**2+(z-13.1)**2<10.5**2||plazaBeds(x,z)||flowerGarden(x,z)||(Math.abs(.928*(x-262.57)-.372*(z-35.7))<23&&Math.abs(.372*(x-262.57)+.928*(z-35.7))<4.3)||(x-384.5)**2+(z+40.6)**2<6**2)return true
   const a=x-292.94,b=z+135.05,u=.89*a-.45*b,v=.45*a+.89*b
