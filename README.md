@@ -304,6 +304,10 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.24.6 uses less memory while driving, especially on Low. Buildings share more of their geometry, the skyline stores lighting data once per landmark and the renderer releases unused buffers. Phones can release each full-size façade image as soon as the game has copied its smaller version. Your graphics settings, saved shift and car handling stay the same.
+
+Version 0.24.5 lets passengers bring up all seven conversation topics on ordinary rides from the start. Žika no longer sells the Talk shelf, and these conversations no longer affect tips.
+
 Version 0.24.4 makes driving smoother, especially on rainy nights. The main camera, mirrors and reflections now share one update of the scene per frame. The game skips drawing hidden parts of the city and calculating light from headlights that cannot reach the surface. Preparing sound effects while the game loads shortens the pause on the first input. Graphics settings, traffic and handling stay the same.
 
 Version 0.24.3 makes the Discord link work on Patch. The game runs there in a frame that cannot open a tab, so the link did nothing. It now copies the invite and says so, and shows the address if it cannot copy.
@@ -377,7 +381,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.24.4 npm run build:patch
+PCH_VERSION=0.24.6 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
