@@ -6,7 +6,7 @@ import {gunzipSync} from 'node:zlib'
 import {range,tint,pi} from './kit.mjs'
 import {site,sides,iron,archWindow} from './zemun-kit.mjs'
 const plots=new Map()
-for(const i of [-8,-7])for(const j of [-7,-8]){
+for(const i of [-8,-7])for(const j of [-7,-8,-9]){
   const path=new URL(`../../public/map/b/${i}_${j}.bg`,import.meta.url)
   for(const [id,,,,,r] of JSON.parse(gunzipSync(readFileSync(path)))){
     plots.set(id,(Array.isArray(r[0])?r:[r]).map(loop=>Array.from({length:loop.length/2},(_,k)=>

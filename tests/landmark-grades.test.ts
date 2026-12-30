@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
+import {avenue,quayBoxes} from '../src/landmarks/zemun-river'
 import {centreBoxes,civicTrees,standBoxes} from '../src/landmarks/zemun-centre'
 import {inFootprints,CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
 import {widened} from '../src/kerbs'
@@ -15,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'zemun-setaliste','zemun-aleja','zemun-stepenice','zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-pijaca',
   'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
   'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
@@ -23,6 +25,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
   'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'nemanjina-court','nemanjina-railway','nemanjina-stari','nemanjina-puk',
@@ -105,8 +108,8 @@ test('Zemun trees, planters and market counters stay outside the surrounding bui
     }
   }
   const inside=inFootprints(plans)
-  for(const [x,z] of civicTrees)assert.ok(!inside(x,z),'Tree at '+x+', '+z)
-  for(const [x,z,a,w,d] of centreBoxes){
+  for(const [x,z] of [...civicTrees,...avenue])assert.ok(!inside(x,z),'Tree at '+x+', '+z)
+  for(const [x,z,a,w,d] of [...centreBoxes,...quayBoxes]){
     const steps=Math.ceil(w/.7)
     for(let k=0;k<=steps;k++)for(const v of [-d/2,0,d/2]){
       const u=w*(k/steps-.5)

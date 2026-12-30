@@ -1,5 +1,22 @@
 # Old Zemun
 
+## Zemunski kej and the streets of Gardoš
+
+Search for **Kej oslobođenja**, **Šaran** or **Gardoš** with **M**. Drive north along the river past the school. The gallery arcade faces the Danube. The restaurant row continues on foot toward Šaran. From the Gardoš pickup, take Sinđelićeva uphill to Grobljanska.
+
+The seven groups replace 64 building outlines from [OpenStreetMap](https://www.openstreetmap.org/#map=17/44.847/20.411), © OpenStreetMap contributors. The two river sections follow the walk from Venecija to south of the pier, roughly 580 m. The tree rows, benches, lanterns and carts share their coordinates with the runtime in `zemun-river.ts`. The promenade and steps follow the game terrain. Stair treads are decorative and the underlying slope is continuous. The boats sit on the game water level. Their number and placement are illustrative.
+
+- [Panoramax near Venecija](https://panoramax.osm-hr.org/api/pictures/d7e1140c-c95d-4573-988a-40160c4abec1/sd.jpg), [the riverside walk](https://panoramax.osm-hr.org/api/pictures/09356828-d064-4822-80fa-ffe23b7eb44b/sd.jpg) and [the approach to the pier](https://panoramax.osm-hr.org/api/pictures/d553cbef-b511-48e8-b41f-57cf636db04e/sd.jpg) by Branko Kokanovic, 9 July 2023, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), informed the promenade. See also [the winter view](https://www.b92.net/news/pics/2022/10/01/160138360263382cdec45dd606697691_640.jpg) and [the bell and figure of Sibinjanin Janko](https://www.ekapija.com/thumbs169/spomenik_sibinjanin_janku_zemun_220925_tw1024.jpg).
+- The port uses the [gallery arcade](https://www.novosti.rs/data/images/2024-08-16/518313_stara-kapetanija-zgrada-i-galerija-zemun-1508-2024-9_f.jpg), [street side](https://www.republika.rs/data/images/2022-10-13/405503_3-1_iff.JPG?timestamp=1665653340), [Venecija terrace](https://cdn.mojastoritev.si/images/79acb461247e4e5d3f4d3c2c578c8ad9.jpg) and [Lazar Savatić school](https://commons.wikimedia.org/wiki/File:O%C5%A0_Lazar_Savati%C4%87.JPG). The school uses the photographed three storeys with white framed windows and patterned spandrels.
+- [Sinđelićeva](https://commons.wikimedia.org/wiki/File:Zemun_Sin%C4%91eli%C4%87eva_Street.JPG) and [Gardoška](https://kartaview.org/details/588289/24) inform the houses, lamps and wires. The [mapped stairways](https://www.openstreetmap.org/way/634663365) give the bends and landings. Wall colours, stair details, roofs and individual tenants are estimates where views were missing. Stone road IDs come from `scripts/city-things.py`. Keep the west bank's existing footways when updating these streets.
+
+Rebuild the seven groups with the following commands, then rebuild the skyline and collision outlines as described in the landmark guide.
+
+```sh
+node scripts/landmarks/bake.mjs zemun-luka zemun-terase zemun-setaliste zemun-aleja zemun-sindja zemun-visoka zemun-stepenice
+node --import tsx scripts/landmarks/validate.mjs
+```
+
 ## Glavna, Magistratski trg and Zemunska pijaca
 
 Search for **Glavna**, **Magistratski trg** or **Zemunska pijaca** with **M**. The market pickup is on Kej oslobođenja. For a view down the stalls, approach from **Masarikov trg**. The blocks use 66 [mapped outlines](https://www.openstreetmap.org/#map=17/44.8445/20.4132), © OpenStreetMap contributors. Most of the individually drawn Glavna frontage runs from the post office up to Trg Branka Radičevića.

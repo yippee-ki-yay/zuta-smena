@@ -1,3 +1,4 @@
+import {avenue,riverClear,quayBoxes} from './zemun-river'
 import {site} from './runtime'
 import {centreClear,centreBoxes,civicTrees} from './zemun-centre'
 import {parkClear,parkBoxes,parkTrees} from './zemun-park'
@@ -8,7 +9,7 @@ const cx=-3975.75,cz=-4257.90
 // Keep parking, pavement walkers and scattered trees outside the walled
 // courtyard. The adjacent streets and all four taxi stopping areas stay open.
 export function zemunClear(x:number,z:number){
-  if(centreClear(x,z)||parkClear(x,z))return true
+  if(riverClear(x,z)||centreClear(x,z)||parkClear(x,z))return true
   if(x> -3834&&x< -3782&&z< -4169&&z> -4222){
     const u=(x+3806.54)*.898794-(z+4198.31)*.438371
     const v=(x+3806.54)*.438371+(z+4198.31)*.898794
@@ -25,6 +26,10 @@ export function zemunClear(x:number,z:number){
 }
 export const zemunTrees:number[][]=[
   ...civicTrees.map(t=>[...t,0]),
+  ...avenue,
+  // Plane trees in the school forecourt, leaving the main doors open.
+  [-3559,-3991,11.3,0],[-3553,-3979,13.6,0],[-3546,-3965,12.1,0],
+  [-3536,-3945,10.8,0],[-3528,-3929,13.2,0],
   ...parkTrees,
   [-3819.694,-4179.656,10.84,0],
   [-3805.313,-4186.670,8.74,0],
@@ -37,6 +42,7 @@ export const zemunTrees:number[][]=[
 ]
 export const zemunBoxes:number[][]=[
   ...centreBoxes,
+  ...quayBoxes,
   ...parkBoxes,
   [-3819.289,-4174.492,-.453786,6.14,.536,1.7],
   [-3807.155,-4180.410,-.453786,13.94,.536,1.7],
@@ -49,6 +55,13 @@ for(const [u,v,w,d,h] of [[.41,1.61,33.7,34.92,2.1],[-15.39,-16.49,7.4,7.4,2.04]
   zemunBoxes.push([cx+u*c-v*s,cz+u*s+v*c,angle,w,d,h])
 }
 export const zemunSites:ReturnType<typeof site>[]=[
+  site('zemun-luka','Galerija Stara kapetanija, Venecija i OŠ Lazar Savatić',-3551,-3996,219,[708602085,1108265027,308101911]),
+  site('zemun-terase','Kej oslobođenja 35–51',-3660,-4170,192,[403081711,403081713,403081714,403081715,403081716,403081717,1237547852,403081718,403085175,403085173,948746206]),
+  site('zemun-setaliste','Zemunski kej · Spomenik Sibinjanin Janku',-3460,-3902,216,[]),
+  site('zemun-aleja','Kej oslobođenja · Aleja platana',-3369,-3637,246,[]),
+  site('zemun-stepenice','Stepenište Miodraga A. Dabižića i Visoka',-3940,-4213,174,[]),
+  site('zemun-sindja','Sinđelićeva, Grobljanska i gornja Visoka',-3927,-4311,210,[403223555,403285918,403223553,403223552,403285920,403223551,403230244,403223549,403230243,403230242,403223548,403285923,403230241,403230230,403230237,403223542,403230228,403230238,403230239,403223541,403230227,403230250,403230251,403230226,403230236,1236673215,403230225]),
+  site('zemun-visoka','Visoka, Strma i Stara',-3953,-4201,210,[403285903,403285905,403230223,403230224,403285907,403224782,403224768,403224783,403224788,403230213,403224790,403224793,403230208,403230212,403186097,403224792,403186098,403230207,403224796,403230204,403224797,403232740,403230235]),
   site('zemun-posta','Pošta Zemun i Špirtina kuća',-3754,-3661,210,[380972114,395354645,395354644,304190984,403304895]),
   site('zemun-glavna','Glavna i Kuća sa sunčanim satom',-3821,-3762,206,[402717290,304190985,395354642,380781934,380781931,1220001890,379961361,379960422,379960421,378663768,402717291,407091231,308098729]),
   site('zemun-opera','Madlenianum i severna Glavna',-3924,-3930,223,[359633617,359634320,359634319,359634318,402717293,-12325543,402354548,402354549,402354550,402847667,402847665,402354557,1088847108,402354558,402354547,955455924,402392350,402392352,955455923,402392354]),
