@@ -1,4 +1,5 @@
 import {site} from './runtime'
+import {centreClear,centreBoxes,civicTrees} from './zemun-centre'
 import {parkClear,parkBoxes,parkTrees} from './zemun-park'
 
 const angle=-25.8*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle)
@@ -7,7 +8,7 @@ const cx=-3975.75,cz=-4257.90
 // Keep parking, pavement walkers and scattered trees outside the walled
 // courtyard. The adjacent streets and all four taxi stopping areas stay open.
 export function zemunClear(x:number,z:number){
-  if(parkClear(x,z))return true
+  if(centreClear(x,z)||parkClear(x,z))return true
   if(x> -3834&&x< -3782&&z< -4169&&z> -4222){
     const u=(x+3806.54)*.898794-(z+4198.31)*.438371
     const v=(x+3806.54)*.438371+(z+4198.31)*.898794
@@ -23,6 +24,7 @@ export function zemunClear(x:number,z:number){
   return u> -20&&u<18&&v> -19&&v<22
 }
 export const zemunTrees:number[][]=[
+  ...civicTrees.map(t=>[...t,0]),
   ...parkTrees,
   [-3819.694,-4179.656,10.84,0],
   [-3805.313,-4186.670,8.74,0],
@@ -34,6 +36,7 @@ export const zemunTrees:number[][]=[
   [-3988.81,-4263.65,9.3,0],
 ]
 export const zemunBoxes:number[][]=[
+  ...centreBoxes,
   ...parkBoxes,
   [-3819.289,-4174.492,-.453786,6.14,.536,1.7],
   [-3807.155,-4180.410,-.453786,13.94,.536,1.7],
@@ -46,6 +49,13 @@ for(const [u,v,w,d,h] of [[.41,1.61,33.7,34.92,2.1],[-15.39,-16.49,7.4,7.4,2.04]
   zemunBoxes.push([cx+u*c-v*s,cz+u*s+v*c,angle,w,d,h])
 }
 export const zemunSites:ReturnType<typeof site>[]=[
+  site('zemun-posta','Pošta Zemun i Špirtina kuća',-3754,-3661,210,[380972114,395354645,395354644,304190984,403304895]),
+  site('zemun-glavna','Glavna i Kuća sa sunčanim satom',-3821,-3762,206,[402717290,304190985,395354642,380781934,380781931,1220001890,379961361,379960422,379960421,378663768,402717291,407091231,308098729]),
+  site('zemun-opera','Madlenianum i severna Glavna',-3924,-3930,223,[359633617,359634320,359634319,359634318,402717293,-12325543,402354548,402354549,402354550,402847667,402847665,402354557,1088847108,402354558,402354547,955455924,402392350,402392352,955455923,402392354]),
+  site('zemun-magistrat','Magistrat i Gradska opština Zemun',-3684,-3801,210,[308103240,380570474]),
+  site('zemun-trg','Magistratski trg i Zavetni krst',-3691,-3864,205,[951242104,380571718,378467099,402349219,401033993,951242103,401033995,401033997,401268483,401268484,401268485,401268486]),
+  site('zemun-pijaca','Zemunska pijaca · Masarikov trg',-3636,-3881,212,[]),
+  site('zemun-veliki','Veliki trg i crkva Uznesenja Blažene Djevice Marije',-3656,-3935,224,[308102476,308102474,378317020,951242111,378467096,378467102,402333735,402332606,402332609,402332611,402332613,402332615,1238040334,951242109]),
   site('zemun-gimnazija','Zemunska gimnazija',-3877.5,-3499.1,216,[-9388021]),
   site('zemun-ivan','Crkva Svetog Ivana Krstitelja i Antuna',-3869,-3615.6,206,[402835780]),
   site('zemun-nemanjina','Nemanjina 1–13 · Muzička škola Kosta Manojlović',-3840,-3540,175,[398575544,398575545,398575546,398575547,398395894,397466334,397466330]),

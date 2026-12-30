@@ -19,6 +19,13 @@ front([1337437886],[-3776.9,-4217.3,-.64,-.768,4.05])
 front([403186086,403186087,403186088,403186089],veslarska)
 front([403186085],[-3776.6,-4202.6,.894,-.447,4.2])
 front([403186792],[-3776.6,-4202.6,-.894,.447,4.25])
+// Glavna. Allow for the corner bay on Dubrovačka and the stepped northern
+// pavement. The pharmacy's rear wing borders the turning end of Dositejeva.
+front([402717290],[-3836.8,-3800.7,-.837,.548,6.03])
+front([395354642],[-3745.3,-3656.4,.484,.875,3.02])
+front([402354548,402354550],[-3958.5,-3959.1,-.766,.643,7.32])
+front([402847665],[-4034.9,-4039.4,-.39,.921,5.59])
+front([402354547],[-3916.5,-3979.4,-.529,-.849,3.46])
 // The garage on the approach to UKCS and both ends of the Đeram market.
 front([436421134],[-351.7,1197,.764,.645,3.42],[-315.1,1163.7,-.655,.756,2.55])
 front([762869547,762869548,762869568],[2155.9,1035.3,-.864,-.503,4.85])
@@ -69,6 +76,11 @@ export function setbackRings(id:number,rings:XZ[][]){
 // a bend. Recess only the affected wall, keeping the neighbouring wings
 // and the rest of the plot in place. Indices refer to the outer ring.
 const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>([
+  // Recess the returns at the dead ends off Gardoška, Dositejeva and the quay.
+  [403232755,[[3,4,-.32,-.65],[5,0,-.27,-.5]]],
+  [402424589,[[3,4,.38,.74],[5,6,.23,.4]]],
+  [395693103,[[1,2,-.36,0]]],
+  [395693105,[[5,6,-.36,0]]],
   [392848436,[[3,0,.39,-.38]]],
   [393183179,[[5,6,.49,-.43],[3,4,-.45,.4]]],
   [391994941,[[6,0,.24,-.76],[1,2,-.29,.75]]],

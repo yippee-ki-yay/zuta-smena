@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
-import {CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
+import {centreBoxes,civicTrees,standBoxes} from '../src/landmarks/zemun-centre'
+import {inFootprints,CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
 import {widened} from '../src/kerbs'
 import {landmarks} from '../src/landmarks'
 import {roads,raw} from './roads'
@@ -14,12 +15,15 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'zemun-pijaca',
+  'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
   'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'shl-kcs','zemun-ulice','zemun-kej','petar-zmaj','vasina-pmf','slavija-nw-bank',
   'slavija-ne-park','terazije-east-square','jgw-45','jgw-70','jgw-70west',
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
   'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'nemanjina-court','nemanjina-railway','nemanjina-stari','nemanjina-puk',
   'nemanjina-office','nemanjina-msp','nemanjina-labour','nemanjina-vlada',
@@ -90,6 +94,32 @@ test('landmark façades clear the kerb and uphill windows clear the pavement',as
     if(windows.includes(id)||lowOnly)assert.ok(panes>0,id)
   }
   assert.deepEqual([...bad],[])
+})
+
+test('Zemun trees, planters and market counters stay outside the surrounding buildings',()=>{
+  const plans:[number,number][][]=[]
+  for(const i of [-8,-7])for(const j of [-8,-7]){
+    for(const b of raw('map/b/'+i+'_'+j) as RawBuilding[]){
+      const loop=streetLevel(b[0],rings(b[5]).map(r=>decode(r,i*512,j*512)))[0]
+      if(loop)plans.push(loop.map(p=>[p.x,p.z]))
+    }
+  }
+  const inside=inFootprints(plans)
+  for(const [x,z] of civicTrees)assert.ok(!inside(x,z),'Tree at '+x+', '+z)
+  for(const [x,z,a,w,d] of centreBoxes){
+    const steps=Math.ceil(w/.7)
+    for(let k=0;k<=steps;k++)for(const v of [-d/2,0,d/2]){
+      const u=w*(k/steps-.5)
+      assert.ok(!inside(x+Math.cos(a)*u-Math.sin(a)*v,z+Math.sin(a)*u+Math.cos(a)*v),'Object at '+x+', '+z)
+    }
+  }
+  for(const [x,z,a,w] of standBoxes){
+    for(const [u,v] of civicTrees){
+      const along=Math.abs((u-x)*Math.cos(a)+(v-z)*Math.sin(a))
+      const across=Math.abs((v-z)*Math.cos(a)-(u-x)*Math.sin(a))
+      assert.ok(along>w/2+.3||across>1.8,'Tree under canopy at '+u+', '+v)
+    }
+  }
 })
 
 test('both post office courtyards and the ministries have driveable openings under the roof',()=>{

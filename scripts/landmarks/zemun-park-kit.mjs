@@ -1,15 +1,16 @@
-// Old Zemun, around Gradski park. Keep the street wall and collision ring
+// Old Zemun. Keep the street wall and collision ring
 // on the same surveyed footprint, including the school courtyard.
+import {setback} from '../../src/landmarks/setbacks.ts'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {range,tint,pi} from './kit.mjs'
 import {site,sides,iron,archWindow} from './zemun-kit.mjs'
 const plots=new Map()
-for(const j of [-7,-8]){
-  const path=new URL('../../public/map/b/-8_'+j+'.bg',import.meta.url)
+for(const i of [-8,-7])for(const j of [-7,-8]){
+  const path=new URL(`../../public/map/b/${i}_${j}.bg`,import.meta.url)
   for(const [id,,,,,r] of JSON.parse(gunzipSync(readFileSync(path)))){
-    plots.set(id,(Array.isArray(r[0])?r:[r]).map(loop=>Array.from({length:loop.length/2},(_,i)=>
-      [loop[2*i]/10-4096,loop[2*i+1]/10+512*j])))
+    plots.set(id,(Array.isArray(r[0])?r:[r]).map(loop=>Array.from({length:loop.length/2},(_,k)=>
+      setback(id,loop[2*k]/10+512*i,loop[2*k+1]/10+512*j))))
   }
 }
 export function plot(m,anchor,id){
@@ -18,7 +19,9 @@ export function plot(m,anchor,id){
   // The indexed edge runs from left to right as seen from the street.
   function face(i,j,fn,loop=ring){
     const [x,z]=loop[i],[u,v]=loop[j],a=Math.atan2(v-z,u-x)
-    place.pose((x+u)/2,(z+v)/2,a,()=>fn(Math.hypot(u-x,v-z)))
+    const cx=(x+u)/2,cz=(z+v)/2,y=place.height(cx,cz)
+    const grade=t=>place.height(cx+t*Math.cos(a),cz+t*Math.sin(a))-y
+    place.pose(cx,cz,a,()=>fn(Math.hypot(u-x,v-z),grade))
   }
   function shell(c,h){
     const y=place.height(...ring[0])
@@ -27,7 +30,7 @@ export function plot(m,anchor,id){
   function courtyard(fn){
     for(const loop of inside)for(let i=0;i<loop.length;i++)face((i+1)%loop.length,i,fn,loop)
   }
-  return {face,shell,place,courtyard}
+  return {face,shell,place,courtyard,ring}
 }
 export const ivory=0xfff6e7,shadow=0x807567,oak=0x49362a
 export function pane(m,x,y,w,h,{arch=0,frame=ivory,trim=ivory,bays=3,blind=false}={}){

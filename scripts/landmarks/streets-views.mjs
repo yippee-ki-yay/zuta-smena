@@ -22,6 +22,21 @@ function blok(name,[u,h,v],[a,b,d]){
   return [name,'novi-merkator',...p(u,h,v),...p(a,b,d)]
 }
 export const views=[
+  ['zemun-post','magistrat',-3751.6,-3657,2.31,-3718,-3636,7.53,50],
+  ['zemun-spirtina','magistrat',-3757,-3695,2.23,-3775,-3686,5.33,52],
+  ['zemun-glavna','magistrat',-3754,-3674,2.7,-3808,-3754,5.04,53],
+  ['zemun-opera','magistrat',-3931,-3926,2.34,-3909,-3936,6.78,50],
+  ['zemun-korzo','magistrat',-3954,-3954,2.17,-3897,-3880,6.61,49],
+  ['zemun-sat','magistrat',-3830,-3804,2.35,-3850,-3802,6.41,61],
+  ['zemun-opstina','magistrat',-3642,-3791,2.16,-3669,-3775,8.76,57],
+  ['zemun-magistrat','magistrat',-3668,-3789,2.02,-3699,-3825,5.61,57],
+  ['zemun-krst','magistrat',-3704,-3932,2.35,-3713,-3908,3.53,55],
+  ['zemun-stalls','z-pijaca',-3600.1,-3843.2,1.82,-3620.1,-3875.2,1.74,71],
+  ['zemun-taps','z-pijaca',-3578.8,-3819.4,2.22,-3583.5,-3828,1.77,62],
+  ['zemun-pijaca','z-pijaca',-3594,-3800,2.12,-3630,-3867,2.84,64],
+  ['zemun-tezge','z-pijaca',-3604,-3871,3.5,-3631,-3860,2.4,59],
+  ['zemun-veliki','z-pijaca',-3706,-3938,2.25,-3672,-3986,10.3,49],
+  ['zemun-trgovi','z-pijaca',-3522,-3907,103,-3664,-3876,0,62],
   ['zemun-facade','gimnazija',-3836.5,-3518.7,2.3,-3852.7,-3511.95,7.04,83],
   ['zemun-row','gimnazija',-3850.5,-3521.7,2.4,-3834,-3517.5,4.66,58],
   ['zemun-school','gimnazija',-3834,-3517,2.15,-3853,-3512,7.75,65],

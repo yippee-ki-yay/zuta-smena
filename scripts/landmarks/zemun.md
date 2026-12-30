@@ -1,5 +1,41 @@
 # Old Zemun
 
+## Glavna, Magistratski trg and Zemunska pijaca
+
+Search for **Glavna**, **Magistratski trg** or **Zemunska pijaca** with **M**. The market pickup is on Kej oslobođenja. For a view down the stalls, approach from **Masarikov trg**. The blocks use 66 [mapped outlines](https://www.openstreetmap.org/#map=17/44.8445/20.4132), © OpenStreetMap contributors. Most of the individually drawn Glavna frontage runs from the post office up to Trg Branka Radičevića.
+
+| Site | Outlines | Street references |
+| --- | ---: | --- |
+| `zemun-posta` | 5 | [Pošta Zemun](https://www.011info.com/uploads/DaLiSteZnali/2018/05/29/104/740x490_Zemun-Posta.png) and its [roofline](https://upload.wikimedia.org/wikipedia/commons/6/63/The_Postal_office_in_Zemun%2C_Serbia.jpg), the [museum windows](https://static2.mondo.rs/Picture/1590479/jpeg/85224-copy.jpg?ts=2025-12-01T15%3A36%3A01) and [arched portal](https://www.011info.com/images/up/_DSC0207.JPG) at [Špirtina kuća](https://www.beograd.rs/lat/zivot-u-beogradu/beogradska-riznica/a111148/Spirtina-kuca-u-Zemunu-dom-cuvenih-trgovaca.html) |
+| `zemun-glavna` | 13 | The department store, [corner oriel at Dubrovačka](https://img.halooglasi.com/slike/oglasi/Thumbs/220824/l/zemun-glavna-kuca-sa-suncanim-satom-spomenik-5425642259327-71801256846.jpg), [sundial](https://www.011info.com/images/up/Ku%C4%87a_sa_sun%C4%8Danim_satom_%283%29.JPG), [planters](https://ocdn.eu/pulscms-transforms/1/7B6k9kpTURBXy8yYmM5NDI1N2Q3NDE4N2YwNzVmNGJhMGJkMzcwNmM1MC5qcGeRkwLNA6wA3gABoTAF) and [suspended lighting](https://forum.beobuild.rs/attachments/img_8329-jpeg.188654/) |
+| `zemun-opera` | 20 | [Madlenianum street elevation](https://www.ekapija.com/thumbs169/madlenianum_opera_i_pozoriste_zemun_230825_tw1024.jpg), [porch](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/07/dd/d7/1d/madlenianum-zemun.jpg?h=1200&s=1&w=1200) and the [northern approach](https://ocdn.eu/pulscms-transforms/1/sTtktkpTURBXy84ODVmNzFiYjkzYzZiYWE1NmIwMjc3N2E5ZTkyYjBkOC5qcGeRkwXNBLDNAqM) |
+| `zemun-magistrat` | 2 | [Old Magistrate](https://www.apartmani-u-beogradu.com/uploads/pages/images/800px-Magistratski_trg_%2810%29123.jpg), [municipal building](https://www.planplus.rs/Image/Poi/178178) and [portico](https://www.011info.com/images/up/_DSC0188.jpg) |
+| `zemun-trg` | 12 | The [votive cross](https://punjenipaprikas.com/sites/default/files/touchpro/zavetni_krst.jpg), [square lamps and steps](https://www.011info.com/images/up/_DSC0186.jpg), replica crest, benches and facing houses |
+| `zemun-pijaca` | 0 | [Timber counters](https://www.politika.rs/thumbs/upload/Article/Image/2023_11/757z468_pijaca-zemun-R.-Krstinic.jpg), [arched supports](https://n1info.rs/media/original_images/1674056497-Zemun_pijaca03_b.jpg), [market taps](https://ocdn.eu/pulscms-transforms/1/Ljnk9kpTURBXy84NDI5YjE5ZjRkM2YyMGFlZTcxMDY4YmRlMzkzZDlhZS5qcGeRkwXNBLDNAqPeAAGhMAE) and [folding green covers](https://cdn.prod.website-files.com/581110f944272e4a11871c01/59371a1028cb45649848a92c_Zemun-Market.webp) |
+| `zemun-veliki` | 14 | [Veliki trg, fountain, church and adjoining façades](https://ocdn.eu/pulscms/MDA_/d4d0fc2077dd436ded256e85dac0f53d.jpg) and the odd-numbered side of Masarikov trg |
+
+Glavna follows the [February 2024 reopening photographs](https://www.blic.rs/vesti/beograd/gotovi-radovi-u-glavnoj-ulici-u-zemunu-evo-i-fotografija-kako-ona-sada-izgleda-od-se/5kvkjn2). The two markets follow the broad arrangement on the operator’s [Masarikov trg plan](https://www.bgpijace.rs/wp-content/uploads/2020/04/ZEMUN-mas.-trg.pdf) and [church square plan](https://www.bgpijace.rs/wp-content/uploads/2020/04/ZEMUN-oml.-trg.pdf). The 214 modelled counters are grouped to keep access paths open. They represent a trading day. Their number and positions are approximate. The reference photos are from different years and are not distributed with the game. Shop names, signs, rooflines, the crest, ornament and back walls are interpretations. The market and square interiors are pedestrian spaces.
+
+### Rebuild and inspect
+
+The building generators read the same map tiles as the game. Check the numbered edges again if the extract changes. The street furniture positions in `src/landmarks/zemun-centre.ts` also drive collision and planting. Keep the Glavna setbacks shared with the offline generators when adjusting the kerbs.
+
+```sh
+node scripts/landmarks/bake.mjs zemun-posta zemun-glavna zemun-opera zemun-magistrat zemun-trg zemun-pijaca zemun-veliki
+node scripts/landmarks/distant.mjs
+node --import tsx scripts/landmarks/validate.mjs
+```
+
+Start the development server on port 5194 in a separate terminal for these checks.
+
+```sh
+export GAME_URL=http://127.0.0.1:5194
+node scripts/landmarks/solids.mjs
+STREETS=1 node --import tsx scripts/taxi/scenery.mjs '^zemun-(post|spirtina|glavna|opera|korzo|sat|opstina|magistrat|krst|pijaca|tezge|stalls|taps|veliki|trgovi)$' artifacts/zemun/new-centre
+node --import tsx scripts/landmarks/streets-clearance.mjs "$GAME_URL/" --near zemun-posta,zemun-glavna,zemun-opera,zemun-magistrat,zemun-trg,zemun-pijaca,zemun-veliki
+node --import tsx scripts/taxi/stops-drive.mjs --depart magistrat z-pijaca gimnazija muhar
+```
+
 ## Gradski park, Svetosavska and Nemanjina
 
 Search for **Zemunska gimnazija** with **M**. The pickup faces along Nemanjina, with the school on the right and the music school on the left. The junction with Svetosavska is behind the taxi.
@@ -23,10 +59,10 @@ node scripts/landmarks/distant.mjs
 node --import tsx scripts/landmarks/validate.mjs
 ```
 
-With the development server running on port 5194, capture the same eight views by day and night and sweep all lanes near the sites.
+With the development server running on port 5194, capture the eight park views by day and night and sweep all lanes near the sites.
 
 ```sh
-STREETS=1 GAME_URL=http://127.0.0.1:5194 node --import tsx scripts/taxi/scenery.mjs '^zemun-' artifacts/zemun/after
+STREETS=1 GAME_URL=http://127.0.0.1:5194 node --import tsx scripts/taxi/scenery.mjs '^zemun-(facade|row|school|park|music|church|houses|roofs)$' artifacts/zemun/after
 node --import tsx scripts/landmarks/streets-clearance.mjs http://127.0.0.1:5194/ --near zemun-gimnazija,zemun-ivan,zemun-nemanjina,zemun-park
 ```
 
@@ -57,7 +93,7 @@ For visual checks, use the Gardoš stop at (−3844.58, −4232.44) facing 3.921
 
 ### Survey and limitations
 
-The building rings, addresses and point locations come from the local [OpenStreetMap extract](https://www.openstreetmap.org/#map=18/44.84804/20.41144), © OpenStreetMap contributors, via Geofabrik. The street rows follow the individual ground plans. Roof ridges, chimney positions, facade openings, shopfront lettering, clock faces, tree locations and the ruined wall heights are approximations. Heights follow the 16 m terrain grid. The castle yard is treated as a pedestrian area. These five models cover the two northern pickups. It does not include a bespoke market or Magistratski trg.
+The building rings, addresses and point locations come from the local [OpenStreetMap extract](https://www.openstreetmap.org/#map=18/44.84804/20.41144), © OpenStreetMap contributors, via Geofabrik. The street rows follow the individual ground plans. Roof ridges, chimney positions, facade openings, shopfront lettering, clock faces, tree locations and the ruined wall heights are approximations. Heights follow the 16 m terrain grid. The castle yard is treated as a pedestrian area. These five models cover the two northern pickups. The market and Magistratski trg are covered separately above.
 
 - The [City of Belgrade photograph](https://static.beograd.rs/api/v3/images/82798?ts=2025-08-01T12%3A24%3A48), [Zemun tourism aerial](https://www.turistickaorganizacijazemun.rs/img/DJI_0229.jpg), [entrance side](https://minicityhotel.com/images/zemungardos.webp) and [PlanPlus street elevation](https://www.planplus.rs/Image/Poi/178179) establish the contrasting front and rear silhouettes. [Bookaweb](https://bookaweb.com/sr/ad/2141) gives a nominal height of 36 m, used here to the crown below the lightning conductor.
 - The [yellow bell tower](https://xdn.tf.rs/2025/06/18/img1049-460x0.webp), [wider view of the nave](https://www.sd.rs/sites/default/files/styles/news_full_desktop_2x/public/2025-06/crkva-svetog-nikole.jpg) and [Film in Serbia view](https://www.filminserbia.com/wp-content/uploads/2015/05/nikola-crkva9-853x1280.jpg) informed the church.

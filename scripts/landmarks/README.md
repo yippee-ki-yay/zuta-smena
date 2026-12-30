@@ -4,7 +4,7 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 364 distinct sites with near and distant meshes and replaces 1,055 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 371 distinct sites with near and distant meshes and replaces 1,121 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
 
 ### Added in December 2026
 
@@ -13,6 +13,8 @@ These places were chosen because recent photographs or videos confirm how they l
 Roofs, awnings, paving, planting and shop windows at these places use the tiling images described in [finishes.md](finishes.md).
 
 ### Zemun and Medaković
+
+[Glavna, Magistratski trg and Zemunska pijaca](zemun.md) have seven models, including the post office, Madlenianum, the two town halls and both market squares.
 
 [Gradski park in Zemun](zemun.md) has four models covering Zemunska gimnazija, the church on Svetosavska, Nemanjina 1–13 and the park entrance. Search for **Zemunska gimnazija** to reach this block.
 

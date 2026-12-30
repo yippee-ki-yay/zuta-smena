@@ -2,7 +2,7 @@
 
 Open **M** and search for **Cvetkova pijaca**. From the market, try **Mali Mokri Lug** and **Kaluđerica** in turn. For the northern branch, choose **Astronomska opservatorija**, then **Mirijevo**. Search accepts Serbian Cyrillic and Latin, including `Kaludjerica`.
 
-For Zemun, search for **Gardoš**, then follow the river to **Kej oslobođenja**. In the south, try **TC Stadion**, **Medaković**, **Banjica**, **Rakovica** and **Vidikovac**. The old dotted line around Medaković has been removed.
+For Zemun, follow [Glavna](../scripts/landmarks/zemun.md) past the post office and Madlenianum, or search for **Magistratski trg** and **Zemunska pijaca**. From **Gardoš**, follow the river to **Kej oslobođenja**. In the south, try **TC Stadion**, **Medaković**, **Banjica**, **Rakovica** and **Vidikovac**. The old dotted line around Medaković has been removed.
 
 The yellow taxi zone grew from 61.83 to 86.92 km² in the east, then to 173.59 km² with Zemun and the south. It includes 2,528.23 km of mapped road, 123,689 search records, 175 taxi stops and 88 usable filling stations. The service boundary follows the road network and covers parts of several municipalities. Zemun Polje, Borča, Železnik and Resnik remain outside it. The outer grid stays the same.
 
