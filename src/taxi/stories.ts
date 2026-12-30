@@ -9,10 +9,12 @@ export interface Signals {
 /** Arriving early means with this share of the ride's time used, or less. */
 export const early=.9
 export const hasDetour=(trip:number)=>trip===2||trip>4&&(trip%4===1||trip%7===0)
-export const rushOrder=(trip:number)=>trip===3||trip>5&&trip%5===3
+// Count offers, not completions, so a missed rush doesn't force another one.
+// Three of each per 30 calls, leaving every third call free for the story cast.
+export const rushOrder=(id:number)=>[3,13,24].includes(id%30)
+export const noHurry=(id:number)=>[6,16,27].includes(id%30)
 const choose=(trip:number,radio:boolean):Twist=>{
   if(trip===1)return 'hello'
-  if(rushOrder(trip))return 'deadline'
   if(trip===4)return 'cake'
   if(trip===5||trip===6)return radio?'quiet':'music'
   const twists:Twist[]=['cake','wave','snooze',radio?'quiet':'music','hello']
@@ -56,9 +58,9 @@ export class PassengerStory{
     }
   }
   get label(){return this.hint?this.hint+'  ·  '+Math.ceil(this.seconds)+' s  ·  +'+this.value+' RSD':''}
-  start(trip:number,duration:number,radio:boolean,hasVia:boolean,notify:(msg:Line,time?:number)=>void){
+  start(trip:number,duration:number,radio:boolean,hasVia:boolean,notify:(msg:Line,time?:number)=>void,urgent=rushOrder(trip)){
     this.notify=notify
-    this.kind=hasVia&&trip===2?'off':choose(trip,radio)
+    this.kind=urgent?'deadline':hasVia&&trip===2?'off':choose(trip,radio)
     this.delay=hasVia?26:trip===1?7.2:6.2
     this.clock=this.startAt=this.bonus=this.seconds=this.fast=this.taps=0
     this.finished=this.priorHorn=false

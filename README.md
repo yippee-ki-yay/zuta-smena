@@ -1,6 +1,6 @@
 # Žuta Smena · Belgrade Taxi
 
-Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions before the timer runs out. A clean trip earns more dinars. People may change the plan on the way.
+Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions. A clean trip earns more dinars, even when you're late. People may change the plan on the way.
 
 [Play Žuta Smena](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/)
 
@@ -36,9 +36,17 @@ On a dev server, browsers driven by scripts skip the start screen. `game.command
 
 1. Press **Enter** on **Start your shift**. It begins at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
-3. After she boards, you have 64 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
+3. After she boards, aim to reach Narodna skupština in 64 seconds. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
-Later riders are in more of a hurry. Their time is about 80% of what a fast driver needs on an empty road, so you will have to run red lights and find shortcuts. A ride that even a flat-out Yugo could not make by breaking every rule gets that time plus a little under half for the traffic. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
+Every rider expects you to reach the pickup in time. Once they're aboard, check the phone.
+
+- **Target** (80% of offers) gives you a time to aim for. The fare drops gradually after zero. Taking 50% longer costs 25% of the fare. At twice the target time the deduction stops at 50%.
+- **Rush** (10%) means a hard deadline. If the clock runs out, the rider asks you to stop, leaves without paying and costs you reputation.
+- **No hurry** (10%) pays the full fare however long the trip takes.
+
+Watch the driving tip on the phone. Five stars start you at 18% of the quote, rounded to the nearest 10 RSD. Hard braking and sharp turns above 0.4 g reduce the tip according to their strength and duration. A crash that drops you to four stars cuts the starting rate to 8%. At three stars or fewer the driving tip is gone.
+
+Arriving late doesn't reduce the tip. For example, take 80 seconds on Mila's trip and you lose 56 RSD on time. A smooth five-star drive earns 80 RSD, bringing the total to 474 RSD before other bonuses.
 
 The bottom strip shows the controls needed for the current drive. The Yugo starts in automatic.
 

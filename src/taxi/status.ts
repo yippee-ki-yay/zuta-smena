@@ -206,7 +206,7 @@ export class ShiftStatus{
       label='Pick up '+a.name
       detail='Accept on the phone · '+Math.round(dist(s,a.pickup))+' m'
     }else if(t.stage==='offer'&&t.elapsed<6){
-      label='New ride · '+a.name+(a.cast?' · '+roles[a.cast].tag:'');detail=a.pickup.title+' → '+a.drop.title
+      label=(a.urgent?'Rush · No pay if late':a.relaxed?'No hurry':'New ride')+' · '+a.name+(a.cast?' · '+roles[a.cast].tag:'');detail=a.pickup.title+' → '+a.drop.title
     }else if(t.stage==='pickup'&&t.approachDistance<85){
       label=t.approachDistance<10?'Stop for '+a.name:'Pick up '+a.name
       detail=(t.approachDistance<19?t.stopText:'Yellow zone')+' · '+Math.round(t.approachDistance)+' m'

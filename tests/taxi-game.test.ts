@@ -36,6 +36,12 @@ function begin(){
   t.first()
   return {spoken,t}
 }
+function nextRush(t:TaxiShift,s=car(shiftStart)){
+  assert.ok(t.offer(s))
+  assert.equal(t.fare.urgent,false)
+  assert.ok(t.offer(s))
+  assert.equal(t.fare.urgent,true)
+}
 function board(t:TaxiShift,s=car(shiftStart)){
   assert.ok(t.accept(s))
   const stop=car(t.fare.pickup)
@@ -235,12 +241,101 @@ test('after a skipped offer and a reload, the next offer is not the rider just d
     else Reflect.deleteProperty(globalThis,'localStorage')
   }
 })
-test('missed pickup, expired driving timer and manual cancellation do not award cash',()=>{
+test('standard rides keep going after zero and a clean drive can make up the lost fare',()=>{
+  const {t}=begin()
+  assert.equal(t.timeLabel,'Target 1:04')
+  const s=board(t)
+  pass(t,s,t.budget)
+  assert.equal(t.lateFee,0)
+  pass(t,s,t.budget/8)
+  const first=t.lateFee
+  pass(t,s,t.budget/8-.4)
+  pass(t,car(t.fare.drop),.2) // Halfway through the final stop.
+  assert.ok(first>0&&first<t.lateFee)
+  assert.equal(t.timeLabel,'Late −56 RSD')
+  assert.equal(t.target,t.fare.drop)
+  assert.equal(t.walkout,false)
+  finish(t)
+  assert.deepEqual([t.charge,t.drivingTip,t.tip],[394,80,80])
+  assert.deepEqual([t.book.rides,t.book.missed,t.book.dinars,t.stars],[1,0,474,5])
+})
+test('the late deduction stops at 50%, with a smaller driving tip for four stars and none for three',()=>{
+  for(const knocks of [1,2]){
+    const {t}=begin()
+    const s=board(t)
+    pass(t,s,t.budget*3)
+    for(let i=0;i<knocks;i++){
+      t.update(.05,hit(s,.01))
+      pass(t,s,1.1)
+    }
+    finish(t)
+    assert.deepEqual([t.charge,t.stars,t.tip],[225,5-knocks,knocks===1?40:0])
+  }
+})
+test('hard braking and sharp turns reduce the driving tip even on a five-star ride',()=>{
+  const {t}=begin()
+  const s={...board(t),speed:12}
+  pass(t,{...s,longitudinalG:-.3,lateralG:.3},2)
+  pass(t,{...s,longitudinalG:.7},1)
+  pass(t,{...s,speed:1,longitudinalG:-.8,lateralG:.6},1)
+  assert.equal(t.projectedDrivingTip,80)
+  pass(t,{...s,longitudinalG:-.9},1)
+  assert.equal(t.projectedDrivingTip,64)
+  pass(t,{...s,lateralG:.9},.5)
+  assert.equal(t.projectedDrivingTip,56)
+  pass(t,{...s,lateralG:-.9},.5)
+  assert.equal(t.projectedDrivingTip,48)
+  finish(t)
+  assert.deepEqual([t.stars,t.drivingTip,t.tip,t.charge],[5,48,48,450])
+})
+test('rough driving scales with duration, stacks with crashes, and resets for the next ride',()=>{
+  for(const hz of [20,60]){
+    const {t}=begin()
+    const s={...board(t),speed:12,longitudinalG:-.9}
+    for(let i=0;i<hz;i++)t.update(1/hz,s)
+    assert.equal(t.projectedDrivingTip,64)
+    t.update(.05,hit({...s,longitudinalG:0},.01))
+    assert.equal(t.projectedDrivingTip,32)
+    pass(t,s,5)
+    assert.equal(t.projectedDrivingTip,0)
+    const stop=finish(t)
+    assert.equal(t.drivingTip,0)
+    assert.ok(t.offer(stop))
+    board(t,stop)
+    assert.equal(t.projectedDrivingTip,10*Math.round(t.fare.price*.18/10))
+  }
+})
+test('no hurry riders pay the full fare and tip without a countdown or warning',()=>{
+  const cues:string[]=[]
+  const t=new TaxiShift(roads,cue=>cues.push(cue))
+  const start=car(shiftStart)
+  t.first()
+  for(let i=2;i<=6;i++)assert.ok(t.offer(start))
+  assert.equal(t.timeLabel,'No hurry')
+  const s=board(t)
+  pass(t,s,t.budget*3)
+  assert.equal(t.timeLabel,'No hurry')
+  assert.ok(!cues.includes('time')&&!cues.includes('fail'))
+  finish(t)
+  assert.equal(t.charge,t.fare.price)
+  assert.equal(t.drivingTip,10*Math.round(t.fare.price*.18/10))
+  assert.equal(t.book.missed,0)
+})
+test('cancelling an overdue standard ride still allows a retry',()=>{
+  const {t}=begin()
+  assert.ok(t.offer(car(shiftStart)))
+  const s=board(t)
+  pass(t,s,t.budget+2)
+  t.cancel()
+  assert.deepEqual([t.prompt,t.deserted,t.book.gross],['Try again',false,0])
+})
+test('missed pickup, expired rush timer and manual cancellation do not award cash',()=>{
   const {t}=begin()
   t.accept(car(shiftStart))
   pass(t,car(shiftStart),67)
   assert.equal(t.reason,'Pickup timed out')
   t.first()
+  nextRush(t)
   const s=board(t)
   pass(t,s,t.budget+1)
   // The rider speaks up first, then gets out of the standing car.
@@ -332,7 +427,9 @@ test('a life picks up from any stage: a rider getting in calls again, one who ga
   const id=a.fare.id
   wreck(a)
   assert.deepEqual([a.stage,a.fare.id],['pickup',id])
-  const b=begin().t,p=board(b)
+  const b=begin().t
+  nextRush(b)
+  const p=board(b)
   pass(b,p,b.budget+.5)
   assert.ok(b.walkout)
   wreck(b)
@@ -380,11 +477,15 @@ test('every destination, request and reaction is recorded by all four passengers
 })
 test('thirty successive jobs have routable stops with distinct destinations and working payment',()=>{
   const {t}=begin()
-  let s=car(shiftStart)
+  let s=car(shiftStart),rush=0,relaxed=0
   for(let i=1;i<=30;i++){
     if(i>1)assert.ok(t.offer(s))
+    if(t.fare.urgent)rush++
+    if(t.fare.relaxed)relaxed++
+    assert.ok(!(t.fare.urgent&&t.fare.relaxed))
     assert.notEqual(t.fare.pickup.id,t.fare.drop.id)
     const q=board(t,s)
+    assert.equal(t.story.name==='deadline',t.fare.urgent)
     assert.ok(t.rides.route)
     pass(t,q,11)
     if(t.via){
@@ -395,6 +496,7 @@ test('thirty successive jobs have routable stops with distinct destinations and 
     s=finish(t)
     assert.equal(t.book.rides,i)
   }
+  assert.deepEqual([rush,relaxed],[3,3])
   assert.ok(t.book.dinars>=15000)
 })
 test('rush, wedding cake and radio requests reward actual player choices',()=>{
@@ -566,10 +668,10 @@ test('conversation captions follow the speaker and wait until a favour is settle
   assert.equal(spoken.at(-1)![0],'watch')
 })
 
-test('a rider whose time runs out gets out where the taxi stops, without paying, and only once',()=>{
+test('a rush rider whose time runs out gets out where the taxi stops, without paying, and only once',()=>{
   const {t,spoken}=begin()
   board(t);const after=finish(t),cash=t.book.dinars
-  assert.ok(t.offer(after))
+  nextRush(t,after)
   const s=board(t,after),name=t.fare.name
   const moving={...s,x:s.x+40,speed:14} as VehicleState,standing=t.book.reputation
   pass(t,moving,11)
@@ -597,12 +699,13 @@ test('a rider whose time runs out gets out where the taxi stops, without paying,
   assert.equal(t.deserted,true)
   assert.equal(t.prompt,'Next fare')
   assert.ok(t.offer(here))
+  assert.equal(t.fare.urgent,false)
   assert.notEqual(t.fare.name,name)
   assert.deepEqual([t.walkout,t.deserted],[false,false])
   t.accept(here);t.cancel()
   assert.equal(t.prompt,'Try again')
 })
-test('a ride needs a reckless driver, and the stock Yugo can always just make it',()=>{
+test('ride targets are brisk and the stock Yugo can always make them',()=>{
   let s=car(shiftStart),last:TaxiStop|undefined
   for(let id=2;id<32;id++){
     const job=makeFare(roads,s,id,last,id)!

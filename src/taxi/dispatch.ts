@@ -8,7 +8,7 @@ import {castFor,isEffect,perform,roles,type Act,type CastId} from './cast'
 import {CleanPass} from './clean-pass'
 import {CabTalk,characterOf} from './banter'
 import {ShiftBook} from './ledger'
-import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
+import {PassengerStory,hasDetour,rushOrder,noHurry,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
 import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
 
@@ -18,7 +18,7 @@ export type KeyVisit={id:number;x:number;z:number;heading:number;elapsed:number}
 type Fare=Quote&{
   id:number; name:string; female:boolean; pickup:TaxiStop; drop:TaxiStop
   intro:boolean; original?:Quote; detour?:Quote
-  via?:TaxiStop; urgent:boolean
+  via?:TaxiStop; urgent:boolean; relaxed:boolean
   /** A rider the dispatcher only sends to drivers it trusts. Pays half as much again. */
   premium?:boolean
   /** One of the riders with a story of their own. */
@@ -35,10 +35,11 @@ export const shiftStart={x:792.042,z:204.236,h:-.8755057}
 /** A big tip against the fare, and the least one a rider leaves. */
 export const bakshishShare=.6
 export const bakshishFloor=150
+export const maxLateShare=.5
 const at=(id:string)=>stops.find(p=>p.id===id)!
 // Mila's trip is easier. Flat out it takes about two fifths of its time.
 const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
-  price:450,distance:432,duration:64,urgent:false}
+  price:450,distance:432,duration:64,urgent:false,relaxed:false}
 const women=['Jelena','Milica','Vesna','Anja','Mina','Nataša','Zorica','Teodora','Ivana','Sonja','Nina','Nevena']
 const men=['Milan','Dragan','Aleksa','Đorđe','Saša','Filip','Nemanja','Stefan','Vlada','Marko','Dušan','Luka']
 export const clock=(seconds:number)=>{
@@ -123,7 +124,8 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
   }
   if(!pickup)return
   const cast=castFor(id,trip),role=cast&&roles[cast]
-  const from=position(roads,pickup),urgent=!role&&rushOrder(trip),detour=!role&&hasDetour(trip)
+  const urgent=!role&&rushOrder(id),relaxed=!role&&noHurry(id)
+  const from=position(roads,pickup),detour=!role&&hasDetour(trip)
   // Fare two uses a real shared approach through Terazije. The detour
   // branches at the square, leaving time to change lanes after the call.
   const scripted=id===2&&trip===2&&pickup.id==='dvor'
@@ -152,7 +154,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
       if(!fallback||direct.distance<fallback.distance){
         const price=fee(direct.distance)
         const duration=wait(briskTime(direct),from,position(roads,drop))
-        fallback={id,...who,pickup,drop,intro:false,distance:direct.distance,price,urgent,duration,premium}
+        fallback={id,...who,pickup,drop,intro:false,distance:direct.distance,price,urgent,relaxed,duration,premium}
       }
       continue
     }
@@ -185,7 +187,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     const price=fee(distance,!!via)
     const end=position(roads,drop)
     const duration=wait(travel,from,...(via?[position(roads,via)]:[]),end)
-    const candidate:Fare={id,...who,pickup,drop,intro:false,via,distance,price,urgent,duration,premium}
+    const candidate:Fare={id,...who,pickup,drop,intro:false,via,distance,price,urgent,relaxed,duration,premium}
     if(via){
       const original={distance:direct.distance,price:fee(direct.distance),
         duration:patience(roads,briskTime(direct),urgent,from,end)}
@@ -225,6 +227,8 @@ export class TaxiShift{
   private hello:Line='greeting'
   charge=0
   tip=0
+  drivingTip=0
+  private smoothness=1
   readonly passes=new CleanPass()
   /** Chance of a big tip, from the parts on the car and what the rider was offered. Asked once for each ride paid. */
   charm=()=>0
@@ -280,7 +284,7 @@ export class TaxiShift{
   get free(){return !this.active&&this.stage!=='wrecked'}
   get via(){return this.stage==='riding'&&!this.walkout&&this.asked&&!this.viaDone?this.fare.via:undefined}
   /** The rider of a missed ride has left, so there is nobody to try again with. */
-  get deserted(){return this.stage==='missed'&&!this.fare.intro&&this.remaining<=0}
+  get deserted(){return this.stage==='missed'&&!this.fare.intro&&(this.reason==='Pickup timed out'||this.reason==='Time ran out')}
   get target(){
     if(this.walkout)return
     if(this.stage==='pickup'||this.stage==='boarding')return this.fare.pickup
@@ -325,6 +329,35 @@ export class TaxiShift{
     return this.stage==='offer'?'Accept':this.stage==='receipt'?'Next fare':this.stage==='missed'?this.deserted?'Next fare':'Try again':this.stage==='off'?'Find fare':'Map'
   }
   get currentDuration(){return this.fare.duration-this.remaining}
+  /** Shared by the dashboard phone and the full map. Pickup has its own clock. */
+  get timeLabel(){
+    if(this.pickup)return clock(this.remaining)
+    const {urgent,relaxed,duration}=this.fare
+    if(relaxed)return 'No hurry'
+    const seconds=this.stage==='offer'?duration:this.remaining
+    if(urgent)return 'Rush '+clock(seconds)
+    if(seconds<0)return this.lateFee?'Late −'+this.lateFee+' RSD':'Late'
+    return 'Target '+clock(seconds)
+  }
+  /** The deduction grows linearly until the trip takes twice the target time. */
+  get lateFee(){
+    if(this.fare.urgent||this.fare.relaxed||this.remaining>=0||!this.budget)return 0
+    return Math.round(this.fare.price*maxLateShare*Math.min(1,-this.remaining/this.budget))
+  }
+  /** Crashes already cost stars. Scale the remaining bonus by the ride the passenger felt. */
+  get projectedDrivingTip(){
+    if(this.stars<4||this.tipless||this.act?.spoiled||this.walkout)return 0
+    const full=10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10)
+    return Math.round(full*this.smoothness)
+  }
+  private scoreMotion(dt:number,s:VehicleState){
+    // Ignore parking manoeuvres and the final settling of the suspension.
+    if(Math.abs(s.speed)<2)return
+    const braking=Math.max(0,-Math.sign(s.speed)*(s.longitudinalG||0)-.4)
+    const turning=Math.max(0,Math.abs(s.lateralG||0)-.4)
+    // Each second at 0.9 g costs 20% of the bonus. Gentle driving preserves it.
+    this.smoothness=Math.max(0,this.smoothness-dt*.4*(braking+turning))
+  }
   private say(line:Line,time=5,place?:TaxiStop,urgent=['keys','change','now','pension'].includes(line)){
     const clips:Clip[]=[line]
     this.message=script[line][0]
@@ -371,7 +404,7 @@ export class TaxiShift{
       rain:!!signals.rain,night:!!signals.night,
       busy,
       calm:this.story.settled&&!this.via&&!(this.fare.via&&!this.asked)&&this.approachDistance>130,
-      retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.remaining<20
+      retort:!!signals.retort,horn:!!signals.horn,stuck:!!signals.stuck,late:riding&&this.fare.urgent&&this.remaining<20
     })
     if(own)this.converse(own.lines,own.urgent)
     else if(said)this.converse(said.lines,said.urgent)
@@ -500,7 +533,7 @@ export class TaxiShift{
     this.act=undefined
     this.closing=false
     this.stars=5
-    this.charge=this.tip=this.bakshish=0
+    this.charge=this.tip=this.drivingTip=this.bakshish=0
     this.asked=this.viaDone=false
     const {intro,urgent,drop,cast}=this.fare
     if(cast){
@@ -562,6 +595,7 @@ export class TaxiShift{
   private startRide(s:Position,radio:boolean){
     this.passes.reset()
     this.tipless=false
+    this.smoothness=1
     this.enter('riding')
     const {drop,via,intro,urgent,duration}=this.fare
     this.budget=this.remaining=duration
@@ -576,21 +610,21 @@ export class TaxiShift{
       return
     }
     this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
-    this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
+    this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time),urgent)
     this.say(this.hello,4.5,intro?undefined:drop)
     if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
     if(via)this.viaAt=Math.min(10,Math.max(4.7,dist(s,via)/33))
   }
   private pay(){
     this.stars=Math.round(clamp(this.stars,1,5))
-    this.tip=this.stars>=4&&this.remaining>this.budget*.13?10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10):0
-    this.charge=this.fare.price
+    this.drivingTip=this.projectedDrivingTip
+    this.tip=this.drivingTip
+    this.charge=this.fare.price-this.lateFee
     // A nice cab gets a rider to round up, even after a ride that was only fair.
     const chance=this.charm()
     this.bakshish=this.stars>=3&&chance>0&&this.random()<chance?Math.max(bakshishFloor,10*Math.round(this.fare.price*bakshishShare/10)):0
     if(this.act){
       this.charge=Math.max(100,this.charge+this.act.extra)
-      if(this.act.spoiled)this.tip=0
       this.tip+=this.act.bonus
       this.closing=true
     }
@@ -710,17 +744,19 @@ export class TaxiShift{
     }
     this.remaining-=dt
     this.meter+=Math.abs(s.speed)*dt
-    if(this.remaining<=0){
+    const hardLimit=this.pickup||a.urgent
+    if(hardLimit&&this.remaining<=0){
       if(this.pickup)this.fail('Pickup timed out')
       else this.giveUp()
       return
     }
-    if(!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
+    if(hardLimit&&!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
     if(hit&&this.elapsed-this.lastHit>1){
       this.lastHit=this.elapsed
       this.stars-=1
     }
     if(stage==='riding'){
+      this.scoreMotion(dt,s)
       const value=this.story.bonus
       this.story.update(dt,s,signals,this.messageFor>0||!!this.via,this.meter)
       if(value<this.story.bonus)this.sound('bonus')

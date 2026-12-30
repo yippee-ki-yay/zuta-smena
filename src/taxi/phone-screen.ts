@@ -1,7 +1,7 @@
 import {type Maneuver,type Navigation,lengthLabel} from '../navigation'
 import type {VehicleState} from '../physics'
 import type {Minimap} from '../minimap'
-import {clock,type TaxiShift} from './dispatch'
+import type {TaxiShift} from './dispatch'
 import {standingLine} from './reputation'
 import {handheld} from '../device'
 import {roles} from './cast'
@@ -126,15 +126,18 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
   const close=t.approachDistance<85||offer&&a.intro
   map.draw(c,W,offer?302:stage==='off'?538:552,s,line||undefined,target||nav.route?.destination,close)
   c.restore()
-  const countdown=t.active&&!t.locked
+  const countdown=t.active&&!t.locked&&!t.walkout
   plate(c,0,0,W,98,0,ink)
   // Three offset squares form the cab rank insignia.
   for(const [x,y] of [[23,40],[35,52],[47,40]])plate(c,x,y,12.6,12.6,1,sun)
   text(c,'VOZI',70,52,47,milk,100,'left',true)
   if(countdown){
-    text(c,clock(t.remaining),393,50,58,t.remaining<16?'#ff7552':sun,174,'right',true)
-    plate(c,0,91,W,7,0,'#434c56')
-    plate(c,0,91,W*Math.max(0,t.remaining/t.budget),7,0,t.remaining<16?'#ff5943':sun)
+    const relaxed=!t.pickup&&a.relaxed,warning=(t.pickup||a.urgent)&&t.remaining<16
+    text(c,t.timeLabel,393,50,t.pickup?58:48,relaxed?'#7df2be':warning?'#ff7552':sun,218,'right',true)
+    if(!relaxed&&t.remaining>0){
+      plate(c,0,91,W,7,0,'#434c56')
+      plate(c,0,91,W*t.remaining/t.budget,7,0,warning?'#ff5943':sun)
+    }
   }else text(c,t.book.dinars+' RSD',397,54,36,sun,180,'right',true)
   if(offer){
     plate(c,18,119,183,62,31,ink)
@@ -150,7 +153,8 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     plate(c,28,553,28,28,5,'#e79500')
     text(c,a.pickup.title,77,492,36,ink,317)
     text(c,a.drop.title,77,565,36,ink,317)
-    text(c,lengthLabel(a.distance)+'   ·   '+clock(a.duration)+(a.cast?'   ·   '+roles[a.cast].tag:a.urgent?'   ·   Rush':a.premium?'   ·   Premium':''),25,646,33,a.premium||a.cast?'#9a6200':dim,370)
+    const tag=a.cast?roles[a.cast].tag:a.premium?'Premium':''
+    text(c,lengthLabel(a.distance)+'  ·  '+t.timeLabel+(tag?'  ·  '+tag:''),25,646,33,a.urgent?'#ac3326':a.relaxed?'#17704a':tag?'#9a6200':dim,370)
     footer(c,'Accept',true)
     handle(c,'#929594')
   }else if(stage==='wrecked'){
@@ -166,8 +170,11 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
     if(ok){
       text(c,'★'.repeat(t.stars)+'☆'.repeat(5-t.stars),210,377,54,'#d88a02',365,'center')
       text(c,'+'+(t.charge+t.tip)+' RSD',210,467,72,ink,382,'center',true)
-      text(c,'Fare '+t.charge+'  ·  Tip '+t.tip,210,548,31,dim,358,'center')
-      text(c,t.promoted?'You are now '+t.promoted:t.act?t.act.result:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,627,31,ink,364,'center')
+      const late=t.lateFee,extras=t.tip-t.drivingTip
+      text(c,'Fare '+(t.charge+late)+(late?'  ·  Late −'+late:''),210,532,31,dim,358,'center')
+      const tips=t.drivingTip?'Good driving +'+t.drivingTip+(extras?'  ·  Extras +'+extras:''):'Tip '+t.tip
+      text(c,tips,210,582,30,t.tip?'#17704a':dim,364,'center')
+      text(c,t.promoted?'You are now '+t.promoted:t.act?t.act.result:t.story.bonus?'Includes '+t.story.bonus+' RSD bonus':t.book.tier.name+'  ·  '+standingLine(t.book.reputation),210,642,31,ink,364,'center')
     }else{
       text(c,t.reason,210,419,36,'#b53425',360,'center')
       text(c,t.deserted?a.name+' has left':'No fare charged',210,502,32,dim,357,'center')
@@ -214,7 +221,12 @@ export function drawPhone(c:Ink,map:Minimap,s:VehicleState,street:string,t:TaxiS
       text(c,t.locked||t.walkout?t.stopText:target?.title||street,21,700,41,milk,377)
       const metres=maneuver?.remaining??t.approachDistance
       const sub=t.walkout?a.name+' has had enough':t.locked?'Please wait':imminent?t.stopText:Number.isFinite(metres)?lengthLabel(metres)+' away':'Finding route…'
-      text(c,sub,21,766,33,t.atCurb?'#7df2be':'#c0ced8',340)
+      const showTip=stage==='riding'&&!t.walkout&&!t.locked&&!imminent
+      text(c,sub,21,766,33,t.atCurb?'#7df2be':'#c0ced8',showTip?195:340)
+      if(showTip){
+        const tip=t.projectedDrivingTip
+        text(c,'Driving +'+tip,397,766,34,tip?'#7df2be':'#c0ced8',167,'right',true)
+      }
       handle(c,'#818b96')
     }
   }
