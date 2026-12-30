@@ -100,6 +100,10 @@ export function setbackRings(id:number,rings:XZ[][]){
 // a bend. Recess only the affected wall, keeping the neighbouring wings
 // and the rest of the plot in place. Indices refer to the outer ring.
 const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>([
+  // Tight corners on Devetog maja in Kaluđerica and Kritska in Mali Mokri Lug.
+  [438200033,[[3,4,.43,-.17],[5,0,.43,-.17]]],
+  [438202893,[[1,2,-.27,.09]]],
+  [422806086,[[4,5,.55,.28]]],
   // Garage mouths at the ends of service roads south of Šumice and east of Rudo.
   [152969959,[[11,12,.09,-1.12]]],
   [1091669386,[[0,1,1.03,-.01],[4,5,-.79,.24]]],

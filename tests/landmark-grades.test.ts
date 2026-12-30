@@ -16,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
   'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
   'zemun-setaliste','zemun-aleja','zemun-stepenice','zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-pijaca',
@@ -26,6 +27,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
   'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
   'zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',

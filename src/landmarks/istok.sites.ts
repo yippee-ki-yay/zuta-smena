@@ -2,6 +2,21 @@ import {gardenTrees} from './rudo'
 import {site} from './runtime'
 
 export const istokSites:ReturnType<typeof site>[]=[
+  site('lug-pijaca','Kaluđerica · Pijaca i Kopaonička',7462,5103,240,[
+    438200017,1316498513,438210620,438210622,438210623,438210625,438200011
+  ]),
+  site('lug-petra','Kaluđerica · Zdravstvena stanica i Kralja Petra I',7790,4955,219,[
+    294191305,438396945,1245513895,438127218,438396944
+  ]),
+  site('lug-bosanska','Mali Mokri Lug · Zdravstvena stanica Bosanska 29',4780,3659,210,[
+    551351845,422924428,422924429,422806123,1250818104
+  ]),
+  site('lug-trifun','Mali Mokri Lug · Hram Svetog Trifuna',5635,4015,246,[
+    422871806,422871807,422860655,422871811,423095093,422871808
+  ]),
+  site('lug-dragojlo','OŠ Dragojlo Dudić i pasarela',5900,3792,248,[
+    423624223,1247685652,422864129,422864130,422864135,422864136
+  ]),
   site('istok-cvetko','Cvetkova pijaca · Bulevar kralja Aleksandra 297–299',3598,1852,223,[1247685514,401626211,1374867707]),
   site('istok-rudo','Istočna kapija Beograda · Rudo',4150,2842,482,[
     263734205,-2637342050,-2637342051,263734207,-2637342070,-2637342071,263734204,-2637342040,-2637342041
@@ -14,6 +29,10 @@ export const istokSites:ReturnType<typeof site>[]=[
 ]
 
 export function istokClear(x:number,z:number) {
+  if(x>7445&&x<7476&&z>5078&&z<5128)return true
+  if(x>7760&&x<7790&&z>4939&&z<4965)return true
+  if(x>5614&&x<5645&&z>3993&&z<4023)return true
+  if(x>5846&&x<5873&&z>3783&&z<3811)return true
   if(x>3626&&x<3696&&z>1837&&z<1906){
     const u=(x-3628.1)*.878+(z-1873.1)*.479,v=(z-1873.1)*.878-(x-3628.1)*.479
     return u> -1&&u<59&&v<1&&v> -36
@@ -32,6 +51,10 @@ export function istokClear(x:number,z:number) {
 }
 
 export const istokTrees:number[][]=[
+  [4754,3646,9,0],[4752,3654,10,0],[4759,3631,8,0],[4771,3674,6.7,0],
+  [5617,4004,6,0],[5645,4007,7,0],[5624,4023,8.1,0],[5654,3980,9.5,0],
+  [5866,3781,11,0],[5872,3786,10,0],[5884,3799,10,0],[5893,3804,12,0],
+  [5900,3815,9,0],[5912,3822,11,0],[5932,3814,12,0],[5947,3794,10,0],
   ...gardenTrees,
   [4130,2825,13.6,0],[4136,2813,12.5,0],[4148,2809,14.4,0],[4158,2817,9.2,0],
   [4127,2860,11.6,0],[4136,2872,9.9,0],[4146,2884,14,0],[4163,2871,11.9,0],
