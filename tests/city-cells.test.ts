@@ -1,9 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { gzipSync } from 'node:zlib'
 import * as T from 'three'
+import { City, type Block } from '../src/city'
 import { Builder } from '../src/mesh'
 import { partitionCity } from '../src/render/city-cells'
 import { addBuildings, destroy } from '../src/materials'
+
+test('the horizon builds at the view boundary and comes back after a detailed tile leaves', async t => {
+  const data = [
+    [1, 95, [10, 10, 20, 10, 20, 20]],
+    [2, 83, [4100, 10, 4110, 10, 4110, 20]]
+  ]
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array(gzipSync(JSON.stringify(data)))))
+  // Only exercise the horizon. No workers or network are needed.
+  const city = Object.assign(Object.create(City.prototype), {
+    scene: new T.Scene(), roads: { land: { at: () => 81 } }, palette: { solid: new T.MeshBasicMaterial() },
+    lastX: 0, lastZ: 0, horizon: new Map(), tiles: new Map(), exclude: new Set()
+  }) as City
+  await city.skyline()
+  const first = city['horizon'].get('0_0')!, second = city['horizon'].get('8_0')!
+  const original = first.mesh!
+  assert.deepEqual(city.scene.children, [original])
+  assert.equal(second.mesh, undefined)
+  city['updateHorizon'](4096 - 1500, 0, 1500)
+  assert.equal(second.mesh, undefined)
+  city['updateHorizon'](4096 - 1500 + .1, 0, 1500)
+  assert.deepEqual(city.scene.children, [second.mesh])
+  city.tiles.set('0_0', {} as Block)
+  city['updateHorizon'](0, 0, 2400)
+  assert.equal(city.scene.children.length, 0)
+  city.tiles.clear()
+  city['updateHorizon'](0, 0, 2400)
+  assert.deepEqual(city.scene.children, [original])
+  assert.equal(first.mesh, original)
+})
 
 test('small city meshes use the original draw and index buffer', () => {
   const builder = new Builder()

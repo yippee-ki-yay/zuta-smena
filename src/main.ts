@@ -1014,8 +1014,16 @@ async function run(){
       hud.update(dt,s,view,car.arms.honking,handbrake,car.arms.minuteOfDay,nav.step,
         offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active||taxi.outside&&taxi.stage==='off'?'':taxi.prompt)
     }
-    view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
-    view.draw();rerender=false
+    // The wet reflection already updated the scene if it drew this frame.
+    // The rear mirror, street probe and main view share that pose. Three
+    // still updates each camera, sorts the scene and selects its own LOD.
+    const auto=view.scene.matrixWorldAutoUpdate
+    if(auto&&!palette.mirror.captured)view.scene.updateMatrixWorld()
+    view.scene.matrixWorldAutoUpdate=false
+    try{
+      view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
+      view.draw();rerender=false
+    }finally{view.scene.matrixWorldAutoUpdate=auto}
   }
   // A phone short of memory takes the graphics away, and may not give them back.
   if(handheld)canvas.addEventListener('webglcontextlost',()=>{

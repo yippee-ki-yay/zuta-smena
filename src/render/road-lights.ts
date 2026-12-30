@@ -20,11 +20,55 @@ const fall=(n:number)=>{
   return t*t*(3-2*t)
 }
 
+// Keep these bounds in step with the exact tests in the fragment shader.
+const headRange=28,tailRange=Math.sqrt(30),reverseRange=8
+const cone=.65,sideways=Math.sqrt(1-cone*cone)
+const padding=.2 // metres, including float rounding in large world coordinates
+
+// Furthest a ray can travel along a given unit vector. Rear lights cover
+// a hemisphere. A headlight's cutoff is a cone around its forward axis,
+// measured after shifting to the nearer bulb. Allow that shift both in
+// the ray length and in the position of its origin.
+function extent(range:number,width:number,dot:number){
+  if(dot>=(width<0?cone:0))return range
+  const side=Math.sqrt(Math.max(0,1-dot*dot))
+  if(width>=0)return range*side
+  const projection=Math.max(0,cone*dot+sideways*side)
+  const offset=-width
+  return Math.min(range,(range+offset)*projection+offset)
+}
+
+function reaches(planes:T.Plane[],lamp:T.Vector4,axis:T.Vector4,range:number){
+  for(const plane of planes){
+    const n=plane.normal
+    const distance=lamp.x*n.x+lamp.y*n.y+lamp.z*n.z+plane.constant+padding
+    if(distance>=0)continue
+    const dot=axis.x*n.x+axis.y*n.y+axis.z*n.z
+    if(distance < -extent(range,axis.w,dot))return false
+  }
+  return true
+}
+
+// Eight four-metre intervals along each of the depth and lateral axes of
+// vViewPosition. The end intervals also cover everything beyond the grid.
+const bin=(x:number)=>Math.max(0,Math.min(7,Math.floor(x*.25)))
+function stamp(bins:Int32Array,start:number,bit:number,centre:number,dot:number,range:number,width:number){
+  const lo=bin(centre-padding-extent(range,width,-dot))
+  const hi=bin(centre+padding+extent(range,width,dot))
+  for(let i=lo;i<=hi;i++)bins[start+i]|=bit
+}
+
 export class RoadLights{
   readonly count={value:0}
   private toCab={value:new T.Matrix4()}
   readonly sources={value:vectors(limit)}
   readonly axes={value:vectors(limit)}
+  private projection=new T.Matrix4()
+  private frustum=new T.Frustum()
+  private active={value:0}
+  private masks={value:new Int32Array(16),needsUpdate:false}
+  private positions={value:new Float32Array(limit*4),needsUpdate:false}
+  private directions={value:new Float32Array(limit*4),needsUpdate:false}
   private rear=new T.Vector3()
   private direction=new T.Vector3()
   private pool:Pair[]=[]
@@ -94,13 +138,48 @@ export class RoadLights{
       }
     }
     this.count.value=n
+    // Three can upload these directly for every material and camera.
+    for(let i=0;i<n;i++){
+      src[i].toArray(this.positions.value,i*4)
+      axes[i].toArray(this.directions.value,i*4)
+    }
+    this.masks.value.fill((1<<n)-1)
+    this.setActive(n)
+  }
+  // The cabin often sees none of the taxi's own rear lights. Set the
+  // count to zero and avoid uploading three unused arrays per material.
+  private setActive(n:number){
+    this.active.value=n
+    this.masks.needsUpdate=this.positions.needsUpdate=this.directions.needsUpdate=n>0
+  }
+  // Mirrors and probe faces have their own view matrices and clip planes.
+  // Only reject light pairs that cannot reach any point in a given region.
+  forCamera(camera:T.Camera){
+    if(!this.count.value)return
+    const view=camera.matrixWorldInverse,e=view.elements,bins=this.masks.value
+    let active=0
+    bins.fill(0)
+    this.projection.multiplyMatrices(camera.projectionMatrix,view)
+    this.frustum.setFromProjectionMatrix(this.projection,camera.coordinateSystem,camera.reversedDepth)
+    for(let i=0;i<this.count.value;i++){
+      const p=this.sources.value[i],axis=this.axes.value[i]
+      const range=axis.w<0?headRange:p.w<0?tailRange:reverseRange
+      if(!reaches(this.frustum.planes,p,axis,range))continue
+      active++
+      const z=-(e[2]*p.x+e[6]*p.y+e[10]*p.z+e[14]),az=-(e[2]*axis.x+e[6]*axis.y+e[10]*axis.z)
+      const x=-(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12]),ax=-(e[0]*axis.x+e[4]*axis.y+e[8]*axis.z)
+      stamp(bins,0,1<<i,z,az,range,axis.w)
+      stamp(bins,8,1<<i,x+16,ax,range,axis.w)
+    }
+    this.setActive(active)
   }
   inject(p:T.WebGLProgramParametersWithUniforms){
     const token='#include <lights_fragment_begin>'
     if(!p.fragmentShader.includes(token))return
-    Object.assign(p.uniforms,{roadLightCount:this.count,roadLightSource:this.sources,roadLightAxis:this.axes,worldToTaxi:this.toCab})
+    Object.assign(p.uniforms,{roadMasks:this.masks,roadLightCount:this.active,roadLightSource:this.positions,roadLightAxis:this.directions,worldToTaxi:this.toCab})
     p.fragmentShader=`
       uniform int roadLightCount;
+      uniform highp int roadMasks[16];
       uniform highp mat4 worldToTaxi;
       uniform highp vec4 roadLightSource[${limit}],roadLightAxis[${limit}];
     `+p.fragmentShader.replace(token,token+physical)
@@ -114,15 +193,22 @@ const physical=`
   #if defined(RE_Direct)
   if(roadLightCount>0&&vViewPosition.z<83.){
     vec3 receiver=cameraPosition-vViewPosition*mat3(viewMatrix);
-    for(int k=0;k<${limit};k++){
-      if(k>=roadLightCount)break;
+    int z=int(clamp(vViewPosition.z*.25,0.,7.));
+    int x=int(clamp(vViewPosition.x*.25+4.,0.,7.));
+    int mask=roadMasks[z]&roadMasks[x+8];
+    for(int j=0;j<${limit};j++){
+      if(mask==0)break;
+      // Visit set bits in the original accumulation order. Each lowest
+      // bit is an exact power of two, so its float exponent is its index.
+      int k=(floatBitsToInt(float(mask & -mask))>>23)-127;
+      mask&=mask-1;
       vec4 lamp=roadLightSource[k];
       vec3 ray=receiver-lamp.xyz;
       float d2=dot(ray,ray);
       bool brake=lamp.w<0.;
       vec4 axis=roadLightAxis[k];
       bool beam=axis.w<0.;
-      float span2=beam?784.:(brake?30.:64.);
+      float span2=beam?${headRange**2}.:(brake?30.:${reverseRange**2}.);
       if(d2>span2)continue;
       float reach=dot(ray,axis.xyz);
       if(reach<.018)continue;
@@ -135,11 +221,11 @@ const physical=`
       float forwardCos=dot(toward,axis.xyz);
       float distribution=smoothstep(.015,.52,forwardCos);
       if(beam){
-        if(forwardCos<.65)continue;
+        if(forwardCos<${cone})continue;
         float v=dot(toward,cross(lateral,axis.xyz));
         float h=dot(toward,lateral);
         float cut=1.-smoothstep(-.029,.057,v-.026*smoothstep(.01,.28,h));
-        distribution=smoothstep(.65,.92,forwardCos)*(.023+.977*cut)*
+        distribution=smoothstep(${cone},.92,forwardCos)*(.023+.977*cut)*
              exp2(-8.9*h*h-21.*(v+.082)*(v+.082));
       }
       float edge=max(0.,1.-d2*d2/(span2*span2));

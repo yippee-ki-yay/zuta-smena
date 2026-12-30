@@ -1,4 +1,5 @@
 import {lighten, whole} from './render/low'
+import {clipRanges} from './render/mesh-bounds'
 import * as THREE from 'three'
 import {binaryAsset} from './transport'
 import {Exhaust} from './driver/exhaust'
@@ -260,6 +261,7 @@ class Body {
           #include <opaque_fragment>`)
     }
     dressCoachwork(this.parts.values(), shape)
+    for (const part of this.parts.values()) if (!part.name.startsWith('Wheel')) clipRanges(part)
     this.exhaust = new Exhaust(root, shape.exhaust ?? [-.45, .17, shape.stern - .1])
     this.exhaust.middle = shape.shift
     this.driverWindow = new DriverWindow(root, shape)

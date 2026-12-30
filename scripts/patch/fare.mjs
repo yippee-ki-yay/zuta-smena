@@ -204,7 +204,8 @@ try{
   assert.match(offer.ride,/Mila/)
   assert.equal(offer.clock,'22:00')
   assert.equal(offer.rain,false)
-  assert.equal(await page.locator('.switches button').count(),5)
+  const switches=await page.locator('.switches button').evaluateAll(list=>list.map(el=>el.id))
+  assert.deepEqual(switches,['atlasButton','radio','camera','shopButton','newYear','settings'])
   // The pilot holds the brake at the lights, which selects reverse in
   // automatic. It shifts for itself in manual instead.
   await page.keyboard.press('g')

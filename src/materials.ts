@@ -11,6 +11,7 @@ import {footwayShader,stoneHeader} from './city-things/surface'
 import type {Batch} from './mesh'
 import {fit} from './device'
 import type {CityCell} from './render/city-cells'
+import {clipRanges,vertexSphere} from './render/mesh-bounds'
 
 function attributes(b:Batch){
   const g=new T.BufferGeometry()
@@ -23,13 +24,8 @@ function attributes(b:Batch){
   return g
 }
 export function geometry(b:Batch){
-  // As computeBoundingSphere, without a call per corner. Tiles have many.
-  const g=attributes(b),p=b.pos,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
-  for(let i=0;i<p.length;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i]}
-  const [x,y,z]=lo.map((v,k)=>p.length?(v+hi[k])*.5:0)
-  let far=0
-  for(let i=0;i<p.length;i+=3)far=Math.max(far,(p[i]-x)**2+(p[i+1]-y)**2+(p[i+2]-z)**2)
-  g.boundingSphere=new T.Sphere(new T.Vector3(x,y,z),Math.sqrt(far))
+  const g=attributes(b)
+  g.boundingSphere=vertexSphere(b.pos)
   return g
 }
 // A block owns all its ranges for their entire lifetime. Share one GPU
@@ -52,6 +48,7 @@ export function addBuildings(parent:T.Object3D,b:Batch,cells:CityCell[],mat:T.Ma
     const mesh=new T.Mesh(g,mat)
     mesh.castShadow=mesh.receiveShadow=true
     mesh.matrixAutoUpdate=false
+    clipRanges(mesh)
     parent.add(mesh)
     return mesh
   })
@@ -61,6 +58,7 @@ export function addBatch(parent:T.Object3D,b:Batch,mat:T.Material,cast=false,rec
   const mesh=new T.Mesh(geometry(b),mat)
   mesh.castShadow=cast;mesh.receiveShadow=receive
   mesh.matrixAutoUpdate=false
+  clipRanges(mesh)
   parent.add(mesh);return mesh
 }
 export function destroy(root:T.Object3D,owned:T.Material[]=[]){

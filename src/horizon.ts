@@ -2,6 +2,7 @@ import * as T from 'three'
 import {XMIN,XMAX,ZMIN,ZMAX, type Heights} from './geo'
 import {cityGrid as city} from './area'
 import {fit} from './device'
+import {clipRanges,vertexSphere} from './render/mesh-bounds'
 
 // A single draped mesh under the high-detail tiles keeps distant shorelines
 // and the skyline together. Re-centre on 512 m steps so texels stay fixed.
@@ -49,6 +50,7 @@ export class Horizon {
       ].join('\n'))
     }
     this.root=new T.Mesh(this.geometry,mat)
+    this.root.matrixAutoUpdate=false
     this.root.frustumCulled=false;this.root.visible=false
     this.root.name='Distant hills'
     scene.add(this.root)
@@ -80,7 +82,8 @@ export class Horizon {
     }
     pos.needsUpdate=uv.needsUpdate=true
     this.geometry.computeVertexNormals()
-    this.geometry.computeBoundingSphere()
+    this.geometry.boundingSphere=vertexSphere(pos.array as Float32Array)
+    if(!this.root.visible)clipRanges(this.root)
     this.root.visible=true
   }
 }

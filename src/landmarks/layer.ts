@@ -10,6 +10,8 @@ import {lightDetail} from './lighting'
 import {skylineArchive} from './runtime'
 import {Skyline} from './skyline'
 import {handheld} from '../device'
+import {clipRanges} from '../render/mesh-bounds'
+import {fixedScenery} from '../render/surfaces'
 
 const buffer=190
 export class LandmarkLayer {
@@ -44,6 +46,7 @@ export class LandmarkLayer {
     const own=new Set<T.Material>()
     obj.traverse(c=>{
       if(c instanceof T.Mesh||c instanceof T.Points){
+        if(c instanceof T.Mesh&&c.material.userData?.landmarkFinish!==undefined)clipRanges(c)
         if(Array.isArray(c.material))c.material.forEach(m=>own.add(m))
         else own.add(c.material)
       }
@@ -53,6 +56,7 @@ export class LandmarkLayer {
     if(l.id.startsWith('waterfront-'))addWaterfrontInteriors(obj,l.id,this.palette)
     if(l.id.startsWith('slavija-sw-'))addSlavijaSwInteriors(obj,l.id,this.palette)
     obj.position.set(l.x,this.roads.land.at(l.x,l.z)+.115,l.z)
+    fixedScenery(obj)
     this.detach(l)
     this.places.set(l.name,obj)
     this.scene.add(obj)

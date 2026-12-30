@@ -4,6 +4,7 @@ import * as T from 'three'
 import {lampHeader} from '../lighting'
 import {Builder,add,mul,sub,unit,cross,type P} from '../mesh'
 import {geometry,type Palette} from '../materials'
+import {InstanceBounds,uploadInstances} from '../render/instance-bounds'
 import {random,clamp,mix} from '../geo'
 
 // The trees of the city: seven crowns first drawn for Novi Beograd, a clipped
@@ -334,6 +335,7 @@ const near=60*60,middle=158*158,far=510*510,low=190*190
 export class NoviGrove{
   readonly root=new T.Group()
   readonly meshes:T.InstancedMesh[][]=[]
+  private bounds:InstanceBounds[]=[]
   private body=new T.Object3D()
   constructor(mat:Palette){
     const material=foliage(mat),dark=shade(mat.textures['novi-leaves'])
@@ -344,7 +346,12 @@ export class NoviGrove{
         mesh.setColorAt(0,new T.Color(1,1,1))
         mesh.name='Novi '+names[kind]+' / '+level
         mesh.customDepthMaterial=dark;mesh.castShadow=level===0;mesh.receiveShadow=level<2
-        mesh.frustumCulled=false;mesh.count=0
+        mesh.count=0
+        // The pruning shader can raise a leaf towards .56 in model space.
+        // Keep both the uncut shadow and the raised leaf inside the sphere.
+        const crown=mesh.geometry.boundingSphere!.clone()
+        crown.radius+=Math.max(0,.56-crown.center.y)
+        this.bounds.push(new InstanceBounds(mesh,crown,'initial'))
         this.root.add(mesh)
         return mesh
       }))
@@ -352,6 +359,16 @@ export class NoviGrove{
     this.root.name='Trees'
   }
   clear(){for(const set of this.meshes)for(const mesh of set)mesh.count=0}
+  finish(){
+    for(const batch of this.bounds){
+      const mesh=batch.mesh
+      mesh.visible=mesh.count>0
+      if(!mesh.visible)continue
+      batch.update()
+      uploadInstances(mesh.instanceMatrix,mesh.count)
+      uploadInstances(mesh.instanceColor!,mesh.count)
+    }
+  }
   /** Returns true for a plant close enough to deserve its contact shade. */
   put(t:Plant,d:number){
     const small=t.novi===HEDGE||t.novi===BUSH

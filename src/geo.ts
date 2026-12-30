@@ -89,6 +89,20 @@ export function inRing(x:number,z:number,ring:number[]) {
   }
   return c
 }
+/** Test a fixed set of separate footprints. Only cross the edges of a
+ * polygon when the point lies within its bounds, including the boundary. */
+export function inFootprints(polygons:[number,number][][]){
+  const footprints=polygons.map(points=>{
+    const xs=points.map(p=>p[0]),zs=points.map(p=>p[1])
+    return {minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),ring:points.flat()}
+  })
+  return (x:number,z:number)=>{
+    for(const f of footprints){
+      if(x>=f.minX&&x<=f.maxX&&z>=f.minZ&&z<=f.maxZ&&inRing(x,z,f.ring))return true
+    }
+    return false
+  }
+}
 export interface Outline { water:number[][][]; green:number[][][] }
 export type RawBuilding = [id:number,levels:number,height:number,style:number,flags:number,shape:Shape,no:string,shops?:Shop[]|0,color?:string,base?:number,entries?:Entry[]]
 // Entrance confidence 2 marks a tagged door, 1 a wall address and 0 an inferred frontage.

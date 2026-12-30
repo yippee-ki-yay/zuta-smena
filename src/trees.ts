@@ -5,6 +5,7 @@ import {plantCity} from './city-trees/plant'
 import {eastOfSava} from './city-trees/rows'
 import {plantNovi} from './novi/trees'
 import {NoviGrove,type Plant} from './novi/trees-mesh'
+import {uploadInstances} from './render/instance-bounds'
 import type {Palette} from './materials'
 import {clamp,type Roads} from './geo'
 import type {Block,City} from './city'
@@ -85,12 +86,11 @@ export class Grove{
         this.shade.setMatrixAt(this.shade.count++,s.matrix)
       }
     }
-    for(const m of [...this.plants.meshes.flat(),this.shade,...Object.values(this.beds)]){
+    this.plants.finish()
+    for(const m of [this.shade,...Object.values(this.beds)]){
       m.visible=m.count>0
-      const local=m.count
-      m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,local*16)
-      m.instanceMatrix.needsUpdate=true
-      if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,local*3);m.instanceColor.needsUpdate=true}
+      uploadInstances(m.instanceMatrix,m.count)
+      if(m.instanceColor)uploadInstances(m.instanceColor,m.count)
     }
   }
 }

@@ -5,18 +5,17 @@ export type AudibleTram=Pick<Tram,'type'|'sections'|'speed'|'d'|'dwell'|'brake'|
 type History={dwell:number;d:number;lastRing:number;doors:number;distance:number}
 
 // An original struck gong with inharmonic partials, sympathetic vibration
-// and a second quieter tap, rendered once into the mix's own audio context.
-function gong(ctx:BaseAudioContext){
+// and a second quieter tap.
+export function gong(){
   const rate=24000
-  const buffer=ctx.createBuffer(1,Math.floor(rate*1.55),rate)
-  const output=buffer.getChannelData(0)
+  const output=new Float32Array(Math.floor(rate*1.55))
   for(const [hz,volume,damping] of [[811,.33,3.6],[824,.19,4.4],[1256,.158,5.2],[2011,.092,7],[3323,.07,11],[4970,.029,24]]){
     for(let i=0;i<output.length;i++){
       const t=i/rate
       output[i]+=volume*Math.min(1,t*620)*Math.exp(-damping*t)*Math.sin(Math.PI*2*hz*t)
     }
   }
-  return buffer
+  return output
 }
 
 /** One continuous voice follows the closest passing body. Impulses from
@@ -27,16 +26,14 @@ export class TramSound {
   private readonly steel:ReturnType<typeof loop>
   private readonly traction:ReturnType<typeof note>
   private readonly flange:ReturnType<typeof note>
-  private readonly bell:AudioBuffer
   private lastBell=-10
-  constructor(private to:AudioNode,hiss:AudioBuffer,private knock:AudioBuffer){
+  constructor(private to:AudioNode,hiss:AudioBuffer,private knock:AudioBuffer,private readonly bell:AudioBuffer){
     const out=to.context.createStereoPanner()
     out.connect(to)
     this.pan=out.pan
     this.steel=loop(filter(out,'bandpass',465,.74),hiss,to.context.currentTime,1.12)
     this.traction=note(out,97,[.59,.26,.051,.18,.086,.22,.045,.017,.042])
     this.flange=note(out,1317,[.54,.22,.07,.055])
-    this.bell=gong(to.context)
   }
   update(s:Driver,fleet:readonly AudibleTram[]){
     const t=this.to.context.currentTime

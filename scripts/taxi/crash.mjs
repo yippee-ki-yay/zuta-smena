@@ -44,7 +44,7 @@ try{
   const body=()=>page.evaluate(()=>{
     const {car,taxi}=game
     let bent=0,displacement=0
-    for(const part of car.surfaces??[]){
+    for(const part of car.body.surfaces??[]){
       const before=part.positions.array,now=part.part.geometry.getAttribute('position').array
       for(let i=0;i<before.length;i++)if(before[i]!==now[i]){
         bent++

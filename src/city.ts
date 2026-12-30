@@ -58,6 +58,7 @@ export class Block{
       }
     }
     this.root.name='Block '+result.key
+    this.root.matrixAutoUpdate=false
     this.shell=addBuildings(this.root,buildings.shell,result.cells.shell,stone)
     this.ornaments=addBuildings(this.root,buildings.details,result.cells.details,stone)
     const floors=[addBatch(this.root,ground.floor,surface),addBatch(this.root,ground.edge,palette.streets),addBatch(this.root,ground.water,palette.water)]
@@ -98,6 +99,8 @@ const distanceToTile=(tx:number,tz:number,x:number,z:number)=>Math.hypot(
   Math.max(Math.abs((tx+.5)*512-x)-256,0),
   Math.max(Math.abs((tz+.5)*512-z)-256,0))
 interface Request {tx:number;tz:number;key:string;d:number}
+type Tower=[id:number,height:number,outline:number[]]
+interface HorizonTile {tx:number;tz:number;towers:Tower[];mesh?:T.Mesh}
 export class City{
   trams?:Trams
   /** Christmas trees and figures that stand on the squares while the season is on. */
@@ -114,7 +117,7 @@ export class City{
   private lastX=Infinity
   private lastZ=Infinity
   private refresh=true
-  private horizon=new Map<string,T.Object3D>()
+  private horizon=new Map<string,HorizonTile>()
   private terrain:Horizon
   private get radius(){return handheld||lowGraphics.on?360:560}
   /** Look again at what is in range, after a change of graphics. */
@@ -163,13 +166,27 @@ export class City{
     }
   }
   async skyline(){
-    const data=await read<[number,number,number[]][]>('./map/horizon.bg')
-    const sectors=new Map<string,Builder>()
-    for(const [id,h,r] of data.flatMap(([id,h,r])=>silhouette(id)?.map(([m,ring]):[number,number,number[]]=>[id,m*10,ring])??[[id,h,r] as [number,number,number[]]])){
-      if(this.exclude.has(id)||r.length<6)continue
-      const key=tileAt(r[0],r[1])
-      let b=sectors.get(key)
-      if(!b){b=new Builder();sectors.set(key,b)}
+    const data=await read<Tower[]>('./map/horizon.bg')
+    const reserve=(tower:Tower)=>{
+      const r=tower[2]
+      if(r.length<6)return
+      const tx=Math.floor(r[0]/TILE),tz=Math.floor(r[1]/TILE),key=tileKey(tx,tz)
+      let tile=this.horizon.get(key)
+      if(!tile)this.horizon.set(key,tile={tx,tz,towers:[]})
+      tile.towers.push(tower)
+    }
+    for(const tower of data){
+      const id=tower[0]
+      if(this.exclude.has(id))continue
+      const parts=silhouette(id)
+      if(parts)for(const [h,r] of parts)reserve([id,h*10,r])
+      else reserve(tower)
+    }
+    this.updateHorizon(this.lastX,this.lastZ,2000)
+  }
+  private buildHorizon(towers:Tower[]){
+    const b=new Builder()
+    for(const [id,h,r] of towers){
       const y=this.roads.land.at(r[0],r[1]),col=[0xc3c3be,0xc4bbb1,0xb3b5b7,0xb4b7ba][Math.abs(id)%4]
       const roof=earcut(r)
       const vertex=(i:number):P=>[r[i*2],y+h*.1,r[i*2+1]]
@@ -179,13 +196,18 @@ export class City{
         b.quad(a,[a[0],c[1],a[2]],c,[c[0],a[1],c[2]],col,0,undefined,.41)
       }
     }
-    for(const [key,b] of sectors){
-      const root=new T.Group()
-      const [tx,tz]=key.split('_').map(Number)
-      root.userData={tx,tz}
-      addBatch(root,b.finish(),this.palette.solid,false,false)
-      this.scene.add(root);this.horizon.set(key,root)
-      root.visible=!this.tiles.has(key)&&distanceToTile(tx,tz,this.lastX,this.lastZ)<2000
+    return addBatch(this.scene,b.finish(),this.palette.solid,false,false)
+  }
+  // Keep outlines until a tile first comes into view. Build it immediately
+  // at the original distance, then reuse its mesh on every return trip.
+  private updateHorizon(x:number,z:number,range:number){
+    for(const [key,tile] of this.horizon){
+      if(this.tiles.has(key)||distanceToTile(tile.tx,tile.tz,x,z)>=range){
+        tile.mesh?.removeFromParent()
+      }else if(!tile.mesh){
+        tile.mesh=this.buildHorizon(tile.towers)
+        tile.towers.length=0
+      }else if(!tile.mesh.parent)this.scene.add(tile.mesh)
     }
   }
   private plan(x:number,z:number,r:number){
@@ -203,7 +225,7 @@ export class City{
       if(d>this.radius+195){b.dispose();this.tiles.delete(k)}
       else b.update(d,x,z)
     }
-    for(const [key,b] of this.horizon)b.visible=!this.tiles.has(key)&&distanceToTile(b.userData.tx,b.userData.tz,x,z)<(lowGraphics.on?1500:2400)
+    this.updateHorizon(x,z,lowGraphics.on?1500:2400)
     this.lastX=x;this.lastZ=z
     this.models.plan(x,z)
     this.terrain.update(x,z)
@@ -217,8 +239,7 @@ export class City{
     const block=new Block(q,q.tx*TILE,q.tz*TILE,this.roads,this.palette)
     this.tiles.set(q.key,block);block.update(d,x,z)
     this.scene.add(block.root)
-    const far=this.horizon.get(q.key)
-    if(far)far.visible=false
+    this.horizon.get(q.key)?.mesh?.removeFromParent()
   }
   async prepare(p:XZ,onProgress?:(n:number)=>void){
     const {x,z}=p

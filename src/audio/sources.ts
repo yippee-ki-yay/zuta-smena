@@ -58,11 +58,11 @@ function random(seed: number) {
   }
 }
 
-export function noise(ctx: BaseAudioContext) {
-  const buffer = ctx.createBuffer(2, 75432, 24000)
+export function noise() {
+  const buffer = [new Float32Array(75432), new Float32Array(75432)]
   const rand = random(1985)
   for (let channel = 0; channel < 2; channel++) {
-    const data = buffer.getChannelData(channel)
+    const data = buffer[channel]
     let low = 0, mid = 0, high = 0
     for (let i = 0; i < data.length; i++) {
       const white = rand()
@@ -78,9 +78,8 @@ export function noise(ctx: BaseAudioContext) {
 }
 
 /** Short, differently damped body modes and irregular bursts of loose metal. */
-export function resonance(ctx: BaseAudioContext, metal: boolean) {
-  const buffer = ctx.createBuffer(1, 15840, 24000)
-  const data = buffer.getChannelData(0)
+export function resonance(metal: boolean) {
+  const data = new Float32Array(15840)
   const rand = random(metal ? 281 : 335)
   if (!metal) {
     let dull = 0
@@ -103,7 +102,7 @@ export function resonance(ctx: BaseAudioContext, metal: boolean) {
       }
     }
   }
-  return buffer
+  return data
 }
 
 export function play(to: AudioNode, clip: AudioBuffer, level: number, rate: number, pan: number, delay = 0) {

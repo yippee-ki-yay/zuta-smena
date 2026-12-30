@@ -115,7 +115,11 @@ export class View {
   quality=1
   constructor(public palette:Palette,canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
+    // The scene origin never moves. Recomputing its matrix would force
+    // every fixed building to recompute its own for each camera.
+    this.scene.matrixAutoUpdate=false
     this.pipeline=new Pipeline(this.renderer,palette)
+    this.scene.onBeforeRender=(_renderer,_scene,camera)=>this.pipeline.surfaces.roadLights.forCamera(camera)
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFSoftShadowMap
     this.renderer.toneMapping=T.ACESFilmicToneMapping

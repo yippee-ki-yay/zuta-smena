@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {InstanceBounds,uploadInstances} from '../render/instance-bounds'
 import {roadShadow} from '../fleet-shadow'
 import {geometry} from '../materials'
 import {delta,dist,type XYZ} from '../geo'
@@ -14,7 +15,7 @@ export class Vehicles {
   root=new T.Group()
   private night={value:0}
   private paint:T.Material
-  private batches=new Map<string,{set:T.InstancedMesh;data:T.InstancedBufferAttribute}>()
+  private batches=new Map<string,{set:T.InstancedMesh;data:T.InstancedBufferAttribute;bounds:InstanceBounds}>()
   private helper=new T.Object3D()
   private priorDoors=new WeakMap<Tram,number>()
   private shadows:T.InstancedMesh
@@ -40,12 +41,15 @@ export class Vehicles {
       const set=new T.InstancedMesh(g,this.paint,cap)
       set.userData.motionIds=new Int32Array(cap)
       set.userData.motionLocal=true
-      set.name='GSP '+id;set.frustumCulled=false
+      set.name='GSP '+id
       set.instanceMatrix.setUsage(T.DynamicDrawUsage)
       set.count=0
       set.castShadow=near;set.receiveShadow=true
       this.root.add(set)
-      this.batches.set(id,batch={set,data})
+      // Door leaves slide up to .714 m along the car and .069 m outwards.
+      const shape=g.boundingSphere!.clone()
+      shape.radius+=Math.hypot(.714,.069)
+      this.batches.set(id,batch={set,data,bounds:new InstanceBounds(set,shape,'initial')})
     }
     const {set,data}=batch
     set.userData.motionIds[set.count]=motionId
@@ -93,13 +97,14 @@ export class Vehicles {
       this.priorDoors.set(t,t.doors)
     }
     this.shadows.visible=this.shadows.count>0
-    if(this.shadows.count)this.shadows.instanceMatrix.needsUpdate=true
-    for(const {set,data} of this.batches.values()){
+    uploadInstances(this.shadows.instanceMatrix,this.shadows.count)
+    for(const {set,data,bounds} of this.batches.values()){
       set.visible=set.count>0
       if(set.count){
-        data.needsUpdate=true
-        set.geometry.getAttribute('priorDoors').needsUpdate=true
-        set.instanceMatrix.needsUpdate=true
+        bounds.update()
+        uploadInstances(data,set.count)
+        uploadInstances(set.geometry.getAttribute('priorDoors') as T.InstancedBufferAttribute,set.count)
+        uploadInstances(set.instanceMatrix,set.count)
       }
     }
   }

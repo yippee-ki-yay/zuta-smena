@@ -3,6 +3,8 @@ import {finishMaterial,type Landmark} from './runtime'
 import type {Palette} from '../materials'
 import {siteCode,skylineMaterial} from './lighting'
 import {uploadGeometryOnce} from '../device'
+import {clipRanges,vertexSphere} from '../render/mesh-bounds'
+import {fixedScenery} from '../render/surfaces'
 
 /** The side of one part of the skyline. A smaller one draws less behind the taxi, a larger one takes fewer draws. */
 export const SECTOR=768
@@ -35,7 +37,8 @@ export function join(pieces:readonly Piece[],cx:number,cz:number,code:(id:string
     }
     normal.set(a.normal.array,v*3);color.set(a.color.array,v*3)
     uv?.set(a.uv.array,v*2);rooms?.set(a.windowData.array,v*4)
-    const faces=Uint32Array.from(geometry.index!.array,k=>k+v)
+    const source=geometry.index!.array,faces=new Uint32Array(source.length)
+    for(let i=0;i<source.length;i++)faces[i]=source[i]+v
     index.set(faces,f)
     spans.push([l.name,f,faces])
     v+=n;f+=faces.length
@@ -48,7 +51,7 @@ export function join(pieces:readonly Piece[],cx:number,cz:number,code:(id:string
   g.setAttribute('site',new T.BufferAttribute(site,4))
   if(uv)g.setAttribute('uv',new T.BufferAttribute(uv,2))
   if(rooms)g.setAttribute('windowData',new T.BufferAttribute(rooms,4,true))
-  g.computeBoundingSphere()
+  g.boundingSphere=vertexSphere(position)
   return {geometry:g,spans}
 }
 
@@ -64,6 +67,7 @@ export class Skyline{
   constructor(scene:T.Scene,sites:readonly Landmark[],private open:(id:string)=>T.Object3D|undefined,
     private ground:(x:number,z:number)=>number,private palette:Palette){
     this.root.name='Skyline'
+    this.root.matrixAutoUpdate=false
     // The street probe sees 244 m, and a site this near has a model of its own.
     this.root.userData.omitFromProbe=true
     scene.add(this.root)
@@ -127,6 +131,7 @@ export class Skyline{
       sector.pieces.delete(kind)
       const {geometry,spans}=join(pieces,sx,sz,siteCode)
       const mesh=new T.Mesh(geometry,this.material(kind))
+      clipRanges(mesh)
       mesh.name='Skyline · '+kind
       mesh.receiveShadow=true
       // Behind everything near, and in the order of a single model. This far away panes and walls
@@ -143,6 +148,7 @@ export class Skyline{
     }
     if(sector.pieces.size)return false
     sector.done=true
+    fixedScenery(sector.root)
     for(const l of sector.sites)if(this.hidden.has(l.name))this.fill(sector,l.name,false)
     this.root.add(sector.root)
     return true

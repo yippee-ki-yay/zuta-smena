@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { binaryAsset } from './transport'
 import { decodeFleet } from './fleet-pack'
 import dimensions from '../scripts/fleet/dimensions.json'
-import { InstanceBounds } from './render/instance-bounds'
+import { InstanceBounds,uploadInstances } from './render/instance-bounds'
 import { roadShadow } from './fleet-shadow'
 import {loadVehicleSurfaces,shadeVehicle,vehicleLayer} from './driver/surface'
 import {fit} from './device'
@@ -593,12 +593,6 @@ function dynamic(geo: THREE.BufferGeometry, mat: THREE.Material) {
   return mesh
 }
 
-function upload(attribute:THREE.BufferAttribute, count:number) {
-  attribute.clearUpdateRanges()
-  attribute.addUpdateRange(0,count * attribute.itemSize)
-  attribute.needsUpdate=true
-}
-
 // Include mirrors, tyres through a full spin and roof furniture.
 export function vehicleBounds(dim:typeof fleetDimensions[number]){
   return new THREE.Sphere(new THREE.Vector3(0,dim.height*.5,0),
@@ -688,15 +682,15 @@ export class Fleet {
       // The dark patch under each car has to do.
       mesh.castShadow=!lowGraphics.on
       if(!mesh.visible)continue
-      upload(mesh.instanceMatrix,mesh.count)
-      upload(mesh.instanceColor!,mesh.count)
-      upload(mesh.geometry.getAttribute('perVehicle') as THREE.InstancedBufferAttribute,mesh.count)
-      upload(mesh.geometry.getAttribute('priorRoll') as THREE.InstancedBufferAttribute,mesh.count)
+      uploadInstances(mesh.instanceMatrix,mesh.count)
+      uploadInstances(mesh.instanceColor!,mesh.count)
+      uploadInstances(mesh.geometry.getAttribute('perVehicle') as THREE.InstancedBufferAttribute,mesh.count)
+      uploadInstances(mesh.geometry.getAttribute('priorRoll') as THREE.InstancedBufferAttribute,mesh.count)
     }
     this.contact.visible=this.contact.count>0
     if(this.contact.visible){
-      upload(this.contact.instanceMatrix,this.contact.count)
-      upload(this.shadow.tile,this.contact.count)
+      uploadInstances(this.contact.instanceMatrix,this.contact.count)
+      uploadInstances(this.shadow.tile,this.contact.count)
     }
   }
 

@@ -16,6 +16,30 @@ const eye=new T.PerspectiveCamera(65,1.6,.05,180)
 const box=new T.BoxGeometry()
 const position=(x:number,z:number)=>new T.Matrix4().makeTranslation(x,0,z)
 
+test('crowd uploads cover every actor, including a sudden jump to maximum density',()=>{
+  const crowd=new Ensemble(),tex=crowd['tex']
+  const people=Array.from({length:176},(_,i)=>({
+    appearance:look(i+1),x:i%10,y:0,z:-10-Math.floor(i/10),heading:0,phase:.03*i,
+    headTurn:.1,pace:1,alarm:0,lean:0,slope:0
+  }))
+  try{
+    for(const n of [88,3,176,0,176]){
+      crowd.draw(people.slice(0,n),n*.1,{x:0,z:0})
+      const groups=crowd['groups']
+      assert.equal(groups.reduce((sum,m)=>sum+m.count,0),n)
+      assert.ok(tex.image.height>=n)
+      if(n===88)assert.ok(tex.image.height<people.length)
+      assert.equal(tex.image.data!.length,tex.image.width*tex.image.height*4)
+      assert.equal(tex.image.data!.buffer,crowd['data'].buffer)
+      for(const mesh of [...groups,crowd['contact']]){
+        if(!mesh.count)continue
+        const attr=mesh.geometry.getAttribute(mesh===crowd['contact']?'contactStrength':'actor') as T.InstancedBufferAttribute
+        for(const a of [mesh.instanceMatrix,attr])assert.deepEqual(a.updateRanges,[{start:0,count:mesh.count*a.itemSize}])
+      }
+    }
+  }finally{crowd.dispose()}
+})
+
 function submitted(mesh:T.InstancedMesh,camera:T.Camera,shadow=false){
   const total=mesh.count
   camera.updateMatrixWorld()
@@ -68,6 +92,37 @@ test('windshield, rear view, cube faces and shadows see their own cars without s
   batch.update()
   assert.equal(submitted(mesh,eye),0)
   assert.equal(submitted(mesh,mirror),1)
+})
+
+test('tree and tram batches keep their original depth sort while culling at their new location',()=>{
+  const mesh=new T.InstancedMesh(box,paint,2),reference=new T.InstancedMesh(box,paint,2)
+  const shape=new T.Sphere(new T.Vector3(),1.8)
+  const batch=new InstanceBounds(mesh,shape,'initial')
+  for(const m of [mesh,reference]){
+    m.setMatrixAt(0,position(0,-10))
+    m.setMatrixAt(1,new T.Matrix4().makeScale(2,2,2).setPosition(7,0,-10))
+  }
+  reference.computeBoundingSphere()
+  batch.update()
+  const original=reference.boundingSphere!.center
+  assert.deepEqual(mesh.boundingSphere!.center,original)
+  const far=eye.clone(),back=eye.clone()
+  far.position.x=back.position.x=3500
+  back.rotation.y=Math.PI
+  mesh.setMatrixAt(0,position(3500,-10))
+  mesh.setMatrixAt(1,position(3500,25))
+  batch.update()
+  assert.deepEqual(mesh.boundingSphere!.center,original)
+  assert.ok(mesh.boundingSphere!.containsPoint(new T.Vector3(3501.79,0,25)))
+  assert.equal(submitted(mesh,eye),0)
+  assert.equal(submitted(mesh,far),1)
+  assert.equal(submitted(mesh,back,true),2)
+  mesh.count=1
+  batch.update()
+  assert.equal(submitted(mesh,eye),0)
+  assert.equal(submitted(mesh,far),1)
+  assert.equal(submitted(mesh,back,true),0)
+  assert.deepEqual(mesh.boundingSphere!.center,original)
 })
 
 test('a scaled silhouette crossing the camera edge stays visible under a moving parent',()=>{

@@ -3,9 +3,8 @@ import {clip,filter,loop,play,smooth} from './sources'
 
 /** Short percussive sounds from an old mechanical flasher relay, ratchet
  * and switches. Damped reed modes with shaped, deterministic contact noise. */
-function tick(ctx:BaseAudioContext){
-  const clip=ctx.createBuffer(1,2220,24000)
-  const a=clip.getChannelData(0)
+export function tick(){
+  const a=new Float32Array(2220)
   let noise=7871
   for(let i=0;i<a.length;i++){
     const t=i/24000
@@ -14,17 +13,17 @@ function tick(ctx:BaseAudioContext){
     const snap=Math.sin(t*11526.)*.47+noise/2147483648*.57
     a[i]=Math.min(i/6,1)*(thock*Math.exp(-t*116)+snap*Math.exp(-t*381))
   }
-  return clip
+  return a
 }
 
 // Stochastic drops against glass and thin sheet metal, kept separate
 // from the continuous runoff and road spray.
-function shower(ctx:BaseAudioContext){
-  const a=ctx.createBuffer(2,98304,24000)
+export function shower(){
+  const a=[new Float32Array(98304),new Float32Array(98304)]
   let seed=124167
   const pick=()=>((seed=Math.imul(1103515245,seed)+12345|0)>>>0)/4294967296
   for(let j=0;j<2;j++){
-    const samples=a.getChannelData(j)
+    const samples=a[j]
     for(let k=0;k<1126;k++){
       const delay=Math.floor((samples.length-768)*pick()),amp=.19*pick()**4+.032
       const freq=(380+pick()**1.6*5600)*2*Math.PI
@@ -37,7 +36,6 @@ function shower(ctx:BaseAudioContext){
   return a
 }
 export class CabinSound {
-  private click:AudioBuffer
   private fountain:ReturnType<typeof loop>
   private wash:ReturnType<typeof loop>
   private drops:ReturnType<typeof loop>
@@ -55,15 +53,14 @@ export class CabinSound {
   private engine=false
   private sweep=0
   private quiet=false
-  constructor(private mix:AudioNode,air:AudioNode,hiss:AudioBuffer){
+  constructor(private mix:AudioNode,air:AudioNode,hiss:AudioBuffer,rain:AudioBuffer,private click:AudioBuffer){
     const ctx=mix.context
-    this.click=tick(ctx)
     const spot=ctx.createStereoPanner()
     spot.connect(air)
     this.direction=spot.pan
     this.fountain=loop(filter(spot,'bandpass',1710,.59),hiss,ctx.currentTime,.91,1.41)
     this.wash=loop(filter(air,'highpass',1730),hiss,ctx.currentTime,1.79,1.17)
-    this.drops=loop(filter(mix,'lowpass',3480),shower(ctx))
+    this.drops=loop(filter(mix,'lowpass',3480),rain)
     const swish=filter(mix,'bandpass',620,1.26)
     const lips=ctx.createStereoPanner()
     lips.pan.value=-.17

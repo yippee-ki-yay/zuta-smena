@@ -1,6 +1,28 @@
 import {filter,gain,play} from './sources'
 import type {RideCue} from '../taxi/dispatch'
 
+export function doorSounds(){
+  const out=new Float32Array(4180)
+  let u=87464
+  for(let i=0;i<out.length;i++){
+    const v=(u=Math.imul(u,1664525)+1013904223|0)/2147483648
+    const t=i/24000
+    const snap=.51*Math.sin(2*Math.PI*t*1591)+v*.36+.32*Math.cos(2*Math.PI*t*2713)
+    const rattle=.19*Math.sin(2*Math.PI*t*694)+.29*Math.sin(2*Math.PI*t*318)
+    out[i]=Math.min(1,i/8)*(snap*Math.exp(-t*213)+rattle*Math.exp(-t*52))
+  }
+  const flex=new Float32Array(7860)
+  let phi=0,noise=0
+  for(let i=0;i<flex.length;i++){
+    const v=(u=Math.imul(u,1664525)+1013904223|0)/2147483648
+    noise=.93*noise+.07*v
+    const t=i/flex.length
+    phi+=2*Math.PI/24000*(381+49*t+11*Math.sin(t*11)+15*noise)
+    flex[i]=Math.sin(Math.PI*t)**1.8*(.076*Math.sin(phi)+.029*Math.sin(2.01*phi)+.71*noise)
+  }
+  return {latch:out,hinge:flex}
+}
+
 // The speaker sits to the left of the wheel. The door and latch are on
 // the other side of the cabin. The level falls off in the chase camera.
 export class TaxiSounds{
@@ -10,14 +32,12 @@ export class TaxiSounds{
   private driverGlass=0
   private driverCrank=-1
   get opening(){return Math.max(this.door,this.glass*.68,this.driverGlass*.68)}
-  private latch:AudioBuffer
-  private hinge:AudioBuffer
   private inside=true
   private shut=true
   private catch:GainNode
   private near:AudioParam
   private speaker:StereoPannerNode
-  constructor(private bus:AudioNode,private body:AudioBuffer){
+  constructor(private bus:AudioNode,private body:AudioBuffer,private latch:AudioBuffer,private hinge:AudioBuffer){
     const ctx=bus.context
     this.catch=gain(bus,1)
     const p=ctx.createStereoPanner()
@@ -25,27 +45,6 @@ export class TaxiSounds{
     this.speaker=p
     this.near=p.pan
     this.near.value=-.26
-    const mp=ctx.createBuffer(1,4180,24000)
-    const out=mp.getChannelData(0)
-    let u=87464
-    for(let i=0;i<out.length;i++){
-      const v=(u=Math.imul(u,1664525)+1013904223|0)/2147483648
-      const t=i/24000
-      const snap=.51*Math.sin(2*Math.PI*t*1591)+v*.36+.32*Math.cos(2*Math.PI*t*2713)
-      const rattle=.19*Math.sin(2*Math.PI*t*694)+.29*Math.sin(2*Math.PI*t*318)
-      out[i]=Math.min(1,i/8)*(snap*Math.exp(-t*213)+rattle*Math.exp(-t*52))
-    }
-    this.latch=mp
-    const rubber=ctx.createBuffer(1,7860,24000),flex=rubber.getChannelData(0)
-    let phi=0,noise=0
-    for(let i=0;i<flex.length;i++){
-      const v=(u=Math.imul(u,1664525)+1013904223|0)/2147483648
-      noise=.93*noise+.07*v
-      const t=i/flex.length
-      phi+=2*Math.PI/24000*(381+49*t+11*Math.sin(t*11)+15*noise)
-      flex[i]=Math.sin(Math.PI*t)**1.8*(.076*Math.sin(phi)+.029*Math.sin(2.01*phi)+.71*noise)
-    }
-    this.hinge=rubber
   }
   update(fraction:number,inside:boolean,glass=0,driver=0){
     const ctx=this.bus.context,t=ctx.currentTime

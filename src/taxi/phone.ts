@@ -157,7 +157,8 @@ export class DashboardPhone{
     let projected=false
     if(active){
       placeHandset(root,cam.aspect)
-      screen.updateWorldMatrix(true,false)
+      // The mount can slide after the road reflection updated the scene.
+      root.updateWorldMatrix(true,true)
       cam.updateMatrixWorld()
       for(let i=0;i<4;i++)this.points[i].copy(this.corners[i]).applyMatrix4(screen.matrixWorld).project(cam)
       const [a,b,c,d]=this.points

@@ -428,6 +428,7 @@ node --import tsx scripts/taxi/stops-drive.mjs --all --depart
 node scripts/render/weather.mjs --complete
 node scripts/render/drive.mjs wet-drive 1 1 storm 35
 QUALITY=1 node scripts/render/cost.mjs wet-cost
+node scripts/render/ranges.mjs
 ```
 
 The storm run drives the opening fare with fully wet roads for 35 seconds in Balanced mode. Look in `artifacts/render/wet-drive` for a frame log, the driving view, the range of resolution scales and frame times while moving. The cost check groups draw calls and triangle counts by view and lighting pass.
@@ -441,6 +442,8 @@ The `--depart` check loads a passenger at each curb, holds first gear for two se
 To refresh the local tour after making changes, run `LIGHT=night node --import tsx scripts/taxi/scenery.mjs` for street views. The assembly, stadium and Piramida shots in `artifacts/zone/streets` are separate captures from the fare recording and the two landmark checks. Use `node --import tsx scripts/taxi/tour.mjs` to embed the captures and map in one file, then `node scripts/taxi/tour-check.mjs` to test map pins, images and navigation at five screen sizes.
 
 The virtual driver uses steering, pedals, horn and manual shifts against live traffic. It logs contacts, vehicle damage, route errors and payouts. The first command tests four different traffic-light phases at two speeds. Set `SPEEDS` to try others, in metres per second. The third starts with one paid trip. The collision test verifies deformation across a page reload, total loss and a new shift. With the optimized preview on port 4173, use `node scripts/walkthrough.mjs` and `node scripts/taxi/cabin.mjs --prod` for keyboard, touch and layout tests. To test a separately hosted game in a clean Chrome profile, run `node scripts/patch/play.mjs GAME_URL --guest` with its direct game URL. Use `node scripts/patch/fare.mjs GAME_URL --boost` to finish the first fare as a guest inside its 50 seconds, pay for a partial refill and check the new balance after reloading. Both commands use temporary browser profiles.
+
+The ranges check draws the same view twice and compares the buffers pixel for pixel with and without clipping hidden triangles and instances. It checks the camera, motion, surfaces, shadow maps and, where enabled, mirrors, the wet street and six reflection faces. Set `QUALITY` to test a different preset. Add `--slavija` for dense traffic or `--touch --winter` for a phone view in snow.
 
 To check the graphics presets, time controls, camera cuts, motion vectors, photo capture and live frame times, use the same dev server.
 
