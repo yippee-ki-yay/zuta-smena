@@ -73,6 +73,9 @@ def gather():
         if t.get('natural')=='tree_row':
             paths.push(LineString(p).simplify(.3),(11,5))
     for i,p,h,t in source('areas'):
+        # The closed footpath on the VMA lawn is already in paths.
+        # Filling the ring would pave the entire field.
+        if i==1009095229:continue
         typ=plant(t)
         if waterPoly(t):typ=4
         if t.get('landuse') in ('residential','retail','commercial','industrial','construction','brownfield','railway'):typ=5

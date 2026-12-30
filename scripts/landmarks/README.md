@@ -4,13 +4,17 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 393 distinct sites with near and distant meshes and replaces 1,261 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 398 distinct sites with near and distant meshes and replaces 1,285 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
 
 ### Added in December 2026
 
 These places were chosen because recent photographs or videos confirm how they look today: [Stadion Partizana](partizan.md), [Hala 1 at Beogradski sajam](sajam.md), [Novo groblje along Ruzveltova](groblje.md), [Pijaca Zeleni venac](zeleni-pijaca.md), [Hotel Metropol, Tehnički fakultet and Vukov spomenik](tehnicki.md), [Konak kneginje Ljubice](konak.md), [Pijaca Skadarlija](bajloni.md), [Pijaca Smederevski đeram](djeram.md), [the pools and park at Tašmajdan](tasmajdan.md) and [Autokomanda](autokomanda.md).
 
 Roofs, awnings, paving, planting and shop windows at these places use the tiling images described in [finishes.md](finishes.md).
+
+### Banjica
+
+[VMA, SC Voždovac, Pijaca Banjica, the five towers and TPC Banjica](banjica.md) cover 24 building outlines between Crnotravska and Paunova.
 
 ### Rakovica
 

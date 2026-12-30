@@ -21,7 +21,38 @@ function blok(name,[u,h,v],[a,b,d]){
   const p=(x,y,z)=>[-3500+c*x-s*z,-1180+s*x+c*z,y]
   return [name,'novi-merkator',...p(u,h,v),...p(a,b,d)]
 }
+const vma={x:474.8,z:5214.7,heading:2.56}
+const sports={x:1013.6,z:5249.5,heading:2.56}
 export const views=[
+  ['south-vma',vma,746,5370,64,573,5078,28,38],
+  ['south-hospital',vma,671,5249,2.7,555,5084,26,42],
+  ['south-entry',vma,622,5181,2.12,561,5087,24,62],
+  ['south-ribbons',vma,591,5186,2.03,571,5127,8,54],
+  ['south-wing',vma,749,4965,3.15,672,5009,10.5,47],
+  ['south-approach',vma,474,5215,2.71,523,5104,19,54],
+  ['south-aerial',vma,337,5245,136,567,5074,13,50],
+  ['south-towers','pijaca-banjica',930,5368,73,1133,5637,31,46],
+  ['south-concrete','pijaca-banjica',1149,5588,2.06,1092,5534,29,68],
+  ['south-avenue','pijaca-banjica',1032,5573,2.27,1077,5632,21,69],
+  ['south-skyline','pijaca-banjica',1317,5506,12,1154,5630,33,49],
+  ['south-block','pijaca-banjica',1168,5595,2.17,1195,5578,12,65],
+  ['south-crown','pijaca-banjica',1140,5545,62,1090,5537,70,55],
+  ['south-market','pijaca-banjica',1203,5445,2.12,1208,5473,3.2,57],
+  ['south-gate','pijaca-banjica',1208,5456,1.95,1207,5479,3.42,57],
+  ['south-stalls','pijaca-banjica',1207,5473,1.82,1207,5507,1.99,64],
+  ['south-shops','pijaca-banjica',1256,5473,2.1,1226,5487,3.5,61],
+  ['south-roofs','pijaca-banjica',1268,5433,55,1202,5494,3,52],
+  ['south-paunova','banjica',1356,5880,2.04,1324,5901,5.4,62],
+  ['south-portal','banjica',1348,5906,2.22,1330,5904,6.77,65],
+  ['south-mall','banjica',1290,5870,2.48,1294,5897,6.9,59],
+  ['south-glass','banjica',1291,5880,2.14,1292,5896,6.1,63],
+  ['south-crossing','banjica',1314,5864,2.16,1295,5894,4.8,59],
+  ['south-bulevar','banjica',1343,5934,2.21,1304,5921,6.13,59],
+  ['south-sports',sports,939,5384,78,1113,5195,5,52],
+  ['south-pool',sports,1187,5326,3,1176,5203,7,45],
+  ['south-lanes',sports,1177.6,5315.1,4.3,1136,5265,3.41,54],
+  ['south-hall',sports,1001,5227,2.21,1048,5179,7.4,60],
+  ['south-terrace',sports,1120,5268,2.17,1131,5199,5,62],
   ['rak-opstina','rakovica',-1195,7424,2.2,-1179,7457,6.5,56],
   ['rak-entrance','rakovica',-1178,7438,2,-1175,7458,4.5,63],
   ['rak-miska','rakovica',-1221,7431,2.15,-1159,7432,4.2,60],

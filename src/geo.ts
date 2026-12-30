@@ -224,6 +224,11 @@ export function flareAt(s:Segment,d:number){
 /** The drive in front of the Skupština, as mapped, runs through its steps and both flagpoles.
  * Take it round them. Decimetres, like the map. */
 const detours:Record<number,number[]>={
+  // The VMA service tunnel is a dead end inside the hospital. Only its
+  // approach is at street level. End all three drives outside the doors.
+  287857396:[5295,49978,5206,50037,5134,50096,5181,50215,5246,50314],
+  429958422:[5434,49891,5705,50310],
+  429958421:[5674,49739,5954,50146],
   590881012:[4139,-1700,4214,-1604,4261,-1552,4393,-1430,4448,-1386,4540,-1322],
   1010492017:[4540,-1322,4577,-1306,4614,-1300,4618,-1263,4613,-1226,4593,-1160,4562,-1024,4554,-990,4544,-931,4531,-880],
   1010492018:[4139,-1700,4121,-1729,4107,-1754,3894,-1903,3717,-1999,3602,-2073,3528,-2110]

@@ -100,6 +100,8 @@ export function setbackRings(id:number,rings:XZ[][]){
 // a bend. Recess only the affected wall, keeping the neighbouring wings
 // and the rest of the plot in place. Indices refer to the outer ring.
 const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>([
+  // Garage returns between the two Paunova driveways.
+  [399049138,[[9,10,-.32,.12],[11,12,.32,-.12]]],
   // Turn into the southern arm of Kedrova above TC Vidikovac.
   [404713875,[[21,22,-.14,.24]]],
   // Tight corners on Devetog maja in Kaluđerica and Kritska in Mali Mokri Lug.

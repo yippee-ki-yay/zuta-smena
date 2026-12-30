@@ -33,6 +33,8 @@ import {maderaClear,maderaTrees,maderaBoxes} from './madera.sites'
 import {waterfrontClear,waterfrontTrees,waterfrontBoxes} from './waterfront.sites'
 import {skadarlijaClear,skadarlijaTrees,skadarlijaBoxes} from './skadarlija.sites'
 import {banovoClear,banovoBoxes} from './banovo.sites'
+import {banjicaClear} from './banjica-clear'
+import {banjicaBoxes} from './banjica.sites'
 import {rakovicaClear} from './rakovica-clear'
 import {rakovicaTrees} from './rakovica.sites'
 import {istokClear,istokTrees,istokBoxes} from './istok.sites'
@@ -43,7 +45,7 @@ import {slavijaNwClear,slavijaNwTrees,slavijaNwBoxes} from './slavija-nw.sites'
 
 /** Surveyed landscaping shared by the grove, street furniture and walks. */
 const gardens=[savaHillsClear,oldTownClear,jgsClear,jgwClear,francuskaClear,kaplariClear,drapsinClear,pressClear,petarClear,kolarClear,vracarClear,kalenicClear,
-  marakanaClear,partizanClear,grobljeClear,zeleniClear,tehnickiClear,konakClear,pijaceClear,tasmajdanClear,dorcolClear,vozdovacClear,banovoClear,istokClear,rakovicaClear,skadarlijaClear,waterfrontClear,
+  marakanaClear,partizanClear,grobljeClear,zeleniClear,tehnickiClear,konakClear,pijaceClear,tasmajdanClear,dorcolClear,vozdovacClear,banovoClear,istokClear,banjicaClear,rakovicaClear,skadarlijaClear,waterfrontClear,
   maderaClear,nemanjinaClear,fortClear,hramClear,slavijaSwClear,slavijaNeClear,slavijaNwClear,zemunClear
 ]
 export function customGarden(x:number,z:number){
@@ -74,7 +76,7 @@ export const parliamentBoxes=[
 ].map(([u,v,w,l,h])=>[467.95+u*Math.cos(parliamentTurn)-v*Math.sin(parliamentTurn),
   -187.21+u*Math.sin(parliamentTurn)+v*Math.cos(parliamentTurn),parliamentTurn,w,l,h])
 export const customBoxes=[...parliamentBoxes,...savaHillsBoxes,...oldTownBoxes,...west65Boxes,...francuskaBoxes,...spojBoxes,...drapsinBoxes,...pressBoxes,...platoBoxes,...petarBoxes,...blok30Boxes,...dorstreetBoxes,...dusanBoxes,...kolarBoxes,...vracarBoxes,...kalenicBoxes,
-  ...marakanaBoxes,...partizanBoxes,...grobljeBoxes,...tehnickiBoxes,...konakBoxes,...pijaceBoxes,...tasmajdanBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...skadarlijaBoxes,
+  ...marakanaBoxes,...partizanBoxes,...grobljeBoxes,...tehnickiBoxes,...konakBoxes,...pijaceBoxes,...tasmajdanBoxes,...dorcolBoxes,...vozdovacBoxes,...banovoBoxes,...istokBoxes,...banjicaBoxes,...skadarlijaBoxes,
   ...waterfrontBoxes,...maderaBoxes,...nemanjinaBoxes,...fortBoxes,...hramBoxes,...slavijaSwBoxes,
   ...slavijaNeBoxes,...slavijaNwBoxes,...jgwBoxes,...jgsBoxes,...zemunBoxes
 ]

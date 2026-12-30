@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {avenue,quayBoxes} from '../src/landmarks/zemun-river'
 import {centreBoxes,civicTrees,standBoxes} from '../src/landmarks/zemun-centre'
-import {inFootprints,CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
+import {inFootprints,inRing,CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
 import {widened} from '../src/kerbs'
 import {landmarks} from '../src/landmarks'
 import {roads,raw} from './roads'
@@ -16,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
   'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
   'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
@@ -28,6 +29,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
   'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
   'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
@@ -182,5 +184,21 @@ test('the Rudo loop passes between both ground wings of each tower',()=>{
         assert.ok(gap>.3,way+' wall clearance '+gap)
       }
     }
+  }
+})
+
+test('VMA service drives end outside the hospital and the footpath encloses lawn',()=>{
+  const plot=(raw('map/b/1_9') as RawBuilding[]).find(b=>b[0]===270242952)!
+  const outline=rings(plot[5])[0],ring=decode(outline,512,4608)
+  for(const id of [287857396,429958422,429958421]){
+    const p=roads.byId.get(id)!.points.at(-1)!
+    const distance=Math.sqrt(Math.min(...ring.map((a,i)=>d2Line(p.x,p.z,a,ring[(i+1)%ring.length]))))
+    assert.ok(!inRing((p.x-512)*10,(p.z-4608)*10,outline)&&distance>2.25&&distance<4,`VMA drive ${id}`)
+  }
+  const [,,areas,paths]=raw('map/s/1_10')
+  assert.ok(paths.some(([k,,p]:[number,number,number[]])=>k===0&&p[0]===911&&p[1]===208))
+  for(const [kind,shape] of areas)if(kind===6){
+    const cover=rings(shape)
+    assert.ok(!inRing(1620,1000,cover[0]),'grass inside the VMA walking loop')
   }
 })
