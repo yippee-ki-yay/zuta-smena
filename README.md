@@ -44,7 +44,9 @@ Every rider expects you to reach the pickup in time. Once they're aboard, check 
 - **Rush** (10%) means a hard deadline. If the clock runs out, the rider asks you to stop, leaves without paying and costs you reputation.
 - **No hurry** (10%) pays the full fare however long the trip takes.
 
-Watch the driving tip on the phone. Five stars start you at 18% of the quote, rounded to the nearest 10 RSD. Hard braking and sharp turns above 0.4 g reduce the tip according to their strength and duration. A crash that drops you to four stars cuts the starting rate to 8%. At three stars or fewer the driving tip is gone.
+Watch the driving tip on the phone. Hard braking and sharp turns above 0.4 g reduce it according to their strength and duration. One brief hard stop can still earn five stars. As rough driving adds up, you lose a star at 25%, 55% and 85% of the smoothness score lost. Crashes cost stars separately.
+
+The driving tip starts at 18% of the quote for five stars or 8% for four, rounded to the nearest 10 RSD. You keep the share that matches your remaining smoothness. At three stars or fewer the driving tip is gone.
 
 Arriving late doesn't reduce the tip. For example, take 80 seconds on Mila's trip and you lose 56 RSD on time. A smooth five-star drive earns 80 RSD, bringing the total to 474 RSD before other bonuses.
 
@@ -93,6 +95,8 @@ The game saves the shift every third ride, once it is paid. Starting over goes b
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
 
 ## Cab conversations
+
+Some riders compliment a smooth stretch or complain about a hard stop or sharp turn. Each ordinary passenger has a 40% chance to make one such remark if there's a quiet moment, with at least 75 seconds between remarks across rides. Each of the four passenger voices has eight recorded reactions with English captions. See the [recording sheet](docs/driving-voices.md) and [voice model CSV](docs/driving-voices.csv).
 
 From the first ride, passengers can chat about politics, football, gossip, medicine, conspiracy theories, law and theology. Each passenger has their own questions, and the driver has answers and stories of his own. These conversations cost nothing and leave the odds of a tip unchanged. The exchanges are in `src/taxi/knowhow.json`, with captions in `src/taxi/dialogue.json` and a [recording script](docs/know-how-voices.md).
 
@@ -304,6 +308,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.25.2 brings 32 new passenger reactions to smooth driving, hard stops and sharp turns. Repeated hard braking and sharp cornering now cost stars even on a crash-free ride. A single brief stop can still earn five stars.
+
 Version 0.25.1 gives oncoming drivers turns on narrow streets. Cars wait for the last vehicle to clear, leave room for traffic to exit at junctions and follow coordinated lights at skewed crossings.
 
 Version 0.25.0 gives each passenger a pace. Only Rush rides fail at zero. Standard fares fall gradually by up to half, and No hurry riders pay in full. The phone shows how hard braking, sharp turns and crashes affect your driving tip. The receipt lists that bonus separately from any late deduction.
@@ -385,7 +391,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.25.1 npm run build:patch
+PCH_VERSION=0.25.2 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

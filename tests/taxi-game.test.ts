@@ -11,6 +11,7 @@ import {PassengerStory,early,type Signals} from '../src/taxi/stories'
 import type {Clip,Voice} from '../src/audio/voices'
 import {ShiftBook} from '../src/taxi/ledger'
 import lines from '../src/taxi/dialogue.json'
+import driving from '../src/taxi/driving-lines.json'
 import topics from '../src/taxi/topics.json'
 import knowhow from '../src/taxi/knowhow.json'
 import places from '../scripts/taxi/stops-voice.json'
@@ -272,7 +273,7 @@ test('the late deduction stops at 50%, with a smaller driving tip for four stars
     assert.deepEqual([t.charge,t.stars,t.tip],[225,5-knocks,knocks===1?40:0])
   }
 })
-test('hard braking and sharp turns reduce the driving tip even on a five-star ride',()=>{
+test('a brief hard stop costs tip, repeated jolts cost stars and reputation too',()=>{
   const {t}=begin()
   const s={...board(t),speed:12}
   pass(t,{...s,longitudinalG:-.3,lateralG:.3},2)
@@ -281,12 +282,25 @@ test('hard braking and sharp turns reduce the driving tip even on a five-star ri
   assert.equal(t.projectedDrivingTip,80)
   pass(t,{...s,longitudinalG:-.9},1)
   assert.equal(t.projectedDrivingTip,64)
+  assert.equal(t.stars,5)
   pass(t,{...s,lateralG:.9},.5)
-  assert.equal(t.projectedDrivingTip,56)
+  assert.equal(t.projectedDrivingTip,28)
   pass(t,{...s,lateralG:-.9},.5)
-  assert.equal(t.projectedDrivingTip,48)
+  assert.equal(t.projectedDrivingTip,24)
   finish(t)
-  assert.deepEqual([t.stars,t.drivingTip,t.tip,t.charge],[5,48,48,450])
+  assert.deepEqual([t.stars,t.drivingTip,t.tip,t.charge,t.standing],[4,24,24,450,2])
+})
+test('repeated sharp turns alone lose up to three stars, once per threshold at any frame rate',()=>{
+  for(const hz of [20,60]){
+    const {t}=begin()
+    const s={...board(t),speed:12,lateralG:.9}
+    for(const [seconds,stars] of [[1.25,4],[1.5,3],[1.5,2],[1,2]]){
+      for(let i=0;i<seconds*hz;i++)t.update(1/hz,s)
+      assert.equal(t.stars,stars)
+    }
+    finish(t)
+    assert.deepEqual([t.stars,t.standing,t.drivingTip],[2,0,0])
+  }
 })
 test('rough driving scales with duration, stacks with crashes, and resets for the next ride',()=>{
   for(const hz of [20,60]){
@@ -299,10 +313,31 @@ test('rough driving scales with duration, stacks with crashes, and resets for th
     pass(t,s,5)
     assert.equal(t.projectedDrivingTip,0)
     const stop=finish(t)
+    assert.equal(t.stars,1)
     assert.equal(t.drivingTip,0)
     assert.ok(t.offer(stop))
     board(t,stop)
+    assert.equal(t.stars,5)
     assert.equal(t.projectedDrivingTip,10*Math.round(t.fare.price*.18/10))
+  }
+})
+test('passengers praise actual distance and react to sustained braking or cornering, never to idling',()=>{
+  for(const cue of ['smooth','brake','corner']){
+    const spoken:Clip[]=[]
+    const actor:Voice={say:(_,clips)=>spoken.push(...clips),prepare:()=>{},stop:()=>{},mouth:undefined,talking:undefined}
+    const t=new TaxiShift(roads,undefined,()=>actor,()=>.01)
+    t.first()
+    const s=board(t)
+    pass(t,s,14)
+    pass(t,s,1,{horn:true})
+    pass(t,s,5)
+    assert.ok(!spoken.some(line=>line in driving))
+    const motion={...s,speed:14,longitudinalG:cue==='brake'?-.85:0,lateralG:cue==='corner'?.85:0}
+    pass(t,motion,cue==='smooth'?10:1)
+    const heard=spoken.filter(line=>line in driving)
+    assert.equal(heard.length,1)
+    assert.ok(heard[0].startsWith('f-'+cue+'-'))
+    assert.equal(t.message,driving[heard[0] as keyof typeof driving][0])
   }
 })
 test('no hurry riders pay the full fare and tip without a countdown or warning',()=>{

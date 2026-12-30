@@ -2,6 +2,7 @@ import type {VehicleState} from '../physics'
 import type {Line,Rider} from '../audio/voices'
 import topics from './topics.json'
 import knowhow from './knowhow.json'
+import drivingLines from './driving-lines.json'
 
 type Talk=readonly Line[]
 /** Two women and two men take turns in the back. Each has a voice and subjects of their own. */
@@ -67,6 +68,7 @@ export const remarks:Readonly<Record<keyof typeof said,Talk>>=said
 
 export interface Drive{
   riding:boolean
+  feedback?:'smooth'|'brake'|'corner'
   /** On the road with nobody in the back. */
   alone:boolean
   /** Nobody is talking, no favour is being asked and no stop is coming up. */
@@ -112,6 +114,7 @@ export class CabTalk{
   /** The last things said, so that no line turns up twice in a few minutes by another route. */
   private recent:Line[]=[]
   private who?:Character
+  private commentsOnDriving=false
   private hello=false
   private quiet=0
   private chat=0
@@ -127,6 +130,8 @@ export class CabTalk{
     this.who=who
     this.hello=hello&&this.random()<.7
     this.chat=12+this.random()*7
+    // Roll once per passenger. Repeated turns never buy extra chances.
+    this.commentsOnDriving=!!who&&this.random()<.4
     this.fast=this.slow=0
     this.rest.delete('late')
   }
@@ -215,6 +220,13 @@ export class CabTalk{
         return speak(this.random()<.7?[remark,this.line('dFast')]:[remark])
       }
       if(d.late&&this.ready('late',600)&&this.random()<.6)return speak([this.line('hurry'),this.line('dHurry')])
+      if(this.commentsOnDriving&&d.feedback&&d.calm&&!d.late&&!d.hit&&!d.hole&&!d.stuck&&
+        this.ready('driving',75)){
+        this.commentsOnDriving=false
+        const prefix=this.who+'-'+d.feedback+'-'
+        const pool=(Object.keys(drivingLines) as (keyof typeof drivingLines)[]).filter(key=>key.startsWith(prefix))
+        return speak([this.deal(prefix,pool)])
+      }
     }
     if(this.slow>7&&this.ready('stuck',55)){
       this.slow=0

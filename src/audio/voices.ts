@@ -2,11 +2,12 @@ import {clip,filter,gain,smooth} from './sources'
 import {characterOf} from '../taxi/banter'
 import {inCast,isEffect,type CastLine} from '../taxi/cast'
 import words from '../taxi/dialogue.json'
+import driving from '../taxi/driving-lines.json'
 import cast from '../taxi/cast.json'
 
-export type Line=keyof typeof words|CastLine
+export type Line=keyof typeof words|keyof typeof driving|CastLine
 /** Every line as [caption, what is said, and what a man says if that differs]. */
-export const script:Readonly<Record<Line,readonly string[]>>={...words,...cast}
+export const script:Readonly<Record<Line,readonly string[]>>={...words,...driving,...cast}
 /** How long a caption stays up when there is nothing to hear. */
 export const reading=(line:Line)=>1.5+script[line][1].length/13
 export type Clip=Line|`to-${string}`
@@ -26,7 +27,7 @@ type ClipData={buffer:AudioBuffer,level:Float32Array}
 type Play={driver:boolean,effect:boolean,data:ClipData,rate:number,from:number,started:number,node?:AudioBufferSourceNode,send?:GainNode}
 const fps=60
 const ofDriver=(line:Clip)=>line.startsWith('d-')
-const file=(person:Rider,line:Clip)=>ofDriver(line)||inCast(line)?line:characterOf(person)+'-'+line
+const file=(person:Rider,line:Clip)=>ofDriver(line)||inCast(line)||line in driving?line:characterOf(person)+'-'+line
 
 // Keep a short loudness contour from the decoded sound, so jaw motion
 // follows syllables and pauses even at unusually high or low frame rates.

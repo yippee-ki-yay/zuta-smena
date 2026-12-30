@@ -6,7 +6,7 @@ import type {VehicleState} from '../physics'
 import {reading,script,type Line,type Clip,type Voice} from '../audio/voices'
 import {castFor,isEffect,perform,roles,type Act,type CastId} from './cast'
 import {CleanPass} from './clean-pass'
-import {CabTalk,characterOf} from './banter'
+import {CabTalk,characterOf,type Drive} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,noHurry,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
@@ -229,6 +229,7 @@ export class TaxiShift{
   tip=0
   drivingTip=0
   private smoothness=1
+  private jolt=0
   readonly passes=new CleanPass()
   /** Chance of a big tip, from the parts on the car and what the rider was offered. Asked once for each ride paid. */
   charm=()=>0
@@ -344,19 +345,32 @@ export class TaxiShift{
     if(this.fare.urgent||this.fare.relaxed||this.remaining>=0||!this.budget)return 0
     return Math.round(this.fare.price*maxLateShare*Math.min(1,-this.remaining/this.budget))
   }
-  /** Crashes already cost stars. Scale the remaining bonus by the ride the passenger felt. */
+  /** The star rating sets the maximum. The passenger feels smaller jolts too. */
   get projectedDrivingTip(){
     if(this.stars<4||this.tipless||this.act?.spoiled||this.walkout)return 0
     const full=10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10)
     return Math.round(full*this.smoothness)
   }
-  private scoreMotion(dt:number,s:VehicleState){
+  // A single emergency stop can still be a five-star ride. Count each threshold once.
+  private get motionPenalty(){
+    // Ignore floating point drift when the same manoeuvre spans different frame counts.
+    const loss=1-this.smoothness+1e-9
+    return loss>=.85?3:loss>=.55?2:loss>=.25?1:0
+  }
+  private scoreMotion(dt:number,s:VehicleState):Drive['feedback']{
     // Ignore parking manoeuvres and the final settling of the suspension.
-    if(Math.abs(s.speed)<2)return
+    if(Math.abs(s.speed)<2){this.jolt=0;return}
     const braking=Math.max(0,-Math.sign(s.speed)*(s.longitudinalG||0)-.4)
     const turning=Math.max(0,Math.abs(s.lateralG||0)-.4)
     // Each second at 0.9 g costs 20% of the bonus. Gentle driving preserves it.
+    const previous=this.motionPenalty
     this.smoothness=Math.max(0,this.smoothness-dt*.4*(braking+turning))
+    this.stars=Math.max(1,this.stars-(this.motionPenalty-previous))
+    // A complaint needs a sustained jolt. Don't praise idling, speeding or a rough ride.
+    this.jolt=Math.max(braking,turning)>.2?this.jolt+dt:0
+    if(this.jolt>=.25)return braking>turning?'brake':'corner'
+    if(this.meter>130&&this.elapsed>16&&s.speed>4&&s.speed<20&&!braking&&!turning&&
+      this.stars===5&&this.smoothness>.94&&!this.tipless&&!s.impacts.length)return 'smooth'
   }
   private say(line:Line,time=5,place?:TaxiStop,urgent=['keys','change','now','pension'].includes(line)){
     const clips:Clip[]=[line]
@@ -382,7 +396,7 @@ export class TaxiShift{
     if(!next)return
     this.message=next.text;this.messageFor=next.time;this.driverSpeaking=next.driver
   }
-  private react(dt:number,s:VehicleState,signals:Signals){
+  private react(dt:number,s:VehicleState,signals:Signals,feedback:Drive['feedback']){
     const {stage}=this,riding=stage==='riding'&&!this.collecting
     const metal=s.impacts.filter(i=>!i.wheel&&felt(i)),passed=this.passes.tips>this.praised
     this.praised=this.passes.tips
@@ -397,6 +411,7 @@ export class TaxiShift{
     // The voices in a rider's story are their own. The driver still swears at the road.
     const said=this.talk.update(dt,s.speed,{
       riding:riding&&!this.act,wrongTurn,passed,urgent:this.fare.urgent,
+      feedback,
       alone:(stage==='off'||stage==='offer'||stage==='pickup')&&Math.abs(s.speed)>3,
       hit:metal.length>0,crash:metal.some(i=>i.energy>bent),
       // A rider with a cake or a nap has something to say about bumps already.
@@ -596,6 +611,7 @@ export class TaxiShift{
     this.passes.reset()
     this.tipless=false
     this.smoothness=1
+    this.jolt=0
     this.enter('riding')
     const {drop,via,intro,urgent,duration}=this.fare
     this.budget=this.remaining=duration
@@ -714,7 +730,8 @@ export class TaxiShift{
     if(this.walkout&&this.stage==='riding'){this.letOut(s);return}
     const {stage,fare:a}=this
     const hit=s.impacts.some(felt)
-    this.react(dt,s,signals)
+    const feedback=stage==='riding'&&!this.collecting?this.scoreMotion(dt,s):undefined
+    this.react(dt,s,signals,feedback)
     if(stage==='offer')return
     if(stage==='receipt'){
       // Alone again, the driver has the last word.
@@ -753,10 +770,9 @@ export class TaxiShift{
     if(hardLimit&&!this.clockWarn&&this.remaining<=15){this.clockWarn=true;this.sound('time')}
     if(hit&&this.elapsed-this.lastHit>1){
       this.lastHit=this.elapsed
-      this.stars-=1
+      this.stars=Math.max(1,this.stars-1)
     }
     if(stage==='riding'){
-      this.scoreMotion(dt,s)
       const value=this.story.bonus
       this.story.update(dt,s,signals,this.messageFor>0||!!this.via,this.meter)
       if(value<this.story.bonus)this.sound('bonus')

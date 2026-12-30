@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {CabTalk,characterOf,chats,heldUp,own,remarks,tales,type Character,type Drive} from '../src/taxi/banter'
 import words from '../src/taxi/dialogue.json'
 import knowhow from '../src/taxi/knowhow.json'
+import driving from '../src/taxi/driving-lines.json'
+import directions from '../scripts/taxi/driving-voice.json'
+import {readFileSync} from 'node:fs'
 
 const calm:Drive={riding:true,alone:false,calm:true,busy:false,urgent:false,hit:false,crash:false,hole:false,passed:false,rain:false,night:false,retort:false,horn:false,stuck:false,wrongTurn:false,late:false}
 const seeded=(n=7)=>()=>(n=n*16807%2147483647)/2147483647
@@ -57,6 +60,40 @@ test('traffic gets on the driver’s nerves with or without a passenger',()=>{
 })
 test('nobody talks over someone else',()=>{
   assert.deepEqual(drive(new CabTalk(seeded()),90,{busy:true,stuck:true,retort:true,late:true,wrongTurn:true},25),[])
+})
+test('every driving reaction has its own passenger recording and matches the recording sheet',()=>{
+  const sheet=readFileSync('docs/driving-voices.md','utf8')
+  const csv=readFileSync('docs/driving-voices.csv','utf8')
+  assert.deepEqual(Object.keys(driving).sort(),Object.keys(directions).sort())
+  const recordings=new Set<string>()
+  for(const [key,[caption,spoken]] of Object.entries(driving)){
+    const clip=readFileSync('public/audio/dialogue/'+key+'.mp3')
+    assert.ok(clip.length>2000,key)
+    recordings.add(clip.toString('base64'))
+    assert.ok(sheet.includes('`'+key+'.mp3` | '+spoken+' | '+directions[key as keyof typeof directions]+' | '+caption))
+    assert.ok(csv.includes(key+'.mp3,')&&csv.includes(spoken))
+  }
+  assert.equal(recordings.size,Object.keys(driving).length)
+})
+test('driving reactions match the passenger, with silence between rides',()=>{
+  for(const who of Object.keys(own) as Character[])for(const feedback of ['smooth','brake','corner'] as const){
+    const t=new CabTalk(()=>0)
+    t.start(who)
+    assert.deepEqual(drive(t,1,{busy:true,feedback}),[])
+    assert.deepEqual(drive(t,1,{calm:false,feedback}),[])
+    const line=drive(t,1,{feedback})[0][0]
+    assert.ok(line.startsWith(who+'-'+feedback+'-')&&line in driving)
+    t.start(who)
+    assert.ok(!drive(t,15,{feedback}).flat().some(k=>k in driving))
+    const more=drive(t,180,{feedback}).flat().filter(k=>k in driving)
+    assert.equal(more.length,1)
+    assert.notEqual(more[0],line)
+  }
+})
+test('a quiet passenger never rerolls the chance to comment on rough driving',()=>{
+  const t=new CabTalk(()=>.8)
+  t.start('m2')
+  assert.ok(!drive(t,180,{feedback:'corner'}).flat().some(k=>k in driving))
 })
 test('held up means a slow car right ahead, not a parked one or the next lane',()=>{
   const cab={x:0,y:0,z:0,heading:0,speed:0},car={x:0,y:0,z:-8,heading:0,speed:0,parked:false,crashed:false}

@@ -1,0 +1,37 @@
+{
+  "f-smooth-liner": ["I just did my eyeliner in a moving car. Both eyes match!", "Ја сам у вожњи извукла ајлајнер. Исти на оба ока!"],
+  "f-smooth-mum": ["Mum, you can hang up. This one can actually drive.", "Мама, можеш да прекинеш. Овај зна да вози."],
+  "f-smooth-text": ["I typed a whole message without a single typo. Who are you?", "Цела порука без једне грешке у куцању. Ко си ти, бре?"],
+  "f-smooth-date": ["You drive better than my ex. Low bar, though.", "Возиш боље од мог бившег. Мада, то и није неки успех."],
+  "f-brake-lipstick": ["Great. Now my lipstick goes all the way to my ear.", "Супер. Сад имам кармин до увета."],
+  "f-brake-hug": ["Easy! That seat belt’s getting a bit too friendly.", "Полако! Овај појас ме грли ко да смо у вези."],
+  "f-corner-seat": ["I just took a trip across the back seat. Is that extra?", "Провозах се и по задњем седишту. Је л’ се то доплаћује?"],
+  "f-corner-bag": ["My bag’s by the other door. I’ll get it on the next turn.", "Торба ми је код других врата. Вратиће се у следећој кривини."],
+
+  "f2-smooth-pot": ["I’d trust you with a pot of stuffed cabbage. No lid!", "Код тебе бих, сине, и сарму у шерпи возила. Без поклопца!"],
+  "f2-smooth-inlaw": ["Even my son-in-law doesn’t drive me this nicely. And it’s my car.", "Мене ни зет овако лепо не вози. А ауто је мој."],
+  "f2-smooth-cake": ["If you’d driven my wedding cake, it would’ve kept all three tiers.", "Да си ми ти возио свадбену торту, стигла би сва три спрата."],
+  "f2-smooth-knitting": ["Had I known you drove like this, I’d have brought my knitting.", "Да сам знала да овако возиш, понела бих штрикање."],
+  "f2-brake-teeth": ["Give me a heads-up before you brake so I can hold my teeth in.", "Кажи, сине, кад ћеш да кочиш, да придржим протезу."],
+  "f2-brake-eggs": ["Well, that’s the eggs beaten. Thanks, love.", "Е, сад не морам да мутим јаја. Хвала ти, злато."],
+  "f2-corner-wheel": ["Lucky you, you’ve got a steering wheel to hang on to. What have I got?", "Благо теби, ти се држиш за волан. А ја за шта?"],
+  "f2-corner-organs": ["Which way was that? I need to put my kidneys back.", "На коју смо страну скренули? Да вратим бубреге на место."],
+
+  "m-smooth-coffee": ["Mate, the heart’s still there in my coffee foam. Respect.", "Брате, још ми стоји срце на пени од кафе. Свака част."],
+  "m-smooth-lap": ["How much for another lap? My in-laws are at home.", "Колико је још један круг? Тазбина ми је код куће."],
+  "m-smooth-lessons": ["Do you give lessons? Asking for my best man.", "Је л’ дајеш часове вожње? Питам за кума."],
+  "m-smooth-bus": ["If the bus rode this smoothly, I’d wake up in Zemun.", "Да градски овако клизи, будио бих се у Земуну."],
+  "m-brake-test": ["Yep, the brakes work. You can stop testing them.", "Добро је, раде кочнице. Не мораш више да провераваш."],
+  "m-brake-front": ["If I wanted the front seat, I’d have got in there!", "Брате, да сам хтео напред, сео бих напред!"],
+  "m-corner-signal": ["That indicator’s for me too, mate. Give me a chance to brace!", "Дај и мени мигавац, брате, да се наместим!"],
+  "m-corner-drift": ["Do we pay by the mile or by the pirouette?", "Је л’ наплаћујеш по километру или по пируети?"],
+
+  "m2-smooth-road": ["Did they repave Belgrade while I was asleep?", "Шта је ово, мајсторе, јесу ли асфалтирали Београд док сам спавао?"],
+  "m2-smooth-grumble": ["You drive beautifully. Now what am I supposed to complain about?", "Лепо возиш. На шта сад ја да се жалим?"],
+  "m2-smooth-stars": ["Five stars. I don’t give six to anybody.", "Пет звездица. Шесту не дам никоме."],
+  "m2-smooth-knee": ["Even my bad knee’s gone quiet. How’d you manage that?", "И ово моје колено ућутало. Како си то извео?"],
+  "m2-brake-radio": ["Nearly changed your radio station with my nose.", "Замало да ти носом променим станицу."],
+  "m2-brake-pedal": ["What’s that poor pedal ever done to you?", "Аман, мајсторе, шта ти је та педала скривила?"],
+  "m2-corner-directions": ["Some ride. You go forward, I go side to side.", "Лепо се ми возимо. Ти напред, ја лево-десно."],
+  "m2-corner-spin": ["Is this a taxi or the spin cycle?", "Је л’ ово такси или центрифуга?"]
+}

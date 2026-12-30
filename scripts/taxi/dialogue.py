@@ -67,12 +67,17 @@ DIRECTION = json.loads((ROOT / 'scripts/taxi/cast-voice.json').read_text())
 mood = {line: MOOD['gossip'] for line in owner} | {lines[1]: MOOD['warm'] for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'} | {line: MOOD['tale'] for subject in KNOWHOW.values() for line in subject['tales']} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
 for line, how in json.loads((ROOT / 'scripts/taxi/knowhow-voice.json').read_text()).items():
     mood[line] += ' ' + how
+DRIVING = json.loads((ROOT / 'src/taxi/driving-lines.json').read_text())
+for line, how in json.loads((ROOT / 'scripts/taxi/driving-voice.json').read_text()).items():
+    mood[line] = CALM + ' ' + how
 
 
 def script():
     lines = json.loads((ROOT / 'src/taxi/dialogue.json').read_text())
     places = json.loads((ROOT / 'scripts/taxi/stops-voice.json').read_text())
     clips = {}
+    for key, (_, text) in DRIVING.items():
+        clips[key] = (key.split('-')[0], key, text)
     for key, (_, female, *male) in lines.items():
         if key.startswith('d-'):
             clips[key] = ('d', key, female)
