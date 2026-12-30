@@ -1,3 +1,4 @@
+import dedinjeDrive from './dedinje-drive.json'
 import pozeska from './pozeska.json'
 import garage from './cukarica-garage.json'
 import {rudoBase} from './rudo'
@@ -14,9 +15,14 @@ import pmf from './pmf-ground.json'
 // Recess the west edge under the overhang and keep closed jambs either
 // side of the covered cross lane, including the inside faces of the cut.
 export function streetLevel(id:number, rings:XZ[][]) {
+  const point=([x,z]:number[])=>({x,z})
+  // Institut Dedinje. Service way 1262022104 runs beneath the ward.
+  if(id===914393316){
+    const [a,b,c,,,,g,h]=rings[0]
+    return [[a,b,c,...dedinjeDrive.map(point),g,h]]
+  }
   // Požeška. Way 1331094589 runs through the ground floor under the
   // apartments. Keep each wing closed, including both inner tunnel walls.
-  const point=([x,z]:number[])=>({x,z})
   if(id===404314490){
     const [a,b,c,d]=pozeska.passage.map(point),[p,q,r,s,t,u]=rings[0]
     return [[p,q,a,b],[c,d,r,s,t,u]]

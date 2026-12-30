@@ -34,7 +34,27 @@ const dom={x:-3503,z:3444,heading:.53}
 const jugo={x:-3617,z:3631,heading:.51}
 const kijevska={x:-3662,z:3821,heading:.05}
 const trebevicka={x:-3622,z:4200,heading:0}
+const kruzni={x:-143,z:3584,heading:3.13}
+const vila={x:-177,z:3526,heading:1.82}
+const srce={x:-26,z:3524,heading:-.56}
 export const views=[
+  ['ded-round',kruzni,-156,3604,3.14,-93,3641,7.5,48],
+  ['ded-pink',kruzni,-115,3652,2.19,-92,3639,8,54],
+  ['ded-avenue',kruzni,-142,3554,2.36,-105,3606,6.65,48],
+  ['ded-maxi',kruzni,-135,3646,2.45,-110,3678,3.8,49],
+  ['ded-posta',kruzni,-90,3798,4.81,-129,3742,5.2,48],
+  ['ded-shops',kruzni,-130,3698,2.13,-136,3732,3.2,58],
+  ['ded-circle',kruzni,-175,3576,48,-113,3656,1.2,51],
+  ['ded-vila',vila,-177,3535,2.09,-103,3535,7.6,35],
+  ['ded-tower',vila,-144,3502,2.13,-108,3529,8.1,46],
+  ['ded-park',vila,-139,3519,2.2,-110,3454,4.14,44],
+  ['ded-uzicka',vila,-193,3522,2.11,-165,3487,5,47],
+  ['ded-institut',srce,-26,3517,4.36,27,3460,9,47],
+  ['ded-serdar',srce,58,3496,2.11,52,3489,3.35,56],
+  ['ded-drive',srce,50,3502,1.88,25,3464,2.12,63],
+  ['ded-portico',srce,73,3525,17.3,49,3486,10.44,44],
+  ['ded-cafe',vila,-127,3490,2.2,-106,3459,2.85,39],
+  ['ded-campus',srce,-54,3542,55,29,3439,9,51],
   ['poz-north',sumarski,-3022,2978,2.08,-3105,3026,5.84,49],
   ['poz-tower',sumarski,-3067,2990,2.08,-3089,3021,7.06,51],
   ['poz-church',sumarski,-3103,3008,4.6,-3104,3036,5.77,49],

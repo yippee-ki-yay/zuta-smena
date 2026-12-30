@@ -31,6 +31,7 @@ export const streetStarts=new Map<string,Destination>([
   ['savamala',pick('Karađorđeva','Savamala · Ispod Brankovog mosta',-720.2,-545.3,-.407,'Karadjordjeva Crnogorska Savski kej Brankov most podvožnjak')],
   ['gagarina',pick('Jurija Gagarina','Novi Beograd · Belvil i Delta City',-4048.11,625.76,-1.51,'Jurija Gagarina Belville Blok 67 Delta Siti A Blok Jedro')],
   ['maxi',pick('Bulevar Vudroa Vilsona','Maxi Go · Slatko Srce',-764.78,612.16,-2.499,'market supermarket waterfront')],
+  ['neznanog-junaka',pick('Neznanog junaka','Dedinje · Kružni tok',-72.5,3683,-.8,'RTV Pink Dedinje Maxi')],
   ['pozeska',pick('Požeška','Banovo brdo · Jugoplastika',-3628.77,3668.87,.416,'Jugoplastika Požeška 67a')],
   ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
 ])

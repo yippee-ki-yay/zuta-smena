@@ -33,6 +33,7 @@ import {maderaClear,maderaTrees,maderaBoxes} from './madera.sites'
 import {waterfrontClear,waterfrontTrees,waterfrontBoxes} from './waterfront.sites'
 import {skadarlijaClear,skadarlijaTrees,skadarlijaBoxes} from './skadarlija.sites'
 import {banovoClear,banovoBoxes} from './banovo.sites'
+import {dedinjeClear} from './dedinje-clear'
 import {banjicaClear} from './banjica-clear'
 import {banjicaBoxes} from './banjica.sites'
 import {rakovicaClear} from './rakovica-clear'
@@ -45,7 +46,7 @@ import {slavijaNwClear,slavijaNwTrees,slavijaNwBoxes} from './slavija-nw.sites'
 
 /** Surveyed landscaping shared by the grove, street furniture and walks. */
 const gardens=[savaHillsClear,oldTownClear,jgsClear,jgwClear,francuskaClear,kaplariClear,drapsinClear,pressClear,petarClear,kolarClear,vracarClear,kalenicClear,
-  marakanaClear,partizanClear,grobljeClear,zeleniClear,tehnickiClear,konakClear,pijaceClear,tasmajdanClear,dorcolClear,vozdovacClear,banovoClear,istokClear,banjicaClear,rakovicaClear,skadarlijaClear,waterfrontClear,
+  marakanaClear,partizanClear,grobljeClear,zeleniClear,tehnickiClear,konakClear,pijaceClear,tasmajdanClear,dorcolClear,vozdovacClear,banovoClear,dedinjeClear,istokClear,banjicaClear,rakovicaClear,skadarlijaClear,waterfrontClear,
   maderaClear,nemanjinaClear,fortClear,hramClear,slavijaSwClear,slavijaNeClear,slavijaNwClear,zemunClear
 ]
 export function customGarden(x:number,z:number){
