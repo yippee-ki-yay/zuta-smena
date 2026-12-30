@@ -273,53 +273,35 @@ test('the late deduction stops at 50%, with a smaller driving tip for four stars
     assert.deepEqual([t.charge,t.stars,t.tip],[225,5-knocks,knocks===1?40:0])
   }
 })
-test('a brief hard stop costs tip, repeated jolts cost stars and reputation too',()=>{
-  const {t}=begin()
-  const s={...board(t),speed:12}
-  pass(t,{...s,longitudinalG:-.3,lateralG:.3},2)
-  pass(t,{...s,longitudinalG:.7},1)
-  pass(t,{...s,speed:1,longitudinalG:-.8,lateralG:.6},1)
-  assert.equal(t.projectedDrivingTip,80)
-  pass(t,{...s,longitudinalG:-.9},1)
-  assert.equal(t.projectedDrivingTip,64)
-  assert.equal(t.stars,5)
-  pass(t,{...s,lateralG:.9},.5)
-  assert.equal(t.projectedDrivingTip,28)
-  pass(t,{...s,lateralG:-.9},.5)
-  assert.equal(t.projectedDrivingTip,24)
-  finish(t)
-  assert.deepEqual([t.stars,t.drivingTip,t.tip,t.charge,t.standing],[4,24,24,450,2])
-})
-test('repeated sharp turns alone lose up to three stars, once per threshold at any frame rate',()=>{
+test('braking and steering preserve the displayed tip, rating and payout at any frame rate',()=>{
   for(const hz of [20,60]){
     const {t}=begin()
-    const s={...board(t),speed:12,lateralG:.9}
-    for(const [seconds,stars] of [[1.25,4],[1.5,3],[1.5,2],[1,2]]){
-      for(let i=0;i<seconds*hz;i++)t.update(1/hz,s)
-      assert.equal(t.stars,stars)
+    const s={...board(t),speed:12}
+    for(const motion of [{longitudinalG:-.9},{lateralG:.9},{longitudinalG:-.9,lateralG:-.9}]){
+      const moving={...s,...motion}
+      for(let i=0;i<6*hz;i++){
+        t.update(1/hz,moving)
+        assert.equal(t.projectedDrivingTip,80)
+        assert.equal(t.stars,5)
+      }
     }
     finish(t)
-    assert.deepEqual([t.stars,t.standing,t.drivingTip],[2,0,0])
+    assert.deepEqual([t.stars,t.drivingTip,t.tip,t.book.dinars,t.standing],[5,80,80,530,3])
   }
 })
-test('rough driving scales with duration, stacks with crashes, and resets for the next ride',()=>{
-  for(const hz of [20,60]){
-    const {t}=begin()
-    const s={...board(t),speed:12,longitudinalG:-.9}
-    for(let i=0;i<hz;i++)t.update(1/hz,s)
-    assert.equal(t.projectedDrivingTip,64)
-    t.update(.05,hit({...s,longitudinalG:0},.01))
-    assert.equal(t.projectedDrivingTip,32)
-    pass(t,s,5)
-    assert.equal(t.projectedDrivingTip,0)
-    const stop=finish(t)
-    assert.equal(t.stars,1)
-    assert.equal(t.drivingTip,0)
-    assert.ok(t.offer(stop))
-    board(t,stop)
-    assert.equal(t.stars,5)
-    assert.equal(t.projectedDrivingTip,10*Math.round(t.fare.price*.18/10))
-  }
+test('only the collision costs a star when braking hard before and after impact',()=>{
+  const {t}=begin()
+  const s={...board(t),speed:12,longitudinalG:-.9}
+  pass(t,s,1)
+  t.update(.05,hit(s,.01))
+  assert.equal(t.projectedDrivingTip,40)
+  pass(t,s,5)
+  const stop=finish(t)
+  assert.deepEqual([t.stars,t.drivingTip,t.tip,t.standing],[4,40,40,2])
+  assert.ok(t.offer(stop))
+  board(t,stop)
+  assert.equal(t.stars,5)
+  assert.equal(t.projectedDrivingTip,10*Math.round(t.fare.price*.18/10))
 })
 test('passengers praise actual distance and react to sustained braking or cornering, never to idling',()=>{
   for(const cue of ['smooth','brake','corner']){

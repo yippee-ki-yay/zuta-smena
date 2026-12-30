@@ -44,9 +44,9 @@ Every rider expects you to reach the pickup in time. Once they're aboard, check 
 - **Rush** (10%) means a hard deadline. If the clock runs out, the rider asks you to stop, leaves without paying and costs you reputation.
 - **No hurry** (10%) pays the full fare however long the trip takes.
 
-Watch the driving tip on the phone. Hard braking and sharp turns above 0.4 g reduce it according to their strength and duration. One brief hard stop can still earn five stars. As rough driving adds up, you lose a star at 25%, 55% and 85% of the smoothness score lost. Crashes cost stars separately.
+Watch the driving tip on the phone. Passengers may comment on hard braking and sharp turns, but those maneuvers no longer reduce the driving tip or cost stars. Crashes still cost stars.
 
-The driving tip starts at 18% of the quote for five stars or 8% for four, rounded to the nearest 10 RSD. You keep the share that matches your remaining smoothness. At three stars or fewer the driving tip is gone.
+The driving tip is 18% of the quote for five stars or 8% for four, rounded to the nearest 10 RSD. At three stars or fewer the driving tip is gone.
 
 Arriving late doesn't reduce the tip. For example, take 80 seconds on Mila's trip and you lose 56 RSD on time. A smooth five-star drive earns 80 RSD, bringing the total to 474 RSD before other bonuses.
 
@@ -308,6 +308,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.26.2 turns off driving tip and star penalties for braking and steering. Passengers still react to hard stops and sharp turns, and crashes still cost stars.
+
 Version 0.26.1 restores the missing links from Braće Krsmanović and Svetozara Radića to the roundabout by the Zadruga, fixes two-way traffic there and removes extra traffic lights near Saborna crkva. Bristol Park has trees and paths, and a construction fence surrounds the former bus station site. Dialogue captions now follow the start of each line, and a stalled recording no longer holds up the conversation.
 
 Version 0.26.0 features three bus designs across 13 mapped Belgrade lines, with directional signs and stops. Settings now remember a fixed time of day, and Auto has longer transitions. Narodna, Turbo and Rap gain 12 songs, 12 song introductions, 18 longer segments and 15 short exchanges between the hosts.
@@ -395,7 +397,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.26.1 npm run build:patch
+PCH_VERSION=0.26.2 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

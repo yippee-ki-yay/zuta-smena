@@ -346,27 +346,17 @@ export class TaxiShift{
     if(this.fare.urgent||this.fare.relaxed||this.remaining>=0||!this.budget)return 0
     return Math.round(this.fare.price*maxLateShare*Math.min(1,-this.remaining/this.budget))
   }
-  /** The star rating sets the maximum. The passenger feels smaller jolts too. */
+  /** Braking and steering affect passenger dialogue only. */
   get projectedDrivingTip(){
     if(this.stars<4||this.tipless||this.act?.spoiled||this.walkout)return 0
-    const full=10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10)
-    return Math.round(full*this.smoothness)
+    return 10*Math.round(this.fare.price*(this.stars===5?.18:.08)/10)
   }
-  // A single emergency stop can still be a five-star ride. Count each threshold once.
-  private get motionPenalty(){
-    // Ignore floating point drift when the same manoeuvre spans different frame counts.
-    const loss=1-this.smoothness+1e-9
-    return loss>=.85?3:loss>=.55?2:loss>=.25?1:0
-  }
-  private scoreMotion(dt:number,s:VehicleState):Drive['feedback']{
+  private motionFeedback(dt:number,s:VehicleState):Drive['feedback']{
     // Ignore parking manoeuvres and the final settling of the suspension.
     if(Math.abs(s.speed)<2){this.jolt=0;return}
     const braking=Math.max(0,-Math.sign(s.speed)*(s.longitudinalG||0)-.4)
     const turning=Math.max(0,Math.abs(s.lateralG||0)-.4)
-    // Each second at 0.9 g costs 20% of the bonus. Gentle driving preserves it.
-    const previous=this.motionPenalty
     this.smoothness=Math.max(0,this.smoothness-dt*.4*(braking+turning))
-    this.stars=Math.max(1,this.stars-(this.motionPenalty-previous))
     // A complaint needs a sustained jolt. Don't praise idling, speeding or a rough ride.
     this.jolt=Math.max(braking,turning)>.2?this.jolt+dt:0
     if(this.jolt>=.25)return braking>turning?'brake':'corner'
@@ -740,7 +730,7 @@ export class TaxiShift{
     if(this.walkout&&this.stage==='riding'){this.letOut(s);return}
     const {stage,fare:a}=this
     const hit=s.impacts.some(felt)
-    const feedback=stage==='riding'&&!this.collecting?this.scoreMotion(dt,s):undefined
+    const feedback=stage==='riding'&&!this.collecting?this.motionFeedback(dt,s):undefined
     this.react(dt,s,signals,feedback)
     if(stage==='offer')return
     if(stage==='receipt'){
