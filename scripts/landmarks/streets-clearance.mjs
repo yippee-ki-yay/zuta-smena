@@ -2,24 +2,24 @@
 // objects actually attached by the game. Run against the development build.
 // node --import tsx scripts/landmarks/streets-clearance.mjs [url] [--near site,site | --next]
 // With --near, every mapped lane within 190 m of the named sites is swept,
-// yard and service ways included. With --next, so is every lane of the improved
-// part of the old map around Medaković.
+// yard and service ways included. With --next, so is every lane in the Medaković survey.
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {roads} from '../../tests/roads.ts'
-import {onLane,onSeg,inside} from '../../src/geo.ts'
-import {improved} from '../../src/area.ts'
+import {onLane,onSeg,inside,inRing} from '../../src/geo.ts'
+import survey from '../spans/medakovic.json' with {type:'json'}
 import {landmarks} from '../../src/landmarks.ts'
 import {streetStarts} from '../../src/places.ts'
 
+const medakovic=survey.flat()
 const roadsOfInterest=new Set(['Vase Čarapića','Milentija Popovića','Terazije','Dečanska','Bulevar despota Stefana','Sremska','Braće Jugovića',
  'Zmaja od Noćaja','Gospodar Jevremova','Strahinjića Bana','Dobračina','Kralja Petra','Gospodar Jovanova','Kapetan Mišina','Cara Uroša',
  'Omladinskih brigada','Trešnjinog cveta','Pariska','Bulevar umetnosti',...Array.from(streetStarts.values(),v=>v.title)])
 const args=process.argv.slice(2),flag=args.indexOf('--near')
 const last=args.indexOf('--next'),next=last>=0&&!!args.splice(last,1)
 const wide=next?'next':flag<0?'':args.splice(flag,2)[1]
-const covered=(x,z,pad=0)=>next?improved(x,z):inside(x,z,pad)
+const covered=(x,z,pad=0)=>next?inRing(x,z,medakovic):inside(x,z,pad)
 assert.ok(flag<0||wide,'--near takes site ids, e.g. --near bajloni,tasmajdan')
 const districts=wide?new RegExp('^('+wide.replaceAll(',','|')+')$'):/^(vasina|kolar|press|nusic|francuska|petar|drapsin|spoj|dusan|dorstreet|pupin|blok30|yubc|kaplari)-/
 const sites=landmarks.filter(l=>districts.test(l.id))
@@ -45,7 +45,7 @@ for(const road of roads.roads){
   // single two-way lane.
   const middle=road.idx<2&&road.lanes===1&&!road.one
   for(const seg of road.segments){
-    if(next?!improved(seg.a.x,seg.a.z)||inside(seg.a.x,seg.a.z):!sites.some(p=>near(p,seg.a)<(wide?200:140)+seg.length))continue
+    if(next?!inRing(seg.a.x,seg.a.z,medakovic):!sites.some(p=>near(p,seg.a)<(wide?200:140)+seg.length))continue
     const n=Math.ceil(seg.length/.85)
     for(const rev of road.one?[false]:[false,true]){
       const lanes=Math.max(1,rev?road.lanes-road.forward:road.forward)

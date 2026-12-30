@@ -10,7 +10,6 @@
 // and everything else stays as close to the map as it can.
 import {gunzipSync,gzipSync} from 'node:zlib'
 import {readFileSync,writeFileSync} from 'node:fs'
-import {improved} from '../../src/area.ts'
 import {Roads,Heights,inside,onSeg,closestT,d2Seg,mix} from '../../src/geo.ts'
 import {cuts} from '../../src/spans/profiles.ts'
 import {family} from '../../src/spans/decks.ts'
@@ -48,7 +47,7 @@ const unknown=(x,z,y,deck)=>{vars.push({x,z,deck,base:land.at(x,z)});X0.push(y);
 const deckCells=new Set()
 const cell=(x,z)=>Math.floor(x/16)*65536+Math.floor(z/16)
 const decks=[]
-for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&(inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)||improved((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2))){
+for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)){
   decks.push(s)
   for(let d=0;d<=s.length;d+=8){const p=onSeg(s,d/s.length);deckCells.add(cell(p.x,p.z))}
 }
@@ -218,7 +217,9 @@ for(const s of decks){
             if(Math.sqrt(d2Seg(q,mid.x,mid.z,v))>(s.road.width+q.road.width)/2-1.6)continue
           }
           counts.apart++
-          const need=SLAB+HEADROOM
+          // Marije Bursać crosses a steep ramp just as it joins the ground.
+          // Reserve space for the bank between the road axis and deck edge.
+          const need=SLAB+HEADROOM+(s.road.id===511025354?.85:0)
           if(rel>0)hinge(60,need,'apart',...b,...minus(a))
           else hinge(60,need,'apart',...a,...minus(b))
           const key=[s.road.id,q.road.id].join(' ')
@@ -243,7 +244,10 @@ for(const line of rails)for(let i=1;i<line.length;i++){
       // Rails that share the street with a short ramp are not under a bridge.
       if(!P||roads.height(s,t)-land.at(x,z)<1.2&&dot>.5)continue
       counts.rail++
-      hinge(4,land.at(x,z)+SLAB+4.5,'rail',...minus(along(P,t)))
+      // At Beranska the ground rises across the curve of the tracks.
+      // Allow for the higher rail after the approach is graded.
+      const bank=s.road.id===89511486||s.road.id===287506326?.85:0
+      hinge(4,land.at(x,z)+SLAB+4.5+bank,'rail',...minus(along(P,t)))
     }
   }
 }

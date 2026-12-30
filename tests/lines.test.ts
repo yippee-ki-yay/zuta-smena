@@ -52,8 +52,8 @@ test('no line is painted over another',()=>{
   assert.ok(twice<60,`${twice.toFixed()} m painted twice`)
 })
 test('halves of a street that run together share one double line',()=>{
-  // Mostar, Autokomanda, the Gazela ramp and Bulevar Nikole Dobrovića.
-  for(const id of [705746873,721887014,437072200,26500482]){
+  // Mostar, Autokomanda, the Gazela ramp, Bulevar Nikole Dobrovića and Autoput za Niš.
+  for(const id of [705746873,721887014,437072200,26500482,230838115]){
     const r=roads.byId.get(id)!,spots=r.segments.flatMap(s=>[.25,.5,.75].map(t=>({s,d:s.along+t*s.length,...lanes.edge(s,-1,t*s.length)})))
     const {s,d,off,apart}=spots.reduce((a,b)=>b.apart<a.apart?b:a)
     assert.ok(apart<.3,`${r.name}: ${apart}`)

@@ -1,6 +1,6 @@
 # TC Stadion, Zaplanjska 32
 
-The shopping centre with the ground of FK Voždovac on its roof. The walls follow [OSM way 34944378](https://www.openstreetmap.org/way/34944378) and the pitch [way 535364036](https://www.openstreetmap.org/way/535364036), from the December 2026 extract. It stands in the improved part of the old map, outside the taxi zone.
+The shopping centre with the ground of FK Voždovac on its roof. The walls follow [OSM way 34944378](https://www.openstreetmap.org/way/34944378) and the pitch [way 535364036](https://www.openstreetmap.org/way/535364036), from the December 2026 extract. The taxi zone now includes this site and the nearby Medaković stops.
 
 Photographs used for study only, none of them is in the game:
 

@@ -14,7 +14,7 @@ Roofs, awnings, paving, planting and shop windows at these places use the tiling
 
 ### Outside the taxi zone
 
-[TC Stadion](medakovic.md) stands in the improved part of the old map around Medaković.
+[TC Stadion](medakovic.md) stands near the Medaković stops.
 
 ### Jurija Gagarina in version 0.7.0
 
@@ -84,7 +84,7 @@ node scripts/landmarks/streets-encode.mjs
 - [Kalenić market](kalenic.md) and [the Nikola Tesla Museum in Vračar](vracar.md)
 - [Hotel Srbija in Voždovac](vozdovac.md) and the [Rajko Mitić stadium](marakana.md)
 
-The old Zemun scripts are archived source. They are outside the driving area. The Victor is included in the fortress model. Neither the separate old Victor mesh nor the Zemun files ship with this release.
+[Gardoš and the Zemun waterfront](zemun.md) have five models in the taxi zone. The Victor is included in the fortress model.
 
 ## Adding a site
 

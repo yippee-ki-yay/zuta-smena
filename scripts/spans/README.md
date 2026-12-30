@@ -26,7 +26,7 @@ The result is `public/map/levels.bg`. It holds the height of every deck and tram
 
 A few places cannot meet every rule, because the map draws a service lane into the side of a ramp or leaves too little room to climb. The largest are the lanes under the Mostar interchange near Bulevar vojvode Putnika, up to 0.9 m short of the full 4.3 m, and the service bridge 1109041787 in New Belgrade, 1.1 m short. The car park lane 732611222 still runs into the side of the ramp above it. `--report` lists them all.
 
-The solution also covers the part of the old map around Medaković (`next` in `src/area.json`). The underpass of Vladimira Tomanovića beneath Stefana Prvovenčanog stays 1.7 m short of the full headroom, about 2.7 m clear: a car fits, a lorry would touch the deck.
+The solution also covers the Medaković survey area (now inside the taxi zone, with its original outline in [medakovic.json](medakovic.json)). The underpass of Vladimira Tomanovića beneath Stefana Prvovenčanog stays 1.7 m short of the full headroom, about 2.7 m clear: a car fits, a lorry would touch the deck.
 
 ## Where a bridge meets the street
 

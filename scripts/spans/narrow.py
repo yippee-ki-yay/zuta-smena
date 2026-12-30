@@ -1,4 +1,4 @@
-"""Fit the side streets of the improved part of the old map between the houses.
+"""Fit the side streets of Medaković between the houses.
 
 Most side streets have no mapped width and get 5.9 m, two lanes. Around
 Medaković many of them are narrower, so houses stood in a lane. Moves the axis
@@ -30,8 +30,7 @@ def houses(area):
                 if len(r)>5:out.append(make_valid(Polygon([(tx*TILE+x*.1,tz*TILE+z*.1) for x,z in zip(r[::2],r[1::2])])))
     return STRtree([g.boundary for g in out]),[g.boundary for g in out]
 def main():
-    spec=json.loads(Path('src/area.json').read_text())
-    area=Polygon(spec['next']);zone=Polygon(spec['ring'])
+    area=Polygon(json.loads(Path(__file__).with_name('medakovic.json').read_text()))
     tree,walls=houses(area.buffer(30))
     def sides(p,u,v):
         """Free width to the left and the right of the axis, up to 6 m."""
@@ -51,8 +50,7 @@ def main():
         if r[1] not in (2,3) or r[2]&14 or r[9]:continue
         pts=[(x*.1,z*.1) for x,z in zip(r[8][::2],r[8][1::2])]
         line=LineString(pts)
-        # Streets of the taxi zone are left alone, but for the ends of a few which cross its border.
-        if line.intersection(area).length<.4*line.length or line.intersection(zone).length>.25*line.length:continue
+        if line.intersection(area).length<.4*line.length:continue
         def survey(ps):
             rows=[]
             for a,b in zip(ps,ps[1:]):

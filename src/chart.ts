@@ -1,11 +1,13 @@
 import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,type Roads,type RawBuilding} from './geo'
-import {extent,grayOutside,grid,hasTile,inside,nextPath,zonePath} from './area'
+import {extent,grayOutside,grid,hasTile,inside,zonePath} from './area'
 import {drives} from './places'
 import {fuelSites} from './fuel/sites'
 import {pumpStop} from './fuel/bay'
 import type {Route,Position,Destination} from './navigation'
 import {passages,span} from './passages'
 
+const overviewLabels=new Set(['Zvezdara','Mirijevo','Mali Mokri Lug','Kaluđerica','Zemun','Rakovica',
+  'Medaković','Vidikovac','Žarkovo','Banjica','Kumodraž','Veliki Mokri Lug','Altina'])
 type Marker={x:number;z:number;value:Destination;pump?:boolean}
 type District=[string,number,number,string]
 const fill=(c:CanvasRenderingContext2D,x:number,y:number,r:number,color:string)=>{
@@ -39,7 +41,6 @@ export class Chart {
   private water:Path2D[]=[]
   private green=new Path2D()
   private zone=zonePath()
-  private next=nextPath()
   /** Showing the whole taxi zone, or the whole map with the old part around it. */
   private full?:'zone'|'map'='zone'
   private dragStart?:XZ
@@ -255,8 +256,6 @@ export class Chart {
     }
     c.restore()
     c.lineJoin='round'
-    c.strokeStyle='#0e1824';c.lineWidth=3.4/s;c.stroke(this.next)
-    c.strokeStyle='#d5dade';c.lineWidth=1.3/s;c.setLineDash([2/s,4/s]);c.stroke(this.next);c.setLineDash([])
     c.strokeStyle='#0e1824';c.lineWidth=4/s;c.stroke(this.zone)
     c.strokeStyle='#f5c95e';c.lineWidth=1.65/s;c.setLineDash([7/s,5/s]);c.stroke(this.zone)
     c.restore()
@@ -285,16 +284,17 @@ export class Chart {
     }
     if(s<.63){
       for(const [i,[n,x,z,k]] of this.zones.entries()){
-        const east=n==='Zvezdara'||n==='Mirijevo'||n==='Mali Mokri Lug'||n==='Kaluđerica'
-        const big=k==='suburb'||k==='town'||east,old=!inside(x,z)
-        if(k==='neighbourhood'&&s<.23||!big&&s<(k==='quarter'?.064:.111)||small&&i>6&&!old&&!east)continue
+        const major=overviewLabels.has(n)
+        const big=k==='suburb'||k==='town'||major,old=!inside(x,z)
+        if(k==='neighbourhood'&&s<.23||!big&&s<(k==='quarter'?.064:.111)||small&&i>6&&!old&&!major)continue
         const u=this.px(x),v=this.pz(z)
         const title=small&&n==='Stari grad'?'CENTAR':big?n.toUpperCase():n
         const size=small?10:big?clamp(10+s*35,10,16):11,bold=big?800:700
         c.font=font(size,bold)
         const width=c.measureText(title).width*.5+2
         const cx=clamp(u,this.left+width+7,w-width-10)
-        const offsets=i<9||east?[0,-18,18,-34,34]:[0]
+        // At phone scale a 34 px shift can swap neighbouring districts.
+        const offsets=i<9||major?(small?[0,-6,6,-12,12,16,-16]:[0,-18,18,-34,34]):[0]
         if(Math.abs(cx-u)>(small?32:4))continue
         for(const off of offsets)if(block(cx,v+off,width,size*.57)){
           label(title,cx,v+off,size,bold,old?big?'#b9bdc0':'#a2a7abe8':big?'#f6f7ec':'#d3dce3e8',old?'#26292ce8':'#152731e8')
@@ -307,9 +307,9 @@ export class Chart {
       river('D U N A V',1480,-2040,.22)
     }
     const featured=['Kalemegdan','Genex','Most na Adi','Hram Svetog Save','Hotel Srbija','Ada Mall','Blok 45','Bogoslovija','Sava centar',
-      'Astronomska opservatorija','Cvetkova pijaca','Pijaca Mirijevo','OŠ Dragojlo Dudić','Pijaca Kaluđerica']
+      'Astronomska opservatorija','Cvetkova pijaca','Pijaca Mirijevo','OŠ Dragojlo Dudić','Pijaca Kaluđerica','Gardoš','Stadion Zemun','TC Stadion','TC Banjica','Košutnjak','Spomen-park Jajinci','Petlovo brdo']
     for(const d of drives){
-      if(this.selection&&dist(d,this.selection)<15||s<.054||s<.134&&!featured.includes(d.title))continue
+      if(this.selection&&dist(d,this.selection)<15||s<.041||s<.134&&!featured.includes(d.title))continue
       const x=this.px(d.x),z=this.pz(d.z)
       if(!block(x,z,12,12))continue
       this.markers.push({x,z,value:d})

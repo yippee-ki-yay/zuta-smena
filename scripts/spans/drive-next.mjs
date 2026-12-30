@@ -1,4 +1,4 @@
-// Drive the improved part of the old map around Medaković with the real car
+// Drive around Medaković with the real car
 // physics, against the ground and the walls which the game has loaded.
 // Fails where the car gets stuck, falls, or leaves the ground.
 //   node --import tsx scripts/spans/drive-next.mjs http://127.0.0.1:5173/ [--photos]

@@ -637,7 +637,7 @@ test('a ride needs a reckless driver, and the stock Yugo can always just make it
 })
 test('leaving the taxi zone takes the offer off the phone and coming back returns it',()=>{
   const {t}=begin(),s=car(shiftStart)
-  const zemun=roads.place(-3765,-3823)!,abroad={...s,x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading}
+  const borca=roads.place(-237,-7482)!,abroad={...s,x:borca.x,y:borca.y,z:borca.z,heading:borca.heading}
   assert.equal(t.stage,'offer')
   const {id}=t.fare
   t.update(.1,abroad)
@@ -658,8 +658,8 @@ test('leaving the taxi zone takes the offer off the phone and coming back return
 test('a rider aboard can be driven across the old map',()=>{
   const {t}=begin()
   board(t)
-  const zemun=roads.place(-3765,-3823)!
-  t.update(.1,{...car(t.fare.drop),x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading})
+  const borca=roads.place(-237,-7482)!
+  t.update(.1,{...car(t.fare.drop),x:borca.x,y:borca.y,z:borca.z,heading:borca.heading})
   assert.equal(t.stage,'riding')
-  assert.ok(approach(roads,{...zemun},t.fare.drop))
+  assert.ok(approach(roads,{...borca},t.fare.drop))
 })

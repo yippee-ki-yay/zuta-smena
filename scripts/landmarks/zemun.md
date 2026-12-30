@@ -1,6 +1,6 @@
 # Gardoš and the old Zemun waterfront
 
-Archived from the wider map. These five original models covered the Gardoška and Fruškogorska taxi pickups and the skyline between the Millennium Tower and the end of Njegoševa. They use the street and terrain coordinates of the driving map. The photographed buildings and street elevations informed the geometry, colors and ornament. No photographs are embedded.
+These five original models cover the streets around Gardoš and the skyline between the Millennium Tower and the end of Njegoševa. They use the street and terrain coordinates of the driving map. The photographed buildings and street elevations informed the geometry, colors and ornament. No photographs are embedded.
 
 | Site | Coverage | Source ways |
 | --- | --- | --- |

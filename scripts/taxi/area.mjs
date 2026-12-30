@@ -67,10 +67,13 @@ try{
     ['Vracar','Vračar'],['Vozdovac','Voždovac'],['Карабурма','Karaburma','east'],['Hram Svetog Save','Hram Svetog Save'],
     ['Звездара','Zvezdara'],['Cvetkova pijaca','Cvetkova pijaca'],['Mirijevo','Mirijevo'],
     ['Мали Мокри Луг','Mali Mokri Lug'],['Kaludjerica','Kaluđerica','kaludjerica'],
+    ['Земун','Zemun','zemun'],['Gardos','Gardoš'],['Medakovic','Medaković'],['Раковица','Rakovica','rakovica'],
+    ['Zemunska gimnazija','Zemunska gimnazija'],['Altina','Altina'],['Hala sportova Žarkovo','Hala sportova Žarkovo'],
+    ['TC Banjica','TC Banjica'],['Veliki Mokri Lug','Veliki Mokri Lug'],
     ['Васина','Vasina'],['Makedonska','Makedonska'],['Краља Петра','Kralja Petra'],['Нушићева','Nušićeva'],
     ['Bulevar Zorana Djindjica','Bulevar Zorana Đinđića'],['Bulevar Mihajla Pupina','Bulevar Mihajla Pupina']
   ])await search(term,expected,slug)
-  for(const q of ['Zemunska gimnazija','FK BSK Borča','Altina','Hala sportova Žarkovo','TC Banjica'])await search(q,q,undefined,true)
+  for(const q of ['FK BSK Borča','Železnik','Resnik'])await search(q,q,undefined,true)
   await close()
   for(const [width,height] of [[390,844],[844,390],[1280,720]]){
     await page.setViewportSize({width,height})

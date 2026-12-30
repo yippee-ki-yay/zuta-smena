@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {roads,raw} from './roads'
 import {inside,onSeg,tileKey,GRID,TILE,W,XMIN,XMAX,ZMIN,ZMAX} from '../src/geo'
-import {hasTile,clearance,grid,cityGrid,boundary,improved,next,onMap} from '../src/area'
+import {hasTile,clearance,grid,cityGrid,boundary,onMap} from '../src/area'
 import {zoneExit} from '../src/zone'
 import {landmarks} from '../src/landmarks'
 import {drives,PlaceBook} from '../src/places'
@@ -23,7 +23,7 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
     assert.ok(Math.abs(clearance(a.x,a.z))<.000001)
   }
   assert.ok(Math.abs(Math.abs(twice)/2e6-manifest.areaKm2)<.00001)
-  assert.ok(manifest.areaKm2>86&&manifest.areaKm2<88)
+  assert.ok(manifest.areaKm2>173&&manifest.areaKm2<174)
   const files=[]
   for(let i=XMIN/TILE;i<XMAX/TILE;i++)for(let j=ZMIN/TILE;j<ZMAX/TILE;j++)
     if(hasTile(i,j))files.push(tileKey(i,j)+'.bg')
@@ -39,11 +39,12 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
 test('scenic starts stay in the taxi zone and the city comes first in the search',()=>{
   const book=new PlaceBook(roads),center={x:792,z:204}
   for(const p of drives)assert.ok(inside(p.x,p.z,25),JSON.stringify(p))
-  for(const p of landmarks)assert.ok(/^(zemun|medakovic)-/.test(p.id)||inside(p.x,p.z,25),p.id)
+  for(const p of landmarks)assert.ok(inside(p.x,p.z,25),p.id)
   for(const [q,expected] of [['Нови Београд','Novi Beograd'],['Dorcol','Dorćol'],['Баново брдо','Banovo brdo'],
       ['Karaburma','Karaburma'],['Вождовац','Voždovac'],['vracar','Vračar'],['Trg republike','Trg republike'],
       ['Звездара','Zvezdara'],['Мали Мокри Луг','Mali Mokri Lug'],['Миријево','Mirijevo'],
-      ['Kaludjerica','Kaluđerica'],['Калуђерица','Kaluđerica'],['Cvetkova pijaca','Cvetkova pijaca']]){
+      ['Zemun','Zemun'],['Гардош','Gardoš'],['Medakovic','Medaković'],['Раковица','Rakovica'],
+      ['Vidikovac','Vidikovac'],['Banjica','Banjica'],['Veliki Mokri Lug','Veliki Mokri Lug'],['Kaludjerica','Kaluđerica'],['Калуђерица','Kaluđerica'],['Cvetkova pijaca','Cvetkova pijaca']]){
     assert.equal(book.search(q,center)[0].title,expected)
   }
   const places=raw('map/places')
@@ -52,19 +53,17 @@ test('scenic starts stay in the taxi zone and the city comes first in the search
   for(const [name,,x,z] of raw('map/places-old'))assert.ok(!inside(x,z,32)&&onMap(x,z),name)
 })
 
-test('the improved part around Medaković lies beyond the taxi zone and holds no taxi business',()=>{
-  let twice=0
-  for(const [i,a] of next.entries()){
-    const b=next[(i+1)%next.length];twice+=a.x*b.z-b.x*a.z
-    // Its far side is in the gray streets, its near side is the yellow line.
-    assert.ok(clearance(a.x,a.z)<1.5,JSON.stringify(a))
+test('Zemun, Medaković and the southern districts are in service on both sides of the motorway',()=>{
+  for(const [x,z] of [[-3765,-3823],[-3976,-4257],[-7848,-4367],[2700,3700],[2960,3900],[3640,4080],
+      [2383,3901],[5450,5819],[-1557,7075],[-2903,7668],[-2759,9710],[1389,5979],[3685,7866]]){
+    assert.ok(inside(x,z,32),x+','+z)
   }
-  const km=Math.abs(twice)/2e6
-  assert.ok(km>3.8&&km<3.9,String(km))
-  // Medaković I, II and III and the ground of FK Voždovac.
-  for(const [x,z] of [[2700,3700],[2960,3900],[3640,4080],[2383,3901]])assert.ok(improved(x,z)&&!inside(x,z)&&onMap(x,z),x+','+z)
-  for(const p of stops)assert.ok(inside(p.x,p.z),p.id)
-  for(const p of landmarks)if(p.id.startsWith('medakovic-'))assert.ok(improved(p.x,p.z)&&!inside(p.x,p.z),p.id)
+  const districts=raw('map/districts')
+  for(const name of ['Zemun','Medaković','Veliki Mokri Lug','Rakovica','Banjica','Žarkovo','Miljakovac','Kumodraž']){
+    const hits=districts.filter(([n]:[string])=>n===name)
+    assert.equal(hits.length,1,name)
+    assert.ok(inside(hits[0][1],hits[0][2],32),name)
+  }
 })
 
 test('the old map can be reached and left by road, and trips in the city stay out of it',()=>{
@@ -75,9 +74,9 @@ test('the old map can be reached and left by road, and trips in the city stay ou
     if(beyond++%8)continue
     assert.ok(routeBetween(roads,from,{x,z,title:name,detail:''}),'No way to '+name)
   }
-  assert.ok(beyond>100)
-  // Zemun, Borča, Železnik, Veliki Mokri Lug
-  for(const [x,z] of [[-3765,-3823],[-237,-7482],[-6723,9046],[5450,5819]]){
+  assert.ok(beyond>=50)
+  // Zemun polje, Borča, Železnik, Resnik
+  for(const [x,z] of [[-10742,-6923],[-237,-7482],[-6723,9046],[-228,10728]]){
     assert.ok(!inside(x,z))
     const there=roads.place(x,z)!
     assert.ok(routeBetween(roads,there,{x:from.x,z:from.z,title:'Centre',detail:''}))
@@ -87,6 +86,18 @@ test('the old map can be reached and left by road, and trips in the city stay ou
     const route=routeBetween(roads,from,{x:p.x,z:p.z,title:p.title,detail:'',heading:p.heading,curb:true})
     assert.ok(route,p.id)
     for(const q of route.points)assert.ok(inside(q.x,q.z,10),p.id)
+  }
+})
+
+test('fares between Zemun, the south and the east stay inside the yellow line',()=>{
+  for(const [start,end] of [['gardos','rakovica'],['altina','kaludjerica'],['petlovo','mali-mokri-lug'],['medakovic','magistrat']]){
+    const a=stops.find(s=>s.id===start)!,b=stops.find(s=>s.id===end)!
+    for(const [p,q] of [[a,b],[b,a]]){
+      const name=p.title+' → '+q.title
+      const route=routeBetween(roads,{...p,y:roads.land.at(p.x,p.z)},{...q,detail:q.street,curb:true})
+      assert.ok(route?.legs.length,name)
+      for(const point of route.points)assert.ok(inside(point.x,point.z,10),name)
+    }
   }
 })
 

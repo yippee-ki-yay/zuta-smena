@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {Buckets,closestT,d2Seg,inside,laneOffset,onSeg,type Segment} from '../src/geo'
-import {improved} from '../src/area'
 import {cuts} from '../src/spans/profiles'
 import {level} from '../src/spans/decks'
 import {overpasses} from '../src/motorway/overpass'
@@ -12,7 +11,7 @@ import {TramNetwork} from '../src/trams/network'
 import {roads} from './roads'
 
 const land=roads.land
-const decks:Segment[]=roads.roads.flatMap(r=>r.tunnel?[]:r.segments.filter(s=>s.elevated&&!cuts.has(s)&&(inside(s.a.x,s.a.z,-60)||improved(s.a.x,s.a.z))))
+const decks:Segment[]=roads.roads.flatMap(r=>r.tunnel?[]:r.segments.filter(s=>s.elevated&&!cuts.has(s)&&inside(s.a.x,s.a.z,-60)))
 const spot=(s:Segment,x:number,z:number)=>`${s.road.id} ${s.road.name??''} at ${x.toFixed(0)}, ${z.toFixed(0)}`
 
 test('every bridge meets the next deck or street without a step',()=>{
