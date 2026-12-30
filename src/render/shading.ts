@@ -37,11 +37,11 @@ export const contacts=sampling+`
   void main(){
     vec2 uv=(floor(st/texel)+.5)*texel;
     float z=texture2D(motionTex,uv).a;
+    #ifdef BARE
+    gl_FragColor=vec4(1.,abs(z),0.,0.);
+    #else
     vec4 mat=texture2D(faces,uv);
     float fade=1.-smoothstep(39.,95.,z);
-    #ifdef BARE
-    fade=0.;
-    #endif
     if(z<=.02||mat.a<.01||fade<=0.){
       gl_FragColor=vec4(1.,abs(z),0.,0.);
       return;
@@ -86,6 +86,7 @@ export const contacts=sampling+`
     float shadow=contact*strength*min(1.,sunOnFace*2.)*.31;
     float visibility=1.-min(.68,occlusion+shadow)*fade;
     gl_FragColor=vec4(visibility,z,0.,0.);
+    #endif
   }
 `
 

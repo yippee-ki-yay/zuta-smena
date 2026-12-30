@@ -251,8 +251,8 @@ const luminaire=`
   diffuseColor.rgb*=dusk?(1.-.66*night)*(1.-.9*smoothstep(.12,.4,tint)):.34;
 `
 
-// A site of its own hands these two over as uniforms. In the joined skyline
-// they come with each vertex, next to the place of the site it belongs to.
+// Detailed sites use uniforms. The skyline fetches both numbers together
+// with the site's local origin in the vertex shader.
 const joinedHeader=header.replace('uniform float night,scheme,pane,finishKind,basin,rain,seconds;',`uniform float night,pane,finishKind,rain,seconds;
   flat varying vec2 siteKind;
   #define scheme siteKind.x
@@ -279,24 +279,26 @@ export function lightDetail(obj:T.Object3D,id:string,palette:Palette){
 }
 
 /** The material of one finish for the far landmarks, many sites to a mesh. */
-export function skylineMaterial(m:T.MeshStandardMaterial,palette:Palette){
-  dress(m,palette)
+export function skylineMaterial(m:T.MeshStandardMaterial,palette:Palette,sites:T.DataTexture){
+  dress(m,palette,sites)
   return m
 }
 
-function dress(m:T.MeshStandardMaterial,palette:Palette,id?:string){
-  const kind=m.userData.landmarkFinish as number,joined=id===undefined
+function dress(m:T.MeshStandardMaterial,palette:Palette,id:string|T.DataTexture){
+  const kind=m.userData.landmarkFinish as number,joined=typeof id!=='string'
   const pane=kind===1?1:0
   const key=pane?'glazing':kind===8?'lights':'masonry'
   m.name=(joined?'Skyline · ':'Landmark · ')+key
   m.customProgramCacheKey=()=>'landmark-'+(joined?'joined-':'standard-')+key
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{...palette.common(),facadeColor:{value:palette.textures.facadeColor},
-      pane:{value:pane},finishKind:{value:kind}},joined?{}:{scheme:{value:blockType(id)},basin:{value:basinOf(id)}})
-    shader.vertexShader=(pane?'attribute vec4 windowData; ':'')+(joined?'attribute vec4 site; flat varying vec2 siteKind;\n':'')+
+      pane:{value:pane},finishKind:{value:kind}},joined?{siteTable:{value:id}}:{scheme:{value:blockType(id)},basin:{value:basinOf(id)}})
+    shader.vertexShader=(pane?'attribute vec4 windowData; ':'')+
+      (joined?'attribute float siteSlot; uniform highp sampler2D siteTable; flat varying vec2 siteKind;\n':'')+
       'varying vec3 modelLocal; varying vec3 modelNorm; varying vec3 modelWorld; varying vec4 bay;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        ${joined?'vec4 site=texelFetch(siteTable,ivec2(int(siteSlot),0),0);':''}
         modelLocal=position${joined?'-site.xyz':''};
         ${joined?'siteKind=vec2(mod(site.w,32.),floor(site.w/32.));':''}
         bay=${pane?'windowData':'vec4(0.)'};

@@ -6,7 +6,7 @@ import {surroundings} from './quarters/surroundings'
 import {passages} from './passages'
 import {canopyOutlines} from './novi/stairwells'
 import {terrain} from './terrain'
-import {partitionCity, type CityCell} from './render/city-cells'
+import {partitionCity, packTrim, type CityCell} from './render/city-cells'
 
 let land:Heights,remove:Set<number>,base:string,compact=false
 export interface TileResult {
@@ -36,6 +36,8 @@ worker.onmessage=async({data})=>{
       shell:partitionCity(buildings.shell,ox,oz,TILE),
       details:partitionCity(buildings.details,ox,oz,TILE)
     }
+    // Phones already release the entire shared array on the first upload.
+    if(!compact)packTrim(buildings.details,cells.details)
     const result:TileResult={key,tx,tz,buildings,ground,cells}
     worker.postMessage(result,[
       ...transferBatch(buildings.shell),...transferBatch(buildings.details),...transferBatch(ground.floor),...transferBatch(ground.edge),...transferBatch(ground.water),

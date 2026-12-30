@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {clipRanges,vertexSphere} from '../src/render/mesh-bounds'
+import {clipRanges,installRangeDraws,vertexSphere} from '../src/render/mesh-bounds'
+import {lowGraphics} from '../src/render/low'
 import {fixedScenery,WorldSurfaces} from '../src/render/surfaces'
 import type {Palette} from '../src/materials'
 
@@ -78,6 +79,57 @@ test('each camera sees its own triangles and the complete original range is rest
     mesh.rotation.y=Math.PI
     assert.ok(draw(mesh,eye)(b))
     assert.deepEqual(mesh.geometry.index!.array,indices)
+  }
+})
+
+test('Low skips only fully rejected interior runs and keeps byte offsets, order and draw state',t=>{
+  const saved=lowGraphics.on
+  t.after(()=>{lowGraphics.on=saved})
+  lowGraphics.on=true
+  for(const Index of [Uint16Array,Uint32Array]){
+    const stride=128*3,pad=93,count=76*stride+9
+    const index=new Index(pad+count)
+    for(let i=0;i<count;i++){
+      const k=Math.floor(i/stride),behind=(k>=1&&k<33)||(k>=36&&k<76)
+      index[pad+i]=i%3+(behind?3:0)
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute([-1,0,-10,1,0,-10,0,2,-10,-1,0,10,1,0,10,0,2,10],3))
+    g.setIndex(new T.BufferAttribute(index,1))
+    g.setDrawRange(pad,count)
+    const mesh=new T.Mesh(g,paint),ranges:number[][]=[],stats:number[]=[]
+    const gl={
+      TRIANGLES:4,UNSIGNED_SHORT:5123,UNSIGNED_INT:5125,
+      drawElements(mode:number,n:number,type:number,offset:number){
+        assert.equal(mode,4)
+        assert.equal(type,Index===Uint16Array?5123:5125)
+        ranges.push([offset/Index.BYTES_PER_ELEMENT,n])
+      }
+    }
+    const renderer={
+      getContext:()=>gl,info:{update:(n:number)=>stats.push(n)},
+      renderBufferDirect:()=>ranges.push([g.drawRange.start,g.drawRange.count])
+    } as unknown as T.WebGLRenderer
+    installRangeDraws(renderer)
+    clipRanges(mesh)
+    eye.updateMatrixWorld()
+    mesh.onBeforeRender(renderer,scene,eye,g,paint,group)
+    renderer.renderBufferDirect(eye,scene,g,paint,mesh,null)
+    assert.deepEqual(ranges,[[pad,stride],[pad+33*stride,3*stride],[pad+76*stride,9]])
+    assert.deepEqual(stats,[3*stride,9])
+    assert.deepEqual(g.drawRange,{start:pad,count})
+    renderer.renderBufferDirect(eye,scene,g,paint,mesh,{start:pad,count})
+    assert.deepEqual(ranges.at(-1),[pad,count])
+    mesh.onAfterRender(renderer,scene,eye,g,paint,group)
+    const rear=eye.clone()
+    rear.rotation.y=Math.PI
+    rear.updateMatrixWorld()
+    mesh.onBeforeShadow(renderer,scene,eye,rear,g,paint,group)
+    renderer.renderBufferDirect(rear,scene,g,paint,mesh,null)
+    mesh.onAfterShadow(renderer,scene,eye,rear,g,paint,group)
+    assert.equal(ranges.length,5)
+    assert.deepEqual(ranges.at(-1),[pad+stride,75*stride])
+    assert.deepEqual(g.drawRange,{start:pad,count})
   }
 })
 

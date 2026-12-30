@@ -138,7 +138,13 @@ export class Atmosphere {
     }
     return this.convolved.texture
   }
-  invalidate(){this.condition=''}
+  // Losing the context already destroyed the filtered sky and scratch
+  // buffers. Disposing their old WebGL handles in the new context fails.
+  contextRestored(){
+    this.convolved=undefined
+    this.generator=undefined
+    this.condition=''
+  }
   update(map:T.DataTexture|undefined,k:number,rotation:number,haze:T.Color){
     this.period.value=k
     this.haze.value=haze;this.skyYaw.value=rotation

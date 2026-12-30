@@ -6,7 +6,7 @@ import {automaticEntrance,canopy,cutFront,displayDepth,insetDepth,shopSteps,sign
 import {frontagePlan} from './entrances'
 import {foundation,threshold} from './foundation'
 import {paintBoard,frontage,postal} from './shopfronts'
-import {Builder, colorScale, UP, type P, type UV} from './mesh'
+import {type Builder, TileBuilder, colorScale, UP, type P, type UV} from './mesh'
 import {Heights, random, decode, rings, clamp, CURB, type RawBuilding, type XZ} from './geo'
 import {addresses, livery} from './addresses'
 import {streetLevel} from './landmarks/ground-plans'
@@ -299,7 +299,7 @@ const derived=(floors:number,style:number,ht:number)=>{
   return [0,.12,.24].some(d=>Math.abs(ht-h-d)<.06)
 }
 export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding[],omit:Set<number>,low=false,plots=new Plots(),compact=false){
-  const shell=new Builder(),trimBatch=new Builder()
+  const shell=new TileBuilder(),trimBatch=new TileBuilder()
   const walls:Collider[]=[]
   const apartments:ApartmentFace[]=[]
   const shopLights:ShopLight[]=[],markets:Market[]=[]

@@ -7,26 +7,39 @@ export const lowGraphics={on:false}
 const full=new WeakMap<T.BufferGeometry,T.BufferAttribute>()
 const thinned=new WeakMap<T.BufferGeometry,T.BufferAttribute>()
 
+// The usual six integer fields fit exactly in a double (2048³ × 27 ×
+// 128 × 216 < 2⁵³). Unusual models retain the unrestricted string key.
+function cellKey(x:number,y:number,z:number,n:number,u:number,c:number){
+  if(x>=-1024&&x<1024&&y>=-1024&&y<1024&&z>=-1024&&z<1024&&
+     n>=-13&&n<=13&&u>=-64&&u<64&&c>=0&&c<216){
+    const point=((x+1024)*2048+y+1024)*2048+z+1024
+    return ((point*27+n+13)*128+u+64)*216+c
+  }
+  return [x,y,z,n,u,c].join()
+}
+
 /** Triangles for the same vertices, with every vertex pulled to one that speaks for its cell.
  * Faces that turn different ways or have another colour or sheet stay apart. */
 export function thin(geometry:T.BufferGeometry,cell:number){
   const {position,normal,uv,color}=geometry.attributes,index=geometry.index!
-  const cells=new Map<string,number>(),lead=new Uint32Array(position.count)
+  const cells=new Map<number|string,number>(),lead=new Uint32Array(position.count)
   for(let i=0;i<position.count;i++){
-    const key=[Math.round(position.getX(i)/cell),Math.round(position.getY(i)/cell),Math.round(position.getZ(i)/cell),
-      normal?Math.round(normal.getX(i)*1.3)*9+Math.round(normal.getY(i)*1.3)*3+Math.round(normal.getZ(i)*1.3):0,
-      uv?Math.floor(uv.getX(i)):0,
-      color?Math.round(color.getX(i)*5)*36+Math.round(color.getY(i)*5)*6+Math.round(color.getZ(i)*5):0].join()
+    const x=Math.round(position.getX(i)/cell),y=Math.round(position.getY(i)/cell),z=Math.round(position.getZ(i)/cell)
+    const n=normal?Math.round(normal.getX(i)*1.3)*9+Math.round(normal.getY(i)*1.3)*3+Math.round(normal.getZ(i)*1.3):0
+    const u=uv?Math.floor(uv.getX(i)):0
+    const c=color?Math.round(color.getX(i)*5)*36+Math.round(color.getY(i)*5)*6+Math.round(color.getZ(i)*5):0
+    const key=cellKey(x,y,z,n,u,c)
     const first=cells.get(key)
     if(first===undefined)cells.set(key,i)
     lead[i]=first??i
   }
-  const kept:number[]=[]
+  const kept=position.count>65535?new Uint32Array(index.count):new Uint16Array(index.count)
+  let count=0
   for(let i=0;i<index.count;i+=3){
     const a=lead[index.getX(i)],b=lead[index.getX(i+1)],c=lead[index.getX(i+2)]
-    if(a!==b&&b!==c&&a!==c)kept.push(a,b,c)
+    if(a!==b&&b!==c&&a!==c){kept[count++]=a;kept[count++]=b;kept[count++]=c}
   }
-  return new T.BufferAttribute(position.count>65535?new Uint32Array(kept):new Uint16Array(kept),1)
+  return new T.BufferAttribute(count===kept.length?kept:kept.slice(0,count),1)
 }
 
 /** Seven millimetres on the cabin and the arms, and finer on small things such as the watch. */

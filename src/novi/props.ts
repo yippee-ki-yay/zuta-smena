@@ -10,7 +10,7 @@ import {isMouth} from '../spans/portals'
 import {taxiParkingReserved} from '../taxi/stops'
 import type {Block,City} from '../city'
 import type {Collider} from '../physics'
-import {bare,doors,films,murals,noviSheets,pieceFor,sign} from './art'
+import {bare,doors,films,murals,noviSheets,pieceFor,sign,useSheet} from './art'
 import {blokAt,bloksIn,type Blok} from './bloks'
 import courts from './courts.json'
 import {families,NOVI} from './families'
@@ -520,7 +520,7 @@ export function crop(uv:UV,part:number):UV{
   return [m-h,uv[1],m+h,uv[3]]
 }
 
-const finishes=new WeakMap<Palette,{art:T.Material;film:T.Material}>()
+const finishes=new WeakMap<Palette,{art:T.MeshStandardMaterial;film:T.MeshStandardMaterial}>()
 function finish(palette:Palette){
   let m=finishes.get(palette)
   if(!m){
@@ -555,7 +555,9 @@ export function noviProps(block:Block,city:City,root:T.Group,out:Loose){
   },out)
   root.userData.props=log
   const m=finish(city.palette)
-  addBatch(root,art.finish(),m.art);addBatch(root,film.finish(),m.film)
+  const paint=addBatch(root,art.finish(),m.art),courts=addBatch(root,film.finish(),m.film)
+  if(paint)useSheet(m.art.map!,paint.geometry)
+  if(courts)useSheet(m.film.map!,courts.geometry)
   parkCars(block,roads.land,b=>!taxiParkingReserved(b.x,b.z)&&!noviClear(b.x,b.z)&&!customGarden(b.x,b.z)&&![3,4].includes(block.sample(b.x,b.z))&&
     ![...block.walls.within(b.x,b.z,3)].some(c=>gapTo(c,b.x,b.z)<(String(c.id).startsWith('lot')?-1:1)))
 }

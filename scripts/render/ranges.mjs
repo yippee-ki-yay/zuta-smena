@@ -44,7 +44,8 @@ try{
       if(!range)return draw.call(r,camera,scene,g,material,object,group)
       const {start,count}=g.drawRange
       g.setDrawRange(range.start,range.count)
-      try{return draw.call(r,camera,scene,g,material,object,group)}
+      // An explicit group also bypasses Low's interior range splitting.
+      try{return draw.call(r,camera,scene,g,material,object,group??range)}
       finally{g.setDrawRange(start,count)}
     }
     function capture(target,shadows){

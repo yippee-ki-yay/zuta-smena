@@ -124,14 +124,16 @@ try{
     await page.locator('#resume').waitFor({state:'visible'})
     assert.equal(await page.locator('#toggleRain').count(),0)
     assert.equal(await page.locator('#motionBlur').isChecked(),false)
-    for(const level of [0,2,1]){
-      const choice=page.locator('#qualityChoices button[data-index="'+level+'"]')
+    // Low is the first button, with a saved quality of -1.
+    for(const level of [-1,0,2,1]){
+      const choice=page.locator('#qualityChoices button[data-index="'+(level+1)+'"]')
       const started=Date.now()
       await choice.click()
       await page.evaluate(async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)})
       assert.equal(await choice.getAttribute('aria-pressed'),'true')
       const size=await page.locator('#world').evaluate(canvas=>[canvas.width,canvas.height])
-      assert.deepEqual(size,[1440,900].map(n=>Math.floor(n*[.76,1,1.18][level])))
+      const scale=level<0?.62:[.76,1,1.18][level]
+      assert.deepEqual(size,[1440,900].map(n=>Math.floor(n*scale)))
       profiles.push({level,size,ms:Date.now()-started})
     }
     await shot('graphics')

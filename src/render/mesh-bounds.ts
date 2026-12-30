@@ -1,7 +1,39 @@
 import * as T from 'three'
+import {lowGraphics} from './low'
 
 const stride=128*3
+const minGap=32 // 4096 triangles
+const spans=new WeakMap<T.Object3D,number[]>()
 const projection=new T.Matrix4(),frustum=new T.Frustum()
+
+/** Draw hooks run after Three builds its render list. Keep both hooks but
+ * avoid setting up shaders, uniforms and bindings for fully clipped draws. */
+export function installRangeDraws(renderer:T.WebGLRenderer){
+  const draw=renderer.renderBufferDirect
+  renderer.renderBufferDirect=function(camera,scene,geometry,material,object,group){
+    const range=geometry.drawRange
+    if(range.count===0||object instanceof T.InstancedMesh&&object.count===0)return
+    const runs=lowGraphics.on?spans.get(object):undefined
+    if(!runs?.length||group||!geometry.index||range.start!==runs[0]||
+      range.count!==runs[runs.length-1]-runs[0]||('wireframe' in material&&material.wireframe)){
+      return draw.call(this,camera,scene,geometry,material,object,group)
+    }
+    // Only ordinary indexed triangle meshes reach here. Three binds the
+    // program, vertex array and index buffer for the first run. Draw the
+    // rest immediately with the same bindings, in the original order.
+    const count=range.count,bytes=geometry.index.array.BYTES_PER_ELEMENT
+    range.count=runs[1]-runs[0]
+    try{
+      draw.call(this,camera,scene,geometry,material,object,group)
+      const gl=this.getContext(),type=bytes===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT
+      for(let i=2;i<runs.length;i+=2){
+        const length=runs[i+1]-runs[i]
+        gl.drawElements(gl.TRIANGLES,length,type,runs[i]*bytes)
+        this.info.update(length,gl.TRIANGLES,1)
+      }
+    }finally{range.count=count}
+  }
+}
 
 // Same centre and radius as computeBoundingSphere for our packed XYZ
 // positions. Large city meshes need two linear passes over the vertices.
@@ -50,6 +82,24 @@ function visible(boxes:Float32Array,i:number){
   return true
 }
 
+// Probe at intervals, then walk both ways from a miss. Every omitted
+// chunk has failed the same conservative test as the two ends.
+function split(runs:number[],boxes:Float32Array,lo:number,hi:number,start:number,to:number){
+  let next=lo
+  for(let probe=lo+minGap;probe<hi-1;probe+=minGap){
+    if(visible(boxes,probe))continue
+    let left=probe,right=probe+1
+    while(left>next+1&&!visible(boxes,left-1))left--
+    while(right<hi-1&&!visible(boxes,right))right++
+    if(right-left>=minGap){
+      runs.push(start+next*stride,start+left*stride)
+      next=right
+    }
+    probe=right
+  }
+  if(runs.length)runs.push(start+next*stride,to)
+}
+
 /** For large, rigid, indexed meshes with a single material. Install before
  * uploading, since phones release the vertex arrays after that. Limits are
  * local to one draw, including each independent shadow and reflection view. */
@@ -61,13 +111,16 @@ export function clipRanges(mesh:T.Mesh){
   if(!index||end-start<3*1500||!(position instanceof T.BufferAttribute)||position.itemSize!==3||
     !(position.array instanceof Float32Array)||!position.array.length||!index.array.length||
     Array.isArray(mesh.material)||mesh.material.transparent||mesh.morphTargetInfluences||
-    mesh instanceof T.InstancedMesh||mesh instanceof T.SkinnedMesh)return
+    mesh instanceof T.InstancedMesh||mesh instanceof T.SkinnedMesh||
+    mesh instanceof T.BatchedMesh||g instanceof T.InstancedBufferGeometry)return
   // Leave meshes that already manage their own draw state alone.
   const defaults=T.Mesh.prototype
   if(mesh.onBeforeRender!==defaults.onBeforeRender||mesh.onAfterRender!==defaults.onAfterRender||
     mesh.onBeforeShadow!==defaults.onBeforeShadow||mesh.onAfterShadow!==defaults.onAfterShadow)return
   let version=position.version,changed=false
   let boxes=bounds(position,index,start,end)
+  const runs:number[]=[]
+  spans.set(mesh,runs)
   const clip=(camera:T.Camera)=>{
     if(mesh.geometry!==g||!g.index||g.attributes.position!==position||
       g.drawRange.start!==start||g.drawRange.count!==count)return
@@ -91,15 +144,19 @@ export function clipRanges(mesh:T.Mesh){
     let lo=0,hi=boxes.length/6
     while(lo<hi&&!visible(boxes,lo))lo++
     while(hi>lo+1&&!visible(boxes,hi-1))hi--
-    if(lo===0&&hi*6===boxes.length)return
-    const from=Math.min(start+lo*stride,end)
-    g.setDrawRange(from,Math.min(start+hi*stride,end)-from)
+    const from=Math.min(start+lo*stride,end),to=Math.min(start+hi*stride,end)
+    if(lowGraphics.on&&hi-lo>minGap+1&&(index.array instanceof Uint16Array||index.array instanceof Uint32Array)){
+      split(runs,boxes,lo,hi,start,to)
+    }
+    if(!runs.length&&lo===0&&hi*6===boxes.length)return
+    g.setDrawRange(from,to-from)
     changed=true
   }
   mesh.onBeforeRender=(_r,_s,camera)=>clip(camera)
   mesh.onBeforeShadow=(_r,_s,_eye,shadow)=>clip(shadow)
   mesh.onAfterRender=mesh.onAfterShadow=()=>{
     if(changed)g.setDrawRange(start,count)
+    runs.length=0
     changed=false
   }
 }

@@ -50,7 +50,9 @@ export class Pipeline{
   rearPass=false
   /** Low graphics go without the shade in corners and where things touch. */
   private bare=false
-  private world=target('Scene radiance',3)
+  private fullWorld=target('Scene radiance',3)
+  private lowWorld=target('Scene radiance',2)
+  private world=this.fullWorld
   private indirect=target('Contact visibility')
   private history=[target('Film A'),target('Film B')]
   private bloom=Array.from({length:4},(_,i)=>target('Glare '+i))
@@ -78,8 +80,11 @@ export class Pipeline{
   private present:T.ShaderMaterial
   constructor(private r:T.WebGLRenderer,private palette:Palette){
     const [light,motion,surface]=this.world.textures
-    motion.magFilter=motion.minFilter=surface.magFilter=surface.minFilter=nearest
-    motion.name='Screen velocity and eye depths'
+    for(const velocity of [motion,this.lowWorld.textures[1]]){
+      velocity.magFilter=velocity.minFilter=nearest
+      velocity.name='Screen velocity and eye depths'
+    }
+    surface.magFilter=surface.minFilter=nearest
     surface.name='View normal, roughness, indirect response'
     surface.type=T.UnsignedByteType
     this.scatter=new LampScatter(palette,motion,this.aoSize)
@@ -113,6 +118,15 @@ export class Pipeline{
   private configure(w:number,h:number,q:number){
     if(this.quality===q&&this.bare===lowGraphics.on&&this.world.width===w&&this.world.height===h)return
     this.reset()
+    // Low still reconstructs visibility from depth for the temporal pass.
+    // It never reads surface normals, so omit that colour attachment.
+    if(this.bare!==lowGraphics.on){
+      this.world.dispose()
+      this.world=lowGraphics.on?this.lowWorld:this.fullWorld
+      // These uniforms are shared with the contact and display passes.
+      this.resolve.uniforms.lightTex.value=this.world.texture
+      this.resolve.uniforms.motionTex.value=this.world.textures[1]
+    }
     this.world.setSize(w,h)
     this.stats.width=w;this.stats.height=h
     this.texel.set(1/w,1/h)
@@ -141,12 +155,14 @@ export class Pipeline{
     const gl=r.getContext()
     const parallel=gl.getExtension('KHR_parallel_shader_compile')
     try{
-      if(this.hdr)r.setRenderTarget(this.world)
+      if(this.hdr){
+        this.configure(this.world.width,this.world.height,q)
+        r.setRenderTarget(this.world)
+      }
       r.compile(scene,cam)
       if(this.hdr){
         // Compile screen passes before the first scene draw. Synchronous
         // linking after that draw would wait for the entire city to render.
-        this.configure(this.world.width,this.world.height,q)
         if(q)r.compile(this.scatter.mesh,cam)
         for(const m of [this.ao,this.resolve,this.down,this.present]){
           this.card.material=m

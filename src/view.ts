@@ -8,13 +8,14 @@ import type {City} from './city'
 import type {VehicleState} from './physics'
 import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Pipeline} from './render/pipeline'
+import {installRangeDraws} from './render/mesh-bounds'
 import {Atmosphere} from './atmosphere'
 import type {Yugo} from './yugo'
 import {cabinGain,DriverInertia} from './driver/inertia'
 import {shotRange,shotRise} from './taxi/wreck'
 import type {Stage} from './garage/showroom'
 import {cab} from './cars/shape'
-import {handheld,uploadOnce} from './device'
+import {handheld,uploadPixels} from './device'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
@@ -39,6 +40,16 @@ function smaller(from:Uint16Array,w:number,h:number){
   }
   return {data,width,height}
 }
+
+function decodeSky(bytes:ArrayBuffer){
+  const raw=new HDRLoader().setDataType(T.HalfFloatType).parse(bytes)
+  const pixels=raw.data as unknown as Uint16Array
+  const sky=handheld?smaller(pixels,raw.width,raw.height):{data:pixels,width:raw.width,height:raw.height}
+  const cap=T.DataUtils.toHalfFloat(29)
+  for(let i=0;i<sky.data.length;i++)if(sky.data[i]>cap)sky.data[i]=cap
+  return sky
+}
+
 export class View {
   renderer:T.WebGLRenderer
   readonly pipeline:Pipeline
@@ -115,6 +126,7 @@ export class View {
   quality=1
   constructor(public palette:Palette,canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
+    installRangeDraws(this.renderer)
     // The scene origin never moves. Recomputing its matrix would force
     // every fixed building to recompute its own for each camera.
     this.scene.matrixAutoUpdate=false
@@ -149,7 +161,7 @@ export class View {
     this.resize()
     window.addEventListener('resize',()=>this.resize())
     canvas.addEventListener('webglcontextrestored',()=>{
-      this.sky.invalidate()
+      this.sky.contextRestored()
       this.refreshTime()
     })
   }
@@ -165,21 +177,15 @@ export class View {
   async loadSky(index:number) {
     const name=['kloofendal_38d_partly_cloudy_puresky_2k','kloppenheim_06_puresky_2k'][index]
     const bytes=await binaryAsset('./textures/'+name+'.hdr')
-    const raw=new HDRLoader().setDataType(T.HalfFloatType).parse(bytes)
-    const sky=handheld?smaller(raw.data as unknown as Uint16Array,raw.width,raw.height):raw
+    const sky=decodeSky(bytes)
     const hdr=new T.DataTexture(sky.data,sky.width,sky.height,T.RGBAFormat,T.HalfFloatType)
-    uploadOnce(hdr)
+    uploadPixels(hdr,()=>decodeSky(bytes).data)
     hdr.wrapS=T.RepeatWrapping
     hdr.flipY=true
     hdr.colorSpace=T.LinearSRGBColorSpace
     hdr.minFilter=hdr.magFilter=T.LinearFilter
     hdr.needsUpdate=true
     hdr.mapping=T.EquirectangularReflectionMapping
-    const pixels=hdr.image.data as Uint16Array
-    const cap=T.DataUtils.toHalfFloat(29)
-    for(let i=0;i<pixels.length;i++){
-      if(pixels[i]>cap)pixels[i]=cap
-    }
     this.skies[index]=hdr
     if(index===(this.time===1?1:0))this.refreshTime()
     return hdr

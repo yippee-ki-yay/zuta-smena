@@ -10,7 +10,7 @@ import {isWaterfrontFace,waterfrontHeaders,waterfrontShade} from './waterfront/f
 import {footwayShader,stoneHeader} from './city-things/surface'
 import type {Batch} from './mesh'
 import {fit} from './device'
-import type {CityCell} from './render/city-cells'
+import {trimSlice,type CityCell} from './render/city-cells'
 import {clipRanges,vertexSphere} from './render/mesh-bounds'
 
 function attributes(b:Batch){
@@ -28,21 +28,22 @@ export function geometry(b:Batch){
   g.boundingSphere=vertexSphere(b.pos)
   return g
 }
-// A block owns all its ranges for their entire lifetime. Share one GPU
-// upload across them and dispose them together when the block is evicted.
+// Shells share a single upload. Packed trim cells upload independently
+// when first visible. Both are disposed together when the block is evicted.
 export function addBuildings(parent:T.Object3D,b:Batch,cells:CityCell[],mat:T.Material){
   if(!cells.length){
     const mesh=addBatch(parent,b,mat,true)
     return mesh?[mesh]:[]
   }
-  const buffers=attributes(b)
-  return cells.map(({start,count,min,max},i)=>{
-    const g=i===0?buffers:new T.BufferGeometry()
-    if(i){
+  const buffers=cells[0].vertices?undefined:attributes(b)
+  return cells.map((cell,i)=>{
+    const {start,count,min,max}=cell
+    const g=!buffers?attributes(trimSlice(b,cell)):i===0?buffers:new T.BufferGeometry()
+    if(buffers&&i){
       for(const [key,attr] of Object.entries(buffers.attributes))g.setAttribute(key,attr)
       g.setIndex(buffers.index)
     }
-    g.setDrawRange(start,count)
+    g.setDrawRange(buffers?start:0,count)
     g.boundingBox=new T.Box3(new T.Vector3(...min),new T.Vector3(...max))
     g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     const mesh=new T.Mesh(g,mat)
