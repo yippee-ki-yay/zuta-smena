@@ -107,6 +107,7 @@ for path in sorted((ROOT/'public/map/b').glob('*.bg')):
 stats = ROOT/'public/map/buildings.json'
 old = stats.read_text()
 new = json.loads(old)
+new['in_zone'] = json.loads((stats.parent/'coverage.json').read_text())['buildings']
 new |= dict(inferred_entries=doors[0], address_nodes=doors[1], entrance_nodes=doors[2], numbered_entries=plates, buildings=new['buildings']-lost)
 if new != json.loads(old) and '--dry' not in sys.argv: stats.write_text(json.dumps(new, separators=(',', ':')))
 print(cut, 'houses set back,', arches, 'of them over a passage,', lost, 'gone,', written, 'tiles')

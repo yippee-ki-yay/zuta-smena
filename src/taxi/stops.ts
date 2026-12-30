@@ -82,6 +82,27 @@ export const stops:TaxiStop[]=[
   // Zvezdara
   {id:'vuk',title:'Vukov spomenik',street:'Kraljice Marije',x:1489.60,z:477.73,heading:2.59526,district:'Zvezdara'},
   {id:'djeram',title:'Stari đeram',street:'Bulevar kralja Aleksandra',x:1887.49,z:911.69,heading:2.10653,district:'Zvezdara'},
+  {id:'kbc-zvezdara',title:'KBC Zvezdara',street:'Hadži-Mustafina',x:2807.35,z:1064.89,heading:1.85930,district:'Zvezdara'},
+  {id:'zvezdara-teatar',title:'Zvezdara teatar',street:'Radoja Domanovića',x:2944.94,z:1422.75,heading:5.22680,district:'Zvezdara'},
+  {id:'opservatorija',title:'Astronomska opservatorija',street:'Volgina',x:4161.83,z:730.51,heading:1.76459,district:'Zvezdara'},
+  {id:'cvetko',title:'Cvetkova pijaca',street:'Vjekoslava Kovača',x:3485.09,z:1810.90,heading:3.71183,district:'Zvezdara'},
+  {id:'olimp',title:'SC Olimp',street:'Vjekoslava Kovača',x:3927.25,z:1851.57,heading:1.69212,district:'Zvezdara'},
+  {id:'ustanicka',title:'Ustanička · Okretnica',street:'Bulevar kralja Aleksandra',x:4626.75,z:2805.43,heading:5.20719,district:'Zvezdara'},
+  {id:'konjarnik',title:'Pijaca Konjarnik',street:'Ustanička',x:3738.77,z:3046.71,heading:1.74333,district:'Zvezdara'},
+  // Mirijevo
+  {id:'mirijevo',title:'Staro Mirijevo',street:'Mirijevski bulevar',x:5373.86,z:1240.20,heading:6.08480,district:'Mirijevo'},
+  {id:'mirijevski-venac',title:'Mirijevski venac',street:'Mirijevski venac',x:5816.87,z:2280.99,heading:3.87278,district:'Mirijevo'},
+  {id:'pijaca-mirijevo',title:'Pijaca Mirijevo',street:'Ulofa Palmea',x:6214.97,z:2168.09,heading:2.66207,district:'Mirijevo'},
+  {id:'mirijevo-4',title:'Mirijevo IV',street:'Mihaila Bulgakova',x:6751.68,z:2655.27,heading:5.59054,district:'Mirijevo'},
+  // Mali Mokri Lug
+  {id:'mali-mokri-lug',title:'Mali Mokri Lug · Ambulanta',street:'Bosanska',x:4762.66,z:3649.78,heading:0.18698,district:'Mali Mokri Lug'},
+  {id:'mml-crkva',title:'Mali Mokri Lug · Crkva',street:'Dvadesetog oktobra',x:5606.05,z:3993.13,heading:1.63454,district:'Mali Mokri Lug'},
+  {id:'dragojlo',title:'OŠ Dragojlo Dudić',street:'Bulevar kralja Aleksandra',x:5864.25,z:3800.19,heading:5.42595,district:'Mali Mokri Lug'},
+  // Kaluđerica
+  {id:'pijaca-kaludjerica',title:'Pijaca Kaluđerica',street:'Kopaonička',x:7448.21,z:5106.15,heading:2.83287,district:'Kaluđerica'},
+  {id:'dz-kaludjerica',title:'Zdravstvena stanica Kaluđerica',street:'Kralja Petra prvog',x:7818.78,z:4928.67,heading:1.29552,district:'Kaluđerica'},
+  {id:'kaludjerica',title:'Kaluđerica · Centar',street:'Radisava Ignjatovića',x:7410.03,z:6307.84,heading:6.12636,district:'Kaluđerica'},
+  {id:'kaludjerica-okretnica',title:'Kaluđerica · Okretnica',street:'Žikice Jovanovića Španca',x:7968.90,z:6436.18,heading:5.62481,district:'Kaluđerica'},
   // Novi Beograd
   {id:'usce',title:'Ušće Shopping Center',street:'Bulevar Mihajla Pupina',x:-1809.94,z:-496.30,heading:4.80952,district:'Novi Beograd'},
   {id:'crowne',title:'Crowne Plaza',street:'Bulevar Zorana Đinđića',x:-1985.44,z:1.51,heading:2.13582,district:'Novi Beograd'},

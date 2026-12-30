@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {statSync} from 'node:fs'
 import {test} from 'node:test'
 import {roads} from './roads'
-import {angle,delta,dist} from '../src/geo'
+import {angle,delta,dist,inside} from '../src/geo'
 import type {VehicleState} from '../src/physics'
 import {stops,type TaxiStop} from '../src/taxi/stops'
 import {TaxiShift,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
@@ -14,6 +14,7 @@ import lines from '../src/taxi/dialogue.json'
 import topics from '../src/taxi/topics.json'
 import knowhow from '../src/taxi/knowhow.json'
 import places from '../scripts/taxi/stops-voice.json'
+import pending from '../src/taxi/pending-voices.json'
 
 function car(p:{x:number,z:number,heading?:number,h?:number},speed=0){
   return {x:p.x,z:p.z,y:roads.land.at(p.x,p.z),heading:p.heading??p.h??0,speed,impacts:[]} as unknown as VehicleState
@@ -370,13 +371,29 @@ test('ledger survives denied storage access, old saves and malformed data',()=>{
     else Reflect.deleteProperty(globalThis,'localStorage')
   }
 })
-test('every destination, request and reaction is recorded by all four passengers, and each has subjects of their own, as has the driver',()=>{
-  assert.deepEqual(Object.keys(places).sort(),stops.map(s=>s.id).sort())
-  for(const line of [...Object.keys(lines),...stops.map(s=>'to-'+s.id)]){
+test('all stops have a script and all released destination lines have all four passenger recordings',()=>{
+  assert.deepEqual([...Object.keys(places),...Object.keys(pending)].sort(),stops.map(s=>s.id).sort())
+  assert.ok(Object.keys(places).length>=112)
+  for(const line of [...Object.keys(lines),...Object.keys(places).map(id=>'to-'+id)]){
     const owner=Object.entries(topics).find(([,talks])=>talks.some(t=>t[0]===line))?.[0]
       ??Object.values(knowhow).flatMap(s=>Object.entries(s)).find(([,talk])=>talk[0]===line)?.[0]
     for(const voice of line.startsWith('d-')?['']:owner?[owner+'-']:['m-','m2-','f-','f2-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>2000,voice+line)
   }
+})
+test('a rider can travel from Cvetkova pijaca to Kaluđerica with a caption and no missing audio request',()=>{
+  const {t,spoken}=begin()
+  const pickup=stops.find(p=>p.id==='cvetko')!,drop=stops.find(p=>p.id==='kaludjerica')!
+  const start=move(pickup,-25)
+  assert.ok(t.offer(start))
+  assert.equal(t.fare.pickup.id,pickup.id)
+  t.fare={...t.fare,drop,via:undefined,original:undefined,detour:undefined,cast:undefined}
+  board(t,start)
+  assert.match(t.message,/Kaluđerica/)
+  assert.ok(spoken.at(-1)?.length)
+  assert.equal(spoken.at(-1)?.includes('to-kaludjerica'),Object.hasOwn(places,drop.id))
+  assert.ok(t.rides.route?.points.every(p=>inside(p.x,p.z,10)))
+  finish(t)
+  assert.equal(t.resumeStop?.id,drop.id)
 })
 test('thirty successive jobs have routable stops with distinct destinations and working payment',()=>{
   const {t}=begin()

@@ -80,6 +80,30 @@ export const targets = [
   ['Zvezdara',[
     ['vuk','Vukov spomenik',1450,497],
     ['djeram','Stari đeram',1888,913],
+    ['kbc-zvezdara','KBC Zvezdara',2791,1117],
+    ['zvezdara-teatar','Zvezdara teatar',2972,1374],
+    ['opservatorija','Astronomska opservatorija',4150,789,'Volgina'],
+    ['cvetko','Cvetkova pijaca',3484,1812],
+    ['olimp','SC Olimp',3935,1797],
+    ['ustanicka','Ustanička · Okretnica',4593,2835],
+    ['konjarnik','Pijaca Konjarnik',3723,3069],
+  ]],
+  ['Mirijevo',[
+    ['mirijevo','Staro Mirijevo',5371,1244],
+    ['mirijevski-venac','Mirijevski venac',5799,2299],
+    ['pijaca-mirijevo','Pijaca Mirijevo',6180,2187],
+    ['mirijevo-4','Mirijevo IV',6778,2637],
+  ]],
+  ['Mali Mokri Lug',[
+    ['mali-mokri-lug','Mali Mokri Lug · Ambulanta',4776,3664],
+    ['mml-crkva','Mali Mokri Lug · Crkva',5623,3995],
+    ['dragojlo','OŠ Dragojlo Dudić',5895,3761],
+  ]],
+  ['Kaluđerica',[
+    ['pijaca-kaludjerica','Pijaca Kaluđerica',7457,5099],
+    ['dz-kaludjerica','Zdravstvena stanica Kaluđerica',7783,4971],
+    ['kaludjerica','Kaluđerica · Centar',7426,6309],
+    ['kaludjerica-okretnica','Kaluđerica · Okretnica',7962,6420],
   ]],
   ['Novi Beograd',[
     ['usce','Ušće Shopping Center',-1800,-594],

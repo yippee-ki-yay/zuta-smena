@@ -10,7 +10,7 @@ const folder='artifacts/zone/limits'
 mkdirSync(folder,{recursive:true})
 const app=process.env.GAME_URL||'http://127.0.0.1:5173/'
 const samples=[]
-for(const id of [208996954,196297261,174461013,23428586,677175878,196715592]){
+for(const id of [208996954,196297261,174461013,23428586,23926932,196715592]){
   const r=roads.byId.get(id)
   const s=r.segments.find(q=>(clearance(q.a.x,q.a.z)>0)!==(clearance(q.b.x,q.b.z)>0))
   const rev=clearance(s.a.x,s.a.z)<0

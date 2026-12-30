@@ -1,21 +1,27 @@
 // Ease the kerbs in the map tiles where a street changes width.
 //
-//   node --import tsx scripts/kerbs.mjs [--dry]
+//   node --import tsx scripts/kerbs.mjs [--dry] [--expand previous-area.json]
 //
 // Draws the tapers of src/kerbs.ts as polygons and lets kerbs.py cut the tiles
 // of public/map/s to them. Run it once on tiles fresh from tiles.py or focus.py.
 // A second run would shift the kerbs by some centimetres, as tiles are kept in
 // steps of 10 cm.
-import {writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {loadRoads} from './roads.mjs'
 import {lanesOf} from '../src/lanes.ts'
 import {kerbAt} from '../src/kerbs.ts'
+import {inRing} from '../src/geo.ts'
 const roads=loadRoads(),lanes=lanesOf(roads),sites=[]
+// A zone expansion reuses finished tiles. Only cut tapers at newly zoned nodes.
+const expand=process.argv.indexOf('--expand')
+const previous=expand<0?null:JSON.parse(readFileSync(process.argv[expand+1],'utf8')).ring.flat()
 const line=points=>points.map(p=>[+p.x.toFixed(3),+p.z.toFixed(3)])
 for(const r of roads.roads)r.kerbs?.forEach((list,side)=>{
   const sign=side?1:-1,half=r.width/2
   for(const e of list){
+    const node=e.atStart?r.points[0]:r.points.at(-1)
+    if(previous&&inRing(node.x,node.z,previous))continue
     const wide=Math.max(half,half+2*e.by),partner=lanes.join(r,e.atStart)?.road.id
     // The round end of the wide piece bulges past the join as well.
     const reach=e.plain?e.length:Math.max(e.length,e.by>0?Math.sqrt(wide**2-half**2)+.7:0),to=Math.min(r.length,reach)

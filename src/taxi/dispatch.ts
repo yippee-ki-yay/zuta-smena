@@ -11,6 +11,7 @@ import {ShiftBook} from './ledger'
 import {rapportGain,rapportMost,type Subject} from './knowhow'
 import {PassengerStory,hasDetour,rushOrder,type Signals} from './stories'
 import {stops,type TaxiStop} from './stops'
+import pending from './pending-voices.json'
 import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
 
 export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
@@ -47,7 +48,8 @@ export const clock=(seconds:number)=>{
   return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
 }
 const goal=(p:TaxiStop,curb=true):Destination=>({...p,detail:p.street,curb})
-const destinationLine=(stop:TaxiStop):Clip=>`to-${stop.id}`
+// Keep the greeting and full caption until the four destination takes ship.
+const destinationClips=(stop:TaxiStop):Clip[]=>Object.hasOwn(pending,stop.id)?[]:[`to-${stop.id}`]
 const titleOf=(stop:TaxiStop)=>stop.title.split(' · ')[0]
 // Women and men arrive two at a time, which also selects the voice. Count
 // the riders of each group separately, so fares numbered in a row never
@@ -334,7 +336,7 @@ export class TaxiShift{
     const clips:Clip[]=[line]
     this.message=script[line][0]
     if(place){
-      clips.push(destinationLine(place))
+      clips.push(...destinationClips(place))
       this.message+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
     }
     this.messageFor=time
@@ -522,7 +524,7 @@ export class TaxiShift{
       return true
     }
     this.hello=intro?'intro':this.talk.line(urgent?'rush':'greeting')
-    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,destinationLine(drop),'deadline']:[this.hello,destinationLine(drop)])
+    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,...destinationClips(drop),'deadline']:[this.hello,...destinationClips(drop)])
     this.sound('accept')
     return true
   }
@@ -591,7 +593,7 @@ export class TaxiShift{
     this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time))
     this.say(this.hello,4.5,intro?undefined:drop)
-    if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
+    if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',...destinationClips(via)])
     if(via)this.viaAt=Math.min(10,Math.max(4.7,dist(s,via)/33))
   }
   private pay(){

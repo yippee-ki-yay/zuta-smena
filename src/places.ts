@@ -63,6 +63,14 @@ export const drives=[
   curb('marakana',undefined,'Marakana crvena zvezda'),
   curb('autokomanda'),curb('vozdovac','Voždovac','pijaca'),
   curb('srbija'),curb('kalenic','Vračar','Kalenić pijaca'),
+  curb('olimp','Zvezdara','SC Olimp sportski centar'),curb('cvetko',undefined,'Cvetko pijaca Zvezdara'),
+  curb('opservatorija',undefined,'Volgina Zvezdarska šuma observatory'),
+  curb('kbc-zvezdara'),curb('zvezdara-teatar'),curb('ustanicka'),
+  curb('konjarnik','Konjarnik','Pijaca Konjarnik'),
+  curb('mirijevski-venac','Mirijevo','Mirijevski venac'),curb('mirijevo'),curb('pijaca-mirijevo'),curb('mirijevo-4'),
+  curb('mali-mokri-lug','Mali Mokri Lug','MML ambulanta Bosanska'),curb('mml-crkva',undefined,'Svetog Trifuna'),curb('dragojlo'),
+  curb('kaludjerica','Kaluđerica','Kaluderica centar'),curb('pijaca-kaludjerica'),
+  curb('dz-kaludjerica'),curb('kaludjerica-okretnica'),
   ...streetStarts.values(),
 ]
 const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'
