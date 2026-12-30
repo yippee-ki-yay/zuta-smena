@@ -84,6 +84,11 @@ async function run(){
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
   setSeason(prefs.newYear);weather.winter=season.on;weather.refresh()
   const palette=new Palette(),view=new View(palette,canvas)
+  function resetTime(){
+    view.automaticLights=true
+    view.setTime(prefs.time==='auto'?2:prefs.time,prefs.time==='auto')
+  }
+  resetTime()
   // Update the splash as each real asset arrives. Façade sheets are
   // individually decoded so a slower connection still shows progress.
   let loaded=0
@@ -287,10 +292,16 @@ async function run(){
     roads.snow=lying*(.78+.22*weather.snow)
     view.snowing=weather.snow>.05
   }
-  function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
-    if(key==='time'){view.setTime(+value);view.automaticLights=true}
-    else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
+  function edit(key:keyof Preferences|'camera',value:number|string|boolean){
+    if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
     else{
+      if(key==='time'){
+        if(value!=='auto'&&value!==0&&value!==1&&value!==2)return
+        if(value===prefs.time)return
+        // Resume the cycle from the selected light, without a jump to night.
+        view.automaticLights=true
+        view.setTime(value==='auto'?view.time:value,value==='auto')
+      }
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
@@ -394,7 +405,7 @@ async function run(){
       if(!await go(stop?.x??shiftStart.x,stop?.z??shiftStart.z,stop?.heading??shiftStart.h,true,undefined,true))return false
       nav.clear();wreck.clear()
       car.repair();dentCar()
-      view.automaticLights=true;view.setTime(2)
+      resetTime()
       view.mode=1
       // Mila's ride teaches the game. A driver who has had her aboard gets somebody else.
       if(book.rides||book.lastFare)taxi.resume(state)
@@ -580,7 +591,15 @@ async function run(){
         if(stopped&&!err)car.switches.ignition()
         note(err||(stopped?'Engine started':'Engine running'));break
       }
-      case 'time':edit('time',(view.time+1)%times.length);note(times[view.time]);break
+      case 'time':{
+        const next=(view.time+1)%times.length
+        if(prefs.time==='auto'){
+          view.automaticLights=true
+          view.setTime(next)
+          rerender=true
+        }else edit('time',next)
+        note(times[view.time]);break
+      }
       case 'newYear':edit('newYear',!prefs.newYear);note(prefs.newYear?'New Year mode on':'New Year mode off');break
       case 'sound':edit('muted',!prefs.muted);note(prefs.muted?'Sound off':'Sound on');break
       case 'camera':edit('camera',view.portrait?view.mode:(view.mode+1)%cameras.length);note(cameras[view.mode]);break
@@ -673,8 +692,7 @@ async function run(){
       taxi.restart(state)
       fresh.clear();fitOut()
       wreck.clear()
-      view.automaticLights=true
-      view.setTime(2)
+      resetTime()
       car.repair()
       view.mode=1;view.reset(true)
       radio.pause(false);audio.pause(false)

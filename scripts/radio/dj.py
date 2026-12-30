@@ -9,15 +9,19 @@ Gemini 3.8 Flash TTS through OpenRouter. The raw takes stay in .cache/radio-dj.
 hello-N    the station greeting, spoken over the first song after tuning in
 intro-X    introduces song X.mp3, spoken over its opening bars
 talk-N     banter and fun facts between two songs, mixed here over a quiet bed
+show-N     a longer segment, such as a listener calling in. From shows.py, over the same bed
 """
-import array, concurrent.futures as cf, os, pathlib, subprocess, sys
+import array, concurrent.futures as cf, math, os, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from speech import NATIVE, RATE, join, record, seconds
+from shows import CALLERS, SHOWS
 
 OUT, RAW = ROOT / 'public/audio/radio/dj', ROOT / '.cache/radio-dj'
 AIR = NATIVE + ' Live on air, close to the microphone.'
+CHAT = ' Bantering live on a radio show, spontaneous, quick, natural, comic timing. '
+CALL = NATIVE + ' Calling a live radio show on the telephone, talking the way people really talk, not reading aloud. '
 HOSTS = {
     'raka': ('Algenib', 'A warm, gravelly folk-radio host in his sixties. Smiling, unhurried, a born kafana storyteller.'),
     'goca': ('Gacrux', 'A witty folk-radio hostess in her fifties. Warm, cheeky, quick with a punchline.'),
@@ -42,6 +46,10 @@ SCRIPT = {
         'intro-povratak': [('raka', 'Jedna laganija, za one koji se vraćaju kući. Povratak u varoš.')],
         'intro-zlatni-zub': [('raka', 'Čovek je izgubio sve, a i dalje se smeje. Zlatni zub!')],
         'intro-harmonikas': [('goca', 'Svima je svirao, a nikome ništa nije rekao. Harmonikaš ćuti.')],
+        'intro-zika': [('raka', 'Auto mu daš na izdisaju, a dobiješ ga k\'o sa svadbe. Majstor Žika!')],
+        'intro-becarac': [('goca', 'Došao da popiše rakiju, a rakija popisala njega. Inspektorov bećarac!')],
+        'intro-pismo': [('raka', 'Za sve naše koji kući pišu da im je dobro. Pismo iz Beča.')],
+        'intro-tura': [('goca', 'Isti sto, ista pesma, a dve strane zakona. Poslednja tura!')],
         'talk-1': [('raka', 'Jeste li znali da kolo ima svoje mesto na Uneskovoj listi? Od dve hiljade sedamnaeste!'), ('goca', 'A Raka ima svoje mesto za šankom. Od devedeset druge.')],
         'talk-2': [('goca', 'Najstarija kafana u Beogradu zove se Znak pitanja.'), ('raka', 'Isti taj znak vidim ženi na licu kad dođem kući u pet ujutru.')],
         'talk-3': [('raka', 'Harmonika je patentirana u Beču, hiljadu osamsto dvadeset devete.'), ('goca', 'U Beču patentirana, a kod nas naučila da plače.')],
@@ -61,6 +69,10 @@ SCRIPT = {
         'intro-razglednica': [('sanja', 'Ona je na moru, on je na klupi, a torba, zna se gde. Razglednica s mora!')],
         'intro-tetovaza': [('sanja', 'Devojke, ako kaže da je to ime njegove tetke, tražite tetkin broj. Tetovaža!')],
         'intro-crveno': [('zaki', 'Ponesi platu, a sat ostavi kod kuće! Sve na crveno!')],
+        'intro-prati': [('zaki', 'Majstore, ne pitaj ništa, samo vozi! Prati onaj auto!')],
+        'intro-uplata': [('sanja', 'Momci, kad vas blokira svuda, ostaje još samo banka. Svrha uplate!')],
+        'intro-odbijena': [('sanja', 'Ako priča o jahti, devojke, ponesite svoju karticu. Odbijena!')],
+        'intro-spisak': [('zaki', 'Za sve momke na vratima, i oni imaju srce! Nisi na spisku!')],
         'talk-1': [('zaki', 'Jesi li znala da je reč turbo-folk smislio jedan muzičar, i to kao šalu?'), ('sanja', 'Znam! A ceo Balkan se nasmejao i nastavio da igra.')],
         'talk-2': [('sanja', 'Autotjun je izmislio inženjer koji je pre toga radio u naftnoj industriji.'), ('zaki', 'Tražio čovek naftu, a našao zlatnu žilu!')],
         'talk-3': [('sanja', 'Javlja nam se Mića sa Karaburme: Sanja, jesi li slobodna večeras?'), ('zaki', 'Mićo, brate, ona radi do zore, a ti si i prošle nedelje bio oženjen!')],
@@ -80,6 +92,10 @@ SCRIPT = {
         'intro-dva-brata': [('beton', 'Jedna kuća, a dve strane zakona. Dva brata.')],
         'intro-baka': [('iskra', 'Najbolji nadzor u gradu ne ide na struju. Baka sa prozora.')],
         'intro-propisi': [('beton', 'Pojas vezan, žmigavac uključen, torba u gepeku. Po propisima.')],
+        'intro-jugo': [('beton', 'Četrdeset pet konja. Neki od njih još rade. Žuti jugo.')],
+        'intro-savet': [('iskra', 'Ako vas pozovu u podrum, ponesite uplatnicu. Kućni savet.')],
+        'intro-dostava': [('iskra', 'Peti sprat, bez lifta, a ti si dao četiri zvezdice. Sram te bilo. Dostava.')],
+        'intro-svedok': [('beton', 'Čovek ništa nije video. I to vrlo detaljno. Ništa nisam video.')],
         'talk-1': [('iskra', 'Hip-hop je rođen na jednoj žurci u Bronksu, u avgustu sedamdeset treće.'), ('beton', 'Kod nas bi komšija zvao policiju već u deset. I ništa od hip-hopa.')],
         'talk-2': [('beton', 'Prva hip-hop ploča u Jugoslaviji izašla je još osamdeset četvrte.'), ('iskra', 'Znači, starija je od pola ljudi koji ti kažu da je to samo moda.')],
         'talk-3': [('iskra', 'Čuvena ritam mašina osam nula osam u početku se slabo prodavala.'), ('beton', 'Eto. Ni bas ne uspe iz prve.')],
@@ -92,12 +108,50 @@ SCRIPT = {
 }
 
 
+for station, clips in SHOWS.items():
+    SCRIPT[station].update(clips)
+
+
+def tone(hz, length, level=2600):
+    n, edge = int(RATE * length), RATE * .008
+    return array.array('h', (int(level * min(1, i / edge, (n - i) / edge) * math.sin(2 * math.pi * hz * i / RATE)) for i in range(n)))
+
+
+def silence(length):
+    return array.array('h', [0] * int(RATE * length))
+
+
+def sound(kind):
+    # The line goes dead with the 425 Hz tone of the Serbian telephone network.
+    if kind == 'busy':
+        return (tone(425, .32) + silence(.26)) * 3
+    return tone(1000, 1.5) + silence(.18) if kind == 'bleep' else silence(1.1)
+
+
+def telephone(take):
+    """A caller on a bad line."""
+    out = take.with_suffix('.phone')
+    raw = ['-f', 's16le', '-ar', str(RATE), '-ac', '1']
+    subprocess.run([os.environ.get('FFMPEG', 'ffmpeg'), '-y', '-loglevel', 'error', *raw, '-i', str(take), '-af',
+                    'highpass=f=330,highpass=f=330,lowpass=f=3300,lowpass=f=3300,equalizer=f=1500:t=q:w=1:g=4,'
+                    'acompressor=threshold=-24dB:ratio=5:attack=3:release=80:makeup=2,asoftclip=type=tanh:threshold=0.7', *raw, str(out)], check=True)
+    return out
+
+
+def voices(takes):
+    """Everyone in turn, callers over the telephone, with the sounds in between."""
+    speech = array.array('h')
+    for who, take in takes:
+        speech += join([telephone(take) if who in CALLERS else take], .16) if take else sound(who)
+    return speech
+
+
 def mix(station, clip, takes, out):
     """Compress the voices like a broadcast chain and put talk over a bed."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    speech = join(takes)
+    speech = voices(takes)
     dry, draft = RAW / station / (clip + '.pcm'), RAW / station / (clip + '.mp3')
-    talk = clip.startswith('talk')
+    talk = clip.startswith(('talk', 'show'))
     if talk:
         speech = array.array('h', [0] * int(RATE * .9)) + speech + array.array('h', [0] * int(RATE * .9))
     dry.write_bytes(speech.tobytes())
@@ -124,13 +178,19 @@ def make(name, fresh):
     station, clip = name.split('/')
     out = OUT / station / (clip + '.mp3')
     takes = []
-    for i, (host, text) in enumerate(SCRIPT[station][clip]):
+    for i, (host, text, *how) in enumerate(SCRIPT[station][clip]):
+        if not text:
+            takes.append((host, None))
+            continue
         take = RAW / station / f'{clip}-{i}-{host}.pcm'
         take.parent.mkdir(parents=True, exist_ok=True)
         if fresh or not take.exists():
-            voice, style = HOSTS[host]
-            record(voice, style + AIR, text, take)
-        takes.append(take)
+            voice, style = CALLERS.get(host) or HOSTS[host]
+            style += CALL if host in CALLERS else AIR
+            if clip in SHOWS[station]:
+                style += (CHAT if host in HOSTS else '') + ''.join(how)
+            record(voice, style, text, take)
+        takes.append((host, take))
     mix(station, clip, takes, out)
     return f'{name:32}{seconds(out):5.1f} s'
 
@@ -140,7 +200,7 @@ if __name__ == '__main__':
     remix = '--mix' in sys.argv
     named = [a for a in sys.argv[1:] if a != '--mix']
     todo = named or [n for n in every if remix or not (OUT / (n + '.mp3')).exists()]
-    with cf.ThreadPoolExecutor(3) as pool:
+    with cf.ThreadPoolExecutor(int(os.environ.get('JOBS', 3))) as pool:
         jobs = {pool.submit(make, n, bool(named) and not remix): n for n in todo}
         for j in cf.as_completed(jobs):
             try:

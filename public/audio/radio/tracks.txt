@@ -22,3 +22,15 @@ rap/nocna-voznja.mp3          Treća smena (Noćna vožnja)
 rap/dva-brata.mp3             Dva brata
 rap/baka.mp3                  Baka sa prozora
 rap/propisi.mp3               Po propisima
+folk/zika.mp3                 Majstor Žika
+folk/becarac.mp3              Inspektorov bećarac
+folk/pismo.mp3                Pismo iz Beča
+folk/tura.mp3                 Poslednja tura
+turbo/prati.mp3               Prati onaj auto
+turbo/uplata.mp3              Svrha uplate
+turbo/odbijena.mp3            Odbijena
+turbo/spisak.mp3              Nisi na spisku
+rap/jugo.mp3                  Žuti jugo
+rap/savet.mp3                 Kućni savet
+rap/dostava.mp3               Dostava
+rap/svedok.mp3                Ništa nisam video

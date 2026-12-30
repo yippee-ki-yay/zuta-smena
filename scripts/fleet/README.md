@@ -34,6 +34,24 @@ node --import tsx scripts/fleet/deliveries.mjs 20
 | 14 | Volkswagen Golf II GTI | Five doors, double headlamps and red-framed grille |
 | 15 | Glovo bicycle | Chain drive, rear rack, cranks, pedals and yellow insulated pack |
 | 16 | Wolt motor scooter | Step-through frame, running boards, rear coil spring and blue insulated pack |
+| 17 | Split-screen city bus | Rear air conditioner, three roof vents, twin windshield, raised grille and cream window band |
+| 18 | Electric city bus | Battery enclosure, twin cooling grilles, panoramic windows, black front mask and light bar |
+
+## Bus services
+
+Lines 16, 18, 23, 25, 26, 31, 37, 46, 74, 83, 88, 94 and 95 use both directions of the bus relations in the [map extract](../../public/map/README.txt). The generated [route database](../../src/traffic/bus-routes.json) is © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). Each record contains the route number, abbreviated destination, ordered way IDs (negative for reverse) and platform calls as pairs of way index and metres from the entrance to that way.
+
+Traffic streams around the player. Each bus follows one direction until it leaves the area or runs out of playable road. Depot-only ends are trimmed. Stops are projected from the mapped platforms onto the kerb lane. A stop may be shifted by up to 12 m to clear a crossing or omitted if it cannot fit. The simulation uses a seven-second dwell. It has no live schedule or service diversions. All three models share the same 12 m collision envelope, wheelbase and traffic type 4.
+
+Regenerate using the same Serbia extract, node cache and transit lane masks as the road build. The last two checks work directly with the shipped map.
+
+```sh
+.venv/bin/python scripts/buses.py
+node --import tsx scripts/fleet/buses.mjs
+node --import tsx --test tests/buses.test.ts
+```
+
+## Couriers and rendering
 
 The route check runs the traffic planner and trams around each of the 112 pickup points for 20 simulated seconds. It verifies that both services move and that their planned segments respect the speed and road restrictions. Rendering and static scenery are covered separately by the browser checks.
 
@@ -57,4 +75,4 @@ The Yugo’s body and dashboard are modeled from the period photos and dimension
 
 Traffic dimensions are approximate. Vehicle references include the period VAZ-2121 drawing and 1986 Niva brochure, Volkswagen's Type 11 specifications, Automobil revue's Zastava 101 retrospective, [the Golf II GTI profile](https://www.volkswagen-newsroom.com/en/vehicle-data-golf-2-gti-profile-19503), [Mercedes-Benz G-Class](https://g-class.mercedes-benz.com/en/g-class-suv), [the 2017 Yaris](https://www.engineindetail.com/pa/toyota-yaris-1-0-2017) and [the Audi Q3 dimension sheet](https://media.audi.com/is/content/audi/global/assets/dimensions/q3/q3-dimensions-11729%28original%29.pdf). See individual generator files for the selected model years, profiles and major dimensions.
 
-Bus and taxi references include [an Ikarbus in Belgrade](https://commons.wikimedia.org/wiki/File:Ikarbus_IK-112LE_GSP_BG.jpg), [a red Higer bus](https://fotobus.msk.ru/photo/3153256/) and [the BMC Procity 12 m brochure](https://www.bmcromania.ro/wp-content/uploads/2021/02/BMC-PROCITY-12M-EURO-6-SEHIR-ICI-FOY-EN-2-copy.pdf) for the low-floor bus layout and [City of Belgrade transport information](https://www.beograd.rs/en/services/traffic-and-transport/a796/Traffic-and-transport.html) for taxi roof signs and TX registration suffixes. The bus displays use destination names from [line 16](https://kadkrece.rs/gradski-prevoz/beograd/red-voznje/bus-16) and [line 95](https://javljamo.rs/prevoz/linija/95). Displayed routes are decorative. Registration numbers and vehicle IDs are fictional. The decals and badges are independently drawn approximations. The game has no sponsorship or affiliation with the depicted companies.
+Bus and taxi references include [an Ikarbus in Belgrade](https://commons.wikimedia.org/wiki/File:Ikarbus_IK-112LE_GSP_BG.jpg), [a red Higer bus](https://fotobus.msk.ru/photo/3153256/) and [the BMC Procity 12 m brochure](https://www.bmcromania.ro/wp-content/uploads/2021/02/BMC-PROCITY-12M-EURO-6-SEHIR-ICI-FOY-EN-2-copy.pdf) for the low-floor bus layout and [City of Belgrade transport information](https://www.beograd.rs/en/services/traffic-and-transport/a796/Traffic-and-transport.html) for taxi roof signs and TX registration suffixes. The displays use the mapped route and its current direction. Registration numbers and vehicle IDs are fictional. The decals and badges are independently drawn approximations. The game has no sponsorship or affiliation with the depicted companies.

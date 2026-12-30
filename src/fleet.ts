@@ -1,3 +1,4 @@
+import busRoutes from './traffic/bus-routes.json'
 import {lowGraphics} from './render/low'
 import type {Fall} from './traffic/tumble'
 import * as THREE from 'three'
@@ -15,6 +16,7 @@ export const fleetDimensions = dimensions
 export interface FleetCar {
   id: number
   type: number
+  busBoard?: number
   x: number
   y: number
   z: number
@@ -35,6 +37,7 @@ export interface FleetCar {
   spin: number
 }
 
+const busModels=[4,17,18]
 const capacity = 336
 
 /** Fictional registrations, destination displays and little bits of signwriting. */
@@ -76,20 +79,20 @@ function vehicleAtlas() {
     text('BG',x+15,y+17,24,21,'#121217')
   }
   rect(0,320,2048,128,'#0c1012')
-  const routes = [['16','КАРАБУРМА 2'],['16','ПАВИЉОНИ'],['95','БЛОК 45'],['95','БОРЧА 3']]
-  for(let i=0;i<4;i++) {
-    const [number,destination] = routes[i]
-    text(number,i*512+6,355,86,61,'#ffbb42','monospace')
-    text(destination,i*512+105,355,397,47,'#ffb53e','monospace')
-    text(number,i*128+11,420,106,64,'#ffb53e','monospace')
-    rect(1024+i*240,384,238,64,'#ebebdf')
-    text(String(3207+i*32),1028+i*240,417,230,59,'#26303a','monospace')
+  // Eight displays per row. Rear signs sample just the number column.
+  if(busRoutes.length>28)throw new Error('Bus displays exceed the vehicle atlas')
+  for(const [i,{ref,to}] of busRoutes.entries()){
+    const x=(i%8)*256,y=320+(i>>3)*32
+    text(ref,x+4,y+17,40,30,'#ffbc43','monospace')
+    text(to,x+51,y+17,199,24,'#ffb53e')
   }
-  for(let i=0;i<512;i+=3) rect(0+i*4,320,1,64,'#28160470')
-  for(let i=0;i<128;i+=3) rect(0,320+i,2048,1,'#28160470')
-  rect(512,384,256,64,'#f8e5ae')
-  text('BG',519,419,64,47,'#bd2a3d')
-  text('TAXI',598,419,161,60,'#12151c')
+  for(let i=0;i<4;i++) {
+    rect(1024+i*160,416,158,32,'#ebebdf')
+    text(String(3207+i*32),1028+i*160,433,150,29,'#26303a','monospace')
+  }
+  rect(1792,416,256,32,'#f8e5ae')
+  text('BG',1799,433,64,23,'#bd2a3d')
+  text('TAXI',1878,433,161,30,'#12151c')
   rect(0,448,256,128,'#f8f9f8')
   text('BG TAXI',20,516,216,50,'#313039')
   for(let i=0;i<15;i++) for(const y of [450,544]) {
@@ -365,7 +368,9 @@ const color = `
   int surface = int(detail.x+.5);
   vec2 uv0 = vec2(detail.y,1.-detail.z);
   float id = mod(perVehicle.w,128.);
-  float indicator = floor(perVehicle.w/128.);
+  float board = floor((perVehicle.w+128.)/512.);
+  vec2 displayOrigin = vec2(256.*mod(board,8.),320.+32.*floor(board/8.));
+  float indicator = floor(perVehicle.w/128.)-4.*board;
   float runningLamps=perVehicle.z<0.?0.:night;
   float beam=perVehicle.z>1.5?2.6:runningLamps;
   float variant = mod(id,4.);
@@ -395,10 +400,10 @@ const color = `
     panelUV=panel(vec4(mod(id,16.)*128.,row*32.,128.,32.),uv0);
     finish.xyz=vec3(.356,.054,.18*runningLamps);
   }
-  if (surface==8) { panelUV=panel(vec4(512.,384.,256.,64.),uv0); finish.z=.77*runningLamps; }
-  if (surface==9) { panelUV=panel(vec4(512.*variant,320.,512.,64.),uv0); finish.z=.88; }
-  if (surface==10) { panelUV=panel(vec4(128.*variant,384.,128.,64.),uv0); finish.z=.88; }
-  if (surface==11) panelUV=panel(vec4(1024.+240.*variant,384.,238.,64.),uv0);
+  if (surface==8) { panelUV=panel(vec4(1792.,416.,256.,32.),uv0); finish.z=.77*runningLamps; }
+  if (surface==9) { panelUV=panel(vec4(displayOrigin,256.,32.),uv0); finish.z=.88; }
+  if (surface==10) { panelUV=panel(vec4(displayOrigin,48.,32.),uv0); finish.z=.88; }
+  if (surface==11) panelUV=panel(vec4(1024.+160.*variant,416.,158.,32.),uv0);
   if (surface==12) finish.z=.55*runningLamps;
   if (surface==13) finish.xyz=vec3(.183,.036,perVehicle.z<0.?0.:.5+1.9*runningLamps);
   if (surface==14) panelUV=panel(vec4(256.,448.,128.,128.),uv0);
@@ -539,7 +544,7 @@ function vehicleMaterial(night:{ value:number }, atlas:THREE.Texture) {
       }
     `)
   }
-  material.customProgramCacheKey=()=> 'beograd-fleet-v5'
+  material.customProgramCacheKey=()=> 'beograd-fleet-v6'
   return material
 }
 
@@ -643,7 +648,9 @@ export class Fleet {
       // Rows of cars standing in the blok car parks pass on coarser models.
       const scale=(car.id<-1.99e9?.18:car.type===4?2.4:1)*(lowGraphics.on?.16:1)
       const level=d<484*scale?0:d<4356*scale?1:2
-      const mesh=this.batches[car.type*3+level].mesh
+      // All three bodies share the type 4 collision envelope and wheelbase.
+      const model=car.type===4?busModels[Math.abs(car.id)%busModels.length]:car.type
+      const mesh=this.batches[model*3+level].mesh
       if(mesh.count>=capacity) continue
       temp.position.set(car.x,car.y,car.z)
       temp.rotation.set(car.pitch,-car.heading,car.roll,'YXZ')
@@ -657,7 +664,7 @@ export class Fleet {
       // Reuse spare plate bits rather than another attribute or draw call.
       const plate=(Math.imul(car.id,211)+73)&127
       vehicle.setXYZW(slot,Math.cos(car.spin),Math.sin(car.spin),car.parked?-1:(car.braking?1:0)+(car.warning?2:0),
-        plate+128*(car.blinking?(car.indicator??0):0))
+        plate+128*(car.blinking?(car.indicator??0):0)+512*(car.busBoard??0))
       const last=this.rolls.get(car)??car.spin
       mesh.geometry.getAttribute('priorRoll').setXY(slot,Math.cos(last),Math.sin(last))
       this.rolls.set(car,car.spin)

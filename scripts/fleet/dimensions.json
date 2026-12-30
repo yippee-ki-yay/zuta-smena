@@ -15,5 +15,7 @@
   {"width":1.59, "length":3.836, "height":1.372, "mass":835, "radius":0.282},
   {"width":1.665, "length":3.985, "height":1.405, "mass":940, "radius":0.289},
   {"width":0.642, "length":1.78, "height":1.91, "mass":97, "radius":0.345},
-  {"width":0.775, "length":1.94, "height":1.92, "mass":219, "radius":0.244}
+  {"width":0.775, "length":1.94, "height":1.92, "mass":219, "radius":0.244},
+  {"width":2.55, "length":11.97,"height":3.23, "mass":13200,"radius":0.504},
+  {"width":2.55, "length":11.97,"height":3.23, "mass":13200,"radius":0.504}
 ]

@@ -6,7 +6,7 @@ import {random} from '../src/geo'
 import {lightPhase} from '../src/pavement'
 import {signalAxis} from '../src/signals'
 import type {VehicleState} from '../src/physics'
-import {type Agent,Course,Traffic} from '../src/traffic'
+import {type Agent,Course,Traffic,refillConflict} from '../src/traffic'
 import {flow,singleFile,type Flow} from '../src/traffic/single-file'
 import {separation} from '../src/yielding'
 import {roads} from './roads'
@@ -250,16 +250,28 @@ test('a red on Višegradska holds the queue on Nikolaja Kravcova clear of the bo
 
 test('refilling traffic on Resavska leaves the green approach on Kralja Milana clear',()=>{
   const t=scene(),taxi=observer(450,450)
-  t.density=1.5
-  t.reset(taxi)
-  // At 42.3 seconds a refill used to enter on red at 8 m/s, just
-  // outside the overlap check. The through driver had no braking room.
-  for(let i=0;i<42*20;i++)t.update(.05,taxi)
-  const through=t.cars.find(c=>c.route&&Math.hypot(c.x-355.55,c.z-378.27)<2)
-  assert.ok(through?.route)
+  // Reproduce the recorded 42.3 s refill directly. Bus service changes
+  // the random spawn order, including which car is here at 42 seconds.
+  const road=roads.byId.get(355758661)!
+  const route=new Course(roads,road.segments[2],.5,false,1,random(1),false,9)
+  route.s=route.line[1].d+.988
+  const through=driver(route,130,9,13.347)
+  through.pace=.961
+  t.density=0
+  t.clock=42
+  t.cars=[through]
+  assert.ok(through.route)
+  assert.ok(Math.hypot(through.x-355.55,through.z-378.27)<2)
   assert.equal(through.route.line[through.route.current+1].path.seg.road.name,'Kralja Milana')
   const start=through.route.s
   for(let i=0;i<40;i++){
+    if(i===6){
+      const crossing=new Course(roads,roads.byId.get(365056429)!.segments[2],.836873,false,0,random(1),false,5)
+      const refill=driver(crossing,131,5,8.039)
+      assert.ok(separation(through,refill)>5)
+      assert.equal(refillConflict(refill,[],t.clock),false)
+      assert.equal(refillConflict(refill,t.cars,t.clock),true)
+    }
     t.update(.05,taxi)
     assert.ok(t.cars.includes(through))
     for(const b of t.cars)if(b!==through&&Math.abs(through.y-b.y)<2.4)assert.ok(separation(through,b)>.1)
@@ -281,4 +293,20 @@ test('a rolling queue on Svetozara Markovića leaves the turn from Njegoševa op
   taxi.y+=40
   for(let i=0;i<28*20;i++)t.update(.05,taxi)
   assert.ok(follower.remaining()< -6,'resume on the next green')
+})
+
+test('the slip lane into Dečanska clears the inner northbound lane',()=>{
+  const t=scene(),taxi=observer(225,-465)
+  const join=new Course(roads,roads.byId.get(98993994)!.segments[0],.62,false,0,random(1),false,11)
+  const north=new Course(roads,roads.byId.get(23098071)!.segments[0],.69,true,2,random(1),false,10)
+  assert.equal(join.line[2].path.seg.road.id,23098071)
+  const a=driver(join,101,11,6),b=driver(north,80,10,9)
+  t.density=0
+  t.cars=[a,b]
+  const entry=join.s,opposite=north.s
+  for(let i=0;i<100;i++){
+    t.update(.05,taxi)
+    assert.ok(separation(a,b)>.1)
+  }
+  assert.ok(join.s>entry+20&&north.s>opposite+20)
 })

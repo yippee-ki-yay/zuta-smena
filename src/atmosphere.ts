@@ -14,6 +14,7 @@ export class Atmosphere {
   private nextMap={value:null as T.DataTexture|null}
   private nextYaw={value:0}
   private blend={value:0}
+  private indirectBlend={value:0}
   private haze={value:new T.Color()}
   private period={value:0}
   private cover={value:0}
@@ -93,7 +94,7 @@ export class Atmosphere {
         void main(){
           vec3 dir=normalize(ray);
           vec3 col=skyColor(dir,skyMap,yaw,period);
-          if(blend>0. && radiometry<.5){
+          if(blend>0.){
             col=mix(col,skyColor(dir,nextMap,nextYaw,mod(period+1.,3.)),blend);
           }
           gl_FragColor=vec4(col,1.);
@@ -106,7 +107,7 @@ export class Atmosphere {
     // sky and image lighting. A separate unlit dome can be convolved without
     // capturing actors, shadows, the post-process buffers or direct sun twice.
     const skyLight=mat.clone()
-    skyLight.uniforms={...mat.uniforms,wet:this.indirectCover,radiometry:{value:1}}
+    skyLight.uniforms={...mat.uniforms,wet:this.indirectCover,blend:this.indirectBlend,radiometry:{value:1}}
     skyLight.depthTest=false
     const radiant=new T.Mesh(new T.PlaneGeometry(2,2),skyLight)
     radiant.frustumCulled=false
@@ -126,10 +127,11 @@ export class Atmosphere {
     if(!src)return null
     // The visible sky, fog, direct lights and local probe change continuously.
     // Space out the much more expensive hemispherical convolution.
-    const level=Math.round(this.cover.value*8)
-    const key=[src.uuid,this.period.value,level].join('-')
+    const level=Math.round(this.cover.value*8),step=Math.round(this.blend.value*8)
+    const key=[src.uuid,this.period.value,level,step].join('-')
     if(!this.convolved||this.condition!==key){
       this.indirectCover.value=level/8
+      this.indirectBlend.value=step/8
       this.generator??=new T.PMREMGenerator(renderer)
       this.convolved?.dispose()
       this.convolved=this.generator.fromScene(this.dome,0,.1,2,{size:256})

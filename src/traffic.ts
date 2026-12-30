@@ -1,3 +1,4 @@
+import {BusTrip,busNetwork} from './traffic/buses'
 import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
 import {signalAxis} from './signals'
 import {cab} from './cars/shape'
@@ -142,18 +143,18 @@ function trackLane(travel:Travel,lane:number,vehicle:number){
 // Where the two one-way halves of a street run together, both are mapped to
 // one point on the centre line. Follow the painted lanes, which keep to their
 // own half, or cars from both sides meet nose to nose in the middle.
-function aside(roads:Roads,seg:Segment,lane:number,along:number){
+function aside(roads:Roads,{seg,rev}:Travel,lane:number,along:number){
   const r=seg.road
-  if(!r.one||r.bits&8||handMade.has(r.id))return 0
+  if(rev||!r.one||r.bits&8||handMade.has(r.id))return 0
   return lanesOf(roads).aside(r,Math.max(0,r.lanes-1-lane),along)
 }
-function kneesOf(roads:Roads,{seg}:Travel,lane:number,off:number){
-  const r=seg.road
-  if(!r.one||r.bits&8||handMade.has(r.id))return
+function kneesOf(roads:Roads,it:Travel,lane:number,off:number){
+  const {seg,rev}=it,r=seg.road
+  if(rev||!r.one||r.bits&8||handMade.has(r.id))return
   const found=lanesOf(roads).bends(r,Math.max(0,r.lanes-1-lane)).map(d=>(d-seg.along)/seg.length).filter(u=>u>.04&&u<.96).sort((a,b)=>a-b)
   if(!found.length)return
   return found.map((u):[number,number,number]=>{
-    const p=onSeg(seg,u,off+aside(roads,seg,lane,seg.along+u*seg.length))
+    const p=onSeg(seg,u,off+aside(roads,it,lane,seg.along+u*seg.length))
     return [u,p.x,p.z]
   })
 }
@@ -203,16 +204,16 @@ export class Course {
   s=0
   private correction?:{until:number;x:number;z:number;dx:number;dz:number;c:number;s:number}
   private get smoothingHalfSpan(){return this.bus?7.6:5.6}
-  constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0,private oncoming?:Oncoming){
+  constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0,private oncoming?:Oncoming,readonly trip?:BusTrip){
     const dir={seg,rev}
-    const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane)+aside(roads,seg,lane,seg.along))*(rev?-1:1)
+    const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane)+aside(roads,dir,lane,seg.along))*(rev?-1:1)
     this.line.push({x:a.x-off*seg.dz,z:a.z+off*seg.dx,y:roads.height(seg,rev?1:0),d:0,path:dir,lane,stop:0,clearance:0,bearing:angle(dir),sharpness:0})
-    this.add(dir)
+    this.add(dir,rev?1-t:t)
     this.s=seg.length*(rev?1-t:t)
     this.extend()
     this.s=this.line[1].d*(rev?1-t:t)
   }
-  private add(it:Travel){
+  private add(it:Travel,startFraction=0){
     const old=this.line[this.line.length-1]
     const node=to(it),bearing=angle(it),road=it.seg.road
     const twinLeft=old.path.seg.road.id===676055081&&road.id===1157414120&&it.rev
@@ -247,8 +248,9 @@ export class Course {
         }else this.lane=exit
       }
     }
+    if(this.trip&&!(road.bits&8)&&!(old.path.seg.road.bits&8))this.lane=0
     const offset=trackLane(it,this.lane,this.vehicle)
-    const off=offset+taper(road.id,node,this.lane)+aside(this.roads,it.seg,this.lane,it.seg.along+it.seg.length)
+    const off=offset+taper(road.id,node,this.lane)+aside(this.roads,it,this.lane,it.seg.along+it.seg.length)
     let knees=kneesOf(this.roads,it,this.lane,offset)
     const x=node.x+off*Math.cos(bearing),z=node.z+off*Math.sin(bearing)
     if(this.line.length>1){
@@ -256,20 +258,27 @@ export class Course {
       const prev=old.path
       const nx=from(it)
       const prevOff=trackLane(prev,old.lane,this.vehicle)+taper(prev.seg.road.id,nx,old.lane)
-      const held=aside(this.roads,prev.seg,old.lane,prev.seg.along+prev.seg.length)
+      const held=aside(this.roads,prev,old.lane,prev.seg.along+prev.seg.length)
       const mid=bearing-th*.5
       // Stay in the inside lane until the Terazije north exit widens to
       // three lanes. Moving to the centre at the join sweeps the rear
       // corner of a bus across a car still in the adjacent queue.
       const stayInside=prev.seg.road.id===1426682763&&road.id===721794451&&old.lane===1
       const nextOff=stayInside?prevOff:offset+taper(road.id,nx,this.lane)
-      const kept=aside(this.roads,it.seg,this.lane,it.seg.along)
+      const kept=aside(this.roads,it,this.lane,it.seg.along)
       // A half on its own holds its lane, else meet halfway.
       const halfway=(nextOff+prevOff)*.5
       const between=held&&kept?halfway+(held+kept)*.5:Math.max(halfway,held?prevOff+held:-Infinity,kept?nextOff+kept:-Infinity)
       const join=between/Math.max(.75,Math.cos(th*.5))
       old.x=nx.x+Math.cos(mid)*join
       old.z=nx.z+Math.sin(mid)*join
+      // The slip lane enters the only southbound lane of Dečanska.
+      // Averaging its zero offset with the kerb lane sends both front
+      // corners into the opposite (third northbound) lane.
+      if(prev.seg.road.id===98993994&&road.id===23098071){
+        old.x=nx.x+Math.cos(bearing)*offset
+        old.z=nx.z+Math.sin(bearing)*offset
+      }
       const twinRight=prev.seg.road.id===768501209&&road.id===676885138
       if(twinLeft||twinRight||Math.abs(th)>.38&&Math.abs(th)<2.46&&prev.seg.road.width>road.width+2&&!(prev.seg.road.bits&8)&&road.idx<5){
         // Intersect the incoming lane with the narrow cross street.
@@ -333,11 +342,12 @@ export class Course {
     if(old.path.seg.road.id===1426682761&&road.id===23078542)
       clearance=Math.max(clearance,this.smoothingHalfSpan)
     this.line.push({x,z,d:old.d+Math.max(.15,Math.hypot(old.x-x,old.z-z)),y,path:it,lane:this.lane,bearing,stop,clearance,sharpness:0,knees})
+    this.trip?.register(old,this.line.at(-1)!,startFraction)
   }
   extend(){
     let n=0
     while(!this.waiting&&!this.dead&&this.line[this.line.length-1].d-this.s<118&&n++<100){
-      const next=chooseNext(this.line[this.line.length-1].path,this.rng,this.bus,this.lane,this.vehicle,this.oncoming,this.waitTicks?this:undefined)
+      const next=this.trip?this.trip.next():chooseNext(this.line[this.line.length-1].path,this.rng,this.bus,this.lane,this.vehicle,this.oncoming,this.waitTicks?this:undefined)
       if(next&&'wait' in next){
         this.waiting=next.wait
         this.waitGap=stopGap(this.line.at(-1)!.path)
@@ -578,6 +588,7 @@ export class Course {
     if(type.bits&8)wanted=Math.min(wanted,ring)
     if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
     const half=length(car.type)*.5
+    if(this.trip)wanted=Math.min(wanted,this.trip.limit(this.s))
     if(this.waiting)wanted=Math.min(wanted,Math.sqrt(6.6*Math.max(0,this.remaining-half-this.waitGap)))
     for(let j=this.current;j<this.line.length;j++){
       const q=this.line[j],d=q.d-this.s
@@ -664,6 +675,13 @@ function cutsAcross(a:Agent,b:Agent){
   const t=(x*vx+z*vz)/(vx*vx+vz*vz)
   if(!(t>0&&t<.14+a.speed/4.85))return false
   return Math.hypot(x-t*vx,z-t*vz)<(length(a.type)+length(b.type))*.5
+}
+export function refillConflict(a:Agent,cars:Agent[],clock:number){
+  const route=a.route
+  if(!route)return false
+  const q=route.line[1]
+  return !!(q.stop&1)&&q.d-route.s<q.clearance+length(a.type)*.5+.34&&
+    lightPhase(clock,signalAxis(to(q.path),q.path.seg))==='red'&&cars.some(b=>cutsAcross(a,b))
 }
 function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   if(Math.abs(p.y-b.y)>2.65)return false
@@ -776,29 +794,28 @@ export class Traffic {
     const opening=first&&Math.hypot(s.x-792.042,s.z-204.236)<9
     const busyCentre=s.x>-2050&&s.x<1870&&s.z>-2070&&s.z<1550
     const targets=Math.min(108,Math.round((slavija?72:busyCentre?64:51)*this.density))
-    let count=this.cars.reduce((n,v)=>n+Number(!v.parked),0),buses=this.cars.filter(v=>v.type===4).length
-    const tryCar=(seg:Segment,t:number,rev:boolean,type:number,lane:number,nearby=false,paint?:string)=>{
+    let count=this.cars.reduce((n,v)=>n+Number(!v.parked),0)
+    const tryCar=(seg:Segment,t:number,rev:boolean,type:number,lane:number,nearby=false,paint?:string,trip?:BusTrip)=>{
       // Reject nearby refills before allocating and routing a vehicle.
       if(!first&&d2Seg(seg,s.x,s.z,t)<116**2)return
       if(opening&&lane===0&&seg.road.id===676603330)return
       if(courier(type)&&!courierStreet(seg,type)||shunned.has(seg.road.id))return
       if(singleFile(seg.road)&&this.oncoming(seg.road,rev))return
-      const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type,this.oncoming)
-      if(route.remaining<24)return
+      const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type,this.oncoming,trip)
+      if(route.remaining<24||trip&&(route.remaining<115||trip.gap(route.s)<18))return
       const a=initialize(++this.uid,type,rng)
       a.route=route
+      if(trip)a.busBoard=trip.board
       a.speed=type===BICYCLE?3.6+rng()*1.3:(5+rng()*4.5)*(seg.road.idx>=10?1.6:1)
       route.place(a,0)
       const d=dist(a,s)
       if(d<(nearby?3.6:first?11:132)||d>315||Math.abs(a.pitch)>.17||overlaps(a,s,8))return
       if(paint)a.color=paint
       if(this.cars.some(v=>overlaps(a,v,5)||dist(a,v)<3.3))return
-      const q=route.line[1]
-      if(!first&&q.stop&1&&q.d-route.s<q.clearance+length(type)*.5+.34&&
-        lightPhase(this.clock,signalAxis(to(q.path),seg))==='red'&&this.cars.some(b=>cutsAcross(a,b)))return
+      if(!first&&refillConflict(a,this.cars,this.clock))return
       if(this.city.trams?.occupied(a,2))return
       if(type!==4&&!courier(type))a.driver=driverFor(a.id,this.clock)
-      this.cars.push(a);count++;if(type===4)buses++
+      this.cars.push(a);count++
     }
     if(first&&this.density>0){
       // Keep the kerb lane clear for Mila. A small queue in the two
@@ -837,7 +854,7 @@ export class Traffic {
         }
       }
       // Start a few vehicles on the visible approaches; the same lane planner drives all traffic.
-      for(const [id,f,t,l] of [[676671123,.51,1,1],[472134926,.66,0,1],[1468065367,.26,4,0],[676671123,.89,2,3]]){
+      for(const [id,f,t,l] of [[676671123,.51,1,1],[472134926,.66,0,1],[676671123,.89,2,3]]){
         const r=this.roads.byId.get(id)
         if(!r||dist(s,r.points[0])>110)continue
         const seg=r.segments.reduce((a,b)=>a.length>b.length?a:b)
@@ -921,6 +938,23 @@ export class Traffic {
         }
       }
     }
+    // Reserve a few slots for distinct scheduled services, only on streets
+    // they serve. Both the traffic budget and the normal spawn checks apply.
+    const quota=Math.ceil(this.density*2.4)
+    const active=new Set(this.cars.flatMap(a=>a.busBoard===undefined?[]:[a.busBoard]))
+    if(count<targets&&active.size<quota){
+      const network=busNetwork(this.roads)
+      const start=first?0:this.uid%Math.max(1,segments.length)
+      for(let i=0;i<segments.length&&count<targets&&active.size<quota;i++){
+        const seg=segments[(start+i)%segments.length],options=network.get(seg)
+        if(!options||d2Seg(seg,s.x,s.z)<(first?34:115)**2)continue
+        const pick=options[(this.uid+i)%options.length]
+        if(active.has(pick.board))continue
+        const previous=count
+        tryCar(seg,.5,pick.steps[pick.index].rev,4,0,false,undefined,new BusTrip(pick))
+        if(count>previous)active.add(pick.board)
+      }
+    }
     for(let pass=0;pass<3&&count<targets;pass++){
       for(const seg of segments){
         const r=seg.road
@@ -929,10 +963,9 @@ export class Traffic {
         if(r.bits&8||rng()>clamp(seg.length/38,.11,.96))continue
         const rev=!r.one&&rng()<.5
         const n=rev?r.lanes-r.forward:r.forward
-        const bus=buses<Math.max(1,this.density*2.7)&&r.idx>=6&&r.lanes>=2&&seg.length>31&&rng()<.18
-        const type=bus?4:randomCar(rng)
+        const type=randomCar(rng)
         if(seg.length<length(type)*1.12)continue
-        tryCar(seg,.16+.68*rng(),rev,type,bus?0:Math.floor(rng()*n))
+        tryCar(seg,.16+.68*rng(),rev,type,Math.floor(rng()*n))
       }
     }
     if(!this.density)return
@@ -999,6 +1032,7 @@ export class Traffic {
     for(const a of this.cars){
       if(!a.route)continue
       a.route.retryTurn()
+      a.route.trip?.update(this.clock,a.route.s,a.speed)
       if(a.driver?.bold)this.drivers.impatient(a,s,this.cars,this.city,people,this.clock)
       let v=following(a,s,a.route.speed(this.clock,a))
       for(const b of this.cars)if(a!==b&&v>0){
@@ -1062,7 +1096,7 @@ export class Traffic {
           a.spin=spin;a.speed=a.target=0;a.braking=true
           a.route.place(a,0)
         }
-        a.stuck=a.speed<.5?a.stuck+dt:0
+        a.stuck=a.speed<.5&&!a.route.trip?.stopping?a.stuck+dt:0
       }else if(a.crashed){
         others??=[...this.cars,...this.city.trams?.sections??[]]
         slide(a,dt,this.roads,this.city,others,s,people)

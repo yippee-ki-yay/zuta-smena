@@ -78,28 +78,28 @@ try{
   assert.equal(remote.size,0)
   if(!flags.includes('--live-only')){
     await playing('turbo')
-    assert.equal(await read('rx-title'),'Dok grad spava')
+    assert.equal(await read('rx-title'),'Prati onaj auto')
     await click('rx-narodna')
-    await playing('kolo')
-    assert.equal(await read('rx-title'),'Gagarinovo kolo')
+    await playing('folk')
+    assert.equal(await read('rx-title'),'Majstor Žika')
     await press('BracketLeft')
     await playing('folk')
     assert.equal(await read('rx-title'),'Harmonikaš ćuti')
     await press('BracketRight')
-    await playing('kolo')
+    await playing('folk')
     await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.14})
     // The hosts talk between songs, then the next one starts by itself.
-    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Raka i Goca')
+    await page.waitForFunction(()=>document.querySelector('#rx-status').textContent==='On air')
     await playing('hosts')
-    assert.equal(await read('rx-status'),'On air')
+    assert.match(await read('rx-title'),/^(Kafanski telefon|Mali oglasi|Narodni lek)$/)
     await shot('radio-hosts')
     await page.locator('#rx-stream').evaluate(m=>{m.currentTime=m.duration-.3})
-    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Do zore na Savi')
-    await playing('ballad')
+    await page.waitForFunction(()=>document.querySelector('#rx-title').textContent==='Inspektorov bećarac')
+    await playing('bećarac')
     await shot('radio-narodna')
     // Every song on the two newer stations has to load and wrap back to the first.
-    for(const [band,songs] of [['turbo',['Dok grad spava','Nedostupan','Kraljica splava','Lažno ime','Razglednica s mora','Tetovaža','Sve na crveno']],
-      ['rap',['Između blokova','Poternica','Čist posao','Treća smena','Dva brata','Baka sa prozora','Po propisima']]]){
+    for(const [band,songs] of [['turbo',['Prati onaj auto','Svrha uplate','Odbijena','Nisi na spisku','Dok grad spava','Nedostupan','Kraljica splava','Lažno ime','Razglednica s mora','Tetovaža','Sve na crveno']],
+      ['rap',['Žuti jugo','Kućni savet','Dostava','Ništa nisam video','Između blokova','Poternica','Čist posao','Treća smena','Dva brata','Baka sa prozora','Po propisima']]]){
       await click('rx-'+band)
       for(const song of [...songs,songs[0]]){
         assert.equal(await read('rx-title'),song)
@@ -110,7 +110,7 @@ try{
     }
     await click('rx-narodna')
     await playing('band memory')
-    assert.equal(await read('rx-title'),'Do zore na Savi')
+    assert.equal(await read('rx-title'),'Inspektorov bećarac')
     await click('rx-tape')
     await playing('tape1')
     await shot('radio-tape')

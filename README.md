@@ -178,7 +178,7 @@ The radio is on when a shift starts, tuned to **Turbo**. Press **V** to open it.
 | [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
 | [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
 
-The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries seven sung folk songs, and Turbo and Rap have seven songs each. Those twenty-one have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you start driving.
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries eleven sung folk songs, and Turbo and Rap have eleven songs each. The newest four open each station. Those thirty-three have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. After one song they run a longer segment, after the next a quick exchange. Listeners phone in to *Kafanski telefon* on Narodna, *Ljubavna hitna* on Turbo and *Otvorena linija* on Rap, and there are classified ads, a horoscope and the neighbourhood news. The display names the segment. **]** skips to the next song. The Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py) and [shows.py](scripts/radio/shows.py). All the music and speech is served with the game. The first song loads when you start driving.
 
 ## Night traffic
 
@@ -285,7 +285,7 @@ A dotted white line in the gray part marks 4.56 km² around Medaković I, II and
 
 ## Graphics
 
-The shift starts at night. Every 90 seconds of active play the light changes, cycling through afternoon, golden hour and night. Choose a time in **Settings** or press **T** to start a fresh 90 seconds at that time.
+In **Settings → Time of day**, select **Afternoon**, **Golden hour** or **Night** to keep that light across shifts and reloads on this device. Choose **Auto** to resume cycling from the current light. Auto starts new shifts at night and changes every five minutes of active play, with a gradual fade over the last 45 seconds. Press **T** to skip ahead in Auto or change the saved time in a fixed mode.
 
 Press **Esc** to change **Graphics**, **Motion blur** or the time of day. Motion blur follows the system’s reduced-motion preference until you set it yourself. Use **X** for a clean PNG with eight subpixel samples and the shutter effect off on HDR-capable hardware.
 
@@ -307,6 +307,8 @@ The renderer filters HDR skies for ambient light and glossy reflections. Night u
 WebGL 2 without a renderable floating-point framebuffer uses the direct rendering path with mapped surfaces, directional and local lighting, and simplified reflections. Temporal filtering, screen-space occlusion, bloom and velocity blur require the HDR path. The game uses one shared rear camera for the three mirror panes.
 
 ## Patch build
+
+Version 0.26.0 features three bus designs across 13 mapped Belgrade lines, with directional signs and stops. Settings now remember a fixed time of day, and Auto has longer transitions. Narodna, Turbo and Rap gain 12 songs, 12 song introductions, 18 longer segments and 15 short exchanges between the hosts.
 
 Version 0.25.2 brings 32 new passenger reactions to smooth driving, hard stops and sharp turns. Repeated hard braking and sharp cornering now cost stars even on a crash-free ride. A single brief stop can still earn five stars.
 
@@ -391,7 +393,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.25.2 npm run build:patch
+PCH_VERSION=0.26.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
@@ -499,7 +501,7 @@ The city adds 6,563 shallow, recessed shop bays with displays and lighting by bu
 
 The map uses a December 2026 [OpenStreetMap](https://www.openstreetmap.org/copyright) extract and Copernicus terrain and height data. The 61.83 km² playable area has 31,520 mapped building footprints, 360 individually modelled sites, 43,932 searchable places and addresses, and 112 taxi stops. The 360 sites replace 1,045 building and building-part outlines and include monuments, landscaping and public spaces. The old map around it covers 461 km² and adds another 141,194 building footprints. Landmark models, real mapped business names, numbered entrances, procedural blocks and painted textures share the same street graph. Individual façades, interiors, missing heights, traffic timing and some signs are approximations. Local traffic and people can occasionally queue, clip or take unusual turns. The simulation is unsuitable for real navigation.
 
-The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Then run `node scripts/old-map.mjs .cache/focus/wide` to put the old map back around the city, `node --import tsx scripts/kerbs.mjs` once to ease the kerbs where streets change width, `node --import tsx scripts/setbacks.mjs` to cut back houses that stand in the path of a car, and `.venv/bin/python scripts/median-beds.py`. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
+The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Then run `node scripts/old-map.mjs .cache/focus/wide` to put the old map back around the city, `node --import tsx scripts/kerbs.mjs` once to ease the kerbs where streets change width, `.venv/bin/python scripts/savamala.py` to restore the streets closed in the source extract near Brankov most, `node --import tsx scripts/setbacks.mjs` to cut back houses that stand in the path of a car, and `.venv/bin/python scripts/median-beds.py`. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
 
 - [Data, projection, sources and licences](public/map/README.txt)
 - [Landmarks and visual references](scripts/landmarks/README.md)

@@ -83,6 +83,7 @@
 .choices{display:flex;flex:1;gap:2px;min-width:0;padding:3px;border-radius:5px;background:#0a0b0c;box-shadow:var(--socket)}
 .choices button{position:relative;flex:1 1 0;min-width:0;height:38px;padding:5px 6px 0;border-radius:3px;font:700 17px/1 var(--display);white-space:nowrap;color:#c8c1ae;background:var(--plastic);box-shadow:var(--edge)}
 .choices button:hover{color:#fff;background:var(--lit-plastic)}
+#timeChoices button{flex:1 0 auto;padding-inline:3px}
 .choices button:before,.toggle:before{content:"";position:absolute;top:5px;left:50%;width:20px;height:3px;margin-left:-10px;border-radius:2px;background:#0a0b0c;box-shadow:0 1px 0 #ffffff2b}
 .choices button[aria-pressed=true]{color:#ffd9a0;background:var(--pressed);box-shadow:inset 0 2px 3px #000,inset 0 -1px 0 #ffffff2e}
 .choices button[aria-pressed=true]:before,.toggle:has(:checked):before{background:var(--lit);box-shadow:0 0 7px 1px #ff7a1acc}

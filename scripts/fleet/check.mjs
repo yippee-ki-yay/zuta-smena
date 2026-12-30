@@ -29,6 +29,7 @@ const specs = JSON.parse(source('dimensions.json'))
 const stream=gunzipSync(source('../../public/fleet/vehicles.bin.gz'))
 let at=0
 for(const [id,spec] of specs.entries()){
+  const bus=[4,17,18].includes(id)
   let previous=Infinity
   for(let lod=0;lod<3;lod++){
     const n=stream.readUInt32LE(at), indices=stream.readUInt32LE(at+4)
@@ -40,7 +41,7 @@ for(const [id,spec] of specs.entries()){
     for(let j=0;j<n;j++){
       bounds.expandByPoint(point.set(
         stream.readInt16LE(at)/2000,stream.readInt16LE(at+2)/2000,stream.readInt16LE(at+4)/2000))
-      if(id===4){
+      if(bus){
         if(point.y<1.25)bumpers.expandByPoint(point)
         if(point.y>1.8 && point.y<2.8 && Math.abs(point.x)>spec.width*.5){
           const side=Number(point.x>0)
@@ -56,9 +57,9 @@ for(const [id,spec] of specs.entries()){
     assert.ok(span.x>spec.width-.09 && span.x<spec.width+.84)
     // The bus has hanging mirrors ahead of its windshield and protruding
     // wiper arms. Check its bumper envelope and mirror tips independently.
-    const length=id===4?bumpers.max.z-bumpers.min.z:span.z
+    const length=bus?bumpers.max.z-bumpers.min.z:span.z
     assert.ok(Math.abs(length-spec.length)<.14, 'length '+id+' lod '+lod+' got '+length)
-    if(id===4){
+    if(bus){
       const half=spec.length*.5
       assert.ok(Math.abs(bumpers.min.z+half)<.08 && Math.abs(bumpers.max.z-half)<.08)
       assert.ok(bounds.max.z-half<.08)

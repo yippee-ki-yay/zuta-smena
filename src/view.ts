@@ -21,7 +21,8 @@ export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
 const lightDirections=[new T.Vector3(-.75,.769,.64),new T.Vector3(-.89,.149,.51),new T.Vector3(.56,.41,-.46)]
 const skyYaw=lightDirections.map((v,k)=>(k===1?.675:.626)-Math.atan2(v.z,v.x))
-const stageSeconds=90,fadeSeconds=6
+// The fade occupies the end of each period, including the return to day.
+const stageSeconds=300,fadeSeconds=45
 const colors=(...values:number[])=>values.map(hex=>new T.Color(hex))
 const sunlight=colors(0xffedcf,0xffc38e,0x9bbcff)
 const skylight=colors(0xe8f4ff,0xdeefff,0x8ca4ca)
@@ -91,6 +92,7 @@ export class View {
     this.pipeline.reset()
   }
   time=2
+  private cycleTime=true
   private stageAge=0
   private daylightBlend=0
   private stormColor=new T.Color()
@@ -190,13 +192,15 @@ export class View {
     if(index===(this.time===1?1:0))this.refreshTime()
     return hdr
   }
-  setTime(k:number){
+  setTime(k:number,cycle=this.cycleTime){
+    this.cycleTime=cycle
     this.stageAge=0
     this.daylightBlend=0
     this.time=k
     this.refreshTime()
   }
   advanceTime(dt:number){
+    if(!this.cycleTime)return
     this.stageAge+=dt
     if(this.stageAge>=stageSeconds){
       const elapsed=this.stageAge

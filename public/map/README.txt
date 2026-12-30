@@ -28,6 +28,9 @@ holds its search records and terrain-old.webp its distant ground. In the part
 around Medaković the bridges have been levelled again and side streets
 narrowed to fit between the mapped houses.
 
+The bus routes and platform positions in the game bundle are derived from
+the same OpenStreetMap extract and are included under the same ODbL 1.0.
+
 World x increases east and z increases south. To convert a position in metres
 back to degrees, use longitude = 20.46 + x / 79100 and latitude = 44.81 - z /
 111130. Most vectors use decimetres, relative to tile origins for the b and s

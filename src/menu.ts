@@ -9,6 +9,7 @@ import {discordLink} from './links'
 
 export interface Preferences {
   transmission:Transmission
+  time:0|1|2|'auto'
   quality:number
   /** The driver chose the graphics, or was asked and kept them. The game does not ask again. */
   graphicsPicked:boolean
@@ -40,7 +41,7 @@ const touchHelp='Hold the arrows on the left to steer and the pedals on the righ
 const keys=(rows:string[][])=>`<div class="key-list">${rows.map(([title,...items])=>`<div><span>${title}</span>${items.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>`
 const choices=(id:string,list:readonly string[])=>`<div class="choices" id="${id}">${list.map((v,i)=>`<button type="button" data-index="${i}">${v}</button>`).join('')}</div>`
 const check=(id:string,art:Icon,name:string)=>`<label class="toggle"><input id="${id}" type="checkbox"/>${icon(art,22)}<span>${name}</span></label>`
-export const defaults:Preferences={transmission:'auto',quality:handheld?0:1,graphicsPicked:false,lowAsked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false,newYear:false}
+export const defaults:Preferences={transmission:'auto',time:'auto',quality:handheld?0:1,graphicsPicked:false,lowAsked:false,motionBlur:typeof matchMedia!=='function'||!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,voices:true,muted:false,newYear:false}
 export function settings():Preferences{
   try{
     const v=JSON.parse(localStorage.getItem('bg45.settings')??'{}')
@@ -49,6 +50,7 @@ export function settings():Preferences{
     // Saves from before automatic became the default hold 'manual' whether or
     // not anyone picked it. Those start in automatic once.
     if(modes.includes(v.transmission)&&(v.gearbox||v.transmission!=='manual'))clean.transmission=v.transmission
+    if(v.time===0||v.time===1||v.time===2)clean.time=v.time
     if([-1,0,1,2].includes(v.quality))clean.quality=v.quality
     // Older saves do not say who chose, but anything other than the default was picked by hand.
     clean.graphicsPicked=v.graphicsPicked===true||clean.quality!==defaults.quality
@@ -62,7 +64,7 @@ export class Menu {
   private tab=0
   constructor(
     private prefs:Preferences,private view:View,command:(key:Action)=>void,
-    edit:(key:keyof Preferences|'camera'|'time',value:number|string|boolean)=>void
+    edit:(key:keyof Preferences|'camera',value:number|string|boolean)=>void
   ){
     this.root.className='veil'
     this.root.id='menu';this.root.hidden=true
@@ -77,7 +79,7 @@ export class Menu {
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
         <div id="gearHelp"></div>
         <div class="setting"><span>Camera</span>${choices('viewChoices',cameras)}</div>
-        <div class="setting"><span>Time of day</span>${choices('timeChoices',times)}</div>
+        <div class="setting"><span>Time of day</span>${choices('timeChoices',[...times,'Auto'])}</div>
         <div class="setting"><span>Graphics</span>${choices('qualityChoices',profiles)}</div>
         <div class="toggles">${check('muteAudio','sound','Sound')}${check('voices','voice','Voices')}${check('motionBlur','blur','Motion blur')}${check('toggleTips','keys','Key hints')}</div>
       </div>
@@ -90,7 +92,7 @@ export class Menu {
           <p>With Manual + clutch, hold Shift to start, shift or stop. Ease off Shift as you accelerate. Press Shift + I after a stall.</p>
           <p>Tap N for a burst or hold it under acceleration. Lift off to save the rest. A full bottle lasts six seconds. Refill it on the Engine shelf at Žika’s and pay for the amount you used.</p>
           <p>With a passenger aboard, use nitro or get a driver to move over. Pass cleanly within six seconds to earn a 40 RSD tip. Up to three passes count per ride.</p>
-          <p>The light changes every 90 seconds. Press T to skip to the next time of day.</p>
+          <p>Choose a time in Settings to keep it across shifts. Auto changes the light every five minutes. Press T to skip to the next time of day.</p>
           <p>The wipers start automatically in a shower. Allow more room to brake until the road dries.</p>
           <p>Click the Santa hat at the top of the screen for snow, city lights and holiday radio. Click it again to go back. The snow takes about three seconds to settle or melt. Ploughed lanes grip better than the edges, and tunnels stay dry. Riders allow a little more time.</p>
         </details>
@@ -130,7 +132,8 @@ export class Menu {
     this.root.addEventListener('click',ev=>{if(ev.target===this.root)command('pause')})
     this.root.querySelectorAll('.tabs button').forEach((el,i)=>el.addEventListener('click',()=>this.chooseTab(i)))
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit('transmission',modes[i]);this.sync()}))
-    for(const [id,f] of [['timeChoices','time'],['viewChoices','camera'],['qualityChoices','quality']] as const){
+    $('timeChoices').querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit('time',i===times.length?'auto':i);this.sync()}))
+    for(const [id,f] of [['viewChoices','camera'],['qualityChoices','quality']] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.addEventListener('click',()=>{edit(f,f==='quality'?i-1:i);this.sync()}))
     }
     for(const [id,k] of [['motionBlur','motionBlur'],['muteAudio','muted'],['voices','voices'],['toggleTips','hints']] as const){
@@ -159,7 +162,8 @@ export class Menu {
     const mode=modes.indexOf(this.prefs.transmission)
     $('gearChoices').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===mode)))
     $('gearHelp').textContent=['To reverse, keep holding the brake for a second after you stop, or press it again.','Clutch assist is on. '+(handheld?'− shifts down and + shifts up.':'Q shifts down and E shifts up.'),'Hold '+(handheld?'Clutch':'Shift')+' to change gear. Ease off as you accelerate.'][mode]
-    for(const [id,n] of [['timeChoices',this.view.time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality+1]] as const){
+    const time=this.prefs.time==='auto'?times.length:this.prefs.time
+    for(const [id,n] of [['timeChoices',time],['viewChoices',this.view.mode],['qualityChoices',this.prefs.quality+1]] as const){
       $(id).querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(n===i)))
     }
     $<HTMLInputElement>('motionBlur').checked=this.prefs.motionBlur&&this.view.pipeline.hdr
