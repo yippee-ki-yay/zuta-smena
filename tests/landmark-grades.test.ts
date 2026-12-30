@@ -16,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'poz-sumarski','poz-pijaca','poz-park','poz-dom','poz-pionir','poz-jugo','poz-lokali','poz-kijevska','poz-jug',
   'ada-ulaz','ada-jezero','ada-plaza','ada-makis','ada-kultura','ada-opstina',
   'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
@@ -30,6 +31,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'poz-sumarski','poz-pijaca','poz-park','poz-dom','poz-pionir','poz-jugo','poz-lokali','poz-kijevska','poz-jug',
   'ada-plaza','ada-makis','ada-kultura','ada-opstina',
   'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
   'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
@@ -135,9 +137,10 @@ test('Zemun trees, planters and market counters stay outside the surrounding bui
   }
 })
 
-test('both post office courtyards and the ministries have driveable openings under the roof',()=>{
+test('the post office, ministries and Požeška keep their covered drives open',()=>{
   for(const [id,tile,ways] of [
     [-8889429,'1_-1',[1590680291,1590680296]],
+    [404314490,'-7_6',[1331094589]],
     [393218399,'0_1',[1504094299]],
   ] as const){
     const [i,j]=tile.split('_').map(Number)

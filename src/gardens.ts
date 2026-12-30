@@ -17,6 +17,8 @@ export function stationPlaza(x:number,z:number){
   return v> -8&&v<75&&(u-5.7)**2+(v-7)**2<74**2
 }
 export function clearGarden(x:number,z:number){
+  // Leave the Pionir steps and the paved apron facing the tram tracks open.
+  if(x> -3544&&x< -3519&&z>3516&&z<3536&&Math.abs(.54*(x+3529)-.84*(z-3527))<10)return true
   if(adaClear(x,z)||banjicaClear(x,z)||rakovicaClear(x,z))return true
   if((x-429.67)**2+(z-15.11)**2<9||(x-455.8)**2+(z+11.1)**2<9)return true
   if(sivBasin(x,z)||stationPlaza(x,z)||(x-533.6)**2+(z-13.1)**2<10.5**2||plazaBeds(x,z)||flowerGarden(x,z)||(Math.abs(.928*(x-262.57)-.372*(z-35.7))<23&&Math.abs(.372*(x-262.57)+.928*(z-35.7))<4.3)||(x-384.5)**2+(z+40.6)**2<6**2)return true

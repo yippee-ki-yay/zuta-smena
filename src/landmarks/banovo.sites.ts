@@ -2,6 +2,15 @@ import {adaClear} from './ada-clear'
 import {site} from './runtime'
 
 export const banovoSites:ReturnType<typeof site>[]=[
+  site('poz-sumarski','Požeška · Sveti Ćirilo i Metod',-3100,3034,252,[727119007,1214032063,404312589,404312590,404312591,404312592]),
+  site('poz-pijaca','Požeška · Pijaca i Škola Josif Pančić',-3339,3188,245,[1108402440,1272685319,1108402441,1272461765,1272461764,1272461763,1272461762,404314490,404278887,404278888]),
+  site('poz-park','Požeška · Park Banovo brdo',-3472,3340,230,[404523588,404524766,404524767,989682653,404524768]),
+  site('poz-dom','Dom zdravlja Dr Simo Milošević · Požeška',-3545,3463,264,[404525521,1292416143,404525523,404202011,38966851]),
+  site('poz-pionir','Pionir · Požeška 65b',-3509,3497,226,[404201492,404569370]),
+  site('poz-jugo','Jugoplastika · Požeška 67–73',-3597,3639,250,[38966797,330354380,404201489,404201490,330354780,38966799]),
+  site('poz-lokali','Požeška 98–118a',-3646,3658,255,[404528449,404528450,404528454,404528455,330355268,330355271]),
+  site('poz-kijevska','Požeška · Kijevska',-3643,3834,246,[330354832,330354831,330355058,330355057,330355059,330355060,330355274,330355272]),
+  site('poz-jug','Požeška · Trebevićka',-3630,4150,232,[208733691,404569368]),
   site('ada-ulaz','Ada Ciganlija',-3465,2406,338,[]),
   site('ada-jezero','Savsko jezero',-3710,2430,490,[]),
   site('ada-plaza','Plaža Ada',-4375,2420,322,[465975614,465975615,466079328]),

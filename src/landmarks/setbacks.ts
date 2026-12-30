@@ -100,6 +100,9 @@ export function setbackRings(id:number,rings:XZ[][]){
 // a bend. Recess only the affected wall, keeping the neighbouring wings
 // and the rest of the plot in place. Indices refer to the outer ring.
 const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>([
+  // Parking off Požeška 31a and the service drive west of Kijevska.
+  [1316807679,[[4,5,-.26,-1.26]]],
+  [1235919166,[[4,5,1.31,.37]]],
   // Radnička 15, the south return on the delivery lane.
   [1193331094,[[8,0,.29,-.48]]],
   // Garage returns between the two Paunova driveways.

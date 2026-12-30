@@ -1,3 +1,4 @@
+import pozeska from './pozeska.json'
 import garage from './cukarica-garage.json'
 import {rudoBase} from './rudo'
 import {courtyardDrives} from './drives'
@@ -13,6 +14,19 @@ import pmf from './pmf-ground.json'
 // Recess the west edge under the overhang and keep closed jambs either
 // side of the covered cross lane, including the inside faces of the cut.
 export function streetLevel(id:number, rings:XZ[][]) {
+  // Požeška. Way 1331094589 runs through the ground floor under the
+  // apartments. Keep each wing closed, including both inner tunnel walls.
+  const point=([x,z]:number[])=>({x,z})
+  if(id===404314490){
+    const [a,b,c,d]=pozeska.passage.map(point),[p,q,r,s,t,u]=rings[0]
+    return [[p,q,a,b],[c,d,r,s,t,u]]
+  }
+  if(id===404523588||id===404569368){
+    const front=rings[0].slice()
+    if(id===404523588)front.splice(9,2,...pozeska.park.map(point))
+    else front.splice(2,2,...pozeska.south.map(point))
+    return [front,...rings.slice(1)]
+  }
   // The Šumadijski trg driveway runs under the first parking bay.
   if(id===404277667){
     return [[...garage.map(([x,z])=>({x,z})),...rings[0].slice(2)],...rings.slice(1)]
