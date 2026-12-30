@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {raw,roads} from './roads'
 import {Buckets,d2Seg,decode,inside,rings,TILE,type RawBuilding,type Segment} from '../src/geo'
+import {innerRoads} from '../src/area'
 import {landmarks} from '../src/landmarks'
 import {canopyOutlines} from '../src/novi/stairwells'
 
@@ -13,7 +14,10 @@ const tiles=readdirSync('public/map/b').filter(f=>f.endsWith('.bg')).map(f=>f.sl
 test('no house stands in the path of a car',()=>{
   let near=0
   const paths=new Buckets<[Segment,number]>(8)
-  for(const r of roads.roads)if(!r.tunnel&&r.idx>=1)for(const s of r.segments)if(!s.elevated&&inside(s.a.x,s.a.z)&&inside(s.b.x,s.b.z)){
+  for(const r of roads.roads)if(!r.tunnel&&r.idx>=1)for(const s of r.segments){
+    if(s.elevated)continue
+    const inner=r.idx>=2&&(innerRoads(s.a.x,s.a.z)||innerRoads(s.b.x,s.b.z))
+    if(!inner&&!(inside(s.a.x,s.a.z)&&inside(s.b.x,s.b.z)))continue
     const outer=r.lanes>1?r.width/2-r.width/r.lanes/2:r.one?0:Math.max(0,r.width/2-1.24)
     const reach=Math.min(r.width/2,outer+(r.lanes===1&&r.one?1.35:1.2))-.45
     // Long diagonal pieces fill far fewer cells in short steps.

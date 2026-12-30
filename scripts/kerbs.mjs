@@ -11,6 +11,7 @@ import {spawnSync} from 'node:child_process'
 import {loadRoads} from './roads.mjs'
 import {lanesOf} from '../src/lanes.ts'
 import {kerbAt} from '../src/kerbs.ts'
+import {innerRoads} from '../src/area.ts'
 import {inRing} from '../src/geo.ts'
 const roads=loadRoads(),lanes=lanesOf(roads),sites=[]
 // A zone expansion reuses finished tiles. Only cut tapers at newly zoned nodes.
@@ -21,7 +22,7 @@ for(const r of roads.roads)r.kerbs?.forEach((list,side)=>{
   const sign=side?1:-1,half=r.width/2
   for(const e of list){
     const node=e.atStart?r.points[0]:r.points.at(-1)
-    if(previous&&inRing(node.x,node.z,previous))continue
+    if(previous&&(innerRoads(node.x,node.z)||inRing(node.x,node.z,previous)))continue
     const wide=Math.max(half,half+2*e.by),partner=lanes.join(r,e.atStart)?.road.id
     // The round end of the wide piece bulges past the join as well.
     const reach=e.plain?e.length:Math.max(e.length,e.by>0?Math.sqrt(wide**2-half**2)+.7:0),to=Math.min(r.length,reach)

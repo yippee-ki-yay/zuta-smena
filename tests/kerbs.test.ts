@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {raw,roads} from './roads'
-import {CURB,d2Line,d2Seg,decode,inRing,inside,random,rings,TILE,type RawSurface} from '../src/geo'
+import {CURB,d2Line,d2Seg,decode,inRing,random,rings,TILE,type RawSurface} from '../src/geo'
 import {kerbAt,widened} from '../src/kerbs'
 import {lanesOf} from '../src/lanes'
 import {Course} from '../src/traffic'
@@ -22,11 +22,24 @@ function shared(id:number,x:number,z:number){
 }
 const eased=roads.roads.filter(r=>r.kerbs)
 
+test('the approaches beyond the service boundary widen on the road and in the surface tiles',()=>{
+  // Višnjička, Pančevački put, Zrenjaninski put. Sample from the narrow side.
+  for(const [id,start] of [[195576448,false],[240849419,true],[56691941,false]] as const){
+    const r=roads.byId.get(id)!,d=start?.5:r.length-.5
+    for(const side of [0,1] as const){
+      assert.ok(kerbAt(r,side,d)>.5,r.name)
+      const p=lanes.at(r,d,(side?1:-1)*(r.width/2+.35))
+      assert.ok(asphalt(p.x,p.z),r.name)
+      const y=roads.land.at(p.x,p.z)
+      assert.ok(roads.ground(p.x,p.z,y).y<=y+.02,r.name)
+    }
+  }
+})
 test('kerbs run on without a step where a street changes width',()=>{
   let joins=0
   for(const r of eased)for(const atStart of [true,false]){
-    const j=lanes.join(r,atStart),n=atStart?r.points[0]:r.points[r.points.length-1]
-    if(!j?.road.kerbs||!inside(n.x,n.z)||lanes.part(r,atStart)||lanes.part(j.road,j.flip===atStart)||j.road===r)continue
+    const j=lanes.join(r,atStart)
+    if(!j?.road.kerbs||lanes.part(r,atStart)||lanes.part(j.road,j.flip===atStart)||j.road===r)continue
     const q=j.road,here=atStart?0:r.length,there=j.flip===atStart?0:q.length
     if(!r.kerbs!.flat().some(e=>e.atStart===atStart)||!q.kerbs!.flat().some(e=>e.atStart===(j.flip===atStart)))continue
     joins++

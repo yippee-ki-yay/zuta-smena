@@ -33,6 +33,9 @@ export function clearance(x:number,z:number,nearest?:{x:number,z:number}){
 }
 /** Inside the taxi zone, where the fares are. */
 export const inside=(x:number,z:number,pad=0)=>clearance(x,z)>=pad
+/** Streets surveyed for kerbs and building clearance around central Belgrade.
+ * Includes the near bank approaches beyond the fare boundary. */
+export const innerRoads=(x:number,z:number)=>x*x+z*z<=6500**2
 /** On the map at all, the old one included. */
 export const onMap=(x:number,z:number,pad=0)=>x>=grid.west+pad&&x<grid.east-pad&&z>=grid.north+pad&&z<grid.south-pad
 /** How far the taxi keeps from the very edge of the old map. */

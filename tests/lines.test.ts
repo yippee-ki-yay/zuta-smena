@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {roads} from './roads'
 import {Builder,type P} from '../src/mesh'
 import {inside,type Segment} from '../src/geo'
+import {innerRoads} from '../src/area'
 import {lanesOf} from '../src/lanes'
 import {paintLanes} from '../src/pavement'
 
 interface Piece {x:number;z:number;y:number;l:number;dx:number;dz:number;s:Segment}
 const lanes=lanesOf(roads),pieces:Piece[]=[],cells=new Map<string,Piece[]>()
+const surveyed=(x:number,z:number)=>innerRoads(x,z)||inside(x,z)
 const cell=(x:number,z:number)=>Math.floor(x/4)+','+Math.floor(z/4)
 // The lines of every way, one segment at a time, so that each piece of paint
 // is known by the way it belongs to.
@@ -21,7 +23,7 @@ const cell=(x:number,z:number)=>Math.floor(x/4)+','+Math.floor(z/4)
     pieces.push({x:(x0+x1)/2,z:(z0+z1)/2,y:(a[1]+c[1])/2,l,dx:(x1-x0)/l,dz:(z1-z0)/l,s:from})
   }) as Builder['quad']
   b.tri=()=>{}
-  for(const r of roads.roads)if(r.idx>=2&&r.segments.length&&inside(r.points[0].x,r.points[0].z))for(const s of r.segments){
+  for(const r of roads.roads)if(r.idx>=2&&r.segments.length&&surveyed(r.points[0].x,r.points[0].z))for(const s of r.segments){
     from=s
     grid.within=(()=>{grid.within=within;return new Set([s])}) as typeof within
     paintLanes(b,roads,0,0,1)
@@ -70,7 +72,7 @@ test('the lines along the edges of a bridge do not stop where it ends',()=>{
   let ends=0
   for(const r of roads.roads)for(let i=0;i<r.segments.length;i++){
     const s=r.segments[i],c=lanes.of(r)
-    if(!s.elevated||r.idx<6||r.tunnel||!inside(s.a.x,s.a.z))continue
+    if(!s.elevated||r.idx<6||r.tunnel||!surveyed(s.a.x,s.a.z))continue
     for(const end of [true,false]){
       const d=end?s.along+s.length:s.along
       if(end?i<r.segments.length-1:i>0){

@@ -1,4 +1,5 @@
 import {closestT,inside,type Road,type RoadNode,type Roads,type Segment} from './geo'
+import {innerRoads} from './area'
 import {lanesOf} from './lanes'
 
 // Where a street gains a lane, the wide piece used to begin with a step in
@@ -65,7 +66,11 @@ const kept=new Set([
   677104554,677127043,677150682,677150685,677164949,677172622,677173161,677754235,
   677764788,677768922,678009213,678154031,678206948,679901104,681195923,681199801,
   681463895,681656999,681697315,682505258,725380173,725395844,725395845,818612877,
-  983675800,983675801,984726523,1238920833,1336527512,1396283064,1507407130])
+  983675800,983675801,984726523,1238920833,1336527512,1396283064,1507407130,
+  // North-bank dividers and slip roads where a taper would leave a raised
+  // edge in shared asphalt or cross a turning car's wheel path.
+  204868097,354900648,725287330,725287333,725287335,725287339,725287341,
+  855394286,855394288,1231641144,1280863836,1549758310])
 const flat=(r:Road,atStart:boolean)=>{
   const s=r.segments[atStart?0:r.segments.length-1]
   return !!s&&!s.elevated&&!r.tunnel&&!r.bridge
@@ -79,7 +84,7 @@ export function tapers(roads:Roads){
     if(r.idx<2||r.idx>=10||!r.segments.length||tight.has(r.id)||kept.has(r.id))continue
     for(const atStart of [true,false]){
       const n=atStart?r.segments[0].a:r.segments[r.segments.length-1].b
-      if(!inside(n.x,n.z)||own(n)||!flat(r,atStart))continue
+      if(!(innerRoads(n.x,n.z)||inside(n.x,n.z))||own(n)||!flat(r,atStart))continue
       const parted=lanes.part(r,atStart)
       if(parted){
         const by=parted.half-r.width/2
