@@ -1,4 +1,4 @@
-# Subjects from Žika's shop: audio script
+# Cab conversations on ordinary rides
 
 Seventy-seven lines, 86 recordings. The driver has 46 and each of the four passengers has 10. Three reactions are said by all four passengers, so those are recorded four times.
 
@@ -120,9 +120,9 @@ He answers the passenger, whose line is in the second column.
 | `d-science.mp3` | His own story | Наука ћути о промаји. А лепо видиш: прозор отворен, врат укочен. Шта им још треба? | Science says nothing about draughts. But look: window open, neck stiff. What more do they want? | Prosecutor's tone, lays out the proof, rising at the end. |
 | `d-granny.mp3` | His own story | Баба ми је доживела деведесет осму. Ракија споља за прехладу, изнутра за живце. | My gran lived to ninety-eight. Rakija on the outside for colds, on the inside for nerves. | Fond and proud, like a family recipe. |
 
-### When he does not know
+### Retired replies
 
-Any of these may follow any question on a subject he has not learned.
+These four recordings remain in the archive. The driver now gives the matching answer to every question.
 
 | File | Line | Meaning | Delivery |
 | --- | --- | --- | --- |

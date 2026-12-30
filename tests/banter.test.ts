@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {CabTalk,characterOf,chats,heldUp,lore,own,remarks,tales,type Character,type Drive} from '../src/taxi/banter'
+import {CabTalk,characterOf,chats,heldUp,own,remarks,tales,type Character,type Drive} from '../src/taxi/banter'
 import words from '../src/taxi/dialogue.json'
-import {subjects} from '../src/taxi/knowhow'
+import knowhow from '../src/taxi/knowhow.json'
 
 const calm:Drive={riding:true,alone:false,calm:true,busy:false,urgent:false,hit:false,crash:false,hole:false,passed:false,rain:false,night:false,retort:false,horn:false,stuck:false,wrongTurn:false,late:false}
 const seeded=(n=7)=>()=>(n=n*16807%2147483647)/2147483647
@@ -69,7 +69,7 @@ test('each passenger has subjects nobody else brings up, and the driver gets a w
   assert.equal(new Set(casts).size,4)
   for(const who of Object.keys(own) as Character[]){
     const t=new CabTalk(seeded()),firsts=new Set<string>(),mine=new Set(own[who].map(l=>l[0])),lines:string[]=[]
-    for(let ride=0;ride<20;ride++){
+    for(let ride=0;ride<40;ride++){
       t.start(who)
       for(const l of drive(t,160)){firsts.add(l[0]);lines.push(...l)}
     }
@@ -125,36 +125,30 @@ test('one passenger does not complain about every knock',()=>{
   assert.ok(said.length>4&&said.length<=13,String(said.length))
 })
 
-const talked=(known:typeof subjects,who:Character,rides=60)=>{
-  const t=new CabTalk(seeded()),said:{lines:string[];subject?:string;known?:boolean}[]=[]
-  t.knows(known)
-  for(let ride=0;ride<rides;ride++){
-    t.start(who)
-    for(let i=0;i<120*20;i++){const r=t.update(.05,9,calm);if(r)said.push(r)}
-  }
-  return said
-}
-test('every subject on Žika’s shelf has a question from each passenger, an answer and two stories',()=>{
+test('each subject has a distinct exchange for every passenger and two driver stories',()=>{
   const used=new Set<string>()
-  for(const s of subjects)for(const [who,talk] of Object.entries(lore[s])){
+  for(const subject of Object.values(knowhow))for(const [who,talk] of Object.entries(subject)){
     assert.equal(talk.length,2)
     for(const line of talk){assert.ok(line in words&&!used.has(line),line);used.add(line)}
-    if(who!=='tales')assert.ok(!talk[0].startsWith('d-')&&talk[1].startsWith('d-'))
+    assert.equal(talk[0].startsWith('d-'),who==='tales')
+    assert.ok(talk[1].startsWith('d-'))
   }
 })
-test('a driver who has read up answers, and one who has not only now and then has to admit it',()=>{
+test('each passenger can chat about all seven subjects from the start',()=>{
+  const subjects=Object.values(knowhow)
+  assert.equal(subjects.length,7)
+  const reactions=new Set<string>(remarks.impressed)
   for(const who of Object.keys(own) as Character[]){
-    const none=talked([],who),blank=none.filter(r=>r.subject)
-    assert.ok(blank.length>4&&blank.length<none.length*.15,blank.length+' of '+none.length)
-    assert.ok(blank.every(r=>!r.known&&r.lines.length===2&&/^d-dunno/.test(r.lines[1])))
-    const all=talked([...subjects],who),topics=all.filter(r=>r.subject)
-    assert.ok(topics.length>all.length*.2&&topics.length<all.length*.5,topics.length+' of '+all.length)
-    assert.ok(topics.every(r=>r.known&&!r.lines.some(l=>/dunno/.test(l))))
-    assert.deepEqual(new Set(topics.map(r=>r.subject)),new Set(subjects))
-    for(const r of topics)if(!r.lines[0].startsWith('d-'))assert.deepEqual(r.lines.slice(0,2),lore[r.subject as 'law'][who])
-    // One book is worth buying: it comes up more than any of the others.
-    const one=talked(['law'],who),count=(s:string)=>one.filter(r=>r.subject===s).length
-    assert.ok(count('law')>10&&one.every(r=>!r.subject||!!r.known===(r.subject==='law')))
-    assert.ok(subjects.every(s=>s==='law'||count(s)<count('law')))
+    const t=new CabTalk(seeded())
+    t.start(who)
+    const said=Array.from({length:300},()=>t.update(31,9,calm)!.lines)
+    assert.ok(!said.flat().some(line=>line.startsWith('d-dunno')))
+    for(const subject of subjects){
+      const [question,answer]=subject[who]
+      assert.ok(said.some(([q,a,r])=>q===question&&a===answer&&reactions.has(r)),question)
+      for(const story of subject.tales){
+        assert.ok(said.some(([line,r])=>line===story&&reactions.has(r)),story)
+      }
+    }
   }
 })

@@ -2,7 +2,6 @@ import type {VehicleState} from '../physics'
 import type {Line,Rider} from '../audio/voices'
 import topics from './topics.json'
 import knowhow from './knowhow.json'
-import {subjects,type Subject} from './knowhow'
 
 type Talk=readonly Line[]
 /** Two women and two men take turns in the back. Each has a voice and subjects of their own. */
@@ -15,18 +14,22 @@ export const chats:readonly Talk[]=[
   ['prices','d-order'],['roadworks','d-francuska'],['kafana','d-order'],['youth','d-agree'],
   ['card','d-card'],['weather','d-climate']
 ]
-export const own=topics as unknown as Readonly<Record<Character,readonly Talk[]>>
+// Deal each passenger's questions with their other lines, and the driver's
+// stories across all passengers. Both get a reaction from the back seat.
+const subjects=Object.values(knowhow)
+const characters=Object.keys(topics) as Character[]
+const withReaction=new Set(subjects.flatMap(s=>[...characters.map(who=>s[who][0]),...s.tales]))
+export const own=Object.fromEntries(characters.map(who=>[
+  who,[...topics[who],...subjects.map(s=>s[who])]
+])) as unknown as Readonly<Record<Character,readonly Talk[]>>
 /** What the driver gets going on by himself, and what comes back from the rear seat. */
 export const tales:readonly Talk[]=[
   ['d-money','aha'],['d-germany','true'],['d-francuska','true'],['d-yugo','laugh'],['d-doctor','laugh'],
   ['d-wedding','laugh'],['d-wisdom','true'],['d-son','aha'],['d-lottery','laugh'],['d-city','true'],
   ['d-gps','laugh'],['d-famous','aha'],['d-parking','true'],['d-diet','aha'],['d-bus','true'],
-  ['d-goodday'],['d-tram','laugh'],['d-scooter','true'],['d-zika','laugh'],['d-singer','aha']
+  ['d-goodday'],['d-tram','laugh'],['d-scooter','true'],['d-zika','laugh'],['d-singer','aha'],
+  ...subjects.flatMap(s=>s.tales.map(line=>[line as Line]))
 ]
-/** What this passenger asks about each subject and what a driver who has read up on it answers, then his own stories. */
-export const lore=knowhow as unknown as Readonly<Record<Subject,Readonly<Record<Character,Talk>&{tales:Talk}>>>
-/** Which subject a line belongs to. */
-const subjectOf=new Map<Line,Subject>(subjects.flatMap(s=>Object.values(lore[s]).flat().map(line=>[line,s] as const)))
 /** The ones that also make sense in an empty car. */
 const alone:readonly Talk[]=[
   ['d-francuska'],['d-lottery'],['d-city'],['d-parking'],['d-bus'],['d-goodday'],['d-tram'],['d-scooter'],['d-wisdom'],['d-diet']
@@ -56,7 +59,6 @@ const said={
   dJam:['d-faster','d-parked','d-carpet'],
   dHonk:['d-faster','d-carpet','d-idiot','d-licence'],
   dHello:['d-buckle','d-notime'],
-  dDunno:['d-dunno','d-dunno2','d-dunno3','d-dunno4'],
   impressed:['impressed','impressed2','impressed3','laugh','true']
 } satisfies Record<string,Talk>
 /** Only true from the seat of a Yugo. */
@@ -89,8 +91,7 @@ export interface Drive{
   rain:boolean
   night:boolean
 }
-/** What is said, and the subject it turns on if that is one the driver can learn. */
-export interface Said{lines:Line[];urgent:boolean;subject?:Subject;known?:boolean}
+export interface Said{lines:Line[];urgent:boolean}
 type Road={x:number;y:number;z:number;heading:number;speed:number;parked:boolean;crashed:boolean}
 
 export function heldUp(s:Pick<VehicleState,'x'|'y'|'z'|'heading'|'speed'>,cars:readonly Road[]){
@@ -120,7 +121,6 @@ export class CabTalk{
   private clock=0
   private horn=false
   private stock=true
-  private known:readonly Subject[]=[]
   constructor(private random:()=>number=Math.random){this.solo=34+random()*22}
   /** A new passenger settles in before making conversation. The driver may welcome them first. */
   start(who?:Character,hello=false){
@@ -135,24 +135,6 @@ export class CabTalk{
     if(this.stock===(car==='yugo'))return
     this.stock=!this.stock
     this.packs.clear()
-  }
-  /** What the driver can hold forth on from now on. */
-  knows(known:readonly Subject[]){
-    if(known.join()===this.known.join())return
-    this.known=[...known]
-    for(const name of this.packs.keys())if(name.startsWith('lore'))this.packs.delete(name)
-  }
-  /** A subject from Žika's shelf: something the driver can answer, or something he cannot. */
-  private learned(who:Character):Talk|undefined{
-    const known=this.known,missing=subjects.filter(s=>!known.includes(s))
-    // Each subject learned comes up three times as often as one that is not.
-    const share=3*known.length/(3*known.length+missing.length)
-    if(this.random()<share){
-      const name='lore-'+who,list=known.flatMap(s=>[lore[s][who],...lore[s].tales.map(line=>[line])])
-      if(this.pack(name,list).fresh.length)return [...this.deal(name,list),this.line('impressed')]
-    }else if(this.ready('dunno',150)){
-      return [this.deal('lore?'+who,missing.map(s=>lore[s][who]))[0],this.line('dDunno')]
-    }
   }
   private ready(kind:string,seconds:number){
     if((this.rest.get(kind)??-1)>this.clock)return false
@@ -178,15 +160,12 @@ export class CabTalk{
     if(d.rain&&this.ready('rain',260))return ['rain','d-rain']
     if(d.night&&this.ready('night',420))return ['longshift','d-night']
     if(!this.who)return this.deal('chats',chats)
-    if(this.random()>(this.known.length?.6:.85)){
-      const talk=this.learned(this.who)
-      if(talk)return talk
-    }
     const decks:[string,readonly Talk[]][]=[[this.who,own[this.who]],['tales',tales],['chats',chats]]
     const r=this.random(),first=r<.5?0:r<.75?1:2
     // Down to one subject whose answer was just given? Talk about something else first.
     const [name,list]=[decks[first],...decks].find(([name,list])=>this.pack(name,list).fresh.length)??decks[first]
-    return this.deal(name,list)
+    const talk=this.deal(name,list)
+    return withReaction.has(talk[0])?[...talk,this.line('impressed')]:talk
   }
   private thought(d:Drive):Talk{
     if(d.rain&&this.ready('rain',260))return ['d-rain']
@@ -205,8 +184,7 @@ export class CabTalk{
       this.chat=Math.max(this.chat,13)
       this.solo=Math.max(this.solo,20)
       this.recent=[...this.recent,...lines].slice(-12)
-      const subject=lines.map(line=>subjectOf.get(line)).find(Boolean)
-      return {lines:[...lines],urgent,...subject&&{subject,known:this.known.includes(subject)}}
+      return {lines:[...lines],urgent}
     }
     // The passenger objects, the driver curses or plays it down, or both.
     const both=(rider:keyof typeof said,driver:keyof typeof said,urgent=false)=>{

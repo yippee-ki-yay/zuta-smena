@@ -12,7 +12,7 @@ import {stock} from '../src/physics/types'
 import {merge} from '../src/taxi/cloud'
 import {bakshishFloor,bakshishShare,TaxiShift} from '../src/taxi/dispatch'
 import {ShiftBook,nitroCapacity} from '../src/taxi/ledger'
-import {subjects} from '../src/taxi/knowhow'
+import knowhow from '../src/taxi/knowhow.json'
 import {litrePrice,tankLitres} from '../src/fuel/tank'
 import {Course,Traffic,type Agent} from '../src/traffic'
 import {roads} from './roads'
@@ -314,18 +314,16 @@ test('the shop shows the car without the driver, inside and out, except to fit t
   assert.ok(items.some(i=>i.id==='leopard'&&stageFor(i.angle,0,.4,false).vacant))
 })
 
-test('what the driver has learned stays learned, is no part of the car, and is lost with the shift it was bought in',()=>{
-  const b=rich()
-  assert.deepEqual(b.subjects,[])
-  assert.ok(b.buy('know-politics')&&b.buy('know-law')&&!b.buy('know-law')&&!b.fit('know-law',false))
-  assert.deepEqual(b.subjects,['politics','law'])
-  assert.deepEqual(perksOf(b.fitted),perksOf([]))
-  b.swap('octavia')
-  assert.deepEqual(b.subjects,['politics','law'])
-  const c=new ShiftBook()
-  assert.ok(c.read(b.snapshot()))
-  assert.deepEqual(c.subjects,['politics','law'])
-  c.writeOff();c.restart()
-  assert.deepEqual(c.subjects,[])
-  assert.equal(items.filter(i=>i.subject).length,subjects.length)
+test('old Talk purchases are ignored on reload and restart without affecting cash or parts',()=>{
+  const b=rich(),books=Object.keys(knowhow).map(s=>'know-'+s)
+  assert.ok(!categories.some(c=>c.name==='Talk'))
+  assert.ok(books.every(id=>!itemOf(id)&&!b.buy(id)))
+  b.buy('rims-star')
+  const cash=b.dinars,parts=[...books,'rims-star']
+  const old={...b.snapshot(),parts,fitted:parts}
+  assert.ok(b.read({...old,checkpoint:old}))
+  const check=()=>assert.deepEqual([b.dinars,b.parts,b.fitted],[cash,['rims-star'],['rims-star']])
+  check()
+  b.writeOff();b.restart()
+  check()
 })
