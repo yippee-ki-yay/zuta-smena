@@ -22,6 +22,14 @@ function blok(name,[u,h,v],[a,b,d]){
   return [name,'novi-merkator',...p(u,h,v),...p(a,b,d)]
 }
 export const views=[
+  ['zemun-facade','gimnazija',-3836.5,-3518.7,2.3,-3852.7,-3511.95,7.04,83],
+  ['zemun-row','gimnazija',-3850.5,-3521.7,2.4,-3834,-3517.5,4.66,58],
+  ['zemun-school','gimnazija',-3834,-3517,2.15,-3853,-3512,7.75,65],
+  ['zemun-park','gimnazija',-3874,-3574,2.1,-3843,-3517,6,58],
+  ['zemun-music','gimnazija',-3831,-3496,2.04,-3841,-3528,5.42,62],
+  ['zemun-church','gimnazija',-3878,-3576,2.2,-3882,-3615,7.4,54],
+  ['zemun-houses','gimnazija',-3866,-3555,1.82,-3858,-3569,5.3,61],
+  ['zemun-roofs','gimnazija',-3799,-3562,48,-3868,-3530,5,55],
   ['courtyard','republika',17.5,-738.64,3.91,13,-786,14.98],
   ['gold','republika',29.2,-731.71,2.24,19,-777,15.9],
   ['delfi','republika',-6.43,-779.08,1.64,4.4,-787,3.17],

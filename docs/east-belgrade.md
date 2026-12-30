@@ -19,7 +19,7 @@ The yellow taxi zone grew from 61.83 to 86.92 km² in the east, then to 173.59 k
 
 The [anchors](../scripts/taxi/stops-anchors.mjs) use the project's December 2026 OpenStreetMap geometry. The [stop generator](../scripts/taxi/stops.md) chooses a nearby kerb with space for the car and passenger. A stop may be on a side street. The 309 is a geographic reference only. No bus service or timetable was added.
 
-Buildings in this pass use the existing mapped footprints and procedural façades. The new stops have destination captions and [Serbian scripts awaiting recording](../src/taxi/pending-voices.json).
+Most buildings use procedural façades on mapped footprints. Search for **Zemunska gimnazija** to see the [individually modelled park frontage and Nemanjina 1–13](../scripts/landmarks/zemun.md). The new stops have destination captions and [Serbian scripts awaiting recording](../src/taxi/pending-voices.json).
 
 ## Incremental map build
 

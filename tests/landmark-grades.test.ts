@@ -14,11 +14,13 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'shl-kcs','zemun-ulice','zemun-kej','petar-zmaj','vasina-pmf','slavija-nw-bank',
   'slavija-ne-park','terazije-east-square','jgw-45','jgw-70','jgw-70west',
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'nemanjina-court','nemanjina-railway','nemanjina-stari','nemanjina-puk',
   'nemanjina-office','nemanjina-msp','nemanjina-labour','nemanjina-vlada',
   'vasina-filoloski','vasina-rektorat','vasina-kolarac','hram-library','slavija-nw-bank',

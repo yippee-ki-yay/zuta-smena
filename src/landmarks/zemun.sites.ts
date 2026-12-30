@@ -1,4 +1,5 @@
 import {site} from './runtime'
+import {parkClear,parkBoxes,parkTrees} from './zemun-park'
 
 const angle=-25.8*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle)
 const cx=-3975.75,cz=-4257.90
@@ -6,6 +7,7 @@ const cx=-3975.75,cz=-4257.90
 // Keep parking, pavement walkers and scattered trees outside the walled
 // courtyard. The adjacent streets and all four taxi stopping areas stay open.
 export function zemunClear(x:number,z:number){
+  if(parkClear(x,z))return true
   if(x> -3834&&x< -3782&&z< -4169&&z> -4222){
     const u=(x+3806.54)*.898794-(z+4198.31)*.438371
     const v=(x+3806.54)*.438371+(z+4198.31)*.898794
@@ -21,6 +23,7 @@ export function zemunClear(x:number,z:number){
   return u> -20&&u<18&&v> -19&&v<22
 }
 export const zemunTrees:number[][]=[
+  ...parkTrees,
   [-3819.694,-4179.656,10.84,0],
   [-3805.313,-4186.670,8.74,0],
   [-3789.573,-4195.459,8.75,0],
@@ -31,6 +34,7 @@ export const zemunTrees:number[][]=[
   [-3988.81,-4263.65,9.3,0],
 ]
 export const zemunBoxes:number[][]=[
+  ...parkBoxes,
   [-3819.289,-4174.492,-.453786,6.14,.536,1.7],
   [-3807.155,-4180.410,-.453786,13.94,.536,1.7],
   [-3791.822,-4187.888,-.453786,14.46,.536,1.7],
@@ -42,6 +46,10 @@ for(const [u,v,w,d,h] of [[.41,1.61,33.7,34.92,2.1],[-15.39,-16.49,7.4,7.4,2.04]
   zemunBoxes.push([cx+u*c-v*s,cz+u*s+v*c,angle,w,d,h])
 }
 export const zemunSites:ReturnType<typeof site>[]=[
+  site('zemun-gimnazija','Zemunska gimnazija',-3877.5,-3499.1,216,[-9388021]),
+  site('zemun-ivan','Crkva Svetog Ivana Krstitelja i Antuna',-3869,-3615.6,206,[402835780]),
+  site('zemun-nemanjina','Nemanjina 1–13 · Muzička škola Kosta Manojlović',-3840,-3540,175,[398575544,398575545,398575546,398575547,398395894,397466334,397466330]),
+  site('zemun-park','Gradski park · Nemanjina',-3863,-3550,175,[1237776425]),
   site('zemun-nikola','Nikolajevska crkva',-3806.54,-4198.31,245,[390827437]),
   site('zemun-gardos','Milenijumska kula i Zemunska tvrđava',cx,cz,266,[403091486,709316521]),
   site('zemun-ulice','Gardoška i Sinđelićeva',-3835,-4240,187,[403186090,403186091,403186092,403186093,403186095,403186096,403223526,403223529,403223530,403223531,403223535,403223536,403223537,403223539,403224772,403224773,403224774,403224775,403224776,403224777,403224778,1167438680,1167438681,1337437886]),
