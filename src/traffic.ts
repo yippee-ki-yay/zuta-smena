@@ -1,5 +1,7 @@
+import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
+import {signalAxis} from './signals'
 import {cab} from './cars/shape'
-import {type XZ,type XYZ, type Travel, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
+import {type XZ,type XYZ, type Travel, type Road, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
 import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
 import {Junctions,closing,obstacleGap,type Pedestrian} from './yielding'
 import {slavijaEastParking} from './landmarks/slavija-east.sites'
@@ -46,7 +48,8 @@ function courierStreet(seg:Segment,type:number){
 // signal. A driver nosing into it and the queue would each wait for the other
 // for good, so simulated traffic goes straight on. The taxi may still turn.
 const shunned=new Set([80581173])
-function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:number){
+type Oncoming=(road:Road,rev:boolean,waiter?:Course)=>boolean
+function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:number,oncoming?:Oncoming,waiter?:Course){
   const n=to(prev),base=angle(prev),level=prev.seg.road.idx,opts=outgoing(n)
   // turn:lanes is listed from left to right. Our lane index starts
   // at the right kerb. Only apply the arrows on the final approach
@@ -55,13 +58,20 @@ function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:n
   const tags=!prev.rev&&incoming.turns&&prev.seg===incoming.segments.at(-1)
     ?incoming.turns.split('|'):[]
   const arrows=tags.length===incoming.forward?tags[Math.max(0,tags.length-1-lane)]:undefined
-  let best:Travel|undefined,cost=Infinity
+  let best:Travel|undefined,cost=Infinity,blocked:Flow|undefined
   for(const e of opts){
     const r=e.seg.road
     if(e.seg===prev.seg||!permitted(prev,e.seg)||r.idx===0||(bus&&r.idx<4)||shunned.has(r.id))continue
     if(courier(vehicle)&&!courierStreet(e.seg,vehicle))continue
     const change=delta(base,angle(e)),turn=Math.abs(change)
     if(turn>2.56)continue
+    // Drivers already in a narrow passage must be able to finish it,
+    // even if a queue has since formed at the opposite end.
+    const entry=r!==incoming&&flow(r,e.rev)
+    if(entry&&entry!==flow(incoming,prev.rev)&&oncoming?.(r,e.rev,waiter)){
+      blocked??=entry
+      continue
+    }
     const straight=r.id===prev.seg.road.id
     const penalty=turn*.82+(straight?-.35:0)+Math.max(0,Math.min(level,6)-r.idx)*.21
     const fromRound=!!(prev.seg.road.bits&8)
@@ -82,7 +92,7 @@ function chooseNext(prev:Travel,rng:()=>number,bus:boolean,lane:number,vehicle:n
     const score=penalty+(contrary?12:0)+rng()*2.68-(exiting?(lane===0?1.3:lane===1?.83:.46):0)
     if(score<cost){cost=score;best=e}
   }
-  return best
+  return best??(blocked&&{wait:blocked})
 }
 // Some divided approaches are mapped down the centre of the combined
 // carriageway until their splitter island. Carry the adjoining lane through
@@ -186,11 +196,14 @@ export class Course {
   merge?:{source:Course;origin:number;start:number;end:number;side:-1|1}
   private tuck?:{start:number;end:number;blend:number;offset:number;bearing:number}
   dead=false
+  waiting?:Flow
+  private waitGap=6
+  waitTicks=0
   current=0
   s=0
   private correction?:{until:number;x:number;z:number;dx:number;dz:number;c:number;s:number}
   private get smoothingHalfSpan(){return this.bus?7.6:5.6}
-  constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0){
+  constructor(public roads:Roads,seg:Segment,t:number,rev:boolean,public lane:number,public rng:()=>number,public bus:boolean,private vehicle=0,private oncoming?:Oncoming){
     const dir={seg,rev}
     const a=from(dir),off=(trackLane(dir,lane,vehicle)+taper(seg.road.id,a,lane)+aside(roads,seg,lane,seg.along))*(rev?-1:1)
     this.line.push({x:a.x-off*seg.dz,z:a.z+off*seg.dx,y:roads.height(seg,rev?1:0),d:0,path:dir,lane,stop:0,clearance:0,bearing:angle(dir),sharpness:0})
@@ -323,9 +336,12 @@ export class Course {
   }
   extend(){
     let n=0
-    while(!this.dead&&this.line[this.line.length-1].d-this.s<118&&n++<100){
-      const next=chooseNext(this.line[this.line.length-1].path,this.rng,this.bus,this.lane,this.vehicle)
-      if(next)this.add(next)
+    while(!this.waiting&&!this.dead&&this.line[this.line.length-1].d-this.s<118&&n++<100){
+      const next=chooseNext(this.line[this.line.length-1].path,this.rng,this.bus,this.lane,this.vehicle,this.oncoming,this.waitTicks?this:undefined)
+      if(next&&'wait' in next){
+        this.waiting=next.wait
+        this.waitGap=stopGap(this.line.at(-1)!.path)
+      }else if(next){this.waitTicks=0;this.add(next)}
       else this.dead=true
     }
     if(this.current>24){this.line.splice(0,this.current-10);this.current=10}
@@ -387,7 +403,7 @@ export class Course {
     // Preserve the fraction along the current way. The new course can
     // follow its own lane arrows after the two approaches diverge.
     const prev=this.line[this.current],u=clamp((this.s-prev.d)/(q.d-prev.d))
-    const next=new Course(this.roads,seg,rev?1-u:u,rev,lane,random(seed),false)
+    const next=new Course(this.roads,seg,rev?1-u:u,rev,lane,random(seed),false,this.vehicle,this.oncoming)
     if(next.remaining<clear)return
     const sin=Math.sin(q.bearing),cos=Math.cos(q.bearing)
     for(let i=0;i<=4;i++){
@@ -515,6 +531,35 @@ export class Course {
     car.vx=car.speed*rz;car.vz=-car.speed*rx
   }
   get remaining(){return this.line[this.line.length-1].d-this.s}
+  // If there was no other legal turn, look again on the next planning
+  // tick. Treat the approach as a stop until the street clears.
+  retryTurn(){
+    if(this.waiting){
+      if(this.remaining<Math.max(24,this.waitGap+length(this.vehicle)))this.waitTicks++
+      this.waiting=undefined
+      this.extend()
+    }
+  }
+  // A red just beyond an unsignalled crossing can leave the queue
+  // across the through lanes (Nikolaja Kravcova). Hold on the near
+  // side if the whole vehicle won't fit beyond the crossing.
+  private queueGap(j:number,half:number,stopAt:number){
+    let gap=stopAt-.55
+    const q=this.line[j],entry=this.line[j-1]
+    if(j<=this.current+1||entry.stop&1||q.path.seg.road.bits&8||
+      q.d-entry.d>=q.clearance+2*half+10)return gap
+    const node=to(entry.path)
+    if(node.links.length<3)return gap
+    for(let i=j-2;i>0&&entry.d-this.line[i].d<30;i--)if(this.line[i].stop&1)return gap
+    const approach=entry.path.seg,d=entry.d-this.s
+    for(const link of node.links){
+      if(link.road.idx<4||link.road.bits&8||link===q.path.seg||link===approach||
+        Math.abs(link.dx*approach.dz-link.dz*approach.dx)<.55)continue
+      const edge=link.road.width*.5,before=d-half-edge-.7
+      if(before> -1&&stopAt-half<d+edge+.6)gap=Math.min(gap,before)
+    }
+    return gap
+  }
   speed(clock:number,car:Agent){
     const n=this.line[this.current+1],type=n.path.seg.road
     const hurry=(car.driver?.rushUntil??0)>clock
@@ -533,6 +578,7 @@ export class Course {
     if(type.bits&8)wanted=Math.min(wanted,ring)
     if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
     const half=length(car.type)*.5
+    if(this.waiting)wanted=Math.min(wanted,Math.sqrt(6.6*Math.max(0,this.remaining-half-this.waitGap)))
     for(let j=this.current;j<this.line.length;j++){
       const q=this.line[j],d=q.d-this.s
       if(d>55)break
@@ -544,14 +590,16 @@ export class Course {
         wanted=Math.min(wanted,Math.sqrt(target+4.7*Math.max(0,d-5.6)))
       }
       if(q.stop&1){
-        const phase=lightPhase(clock,q.bearing)
+        const axis=signalAxis(to(q.path),q.path.seg)
+        const phase=lightPhase(clock,axis)
         const stopAt=d-half-q.clearance-.34
         // An impatient driver also runs a late amber, as long as it will
         // still be showing when the nose reaches the line.
         const late=phase==='amber'&&stopAt>car.speed*1.45&&!(car.driver?.bold&&car.speed>6&&
-          stopAt<car.speed*2.05&&lightPhase(clock+stopAt/car.speed+.2,q.bearing)==='amber')
+          stopAt<car.speed*2.05&&lightPhase(clock+stopAt/car.speed+.2,axis)==='amber')
         if((q===this.blocked||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
-          wanted=Math.min(wanted,Math.sqrt(Math.max(0,stopAt-.55)*6.8))
+          const gap=this.queueGap(j,half,stopAt)
+          wanted=Math.min(wanted,Math.sqrt(6.8*Math.max(0,gap)))
         }
       }else if(q.stop&4)wanted=Math.min(wanted,Math.sqrt(Math.max(0,d-half-1.8)*6+1.15))
     }
@@ -561,6 +609,7 @@ export class Course {
 export interface Agent extends FleetCar {
   vx:number;vz:number;omega:number;stuck:number;route:Course|null;crashed:boolean;pace:number;target:number;parked:boolean
   resume?:{route:Course;wait:number}
+  urgentBrake?:boolean
   driver?:Driver
 }
 // At the eastern Terazije signal a late amber arrival can still be
@@ -605,6 +654,16 @@ function initialize(id:number,type:number,rng:()=>number):Agent{
   // drives at or a little over the limit.
   const pace=type===4||courier(type)?.72+rng()*.28:.82+rng()*.3
   return {id,type,color,x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,speed:0,braking:false,vx:0,vz:0,omega:0,stuck:0,route:null,crashed:false,pace,target:0,parked:false}
+}
+// A refill beyond a stop bar has no opportunity to yield on red.
+// Reject it if its initial velocity puts it in crossing traffic before
+// it can brake. The normal occupancy checks only see the current pose.
+function cutsAcross(a:Agent,b:Agent){
+  if(!b.route||Math.abs(a.y-b.y)>2.4||Math.abs(Math.cos(a.heading-b.heading))>.8)return false
+  const x=b.x-a.x,z=b.z-a.z,vx=a.vx-b.vx,vz=a.vz-b.vz
+  const t=(x*vx+z*vz)/(vx*vx+vz*vz)
+  if(!(t>0&&t<.14+a.speed/4.85))return false
+  return Math.hypot(x-t*vx,z-t*vz)<(length(a.type)+length(b.type))*.5
 }
 function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   if(Math.abs(p.y-b.y)>2.65)return false
@@ -670,6 +729,45 @@ export class Traffic {
     for(const a of this.cars)if(a.route)a.speed=Math.min(a.target,a.speed)
     this.update(0,s)
   }
+  // Consult live routes, including the approach to a narrow street and
+  // the rear of a vehicle just leaving it. No locks to leak across a
+  // restart, lane change or despawn.
+  private oncoming:Oncoming=(road,rev,waiter)=>{
+    const direction=flow(road,rev)
+    if(!direction)return false
+    return this.occupied(direction,waiter)||this.noExit(direction)
+  }
+  private noExit(direction:Flow):boolean{
+    const options=exits(direction)
+    // Only committed routes can close an exit. Ignore requests here so
+    // that a driver waiting outside the T can't block its last way out.
+    return options.length>0&&options.every(e=>this.occupied(e,null))
+  }
+  private occupied(direction:Flow,waiter?:Course|null):boolean{
+    let yieldTurn=false,behind=false
+    for(const car of this.cars){
+      const r=car.route??car.resume?.route
+      if(!r)continue
+      // Once a driver reaches the approach, stop extending the opposite
+      // convoy. Older requests go first when both ends are waiting.
+      if(waiter!==null&&r.waiting===direction.opposite&&r.waitTicks>(waiter?.waitTicks??0)){
+        yieldTurn=true
+      }
+      const rear=r.s-length(car.type)*.5
+      for(let i=r.line.length-1;i>0&&r.line[i].d>=rear;i--){
+        const p=r.line[i].path
+        const dir=flow(p.seg.road,p.rev)
+        if(dir===direction.opposite)return true
+        // A route planned from further back may already include this
+        // passage. The cars in front must drain with that convoy.
+        if(waiter&&dir===direction&&i>r.current&&r.line[i-1].d-r.s>waiter.remaining){
+          const prev=r.line[i-1].path
+          if(flow(prev.seg.road,prev.rev)!==dir)behind=true
+        }
+      }
+    }
+    return yieldTurn&&!behind&&!this.noExit(direction.opposite)
+  }
   private spawn(s:VehicleState,first=false){
     const rng=this.rng
     const segments=[...this.roads.grid.within(s.x,s.z,290)].filter(p=>p.road.idx>=2&&p.length>4&&d2Seg(p,s.x,s.z)<295**2)
@@ -684,7 +782,8 @@ export class Traffic {
       if(!first&&d2Seg(seg,s.x,s.z,t)<116**2)return
       if(opening&&lane===0&&seg.road.id===676603330)return
       if(courier(type)&&!courierStreet(seg,type)||shunned.has(seg.road.id))return
-      const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type)
+      if(singleFile(seg.road)&&this.oncoming(seg.road,rev))return
+      const route=new Course(this.roads,seg,t,rev,lane,rng,type===4,type,this.oncoming)
       if(route.remaining<24)return
       const a=initialize(++this.uid,type,rng)
       a.route=route
@@ -694,6 +793,9 @@ export class Traffic {
       if(d<(nearby?3.6:first?11:132)||d>315||Math.abs(a.pitch)>.17||overlaps(a,s,8))return
       if(paint)a.color=paint
       if(this.cars.some(v=>overlaps(a,v,5)||dist(a,v)<3.3))return
+      const q=route.line[1]
+      if(!first&&q.stop&1&&q.d-route.s<q.clearance+length(type)*.5+.34&&
+        lightPhase(this.clock,signalAxis(to(q.path),seg))==='red'&&this.cars.some(b=>cutsAcross(a,b)))return
       if(this.city.trams?.occupied(a,2))return
       if(type!==4&&!courier(type))a.driver=driverFor(a.id,this.clock)
       this.cars.push(a);count++;if(type===4)buses++
@@ -896,6 +998,7 @@ export class Traffic {
     clearTerazije(this.cars)
     for(const a of this.cars){
       if(!a.route)continue
+      a.route.retryTurn()
       if(a.driver?.bold)this.drivers.impatient(a,s,this.cars,this.city,people,this.clock)
       let v=following(a,s,a.route.speed(this.clock,a))
       for(const b of this.cars)if(a!==b&&v>0){
@@ -949,7 +1052,7 @@ export class Traffic {
         const diff=a.target-a.speed
         a.braking=diff<-.8||a.target<.3
         const accel=a.type===BICYCLE?1.18:a.type===SCOOTER?2.68:a.type===4?1.33:(a.driver?.rushUntil??0)>this.clock?4.8:a.driver?.bold?3.9:2.45
-        a.speed+=clamp(diff,-dt*(diff< -5?7.75:4.85),dt*accel)
+        a.speed+=clamp(diff,-dt*(a.urgentBrake?10:diff< -5?7.75:4.85),dt*accel)
         old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
         const d=a.route.s,spin=a.spin
         a.route.place(a,dt)

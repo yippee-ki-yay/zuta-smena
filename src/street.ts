@@ -1,3 +1,4 @@
+import {secondPhase,signalAxis} from './signals'
 import {lowGraphics} from './render/low'
 import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
@@ -38,10 +39,10 @@ function bench(m:Builder,x:number,y:number,z:number,a:number){
   for(let k=0;k<4;k++)m.box(...pt(0,.47,(k-1.5)*.133),1.79,.054,.115,0x9b6440,a)
   for(let k=0;k<3;k++)m.box(...pt(0,.604+k*.139,.191),1.79,.115,.055,0x965c3d,a)
 }
-function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side=1){
+function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,phase:number,side=1){
   const p=(d:number,h:number,t=0):P=>{const [dx,dz]=right(a,d,t);return[x+dx,y+h,z+dz]}
   const bar=(u:number,v:number,h:number,w:number,h2:number,d:number,c:number)=>m.box(...p(u,h,v),w,h2,d,c,a)
-  const axis=Math.cos(a*2-.32)<0?3:0
+  const axis=secondPhase(phase)?3:0
   const light=(dx:number,hh:number,scale:number)=>{
     bar(dx,0,hh,.45*scale,1.19*scale,.32,0x222829)
     bar(dx,-.168,hh,.398*scale,1.14*scale,.019,0x0e1414)
@@ -344,7 +345,7 @@ export class StreetLife {
           if(lit){
             if(roads.grid.at(x,z).some(q=>d2Seg(q,x,z)<(q.road.width*.5-.47)**2))continue
             nearbySignals.push({x,z})
-            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2)
+            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2,signalAxis(n,s,a))
             pole(x,y,z,4.2,.124)
             if(r.name&&r.idx>=4){
               if(oldCity(x))things.blade(x,y,z,2.5,a-Math.PI/2,r.name)

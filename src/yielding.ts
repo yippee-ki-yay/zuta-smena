@@ -1,8 +1,9 @@
 import {cab} from './cars/shape'
-import type {Agent} from './traffic'
+import type {Agent,Course} from './traffic'
 import type {Collider,VehicleState} from './physics'
 import {fleetDimensions} from './fleet'
 import {to,type XYZ} from './geo'
+import {courier} from './traffic/kinds'
 import type {Thrown} from './traffic/tumble'
 import type {TramService} from './trams/service'
 
@@ -26,7 +27,14 @@ function overlap(p:Box,q:Box,pad:number){
     Math.abs(x*q.c+z*q.s)<q.w+p.w*c+p.l*s+pad&&
     Math.abs(x*q.s-z*q.c)<q.l+p.l*c+p.w*s+pad
 }
-interface Plan {actor:Agent|VehicleState;where:Box[];inside:boolean;goal:number;rate:number;limit:number}
+interface Plan {
+  actor:Agent|VehicleState;where:Box[];inside:boolean;goal:number;rate:number;limit:number
+  sweep:Box[];sampled:boolean;span:number
+}
+function pose(p:Box,course:Course,d:number,span:number,w:number,l:number){
+  const back=course.target(d-span),front=course.target(d+span),mid=course.target(d)
+  footprint(p,mid.x*.52+(back.x+front.x)*.24,mid.z*.52+(back.z+front.z)*.24,front.x-back.x,front.z-back.z,w,l)
+}
 function fill(plan:Plan,a:Agent|VehicleState,goal:number){
   const course='route'in a?a.route:null
   plan.actor=a
@@ -38,7 +46,7 @@ function fill(plan:Plan,a:Agent|VehicleState,goal:number){
   const speed=course?Math.max(.03,a.speed,Math.min(goal,2.45)):a.speed
   plan.rate=speed
   const dx=Math.sin(a.heading),dz=-Math.cos(a.heading)
-  const span=l>7?3.7:1.9
+  plan.span=l>7?3.7:'type'in a&&courier(a.type)?.64:1.9
   footprint(plan.where[0],a.x,a.z,dx,dz,w,l)
   for(let i=1;i<times.length;i++){
     const t=times[i],p=plan.where[i]
@@ -46,9 +54,7 @@ function fill(plan:Plan,a:Agent|VehicleState,goal:number){
       footprint(p,a.x+t*a.vx,a.z+t*a.vz,dx,dz,w,l)
       continue
     }
-    const d=t*speed
-    const back=course.target(d-span),front=course.target(d+span),mid=course.target(d)
-    footprint(p,mid.x*.52+(back.x+front.x)*.24,mid.z*.52+(back.z+front.z)*.24,front.x-back.x,front.z-back.z,w,l)
+    pose(p,course,t*speed,plan.span,w,l)
   }
 }
 function speedAt(a:Plan,time:number){
@@ -107,6 +113,100 @@ function crossPriority(a:Plan,b:Plan){
     }
   }
 }
+// Matching arrival times misses a second conflict: a driver can stop
+// across the other driver's turn. Compare the two sweeps independently
+// of speed, and hold the yielding car outside the first shared space.
+function sweep(plan:Plan,course:Course){
+  // One sample per metre. Only build these for nearby drivers at a
+  // common junction, once per scan even if several others are waiting.
+  const path=plan.sweep,p=plan.where[0]
+  if(!plan.sampled){
+    path[0]=p
+    for(let i=1;i<=17;i++)pose(path[i]??=empty(),course,i,plan.span,p.w*2,p.l*2)
+    plan.sampled=true
+  }
+  return path
+}
+function sharedJunction(r:Course,s:Course){
+  // Include the last few vertices until a turning driver's tail clears.
+  // Roundabouts already have their own merge and entry priorities.
+  for(let i=Math.max(1,r.current-2);i+1<r.line.length;i++){
+    const p=r.line[i],d=p.d-r.s
+    if(d>23)break
+    if(d< -7||to(p.path).links.length<3||r.line[i+1].path.seg.road.bits&8)continue
+    for(let j=Math.max(1,s.current-2);j+1<s.line.length;j++){
+      const q=s.line[j],e=q.d-s.s
+      if(e>23)break
+      if(e< -7||to(p.path)!==to(q.path)||s.line[j+1].path.seg.road.bits&8)continue
+      // Same-lane queues follow normally. Adjacent lanes can still
+      // cross each other when they take different exits.
+      if(p.path.seg===q.path.seg&&(p.lane===q.lane||r.line[i+1].path.seg===s.line[j+1].path.seg))continue
+      return true
+    }
+  }
+  return false
+}
+const brakingDistance=(speed:number)=>speed*(.14+speed/9.7)
+function crossing(a:Plan,b:Plan){
+  const x=a.actor,y=b.actor
+  if(!('route'in x)||!x.route||!('route'in y)||!y.route||a.inside||b.inside||!sharedJunction(x.route,y.route))return
+  const u=sweep(a,x.route),v=sweep(b,y.route)
+  let da=Infinity,db=Infinity
+  for(let i=0;i<u.length;i++)for(let j=0;j<v.length;j++){
+    if(!overlap(u[i],v[j],.26))continue
+    da=Math.min(da,i)
+    db=Math.min(db,j)
+    break
+  }
+  if(!isFinite(da)||da===0&&db===0)return
+  // A driver stopped short of the crossing (e.g. a red light) does
+  // not claim it. Once inside, let that driver finish the manoeuvre.
+  if(a.rate<.1&&da>0||b.rate<.1&&db>0)return
+  const left=da-brakingDistance(x.speed),right=db-brakingDistance(y.speed)
+  let first:boolean
+  if(!da||!db)first=da<db
+  // If neither can stop normally, compare the space left under hard
+  // braking at 10 m/s². Otherwise favour the committed driver, then
+  // distance to the conflict, with a stable tie-break for equal arrivals.
+  else if(left<1.5&&right<1.5){
+    const margin=da-x.speed*x.speed/20-(db-y.speed*y.speed/20)
+    first=margin===0?x.id<y.id:margin<0
+  }else if(left<1.5||right<1.5)first=left<right
+  else first=Math.abs(da-db)>1?da<db:x.id<y.id
+  const wait=first?b:a,gap=first?db:da,driver=first?y:x
+  wait.limit=Math.min(wait.limit,Math.sqrt(6.6*Math.max(0,gap-1.5)))
+  if(gap<=brakingDistance(driver.speed)+1.2)driver.urgentBrake=true
+  return first?a:b
+}
+// Following distance alone can leave the next car parked across a
+// junction. Wait on the near side until the queue on our exit moves.
+function keepClear(follower:Plan,lead:Plan){
+  const a=follower.actor,b=lead.actor
+  if(b.speed>3.5||!('route'in a)||!a.route||!('route'in b)||!b.route)return
+  const r=a.route,s=b.route
+  for(let i=r.current+1;i+1<r.line.length;i++){
+    const p=r.line[i],d=p.d-r.s
+    if(d>24)break
+    const node=to(p.path),exit=r.line[i+1]
+    if(node.links.length<3||(p.path.seg.road.bits|exit.path.seg.road.bits)&8)continue
+    // On short one-way exits a slowing queue can still be rolling
+    // when the follower reaches the stop line. Waiting for a complete
+    // stop leaves the follower in the crossing for the whole next phase.
+    if(b.speed>.5&&(!(p.stop&1)||!(exit.stop&1)||!exit.path.seg.road.one||exit.d-p.d>20))continue
+    for(let j=s.current;j>0;j--){
+      const q=s.line[j],past=s.s-q.d
+      if(past>16)break
+      if(to(q.path)!==node||exit.path.seg!==s.line[j+1].path.seg||exit.lane!==s.line[j+1].lane)continue
+      let half=0
+      for(const link of node.links)if(link!==p.path.seg&&link!==exit.path.seg&&link.road.idx>=2)
+        half=Math.max(half,link.road.width*.5)
+      const gap=d-half-follower.where[0].l-.6
+      if(half&&gap> -1&&past<half+lead.where[0].l+2*follower.where[0].l+1.25)
+        follower.limit=Math.min(follower.limit,Math.sqrt(6.6*Math.max(0,gap)))
+      return
+    }
+  }
+}
 function constrain(a:Plan,b:Plan){
   const ax=a.actor,bx=b.actor
   if(Math.abs(ax.y-bx.y)>2.5)return
@@ -119,7 +219,13 @@ function constrain(a:Plan,b:Plan){
   const parallel=p.s*q.s+p.c*q.c
   const reservedA=!('route'in ax&&ax.route),reservedB=!('route'in bx&&bx.route)
   if(reservedA&&reservedB)return
-  const priority=Math.abs(parallel)<.56&&!reservedA&&!reservedB?crossPriority(a,b)??crossPriority(b,a):undefined
+  if(!reservedA&&!reservedB&&parallel>.8){
+    if(front>4)keepClear(a,b)
+    else if(other>4)keepClear(b,a)
+  }
+  let priority=Math.abs(parallel)<.56&&!reservedA&&!reservedB?crossPriority(a,b)??crossPriority(b,a):undefined
+  if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -5&&other> -5)
+    priority=crossing(a,b)
   const hasPriority=priority?priority===a:reservedA||(!reservedB&&(
     parallel>.75?(Math.abs(front-other)>1?front<other:ax.id<bx.id):
     other<0?false:front<0?true:
@@ -278,8 +384,9 @@ export class Junctions {
   scan(cars:Agent[],player:VehicleState,people:readonly Pedestrian[],clock:number,trams?:TramService){
     let n=0
     const add=(a:Agent|VehicleState,v:number)=>{
-      const p=this.plans[n]??={actor:a,where:times.map(empty),inside:false,goal:0,rate:0,limit:Infinity}
-      p.limit=Infinity
+      const p=this.plans[n]??={actor:a,where:times.map(empty),inside:false,goal:0,rate:0,limit:Infinity,sweep:[],sampled:false,span:0}
+      p.limit=Infinity;p.sampled=false
+      if('route'in a)a.urgentBrake=false
       fill(p,a,v)
       for(let j=0;j<n;j++)constrain(this.plans[j],p)
       n++

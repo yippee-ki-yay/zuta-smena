@@ -1,8 +1,9 @@
+import {signalAxis} from '../signals'
 import {cab} from '../cars/shape'
 import {courier} from './kinds'
 import type {City} from '../city'
 import {fleetDimensions} from '../fleet'
-import {clamp,random,type XYZ} from '../geo'
+import {clamp,random,to,type XYZ} from '../geo'
 import {lightPhase} from '../pavement'
 import type {VehicleState} from '../physics'
 import type {Agent,Course} from '../traffic'
@@ -137,8 +138,9 @@ function jumpStart(a:Agent,s:VehicleState,cars:Agent[],city:City,people:readonly
     if(d>20)break
     if(!(q.stop&1))continue
     const stopAt=d-fleetDimensions[a.type].length*.5-q.clearance-.34
+    const axis=signalAxis(to(q.path),q.path.seg)
     if(q===route.blocked||stopAt>1.5||stopAt< -1.1||q.path.seg.road.bits&8||
-      lightPhase(clock,q.bearing)!=='red'||lightPhase(clock+1.55,q.bearing)!=='green')break
+      lightPhase(clock,axis)!=='red'||lightPhase(clock+1.55,axis)!=='green')break
     const near=(p:XYZ,range:number)=>Math.abs(p.y-q.y)<2.6&&(p.x-q.x)**2+(p.z-q.z)**2<range*range
     if(people.some(p=>p.crossing&&near(p,18))||city.trams?.sections.some(t=>near(t,23+t.speed*2.2)))break
     function conflict(b:Agent|VehicleState){
@@ -188,7 +190,7 @@ function signalAhead(a:Agent,clock:number,range:number):'none'|'green'|'held'{
     const q=r.line[i],d=q.d-r.s
     if(d>range)break
     if(!(q.stop&1)||d-half-q.clearance-.34< -1.1)continue
-    return q===r.blocked||lightPhase(clock,q.bearing)!=='green'?'held':'green'
+    return q===r.blocked||lightPhase(clock,signalAxis(to(q.path),q.path.seg))!=='green'?'held':'green'
   }
   return 'none'
 }

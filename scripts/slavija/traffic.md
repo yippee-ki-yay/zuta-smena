@@ -7,7 +7,46 @@ CHECK=1 node --import tsx scripts/slavija/drive.mjs
 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 90 1
 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 120 1.5
 MULTI=1 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 150 1.5
+node --import tsx scripts/slavija/gridlock.mjs
 node --import tsx scripts/trams/validate.mjs
+```
+
+## Gridlock survey
+
+The survey watches 24 locations for 100 seconds each at 20 Hz and 1.5× traffic. Once per second it flags nearby drivers on different headings who have waited at least eight and seven seconds respectively and whose routes now allow them to move. This includes the first tick of green, so a flag alone does not establish a deadlock.
+
+Both vehicles must move more than six metres within the next 64 seconds (two light cycles). If either fails or disappears first, the script repeats the same arrivals up to the alert, moves the observer overhead to prevent distance-based removal of the pair, and stops adding vehicles. It reports these recoveries separately and fails if a pair still cannot clear. Use `TRACE=1` to see each location, vehicle pair and delay. This checks simulated traffic on the road graph with a stationary observer, without pedestrian or tram traffic.
+
+### Map-wide stress test
+
+Run the larger survey on the current road graph, or pass space-separated site IDs to reproduce specific observations. Diagnostics go to stderr and each completed site produces a single JSON line on stdout.
+
+```sh
+mkdir -p artifacts/gridlock
+node --import tsx scripts/slavija/map-gridlock.mjs > artifacts/gridlock/all.jsonl
+node --import tsx scripts/slavija/gridlock-report.mjs artifacts/gridlock/all.jsonl > artifacts/gridlock/areas.csv
+node --import tsx scripts/slavija/map-gridlock.mjs 1 3 4
+```
+
+For parallel runs set `SHARD=i/n` once per process, with `i` from zero to `n-1`. Give each process its own output file and pass all the files together to the report. Check that the completed and planned site counts match. Site IDs are stable for the same road graph. The report also checks observation coordinates.
+
+The sampler starts within 100 m of the middle mapped vertex of each narrow two-way road (under 5.5 m). It adds sites within 200 m of busy junctions, then fills gaps until every in-map traffic vertex is within 275 m of a site. Busy means a signal, at least five drivable arms, or at least three arms of road class 4 or higher. The coverage totals count roads actually occupied and junctions approached within 12 m on an incident segment, sampled once per second.
+
+The map survey adds a trigger for any other driver stopped for 22 seconds before the normal 27-second timeout. It gives replayed drivers six light cycles (192 seconds) to move six metres. Once a replay confirms a blockage, further unresolved alerts within 40 m in the same run are logged separately as nearby. A vehicle that disappears in a replay is never evidence of a deadlock.
+
+The report traces the first stopped vehicle within 15 cm of each driver's projected body over the next eight metres. A loop requires each member to have been stopped for at least 64 seconds at the end of the replay. “Long wait” means that no such loop was established. For triage, the report groups observations within 40 m of a representative example, preferring loops and larger queues. The queue column counts vehicles stopped for at least 64 seconds within 35 m of the tracked driver. Several areas may belong to one extended queue. The CSV includes the site, time, vehicles and road IDs to reproduce an example. The busy flag uses a 22 m radius and the narrow flag checks the involved roads.
+
+### Narrow streets
+
+The survey still counts two-way roads under 5.5 m for comparability. In the simulation, two-way roads under 5 m use alternating traffic even when the map lists two lanes. Short straight sections at least 4.7 m wide can still carry both streams when they join wide two-way approaches without a junction. On the current graph this applies to three sections, including the bridge on Put za Crvenku.
+
+Uninterrupted narrow roads share a direction across map seams. Drivers near the entrance take priority over newer requests once the previous convoy has cleared. Cars ahead of a committed vehicle can clear with it. A queue outside an all-narrow junction must leave the last available exit open. At a one-way fork, drivers stop far enough back to let traffic through the other branch.
+
+The first six probes below reproduce queues seen when the only change was the 5 m threshold. The last four exercise the short two-way sections and the junction on Lole Ribara. Inspect persistent replays for drivers waiting to enter a narrow road. A `waiting` flag can refer to a turn further along the route, so check the actual obstruction and whether the driver can move freely before attributing a queue to the entry rule.
+
+```sh
+node --import tsx --test tests/traffic-gridlock.test.ts
+node --import tsx scripts/slavija/map-gridlock.mjs 42 84 132 162 186 294 116 117 133 301
 ```
 
 ## Drive

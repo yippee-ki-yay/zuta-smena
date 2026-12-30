@@ -1,3 +1,4 @@
+import {coordinateSignals} from './signals'
 import {savamala} from './spans/savamala'
 import {underpass} from './spans/underpass'
 import {motorwayCut} from './motorway/cut'
@@ -283,6 +284,7 @@ export class Roads {
       const node=this.nodes.get(x*1048576+z)
       if(node){node.direction=direction;node.signal=flag;this.controls.push(node)}
     }
+    coordinateSignals(this.nodes.values())
     for(const rule of turns){
       const node=this.nodes.get(rule[1]*1048576+rule[2])
       if(node)(node.rules??=[]).push(rule)

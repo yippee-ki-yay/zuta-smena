@@ -5,6 +5,7 @@ import {strict as assert} from 'node:assert'
 import {gunzipSync} from 'node:zlib'
 import {loadRoads} from '../roads.mjs'
 import {Traffic} from '../../src/traffic.ts'
+import {lowGraphics} from '../../src/render/low.ts'
 import {fleetDimensions} from '../../src/fleet.ts'
 import {heading} from '../../src/geo.ts'
 import {TramNetwork,railDist} from '../../src/trams/network.ts'
@@ -103,19 +104,23 @@ function regressions(p){
     assert.ok(separation(first,second)>=0&&obstacleGap(second,wall)>=0,'car passed through an obstacle')
   }
   assert.ok(second.crashed&&second.z< -5.25,'second car received no impulse')
-  for(const d of [.5,1]){
+  const original=lowGraphics.on
+  for(const low of [true,false])for(const d of [.5,1]){
+    lowGraphics.on=low
     const parking=new Traffic(roads,{update(){}},{...city,cover:()=>'paving'})
     parking.density=d;parking.reset(p)
     const lot=parking.cars.filter(car=>car.id<=-11_000_000_000_000)
-    assert.ok(lot.length>=4&&parking.cars.length<=150)
+    assert.ok(lot.length>=4)
+    assert.ok(parking.cars.length<=(low?150:232))
     assert.equal(new Set(parking.cars.map(a=>a.id)).size,parking.cars.length)
     assert.ok(parking.cars.every(a=>!a.parked||!taxiParkingReserved(a.x,a.z)),'taxi pickup blocked by a parked car')
     for(const a of lot){
       assert.ok(boxes.every(b=>obstacleGap(a,b)>.15))
       assert.ok(parking.cars.every(b=>a===b||!hits(a,b,0)))
     }
-    console.log('East parking at density',d,lot.length,'occupied bays')
+    console.log('East parking at density',d,low?'low':'normal',lot.length,'occupied bays')
   }
+  lowGraphics.on=original
   console.log('Restart, pedestrian yielding and secondary collision checks passed')
 }
 for(const [x,z,heading] of samples){

@@ -1,3 +1,4 @@
+import {signalAxis} from '../signals'
 import {apron} from '../apron'
 import {widened} from '../kerbs'
 import {customGarden} from '../landmarks/streets'
@@ -128,7 +129,7 @@ export class Routes {
           if(!this.clear(x+j*dx,z+j*dz,true)){ok=false;break}
         }
         if(!ok)continue
-        this.add(path(x,z,dx,dz,ln*2,'zebra',(n.signal&1)?s.angle:undefined))
+        this.add(path(x,z,dx,dz,ln*2,'zebra',(n.signal&1)?signalAxis(n,s):undefined))
         break
       }
     }

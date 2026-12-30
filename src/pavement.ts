@@ -1,3 +1,4 @@
+import {secondPhase} from './signals'
 import {asphaltAt} from './ground-grid'
 import {lowGraphics} from './render/low'
 import * as T from 'three'
@@ -26,7 +27,7 @@ import {Roads, type Segment, type RoadNode, type XZ, onSeg, mix} from './geo'
 
 export {stopLine}
 export function lightPhase(t:number,axis:number) {
-  const a=Math.cos(axis*2-.32)<0
+  const a=secondPhase(axis)
   const seconds=(t+(a?16:0))%32
   return seconds<12.8?'green':seconds<15?'amber':'red'
 }
