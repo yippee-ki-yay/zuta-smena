@@ -16,6 +16,7 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
   'zemun-setaliste','zemun-aleja','zemun-stepenice','zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-pijaca',
   'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
@@ -25,6 +26,7 @@ const streets=[
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
   'zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
   'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
   'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
@@ -161,6 +163,20 @@ test('YUBC tunnel walls stop behind both surface street kerbs',()=>{
         }
       })
       assert.ok(gap>.8&&gap<2.2,id+' portal clearance '+gap)
+    }
+  }
+})
+
+test('the Rudo loop passes between both ground wings of each tower',()=>{
+  for(const [id,way] of [[263734204,741651782],[263734205,741651780],[263734207,1221740109]]){
+    const walls=[id,-10*id-1].flatMap(key=>streetLevel(key,[]))
+    assert.equal(walls.length,2)
+    for(const s of roads.byId.get(way)!.segments)for(let k=0;k<=20;k++){
+      const x=s.a.x+s.dx*s.length*k/20,z=s.a.z+s.dz*s.length*k/20
+      for(const ring of walls){
+        const gap=Math.sqrt(Math.min(...ring.map((a,i)=>d2Line(x,z,a,ring[(i+1)%ring.length]))))-s.road.width/2
+        assert.ok(gap>.3,way+' wall clearance '+gap)
+      }
     }
   }
 })

@@ -1,6 +1,11 @@
+import {gardenTrees} from './rudo'
 import {site} from './runtime'
 
 export const istokSites:ReturnType<typeof site>[]=[
+  site('istok-cvetko','Cvetkova pijaca · Bulevar kralja Aleksandra 297–299',3598,1852,223,[1247685514,401626211,1374867707]),
+  site('istok-rudo','Istočna kapija Beograda · Rudo',4150,2842,482,[
+    263734205,-2637342050,-2637342051,263734207,-2637342070,-2637342071,263734204,-2637342040,-2637342041
+  ]),
   site('istok-pionir','Hala Aleksandar Nikolić',1980.7,-614.7,264,[146348530]),
   site('istok-ledena','Ledena dvorana Pionir',1882.5,-628.6,244,[395577680]),
   site('istok-kula','Stambena kula Karaburma i Tripod',2459.4,-617.3,311,[385632008,1279179787]),
@@ -9,6 +14,10 @@ export const istokSites:ReturnType<typeof site>[]=[
 ]
 
 export function istokClear(x:number,z:number) {
+  if(x>3626&&x<3696&&z>1837&&z<1906){
+    const u=(x-3628.1)*.878+(z-1873.1)*.479,v=(z-1873.1)*.878-(x-3628.1)*.479
+    return u> -1&&u<59&&v<1&&v> -36
+  }
   if(z< -685||z> -556||x<1810||x>2570)return false
   if(x>2510&&z< -607){
     const u=.634*(x-2541.1)-.774*(z+648.3),v=.774*(x-2541.1)+.634*(z+648.3)
@@ -23,6 +32,12 @@ export function istokClear(x:number,z:number) {
 }
 
 export const istokTrees:number[][]=[
+  ...gardenTrees,
+  [4130,2825,13.6,0],[4136,2813,12.5,0],[4148,2809,14.4,0],[4158,2817,9.2,0],
+  [4127,2860,11.6,0],[4136,2872,9.9,0],[4146,2884,14,0],[4163,2871,11.9,0],
+  [4210,2823,10.3,0],[4210,2861,10.8,0],[4228,2830,11.7,0],[4232,2849,9.7,0],
+  [3521,1839,9.5,0],[3541,1850,8.1,0],[3563,1862,8.9,0],[3586,1873,9.2,0],
+  [3607,1885,8.2,0],[3625,1894,9.7,0],[3668,1903,7.6,0],
   [1959.3,-565.3,8.1,0],[1999.6,-565.8,6.4,0],
   [1940.2,-584.6,8.9,0],[2024,-646,10.1,0],[2022,-635,6.9,0],
   [1833.7,-645.1,9.8,0],[1832.5,-631.1,5.1,0],

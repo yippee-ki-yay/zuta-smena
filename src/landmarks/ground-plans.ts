@@ -1,3 +1,4 @@
+import {rudoBase} from './rudo'
 import {courtyardDrives} from './drives'
 import {setbackRings} from './setbacks'
 import {dist, type XZ} from '../geo'
@@ -11,7 +12,7 @@ import pmf from './pmf-ground.json'
 // Recess the west edge under the overhang and keep closed jambs either
 // side of the covered cross lane, including the inside faces of the cut.
 export function streetLevel(id:number, rings:XZ[][]) {
-  const custom=courtyardDrives(id,rings)??pressStreetLevel(id)??kaplariStreetLevel(id)??petarStreetLevel(id)
+  const custom=rudoBase(id)??courtyardDrives(id,rings)??pressStreetLevel(id)??kaplariStreetLevel(id)??petarStreetLevel(id)
   if(custom)return custom
   // Studentski trg 12–16. The gallery sits above an arcade and the two
   // streets through it meet daylight in the small central courtyard.
