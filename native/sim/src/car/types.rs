@@ -82,7 +82,7 @@ pub struct Chassis {
     pub roof_back: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Impact {
     /// The collider that was hit, or None for the ground ('@ground' in the web version).
     pub id: Option<u64>,

@@ -11,6 +11,7 @@ pub mod people;
 pub mod roads;
 pub mod signals;
 pub mod sound;
+pub mod taxi;
 pub mod town;
 pub mod traffic;
 pub mod tumble;

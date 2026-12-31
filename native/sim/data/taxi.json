@@ -1,0 +1,3199 @@
+{
+ "stops": [
+  {
+   "id": "republika",
+   "title": "Trg republike",
+   "street": "Dositejeva",
+   "x": 33.76,
+   "z": -764.16,
+   "heading": 0.80859,
+   "district": "Stari grad",
+   "line": "to-republika"
+  },
+  {
+   "id": "pozoriste",
+   "title": "Narodno pozorište",
+   "street": "Francuska",
+   "x": 161.13,
+   "z": -820.22,
+   "heading": 3.99093,
+   "district": "Stari grad",
+   "line": "to-pozoriste"
+  },
+  {
+   "id": "studenti",
+   "title": "Studentski trg",
+   "street": "Studentski trg",
+   "x": -274.58,
+   "z": -1082.01,
+   "heading": 3.91102,
+   "district": "Stari grad",
+   "line": "to-studenti"
+  },
+  {
+   "id": "kalemegdan",
+   "title": "Kalemegdan",
+   "street": "Cara Uroša",
+   "x": -398.73,
+   "z": -1196.11,
+   "heading": 3.95307,
+   "district": "Stari grad",
+   "line": "to-kalemegdan"
+  },
+  {
+   "id": "saborna",
+   "title": "Saborna crkva",
+   "street": "Čubrina",
+   "x": -564.33,
+   "z": -875.82,
+   "heading": 2.35394,
+   "district": "Stari grad",
+   "line": "to-saborna"
+  },
+  {
+   "id": "konak",
+   "title": "Konak kneginje Ljubice",
+   "street": "Maršala Birjuzova",
+   "x": -538.05,
+   "z": -709.2,
+   "heading": 1.87158,
+   "district": "Stari grad",
+   "line": "to-konak"
+  },
+  {
+   "id": "palas",
+   "title": "Hotel Palas",
+   "street": "Maršala Birjuzova",
+   "x": -381.37,
+   "z": -654.01,
+   "heading": 1.94676,
+   "district": "Stari grad",
+   "line": "to-palas"
+  },
+  {
+   "id": "zeleni",
+   "title": "Zeleni venac",
+   "street": "Kraljice Natalije",
+   "x": -169.18,
+   "z": -400.16,
+   "heading": 2.74999,
+   "district": "Stari grad",
+   "line": "to-zeleni"
+  },
+  {
+   "id": "terazije",
+   "title": "Terazije · Prizrenska",
+   "street": "Prizrenska",
+   "x": -37.85,
+   "z": -398.62,
+   "heading": 2.0328,
+   "district": "Stari grad",
+   "line": "to-terazije"
+  },
+  {
+   "id": "moskva",
+   "title": "Hotel Moskva",
+   "street": "Balkanska",
+   "x": 15.46,
+   "z": -316.81,
+   "heading": 3.00218,
+   "district": "Stari grad",
+   "line": "to-moskva"
+  },
+  {
+   "id": "politika",
+   "title": "Politika",
+   "street": "Majke Jevrosime",
+   "x": 337.56,
+   "z": -531.01,
+   "heading": 5.52792,
+   "district": "Stari grad",
+   "line": "to-politika"
+  },
+  {
+   "id": "skadarlija",
+   "title": "Skadarlija · Tri šešira",
+   "street": "Francuska",
+   "x": 281.75,
+   "z": -918.63,
+   "heading": 0.86045,
+   "district": "Stari grad",
+   "line": "to-skadarlija"
+  },
+  {
+   "id": "bajloni",
+   "title": "Bajlonijeva pijaca",
+   "street": "Knez Miletina",
+   "x": 657.04,
+   "z": -920.07,
+   "heading": 4.52337,
+   "district": "Stari grad",
+   "line": "to-bajloni"
+  },
+  {
+   "id": "dvor",
+   "title": "Stari dvor",
+   "street": "Dragoslava Jovanovića",
+   "x": 293.21,
+   "z": -179.11,
+   "heading": 4.18431,
+   "district": "Stari grad",
+   "line": "to-dvor"
+  },
+  {
+   "id": "skupstina",
+   "title": "Narodna skupština",
+   "street": "Trg Nikole Pašića",
+   "x": 447.55,
+   "z": -98.13,
+   "heading": 5.47187,
+   "district": "Stari grad",
+   "line": "to-skupstina"
+  },
+  {
+   "id": "pelivan",
+   "title": "Poslastičarnica Pelivan",
+   "street": "Bulevar kralja Aleksandra",
+   "x": 515.61,
+   "z": -9.52,
+   "heading": 2.29228,
+   "district": "Stari grad",
+   "line": "to-pelivan"
+  },
+  {
+   "id": "omladina",
+   "title": "Dom omladine",
+   "street": "Skadarska",
+   "x": 200.5,
+   "z": -682.51,
+   "heading": 1.33525,
+   "district": "Stari grad",
+   "line": "to-omladina"
+  },
+  {
+   "id": "atelje",
+   "title": "Atelje 212",
+   "street": "Vlajkovićeva",
+   "x": 583.46,
+   "z": -494.12,
+   "heading": 3.62308,
+   "district": "Stari grad",
+   "line": "to-atelje"
+  },
+  {
+   "id": "zappa",
+   "title": "Zappa Bar",
+   "street": "Kralja Petra",
+   "x": -342.84,
+   "z": -1142.52,
+   "heading": 0.76592,
+   "district": "Stari grad",
+   "line": "to-zappa"
+  },
+  {
+   "id": "beton",
+   "title": "Beton hala · Lavash",
+   "street": "Bulevar vojvode Bojovića",
+   "x": -987.35,
+   "z": -1292.43,
+   "heading": 2.28903,
+   "district": "Stari grad",
+   "line": "to-beton"
+  },
+  {
+   "id": "cetinjska",
+   "title": "Cetinjska 15",
+   "street": "Cetinjska",
+   "x": 486.07,
+   "z": -775.05,
+   "heading": 0.18145,
+   "district": "Stari grad",
+   "line": "to-cetinjska"
+  },
+  {
+   "id": "zoo",
+   "title": "Beo zoo vrt",
+   "street": "Pjarona de Mondezira",
+   "x": -353.09,
+   "z": -1529.97,
+   "heading": 0.1014,
+   "district": "Dorćol",
+   "line": "to-zoo"
+  },
+  {
+   "id": "jevrejska",
+   "title": "Jevrejska",
+   "street": "Visokog Stevana",
+   "x": -213.21,
+   "z": -1775.19,
+   "heading": 5.13484,
+   "district": "Dorćol",
+   "line": "to-jevrejska"
+  },
+  {
+   "id": "smokvica",
+   "title": "Smokvica",
+   "street": "Gospodar Jevremova",
+   "x": -206.76,
+   "z": -1316.15,
+   "heading": 2.2418,
+   "district": "Dorćol",
+   "line": "to-smokvica"
+  },
+  {
+   "id": "dorcol-plac",
+   "title": "Dorćol Platz",
+   "street": "Kneginje Ljubice",
+   "x": 522.75,
+   "z": -1504.66,
+   "heading": 0.51123,
+   "district": "Dorćol",
+   "line": "to-dorcol-plac"
+  },
+  {
+   "id": "tehnika",
+   "title": "Muzej nauke i tehnike",
+   "street": "Dobračina",
+   "x": 429.75,
+   "z": -1295.69,
+   "heading": 3.90121,
+   "district": "Dorćol",
+   "line": "to-tehnika"
+  },
+  {
+   "id": "kolubara",
+   "title": "Restoran Kolubara",
+   "street": "Žorža Klemansoa",
+   "x": 934.18,
+   "z": -1483.73,
+   "heading": 4.21934,
+   "district": "Dorćol",
+   "line": "to-kolubara"
+  },
+  {
+   "id": "gale",
+   "title": "SC Milan Gale Muškatirović",
+   "street": "Dunavska",
+   "x": -397.94,
+   "z": -2092.98,
+   "heading": 4.70618,
+   "district": "Dorćol",
+   "line": "to-gale"
+  },
+  {
+   "id": "marina",
+   "title": "Marina Dorćol",
+   "street": "Dunavska",
+   "x": 307.14,
+   "z": -1921.09,
+   "heading": 5.56017,
+   "district": "Dorćol",
+   "line": "to-marina"
+  },
+  {
+   "id": "kcd",
+   "title": "Kulturni centar Dorćol",
+   "street": "Dunavska",
+   "x": 401.48,
+   "z": -1809.29,
+   "heading": 2.40984,
+   "district": "Dorćol",
+   "line": "to-kcd"
+  },
+  {
+   "id": "depo",
+   "title": "Depo Dorćol",
+   "street": "Kapetan Mišina",
+   "x": 281.76,
+   "z": -1488.21,
+   "heading": 0.67294,
+   "district": "Dorćol",
+   "line": "to-depo"
+  },
+  {
+   "id": "jevremovac",
+   "title": "Botanička bašta",
+   "street": "Vladete Jerotića",
+   "x": 1029.59,
+   "z": -470.48,
+   "heading": 5.27912,
+   "district": "Palilula",
+   "line": "to-jevremovac"
+  },
+  {
+   "id": "tasmajdan",
+   "title": "Tašmajdan",
+   "street": "Ilije Garašanina",
+   "x": 955.05,
+   "z": -144.06,
+   "heading": 5.62839,
+   "district": "Palilula",
+   "line": "to-tasmajdan"
+  },
+  {
+   "id": "marko",
+   "title": "Crkva Svetog Marka",
+   "street": "Bulevar kralja Aleksandra",
+   "x": 609.42,
+   "z": 45.96,
+   "heading": 5.41186,
+   "district": "Palilula",
+   "line": "to-marko"
+  },
+  {
+   "id": "posta",
+   "title": "Glavna pošta",
+   "street": "Kosovska",
+   "x": 601.23,
+   "z": -160.2,
+   "heading": 2.32273,
+   "district": "Palilula",
+   "line": "to-posta"
+  },
+  {
+   "id": "groblje",
+   "title": "Novo groblje",
+   "street": "Preradovićeva",
+   "x": 2004.73,
+   "z": -37.44,
+   "heading": 2.44056,
+   "district": "Palilula",
+   "line": "to-groblje"
+  },
+  {
+   "id": "pancevac",
+   "title": "Pančevački most",
+   "street": "Bulevar despota Stefana",
+   "x": 2190.56,
+   "z": -891.1,
+   "heading": 4.58324,
+   "district": "Palilula",
+   "line": "to-pancevac"
+  },
+  {
+   "id": "pionir",
+   "title": "Hala Aleksandar Nikolić",
+   "street": "Mitropolita Petra",
+   "x": 1874.53,
+   "z": -703.23,
+   "heading": 0.91546,
+   "district": "Palilula",
+   "line": "to-pionir"
+  },
+  {
+   "id": "madera",
+   "title": "Restoran Madera",
+   "street": "Bulevar kralja Aleksandra",
+   "x": 771.31,
+   "z": 186.94,
+   "heading": 5.40768,
+   "district": "Palilula",
+   "line": "to-madera"
+  },
+  {
+   "id": "beogradjanka",
+   "title": "Beograđanka",
+   "street": "Masarikova",
+   "x": 273.22,
+   "z": 335.13,
+   "heading": 2.26019,
+   "district": "Savski venac",
+   "line": "to-beogradjanka"
+  },
+  {
+   "id": "savski",
+   "title": "Savski trg",
+   "street": "Savski trg",
+   "x": -300.77,
+   "z": 75.66,
+   "heading": 2.50221,
+   "district": "Savski venac",
+   "line": "to-savski"
+  },
+  {
+   "id": "sarajevska",
+   "title": "Sarajevska",
+   "street": "Sarajevska",
+   "x": -199.97,
+   "z": 484.62,
+   "heading": 0.74005,
+   "district": "Savski venac",
+   "line": "to-sarajevska"
+  },
+  {
+   "id": "kula",
+   "title": "Kula Beograd",
+   "street": "Nikolaja Kravcova",
+   "x": -950.52,
+   "z": 536.19,
+   "heading": 5.38283,
+   "district": "Savski venac",
+   "line": "to-kula"
+  },
+  {
+   "id": "galerija",
+   "title": "Galerija Beograd",
+   "street": "Bulevar Vudroa Vilsona",
+   "x": -1048.11,
+   "z": 868.31,
+   "heading": 3.96858,
+   "district": "Savski venac",
+   "line": "to-galerija"
+  },
+  {
+   "id": "mostar",
+   "title": "BIGZ · Mostar",
+   "street": "Bulevar vojvode Mišića",
+   "x": -1156.35,
+   "z": 1414.98,
+   "heading": 1.19942,
+   "district": "Savski venac",
+   "line": "to-mostar"
+  },
+  {
+   "id": "prokop",
+   "title": "Stanica Beograd centar",
+   "street": "Zorana Žunkovića",
+   "x": -576.83,
+   "z": 1870.14,
+   "heading": 2.00817,
+   "district": "Savski venac",
+   "line": "to-prokop"
+  },
+  {
+   "id": "muzej-yu",
+   "title": "Muzej Jugoslavije",
+   "street": "Mihaila Mike Jankovića",
+   "x": -533.78,
+   "z": 2451.9,
+   "heading": 5.3017,
+   "district": "Savski venac",
+   "line": "to-muzej-yu"
+  },
+  {
+   "id": "partizan",
+   "title": "Stadion Partizana",
+   "street": "Dr Milutina Ivkovića",
+   "x": -78,
+   "z": 2485.17,
+   "heading": 4.66874,
+   "district": "Savski venac",
+   "line": "to-partizan"
+  },
+  {
+   "id": "marakana",
+   "title": "Stadion Rajko Mitić",
+   "street": "Rajka Mitića",
+   "x": 267.56,
+   "z": 3052.84,
+   "heading": 5.62955,
+   "district": "Savski venac",
+   "line": "to-marakana"
+  },
+  {
+   "id": "sajam",
+   "title": "Beogradski sajam",
+   "street": "Bulevar vojvode Mišića",
+   "x": -1882.1,
+   "z": 1655.5,
+   "heading": 4.5213,
+   "district": "Savski venac",
+   "line": "to-sajam"
+  },
+  {
+   "id": "topcider",
+   "title": "Topčider",
+   "street": "Topčiderska",
+   "x": -1820.47,
+   "z": 3642.73,
+   "heading": 2.95656,
+   "district": "Savski venac",
+   "line": "to-topcider"
+  },
+  {
+   "id": "prag",
+   "title": "Hotel Prag",
+   "street": "Balkanska",
+   "x": 5.15,
+   "z": -115.45,
+   "heading": 3.68351,
+   "district": "Savski venac",
+   "line": "to-prag"
+  },
+  {
+   "id": "grad",
+   "title": "Muzej grada Beograda",
+   "street": "Resavska",
+   "x": 99.4,
+   "z": 655.32,
+   "heading": 3.84839,
+   "district": "Savski venac",
+   "line": "to-grad"
+  },
+  {
+   "id": "kafa",
+   "title": "Café & Factory",
+   "street": "Hajduk Veljkov venac",
+   "x": -192.05,
+   "z": 410.28,
+   "heading": 0.38195,
+   "district": "Savski venac",
+   "line": "to-kafa"
+  },
+  {
+   "id": "cvetni",
+   "title": "Cvetni trg",
+   "street": "Njegoševa",
+   "x": 493.56,
+   "z": 523.44,
+   "heading": 5.41793,
+   "district": "Vračar",
+   "line": "to-cvetni"
+  },
+  {
+   "id": "hilton",
+   "title": "Hilton Beograd",
+   "street": "Kralja Milutina",
+   "x": 515.34,
+   "z": 641.94,
+   "heading": 0.71968,
+   "district": "Vračar",
+   "line": "to-hilton"
+  },
+  {
+   "id": "tesla",
+   "title": "Muzej Nikole Tesle",
+   "street": "Prote Mateje",
+   "x": 854.42,
+   "z": 516.6,
+   "heading": 0.66005,
+   "district": "Vračar",
+   "line": "to-tesla"
+  },
+  {
+   "id": "desanka",
+   "title": "Desanke Maksimović",
+   "street": "Bulevar kralja Aleksandra",
+   "x": 827.8,
+   "z": 261.8,
+   "heading": 2.29079,
+   "district": "Vračar",
+   "line": "to-desanka"
+  },
+  {
+   "id": "metropol",
+   "title": "Hotel Metropol",
+   "street": "Braće Nedića",
+   "x": 1034.81,
+   "z": 450.03,
+   "heading": 0.72815,
+   "district": "Vračar",
+   "line": "to-metropol"
+  },
+  {
+   "id": "hram",
+   "title": "Hram Svetog Save",
+   "street": "Krušedolska",
+   "x": 613.74,
+   "z": 1235.24,
+   "heading": 1.58966,
+   "district": "Vračar",
+   "line": "to-hram"
+  },
+  {
+   "id": "biblioteka",
+   "title": "Narodna biblioteka",
+   "street": "Pasterova",
+   "x": 467.62,
+   "z": 1373.18,
+   "heading": 1.55294,
+   "district": "Vračar",
+   "line": "to-biblioteka"
+  },
+  {
+   "id": "kalenic",
+   "title": "Kalenić pijaca",
+   "street": "Maksima Gorkog",
+   "x": 1259.37,
+   "z": 1032.1,
+   "heading": 2.90705,
+   "district": "Vračar",
+   "line": "to-kalenic"
+  },
+  {
+   "id": "frans",
+   "title": "Franš",
+   "street": "Bulevar oslobođenja",
+   "x": 493.98,
+   "z": 1871.23,
+   "heading": 2.8481,
+   "district": "Vračar",
+   "line": "to-frans"
+  },
+  {
+   "id": "karadjordje",
+   "title": "Karađorđev park",
+   "street": "Nebojšina",
+   "x": 511.82,
+   "z": 1570.18,
+   "heading": 6.06736,
+   "district": "Vračar",
+   "line": "to-karadjordje"
+  },
+  {
+   "id": "vuk",
+   "title": "Vukov spomenik",
+   "street": "Kraljice Marije",
+   "x": 1489.6,
+   "z": 477.73,
+   "heading": 2.59526,
+   "district": "Zvezdara",
+   "line": "to-vuk"
+  },
+  {
+   "id": "djeram",
+   "title": "Stari đeram",
+   "street": "Bulevar kralja Aleksandra",
+   "x": 1887.49,
+   "z": 911.69,
+   "heading": 2.10653,
+   "district": "Zvezdara",
+   "line": "to-djeram"
+  },
+  {
+   "id": "usce",
+   "title": "Ušće Shopping Center",
+   "street": "Bulevar Mihajla Pupina",
+   "x": -1809.94,
+   "z": -496.3,
+   "heading": 4.80952,
+   "district": "Novi Beograd",
+   "line": "to-usce"
+  },
+  {
+   "id": "crowne",
+   "title": "Crowne Plaza",
+   "street": "Bulevar Zorana Đinđića",
+   "x": -1985.44,
+   "z": 1.51,
+   "heading": 2.13582,
+   "district": "Novi Beograd",
+   "line": "to-crowne"
+  },
+  {
+   "id": "sava-centar",
+   "title": "Sava Centar",
+   "street": "Milentija Popovića",
+   "x": -2452.99,
+   "z": 109.03,
+   "heading": 1.14202,
+   "district": "Novi Beograd",
+   "line": "to-sava-centar"
+  },
+  {
+   "id": "arena",
+   "title": "Beogradska arena",
+   "street": "Antifašističke borbe",
+   "x": -2936.77,
+   "z": -396.05,
+   "heading": 3.71188,
+   "district": "Novi Beograd",
+   "line": "to-arena"
+  },
+  {
+   "id": "palata",
+   "title": "Palata Srbije",
+   "street": "Bulevar Nikole Tesle",
+   "x": -2457.62,
+   "z": -1266.29,
+   "heading": 2.13653,
+   "district": "Novi Beograd",
+   "line": "to-palata"
+  },
+  {
+   "id": "genex",
+   "title": "Geneks kula",
+   "street": "Bulevar Arsenija Čarnojevića",
+   "x": -4299.05,
+   "z": -1092.57,
+   "heading": 5.27518,
+   "district": "Novi Beograd",
+   "line": "to-genex"
+  },
+  {
+   "id": "delta",
+   "title": "Delta City",
+   "street": "Jurija Gagarina",
+   "x": -4210.61,
+   "z": 474.05,
+   "heading": 4.16729,
+   "district": "Novi Beograd",
+   "line": "to-delta"
+  },
+  {
+   "id": "fontana",
+   "title": "Fontana",
+   "street": "Narodnih heroja",
+   "x": -4087.67,
+   "z": -1718.21,
+   "heading": 0.54465,
+   "district": "Novi Beograd",
+   "line": "to-fontana"
+  },
+  {
+   "id": "merkator",
+   "title": "Stari Merkator",
+   "street": "Palmira Toljatija",
+   "x": -3714.63,
+   "z": -2093.26,
+   "heading": 2.99442,
+   "district": "Novi Beograd",
+   "line": "to-merkator"
+  },
+  {
+   "id": "savremena",
+   "title": "Muzej savremene umetnosti",
+   "street": "Ušće",
+   "x": -1382.32,
+   "z": -1167.44,
+   "heading": 2.58459,
+   "district": "Novi Beograd",
+   "line": "to-savremena"
+  },
+  {
+   "id": "bela-reka",
+   "title": "Bela reka",
+   "street": "Tošin bunar",
+   "x": -5337.51,
+   "z": -425.09,
+   "heading": 3.92191,
+   "district": "Novi Beograd",
+   "line": "to-bela-reka"
+  },
+  {
+   "id": "bastica",
+   "title": "Baštica 011",
+   "street": "Gandijeva",
+   "x": -5943.96,
+   "z": 715.26,
+   "heading": 5.75991,
+   "district": "Novi Beograd",
+   "line": "to-bastica"
+  },
+  {
+   "id": "abramo",
+   "title": "Abramo",
+   "street": "Omladinskih brigada",
+   "x": -4743.89,
+   "z": 1141.57,
+   "heading": 6.1944,
+   "district": "Novi Beograd",
+   "line": "to-abramo"
+  },
+  {
+   "id": "diner",
+   "title": "Diner Bros.",
+   "street": "Savski nasip",
+   "x": -4063.52,
+   "z": 742.69,
+   "heading": 0.05963,
+   "district": "Novi Beograd",
+   "line": "to-diner"
+  },
+  {
+   "id": "bas",
+   "title": "Autobuska stanica Beograd",
+   "street": "Jurija Gagarina",
+   "x": -3826.22,
+   "z": 520.39,
+   "heading": 1.63063,
+   "district": "Novi Beograd",
+   "line": "to-bas"
+  },
+  {
+   "id": "blok-45",
+   "title": "Blok 45 · Okretnica",
+   "street": "Dr Ivana Ribara",
+   "x": -6780.67,
+   "z": 1787.81,
+   "heading": 2.63182,
+   "district": "Novi Beograd",
+   "line": "to-blok-45"
+  },
+  {
+   "id": "blok-70",
+   "title": "Blok 70 · Kineski tržni centar",
+   "street": "Jurija Gagarina",
+   "x": -5211.34,
+   "z": 873.4,
+   "heading": 3.03358,
+   "district": "Novi Beograd",
+   "line": "to-blok-70"
+  },
+  {
+   "id": "blok-61",
+   "title": "Blok 61",
+   "street": "Japanska",
+   "x": -7112.12,
+   "z": 921.52,
+   "heading": 3.3498,
+   "district": "Novi Beograd",
+   "line": "to-blok-61"
+  },
+  {
+   "id": "piramida",
+   "title": "TC Piramida",
+   "street": "Gandijeva",
+   "x": -5639.59,
+   "z": 892.08,
+   "heading": 6.11099,
+   "district": "Novi Beograd",
+   "line": "to-piramida"
+  },
+  {
+   "id": "west65",
+   "title": "West 65",
+   "street": "Tadije Sondermajera",
+   "x": -4671.17,
+   "z": -197.5,
+   "heading": 5.2847,
+   "district": "Novi Beograd",
+   "line": "to-west65"
+  },
+  {
+   "id": "ranko",
+   "title": "Hala sportova Ranko Žeravica",
+   "street": "Pariske komune",
+   "x": -4289.09,
+   "z": -1889.79,
+   "heading": 5.27396,
+   "district": "Novi Beograd",
+   "line": "to-ranko"
+  },
+  {
+   "id": "kej",
+   "title": "Savski kej",
+   "street": "Gandijeva",
+   "x": -5553.38,
+   "z": 1497.26,
+   "heading": 3.14159,
+   "district": "Novi Beograd",
+   "line": "to-kej"
+  },
+  {
+   "id": "novi-merkator",
+   "title": "Novi Merkator",
+   "street": "Bulevar umetnosti",
+   "x": -3527.87,
+   "z": -1141.6,
+   "heading": 3.70738,
+   "district": "Novi Beograd",
+   "line": "to-novi-merkator"
+  },
+  {
+   "id": "majka",
+   "title": "Institut za majku i dete",
+   "street": "Generala Ždanova",
+   "x": -4428.79,
+   "z": -2417.13,
+   "heading": 3.02744,
+   "district": "Novi Beograd",
+   "line": "to-majka"
+  },
+  {
+   "id": "ada",
+   "title": "Ada Ciganlija",
+   "street": "Kirovljeva",
+   "x": -3192.73,
+   "z": 2370.9,
+   "heading": 4.36321,
+   "district": "Banovo brdo",
+   "line": "to-ada"
+  },
+  {
+   "id": "banovo",
+   "title": "Banovo brdo · Pijaca",
+   "street": "Bore Markovića",
+   "x": -3292.39,
+   "z": 3141.55,
+   "heading": 2.70877,
+   "district": "Banovo brdo",
+   "line": "to-banovo"
+  },
+  {
+   "id": "padina",
+   "title": "Čukarička padina",
+   "street": "Strugarska",
+   "x": -4150.06,
+   "z": 3658.33,
+   "heading": 4.88776,
+   "district": "Banovo brdo",
+   "line": "to-padina"
+  },
+  {
+   "id": "stankom",
+   "title": "TC Stankom",
+   "street": "Toše Jovanovića",
+   "x": -3911.81,
+   "z": 4130.17,
+   "heading": 6.15404,
+   "district": "Banovo brdo",
+   "line": "to-stankom"
+  },
+  {
+   "id": "golf",
+   "title": "Restoran Golf",
+   "street": "Kneza Višeslava",
+   "x": -2559.04,
+   "z": 4332,
+   "heading": 1.48901,
+   "district": "Banovo brdo",
+   "line": "to-golf"
+  },
+  {
+   "id": "ada-mall",
+   "title": "Ada Mall",
+   "street": "Paštrovićeva",
+   "x": -3243.82,
+   "z": 2537.31,
+   "heading": 2.77175,
+   "district": "Banovo brdo",
+   "line": "to-ada-mall"
+  },
+  {
+   "id": "roda",
+   "title": "Bioskop Roda",
+   "street": "Orfelinova",
+   "x": -3573.17,
+   "z": 4013.59,
+   "heading": 0.56616,
+   "district": "Banovo brdo",
+   "line": "to-roda"
+  },
+  {
+   "id": "kc-cukarica",
+   "title": "Kulturni centar Čukarica",
+   "street": "Kirovljeva",
+   "x": -3330.77,
+   "z": 2959.42,
+   "heading": 3.08226,
+   "district": "Banovo brdo",
+   "line": "to-kc-cukarica"
+  },
+  {
+   "id": "cuk",
+   "title": "Stadion Čukaričkog",
+   "street": "Majdanpečka",
+   "x": -3124.04,
+   "z": 4089.27,
+   "heading": 1.70786,
+   "district": "Banovo brdo",
+   "line": "to-cuk"
+  },
+  {
+   "id": "hipodrom",
+   "title": "Hipodrom Beograd",
+   "street": "Paštrovićeva",
+   "x": -2657.68,
+   "z": 2806.67,
+   "heading": 5.04633,
+   "district": "Banovo brdo",
+   "line": "to-hipodrom"
+  },
+  {
+   "id": "big",
+   "title": "BIG Fashion",
+   "street": "Višnjička",
+   "x": 3853.9,
+   "z": -827.27,
+   "heading": 1.60138,
+   "district": "Karaburma",
+   "line": "to-big"
+  },
+  {
+   "id": "bogoslovija",
+   "title": "Bogoslovija · Toblerone",
+   "street": "Dragoslava Srejovića",
+   "x": 2440.98,
+   "z": -599.95,
+   "heading": 5.17604,
+   "district": "Karaburma",
+   "line": "to-bogoslovija"
+  },
+  {
+   "id": "stara-karaburma",
+   "title": "Stara Karaburma",
+   "street": "Sime Šolaje",
+   "x": 3082.31,
+   "z": -672.5,
+   "heading": 4.67752,
+   "district": "Karaburma",
+   "line": "to-stara-karaburma"
+  },
+  {
+   "id": "vmc",
+   "title": "Vojnomedicinski centar Karaburma",
+   "street": "Dragoslava Srejovića",
+   "x": 2771.59,
+   "z": -442.48,
+   "heading": 1.93797,
+   "district": "Karaburma",
+   "line": "to-vmc"
+  },
+  {
+   "id": "dz-karaburma",
+   "title": "Dom zdravlja Karaburma",
+   "street": "Pana Đukića",
+   "x": 4059.96,
+   "z": -408.24,
+   "heading": 0.06487,
+   "district": "Karaburma",
+   "line": "to-dz-karaburma"
+  },
+  {
+   "id": "autokomanda",
+   "title": "Autokomanda",
+   "street": "Surdulička",
+   "x": 431.96,
+   "z": 2231.47,
+   "heading": 0.21986,
+   "district": "Voždovac",
+   "line": "to-autokomanda"
+  },
+  {
+   "id": "dusanovac",
+   "title": "Dušanovačka pijaca",
+   "street": "Vojvode Skopljanca",
+   "x": 1468.05,
+   "z": 2825.34,
+   "heading": 5.69581,
+   "district": "Voždovac",
+   "line": "to-dusanovac"
+  },
+  {
+   "id": "vozdovac",
+   "title": "Pijaca Voždovac",
+   "street": "Bajronova",
+   "x": 883.02,
+   "z": 3374.79,
+   "heading": 4.28588,
+   "district": "Voždovac",
+   "line": "to-vozdovac"
+  },
+  {
+   "id": "opstina",
+   "title": "Opština Voždovac",
+   "street": "Ustanička",
+   "x": 1338.68,
+   "z": 2494.35,
+   "heading": 5.12093,
+   "district": "Voždovac",
+   "line": "to-opstina"
+  },
+  {
+   "id": "sumice",
+   "title": "Sportski centar Šumice",
+   "street": "Ustanička",
+   "x": 2386.59,
+   "z": 2874.25,
+   "heading": 4.78219,
+   "district": "Voždovac",
+   "line": "to-sumice"
+  },
+  {
+   "id": "srbija",
+   "title": "Hotel Srbija",
+   "street": "Ustanička",
+   "x": 2798.72,
+   "z": 2870.33,
+   "heading": 4.70664,
+   "district": "Voždovac",
+   "line": "to-srbija"
+  },
+  {
+   "id": "donji",
+   "title": "Donji Voždovac",
+   "street": "Vojvode Stepe",
+   "x": 797.75,
+   "z": 2902.61,
+   "heading": 5.60844,
+   "district": "Voždovac",
+   "line": "to-donji"
+  }
+ ],
+ "items": [
+  {
+   "id": "rims-star",
+   "category": "wheels",
+   "slot": "rims",
+   "angle": "wheel",
+   "name": "Chrome five-spokes",
+   "local": "Hromirane petokrake",
+   "price": 1400,
+   "perks": {
+    "tips": 0.1
+   },
+   "about": "Polished until you can see the whole of Bulevar in them.",
+   "labels": [
+    "+10% tip chance"
+   ]
+  },
+  {
+   "id": "rims-mesh",
+   "category": "wheels",
+   "slot": "rims",
+   "angle": "wheel",
+   "name": "Gold mesh",
+   "local": "Zlatna mreža",
+   "price": 1900,
+   "perks": {
+    "tips": 0.11
+   },
+   "about": "Gold centres, chrome lip. Straight off a wedding convoy.",
+   "labels": [
+    "+11% tip chance"
+   ]
+  },
+  {
+   "id": "rims-neon",
+   "category": "wheels",
+   "slot": "rims",
+   "angle": "wheel",
+   "name": "Neon turbines",
+   "local": "Neonke",
+   "price": 3200,
+   "perks": {
+    "tips": 0.13
+   },
+   "about": "Black blades with two rings of light. Best after dark.",
+   "labels": [
+    "+13% tip chance"
+   ]
+  },
+  {
+   "id": "rims-spin",
+   "category": "wheels",
+   "slot": "rims",
+   "angle": "wheel",
+   "name": "Chrome spinners",
+   "local": "Spineri",
+   "price": 4500,
+   "perks": {
+    "tips": 0.16
+   },
+   "about": "You stop at the light. They do not.",
+   "labels": [
+    "+16% tip chance"
+   ]
+  },
+  {
+   "id": "tyres-rain",
+   "category": "wheels",
+   "slot": "tyres",
+   "angle": "wheel",
+   "name": "Rain tyres",
+   "local": "Gume M+S",
+   "price": 1200,
+   "perks": {
+    "grip": 0.02,
+    "wet": 0.45
+   },
+   "about": "Deep grooves. A shower takes less than half the grip it used to.",
+   "labels": [
+    "+2% grip",
+    "−55% rain slip"
+   ]
+  },
+  {
+   "id": "tyres-sport",
+   "category": "wheels",
+   "slot": "tyres",
+   "angle": "wheel",
+   "name": "Sport tyres",
+   "local": "Sportske gume",
+   "price": 1600,
+   "perks": {
+    "grip": 0.07,
+    "rolling": 0.72
+   },
+   "about": "Soft and light. Less drag on the straight, shorter stops at the end of it.",
+   "labels": [
+    "+7% grip",
+    "−28% rolling drag"
+   ]
+  },
+  {
+   "id": "tyres-slick",
+   "category": "wheels",
+   "slot": "tyres",
+   "angle": "wheel",
+   "name": "Semi-slicks",
+   "local": "Polusliks",
+   "price": 3400,
+   "perks": {
+    "grip": 0.13,
+    "rolling": 0.6,
+    "wet": 1.25
+   },
+   "about": "Hill-climb rubber from Avala. Glorious in the dry, nervous in the rain.",
+   "labels": [
+    "+13% grip",
+    "−40% rolling drag",
+    "+25% rain slip"
+   ]
+  },
+  {
+   "id": "springs-lift",
+   "category": "wheels",
+   "slot": "springs",
+   "angle": "side",
+   "name": "Big suspension",
+   "local": "Visoki trap",
+   "price": 2600,
+   "perks": {
+    "antiRoll": 2.1,
+    "spring": 0.72,
+    "rough": 0.45,
+    "lift": 0.055
+   },
+   "about": "Long travel for holes, kerbs and tram tracks. Leans less and holds the cobbles.",
+   "labels": [
+    "Less body roll",
+    "+45% hold on cobbles"
+   ]
+  },
+  {
+   "id": "springs-low",
+   "category": "wheels",
+   "slot": "springs",
+   "angle": "side",
+   "name": "Lowered springs",
+   "local": "Spušten trap",
+   "price": 2200,
+   "perks": {
+    "antiRoll": 2.6,
+    "spring": 1.4,
+    "grip": 0.03,
+    "lift": -0.035,
+    "tips": 0.04
+   },
+   "about": "Flat through the corners and very good looking. You will feel every coin on the road.",
+   "labels": [
+    "+4% tip chance",
+    "+3% grip",
+    "Less body roll"
+   ]
+  },
+  {
+   "id": "gloves",
+   "category": "wheels",
+   "angle": "hands",
+   "name": "Racing gloves",
+   "local": "Trkačke rukavice",
+   "price": 700,
+   "perks": {
+    "steer": 0.05
+   },
+   "about": "Red leather. The wheel answers 5% sharper, or so the gloves say.",
+   "labels": [
+    "+5% steering"
+   ]
+  },
+  {
+   "id": "shifter",
+   "category": "engine",
+   "angle": "lever",
+   "name": "Short shifter",
+   "local": "Kratki menjač",
+   "price": 1100,
+   "perks": {
+    "shift": 0.6
+   },
+   "about": "Gear changes in a little over half the time, in any gearbox mode.",
+   "labels": [
+    "40% quicker shifts"
+   ]
+  },
+  {
+   "id": "exhaust",
+   "category": "engine",
+   "angle": "rear",
+   "name": "Sport exhaust",
+   "local": "Sportski auspuh",
+   "price": 2400,
+   "perks": {
+    "torque": 0.1
+   },
+   "about": "Twin chrome pipes and a filter that breathes. 10% more pull at all revs.",
+   "labels": [
+    "+10% pull"
+   ]
+  },
+  {
+   "id": "nitro-fill",
+   "category": "engine",
+   "refill": true,
+   "angle": "shelf",
+   "name": "Nitro refill",
+   "local": "Dopuna azota",
+   "price": 240,
+   "about": "Tops up the bottle you have. You pay 40 RSD for each second you have used.",
+   "labels": [
+    "Fills the bottle",
+    "40 RSD a second"
+   ]
+  },
+  {
+   "id": "nitro",
+   "category": "engine",
+   "angle": "shelf",
+   "name": "Big nitro bottle",
+   "local": "Velika boca",
+   "price": 2200,
+   "permanent": true,
+   "perks": {
+    "nitro": 4
+   },
+   "about": "Ten seconds of nitro in place of six. Comes full.",
+   "labels": [
+    "+4 s nitro"
+   ]
+  },
+  {
+   "id": "plin",
+   "category": "engine",
+   "angle": "rear",
+   "name": "Gas conversion",
+   "local": "Ugradnja plina",
+   "price": 5500,
+   "permanent": true,
+   "perks": {
+    "tank": 28,
+    "cheaper": 8
+   },
+   "about": "A plin tank next to the petrol one. 60 litres on board, at 7 RSD a litre and not 15.",
+   "labels": [
+    "+28 L tank",
+    "−8 RSD a litre"
+   ]
+  },
+  {
+   "id": "wing-lip",
+   "category": "body",
+   "slot": "spoiler",
+   "angle": "rear",
+   "name": "Roof lip",
+   "local": "Krilce",
+   "price": 600,
+   "perks": {
+    "downforce": 0.3
+   },
+   "about": "The neat one, in the colour of the car, with a third brake light.",
+   "labels": [
+    "Some downforce"
+   ]
+  },
+  {
+   "id": "wing-rally",
+   "category": "body",
+   "slot": "spoiler",
+   "angle": "rear",
+   "name": "Rally wing",
+   "local": "Reli krilo",
+   "price": 1700,
+   "perks": {
+    "downforce": 0.65,
+    "tips": 0.03
+   },
+   "about": "Two uprights and a proper blade. Steadier the faster you go.",
+   "labels": [
+    "+3% tip chance",
+    "More downforce"
+   ]
+  },
+  {
+   "id": "wing-gt",
+   "category": "body",
+   "slot": "spoiler",
+   "angle": "rear",
+   "name": "GT wing",
+   "local": "Daska za peglanje",
+   "price": 3200,
+   "perks": {
+    "downforce": 1.1,
+    "tips": 0.06
+   },
+   "about": "Wide enough to iron on. Presses the car into the road at speed.",
+   "labels": [
+    "+6% tip chance",
+    "Most downforce"
+   ]
+  },
+  {
+   "id": "plates",
+   "category": "body",
+   "slot": "bumper",
+   "angle": "front",
+   "name": "Steel bumper plates",
+   "local": "Ojačani branici",
+   "price": 1800,
+   "perks": {
+    "armour": 0.25
+   },
+   "about": "Tread plate, bolted on front and back. A quarter more body to lose.",
+   "labels": [
+    "+25% body strength"
+   ]
+  },
+  {
+   "id": "bullbar",
+   "category": "body",
+   "slot": "bumper",
+   "angle": "front",
+   "name": "Bull bar",
+   "local": "Kengur branik",
+   "price": 3600,
+   "perks": {
+    "armour": 0.5
+   },
+   "about": "For all the kangaroos on Slavija. Half as much body again.",
+   "labels": [
+    "+50% body strength"
+   ]
+  },
+  {
+   "id": "life",
+   "category": "body",
+   "supply": "life",
+   "angle": "side",
+   "name": "Extra life",
+   "local": "Još jedan život",
+   "price": 2000,
+   "about": "For the day you get rekt. Žika beats the car straight and you drive on from the same street, with the rider, the cash and all your parts.",
+   "labels": [
+    "Drive on after a wreck"
+   ]
+  },
+  {
+   "id": "paint-cream",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "Cream",
+   "local": "Krem",
+   "price": 800,
+   "colour": "#f6dec3",
+   "about": "The colour of every Yugo that belonged to a schoolteacher.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "paint-white",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "White",
+   "local": "Bela",
+   "price": 800,
+   "colour": "#dfe5e6",
+   "about": "What most Belgrade taxis wear. Shows every splash by lunchtime.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "paint-red",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "Red",
+   "local": "Crvena",
+   "price": 1000,
+   "colour": "#e52a17",
+   "about": "Feels about ten kilometres an hour faster. It is not.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "paint-blue",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "Danube blue",
+   "local": "Dunav plava",
+   "price": 1000,
+   "colour": "#185386",
+   "about": "Bluer than the Danube has been in years.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "paint-olive",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "Olive",
+   "local": "Maslinasta",
+   "price": 1000,
+   "colour": "#48624a",
+   "about": "There was half a barrel left over. Do not ask from where.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "paint-graphite",
+   "category": "paint",
+   "slot": "paint",
+   "angle": "side",
+   "name": "Graphite",
+   "local": "Grafit",
+   "price": 1400,
+   "colour": "#30353c",
+   "about": "For the driver who wants a black limousine and has a taxi.",
+   "labels": [
+    "Full respray"
+   ]
+  },
+  {
+   "id": "tree",
+   "category": "cabin",
+   "slot": "tree",
+   "angle": "mirror",
+   "name": "Little pine",
+   "local": "Jelkica, bor",
+   "price": 180,
+   "perks": {
+    "tips": 0.06
+   },
+   "about": "Hangs from the mirror. The cab smells of a forest, and only of a forest.",
+   "labels": [
+    "+6% tip chance"
+   ]
+  },
+  {
+   "id": "trees",
+   "category": "cabin",
+   "slot": "tree",
+   "angle": "mirror",
+   "name": "Bunch of pines",
+   "local": "Tri jelkice",
+   "price": 650,
+   "perks": {
+    "tips": 0.1
+   },
+   "about": "Pine, vanilla and new car, all at once. Riders remember it.",
+   "labels": [
+    "+10% tip chance"
+   ]
+  },
+  {
+   "id": "deodorant",
+   "category": "cabin",
+   "angle": "dash",
+   "name": "Deodorant",
+   "local": "Dezodorans",
+   "price": 150,
+   "perks": {
+    "tips": 0.04
+   },
+   "about": "For the driver. Hour ten of a shift is no joke.",
+   "labels": [
+    "+4% tip chance"
+   ]
+  },
+  {
+   "id": "smokes",
+   "category": "cabin",
+   "angle": "dash",
+   "name": "Better cigarettes",
+   "local": "Bolje cigarete",
+   "price": 350,
+   "perks": {
+    "tips": 0.05
+   },
+   "about": "Slim, brown and imported. Smells less like a bus station.",
+   "labels": [
+    "+5% tip chance"
+   ]
+  },
+  {
+   "id": "dice",
+   "category": "cabin",
+   "angle": "mirror",
+   "name": "Fuzzy dice",
+   "local": "Plišane kockice",
+   "price": 300,
+   "perks": {
+    "tips": 0.04
+   },
+   "about": "They swing through the corners. Double six, always.",
+   "labels": [
+    "+4% tip chance"
+   ]
+  },
+  {
+   "id": "dog",
+   "category": "cabin",
+   "angle": "dash",
+   "name": "Nodding dog",
+   "local": "Kuca klimavac",
+   "price": 450,
+   "perks": {
+    "tips": 0.05
+   },
+   "about": "Agrees with everything the rider says.",
+   "labels": [
+    "+5% tip chance"
+   ]
+  },
+  {
+   "id": "icon",
+   "category": "cabin",
+   "angle": "middle",
+   "name": "Icon of Saint Nicholas",
+   "local": "Ikona Svetog Nikole",
+   "price": 400,
+   "perks": {
+    "tips": 0.05
+   },
+   "about": "He looks after travellers. In this traffic he works overtime.",
+   "labels": [
+    "+5% tip chance"
+   ]
+  },
+  {
+   "id": "cross",
+   "category": "cabin",
+   "angle": "mirror",
+   "name": "Hanging cross",
+   "local": "Krst na brojanici",
+   "price": 250,
+   "perks": {
+    "tips": 0.04
+   },
+   "about": "A gold cross on a knotted black prayer rope. Hangs from the mirror, next to whatever else is there.",
+   "labels": [
+    "+4% tip chance"
+   ]
+  },
+  {
+   "id": "leopard",
+   "category": "cabin",
+   "angle": "seats",
+   "name": "Leopard seat covers",
+   "local": "Leopard presvlake",
+   "price": 1300,
+   "perks": {
+    "tips": 0.08
+   },
+   "about": "Pure polyester. Nobody has ever complained.",
+   "labels": [
+    "+8% tip chance"
+   ]
+  },
+  {
+   "id": "beacon",
+   "category": "show",
+   "angle": "roof",
+   "name": "“Police” light",
+   "local": "Rotacija",
+   "price": 7500,
+   "about": "A blue rotating lamp with a magnet. Switch it on and traffic ahead moves over. Do not ask where it came from.",
+   "labels": [
+    "Traffic moves over"
+   ]
+  },
+  {
+   "id": "neon",
+   "category": "show",
+   "angle": "side",
+   "name": "Underglow",
+   "local": "Neon ispod auta",
+   "price": 2600,
+   "perks": {
+    "tips": 0.07
+   },
+   "about": "Violet light on the road under the sills. The nineties never left.",
+   "labels": [
+    "+7% tip chance"
+   ]
+  },
+  {
+   "id": "fake-taxi",
+   "category": "show",
+   "angle": "rear",
+   "name": "FAKE TAXI sticker",
+   "local": "Nalepnica",
+   "price": 100,
+   "about": "Does nothing at all. The meter is real, though.",
+   "labels": [
+    "Just for fun"
+   ]
+  },
+  {
+   "id": "rakija",
+   "category": "drinks",
+   "supply": "rakija",
+   "angle": "side",
+   "name": "Šljivovica",
+   "local": "Domaća, od strica",
+   "price": 150,
+   "about": "Plum brandy from somebody’s uncle. The car goes 10% faster for a minute.",
+   "labels": [
+    "+10% speed · 60 s"
+   ]
+  },
+  {
+   "id": "coffee",
+   "category": "drinks",
+   "supply": "coffee",
+   "angle": "side",
+   "name": "Turkish coffee",
+   "local": "Domaća kafa",
+   "price": 90,
+   "about": "Strong enough to stand a spoon in. Steering is 8% sharper for a minute and a half.",
+   "labels": [
+    "+8% steering · 90 s"
+   ]
+  },
+  {
+   "id": "treat",
+   "category": "drinks",
+   "supply": "treat",
+   "angle": "side",
+   "name": "Ratluk for the rider",
+   "local": "Ratluk i voda",
+   "price": 60,
+   "about": "Rose lokum and a glass of water. 25% better chance of a big tip on this ride.",
+   "labels": [
+    "+25% tip chance · 1 ride"
+   ]
+  }
+ ],
+ "cars": [
+  {
+   "id": "car-yugo",
+   "car": "yugo",
+   "category": "cars",
+   "angle": "car",
+   "class": "Classic",
+   "name": "Yugo 45",
+   "local": "Zastava Yugo 45",
+   "price": 2500,
+   "about": "The one it all started with. Nobody has ever stolen one twice.",
+   "labels": [
+    "Where everyone starts"
+   ]
+  },
+  {
+   "id": "car-octavia",
+   "car": "octavia",
+   "category": "cars",
+   "angle": "car",
+   "class": "Classic",
+   "name": "Škoda Octavia",
+   "local": "Škoda Oktavija, prva serija",
+   "price": 6500,
+   "perks": {
+    "fare": 0.05,
+    "tips": 0.02,
+    "torque": 0.25,
+    "gearing": 0.96,
+    "gears": 1,
+    "drag": 0.92,
+    "grip": 0.04,
+    "brakes": 1.08,
+    "antiRoll": 1.15,
+    "armour": 0.1,
+    "tank": 18
+   },
+   "about": "Half the rank at the bus station drives one. 480,000 km, first owner, so he says.",
+   "labels": [
+    "+5% fares",
+    "+2% tips",
+    "+25% pull",
+    "5 gears"
+   ]
+  },
+  {
+   "id": "car-cactus",
+   "car": "cactus",
+   "category": "cars",
+   "angle": "car",
+   "class": "City",
+   "name": "Citroën C4 Cactus",
+   "local": "Citroën C4 Cactus",
+   "price": 8500,
+   "perks": {
+    "fare": 0.08,
+    "tips": 0.04,
+    "torque": 0.35,
+    "gearing": 0.94,
+    "gears": 1,
+    "drag": 0.94,
+    "grip": 0.05,
+    "brakes": 1.12,
+    "rough": 0.3,
+    "spring": 0.85,
+    "armour": 0.35,
+    "tank": 13,
+    "traction": 1
+   },
+   "about": "Air cushions on the doors, for Belgrade parking. Rides over tram tracks like a sofa.",
+   "labels": [
+    "+8% fares",
+    "+4% tips",
+    "+35% pull",
+    "5 gears"
+   ]
+  },
+  {
+   "id": "car-p408",
+   "car": "p408",
+   "category": "cars",
+   "angle": "car",
+   "class": "City",
+   "name": "Peugeot 408",
+   "local": "Peugeot 408 fastback",
+   "price": 12000,
+   "perks": {
+    "fare": 0.13,
+    "tips": 0.06,
+    "torque": 0.6,
+    "gearing": 0.9,
+    "gears": 4,
+    "drag": 0.84,
+    "grip": 0.09,
+    "steer": 0.03,
+    "brakes": 1.17,
+    "shift": 0.7,
+    "antiRoll": 1.25,
+    "armour": 0.2,
+    "tank": 20,
+    "traction": 1
+   },
+   "about": "Claws in front, claws behind. Riders ask if it is electric. Say yes.",
+   "labels": [
+    "+13% fares",
+    "+6% tips",
+    "+60% pull",
+    "8 gears"
+   ]
+  },
+  {
+   "id": "car-rav4",
+   "car": "rav4",
+   "category": "cars",
+   "angle": "car",
+   "class": "Comfort",
+   "name": "Toyota RAV4",
+   "local": "Toyota RAV4 hibrid",
+   "price": 18000,
+   "perks": {
+    "fare": 0.2,
+    "tips": 0.08,
+    "torque": 0.7,
+    "gearing": 0.9,
+    "gears": 2,
+    "drag": 0.96,
+    "grip": 0.08,
+    "wet": 0.7,
+    "brakes": 1.17,
+    "rough": 0.5,
+    "shift": 0.5,
+    "antiRoll": 1.2,
+    "armour": 0.5,
+    "tank": 23,
+    "traction": 1
+   },
+   "about": "Kerbs, cobbles, Karaburma after rain. It does not notice any of them.",
+   "labels": [
+    "+20% fares",
+    "+8% tips",
+    "+70% pull",
+    "6 gears"
+   ]
+  },
+  {
+   "id": "car-giulia",
+   "car": "giulia",
+   "category": "cars",
+   "angle": "car",
+   "class": "Comfort",
+   "name": "Alfa Romeo Giulia",
+   "local": "Alfa Romeo Giulia",
+   "price": 22000,
+   "perks": {
+    "fare": 0.22,
+    "tips": 0.1,
+    "torque": 1.15,
+    "gearing": 0.85,
+    "gears": 4,
+    "drag": 0.86,
+    "grip": 0.17,
+    "steer": 0.08,
+    "brakes": 1.28,
+    "shift": 0.45,
+    "antiRoll": 1.6,
+    "armour": 0.25,
+    "tank": 26,
+    "traction": 1
+   },
+   "about": "You will take the long way round Kalemegdan just to hear it. The rider pays by the metre.",
+   "labels": [
+    "+22% fares",
+    "+10% tips",
+    "+115% pull",
+    "8 gears"
+   ]
+  },
+  {
+   "id": "car-a6",
+   "car": "a6",
+   "category": "cars",
+   "angle": "car",
+   "class": "Premium",
+   "name": "Audi A6",
+   "local": "Audi A6",
+   "price": 32000,
+   "perks": {
+    "fare": 0.33,
+    "tips": 0.16,
+    "torque": 1.1,
+    "gearing": 0.83,
+    "gears": 3,
+    "drag": 0.85,
+    "grip": 0.15,
+    "wet": 0.75,
+    "brakes": 1.28,
+    "shift": 0.4,
+    "antiRoll": 1.45,
+    "armour": 0.35,
+    "tank": 41,
+    "traction": 1
+   },
+   "about": "Government plates used to be on it. Do not look in the glovebox.",
+   "labels": [
+    "+33% fares",
+    "+16% tips",
+    "+110% pull",
+    "7 gears"
+   ]
+  },
+  {
+   "id": "car-eclass",
+   "car": "eclass",
+   "category": "cars",
+   "angle": "car",
+   "class": "Premium",
+   "name": "Mercedes-Benz E-Class",
+   "local": "Mercedes E-klasa",
+   "price": 36000,
+   "perks": {
+    "fare": 0.4,
+    "tips": 0.2,
+    "torque": 1.05,
+    "gearing": 0.83,
+    "gears": 5,
+    "drag": 0.88,
+    "grip": 0.14,
+    "rolling": 0.85,
+    "brakes": 1.28,
+    "shift": 0.4,
+    "antiRoll": 1.35,
+    "armour": 0.45,
+    "tank": 34,
+    "traction": 1
+   },
+   "about": "The taxi every other taxi wants to be. Riders sit in the back and lower their voices.",
+   "labels": [
+    "+40% fares",
+    "+20% tips",
+    "+105% pull",
+    "9 gears"
+   ]
+  }
+ ],
+ "leagues": [
+  {
+   "name": "Super Ligica",
+   "games": 2,
+   "clubs": [
+    {
+     "name": "Crvena Zvezdica",
+     "short": "Zvezdica",
+     "colours": [
+      "#d8232f",
+      "#ffffff"
+     ],
+     "strength": 84
+    },
+    {
+     "name": "Partizanac",
+     "short": "Partizanac",
+     "colours": [
+      "#17181a",
+      "#ffffff"
+     ],
+     "strength": 78
+    },
+    {
+     "name": "Vojvodinka",
+     "short": "Vojvodinka",
+     "colours": [
+      "#d8232f",
+      "#ffffff"
+     ],
+     "strength": 70
+    },
+    {
+     "name": "Čukarica Hill",
+     "short": "Čukarica",
+     "colours": [
+      "#17181a",
+      "#ffffff"
+     ],
+     "strength": 67
+    },
+    {
+     "name": "Bačka Topolica",
+     "short": "Topolica",
+     "colours": [
+      "#1f5fc4",
+      "#ffffff"
+     ],
+     "strength": 69
+    },
+    {
+     "name": "Radnik Niš",
+     "short": "Radnik",
+     "colours": [
+      "#d8232f",
+      "#ffffff"
+     ],
+     "strength": 61
+    },
+    {
+     "name": "Novi Bazar",
+     "short": "N. Bazar",
+     "colours": [
+      "#1f5fc4",
+      "#ffffff"
+     ],
+     "strength": 63
+    },
+    {
+     "name": "OFK Beograđanin",
+     "short": "Beograđanin",
+     "colours": [
+      "#3f8fe0",
+      "#ffffff"
+     ],
+     "strength": 62
+    },
+    {
+     "name": "Napred Kruševac",
+     "short": "Napred",
+     "colours": [
+      "#d8232f",
+      "#17181a"
+     ],
+     "strength": 57
+    },
+    {
+     "name": "Spartak Subota",
+     "short": "Subota",
+     "colours": [
+      "#1f5fc4",
+      "#ffffff"
+     ],
+     "strength": 56
+    }
+   ]
+  },
+  {
+   "name": "Premijer Ligica",
+   "games": 2,
+   "clubs": [
+    {
+     "name": "Manchester Untied",
+     "short": "Untied",
+     "colours": [
+      "#d8232f",
+      "#ffd23c"
+     ],
+     "strength": 80
+    },
+    {
+     "name": "Manchester Siti",
+     "short": "Siti",
+     "colours": [
+      "#7cc4ee",
+      "#ffffff"
+     ],
+     "strength": 89
+    },
+    {
+     "name": "Liverpooly",
+     "short": "Liverpooly",
+     "colours": [
+      "#c01727",
+      "#ffffff"
+     ],
+     "strength": 88
+    },
+    {
+     "name": "Arsenalo",
+     "short": "Arsenalo",
+     "colours": [
+      "#e02a30",
+      "#ffffff"
+     ],
+     "strength": 89
+    },
+    {
+     "name": "Chelski",
+     "short": "Chelski",
+     "colours": [
+      "#1c45b4",
+      "#ffffff"
+     ],
+     "strength": 83
+    },
+    {
+     "name": "Tottenham Hotspurs",
+     "short": "Hotspurs",
+     "colours": [
+      "#ffffff",
+      "#1a2450"
+     ],
+     "strength": 79
+    },
+    {
+     "name": "Newcastle Untied",
+     "short": "Newcastle",
+     "colours": [
+      "#17181a",
+      "#ffffff"
+     ],
+     "strength": 80
+    },
+    {
+     "name": "Aston Vanilla",
+     "short": "Vanilla",
+     "colours": [
+      "#7b1f45",
+      "#8fc6ea"
+     ],
+     "strength": 79
+    }
+   ]
+  },
+  {
+   "name": "Evropa",
+   "games": 2,
+   "clubs": [
+    {
+     "name": "Real Madrit",
+     "short": "Madrit",
+     "colours": [
+      "#ffffff",
+      "#e2b548"
+     ],
+     "strength": 90
+    },
+    {
+     "name": "Barselona",
+     "short": "Barselona",
+     "colours": [
+      "#1f3f97",
+      "#b3203f"
+     ],
+     "strength": 89
+    },
+    {
+     "name": "Atletiko Madrit",
+     "short": "Atletiko",
+     "colours": [
+      "#d8232f",
+      "#ffffff"
+     ],
+     "strength": 83
+    },
+    {
+     "name": "Bajern Minga",
+     "short": "Bajern",
+     "colours": [
+      "#d5152c",
+      "#ffffff"
+     ],
+     "strength": 89
+    },
+    {
+     "name": "Borusija Dortmunt",
+     "short": "Dortmunt",
+     "colours": [
+      "#ffdc22",
+      "#17181a"
+     ],
+     "strength": 81
+    },
+    {
+     "name": "Juventos",
+     "short": "Juventos",
+     "colours": [
+      "#17181a",
+      "#ffffff"
+     ],
+     "strength": 81
+    },
+    {
+     "name": "Inter Milanče",
+     "short": "Milanče",
+     "colours": [
+      "#1a4bb0",
+      "#17181a"
+     ],
+     "strength": 86
+    },
+    {
+     "name": "Napolitanka",
+     "short": "Napolitanka",
+     "colours": [
+      "#2a9be0",
+      "#ffffff"
+     ],
+     "strength": 83
+    },
+    {
+     "name": "PSŽ",
+     "short": "PSŽ",
+     "colours": [
+      "#152a5c",
+      "#d8232f"
+     ],
+     "strength": 90
+    },
+    {
+     "name": "Galatasaraj",
+     "short": "Galatasaraj",
+     "colours": [
+      "#e8a11c",
+      "#a3182e"
+     ],
+     "strength": 78
+    },
+    {
+     "name": "Olimpijakoš",
+     "short": "Olimpijakoš",
+     "colours": [
+      "#d8232f",
+      "#ffffff"
+     ],
+     "strength": 76
+    },
+    {
+     "name": "Ajaks Amsterdam",
+     "short": "Ajaks",
+     "colours": [
+      "#ffffff",
+      "#d1202f"
+     ],
+     "strength": 74
+    }
+   ]
+  }
+ ],
+ "roles": [
+  {
+   "id": "gane",
+   "name": "Gane",
+   "female": false,
+   "tag": "Drunk",
+   "time": 3
+  },
+  {
+   "id": "nigel",
+   "name": "Nigel",
+   "female": false,
+   "tag": "Tourist",
+   "time": 1.9,
+   "drops": [
+    "republika",
+    "kalemegdan",
+    "saborna",
+    "konak",
+    "moskva",
+    "skadarlija",
+    "skupstina",
+    "zoo",
+    "tehnika",
+    "marko",
+    "muzej-yu",
+    "tesla",
+    "hram",
+    "savremena"
+   ]
+  },
+  {
+   "id": "jovana",
+   "name": "Jovana",
+   "female": true,
+   "tag": "Runaway bride",
+   "time": 1.6,
+   "drops": [
+    "bas",
+    "prokop",
+    "marina",
+    "savski",
+    "pancevac",
+    "hipodrom",
+    "autokomanda",
+    "kej"
+   ]
+  },
+  {
+   "id": "lana",
+   "name": "Lana",
+   "female": true,
+   "tag": "Live stream",
+   "time": 1.6,
+   "drops": [
+    "usce",
+    "galerija",
+    "kula",
+    "beton",
+    "zappa",
+    "cetinjska",
+    "dorcol-plac",
+    "kafa",
+    "west65",
+    "delta",
+    "diner",
+    "ada-mall",
+    "big",
+    "ada"
+   ]
+  },
+  {
+   "id": "marija",
+   "name": "Marija",
+   "female": true,
+   "tag": "In labour",
+   "time": 1.5,
+   "drops": [
+    "majka",
+    "vmc",
+    "dz-karaburma"
+   ],
+   "nearest": true
+  }
+ ],
+ "chats": [
+  [
+   "work",
+   "d-work"
+  ],
+  [
+   "traffic",
+   "d-traffic"
+  ],
+  [
+   "fastest",
+   "d-fastest"
+  ],
+  [
+   "neighbour",
+   "d-mine"
+  ],
+  [
+   "prices",
+   "d-order"
+  ],
+  [
+   "roadworks",
+   "d-francuska"
+  ],
+  [
+   "kafana",
+   "d-order"
+  ],
+  [
+   "youth",
+   "d-agree"
+  ],
+  [
+   "card",
+   "d-card"
+  ],
+  [
+   "weather",
+   "d-climate"
+  ]
+ ],
+ "own": {
+  "f": [
+   [
+    "horoscope",
+    "d-horoscope"
+   ],
+   [
+    "date",
+    "d-agree"
+   ],
+   [
+    "ex",
+    "d-heard"
+   ],
+   [
+    "cat",
+    "d-no"
+   ],
+   [
+    "vegan",
+    "d-burek"
+   ],
+   [
+    "rent",
+    "d-fuckit"
+   ],
+   [
+    "mercury",
+    "d-heard"
+   ],
+   [
+    "meeting",
+    "d-agree"
+   ],
+   [
+    "plant",
+    "d-no"
+   ],
+   [
+    "gym",
+    "d-mine"
+   ],
+   [
+    "dream",
+    "d-dream"
+   ],
+   [
+    "ghost",
+    "d-fuckit"
+   ],
+   [
+    "wine",
+    "d-heard"
+   ],
+   [
+    "bangs",
+    "d-bangs"
+   ],
+   [
+    "viral",
+    "d-viral"
+   ],
+   [
+    "pigeons",
+    "d-god"
+   ],
+   [
+    "berlin",
+    "d-germany"
+   ],
+   [
+    "posters",
+    "d-posters"
+   ],
+   [
+    "sofa",
+    "d-sofa"
+   ],
+   [
+    "sin",
+    "d-sin"
+   ],
+   [
+    "landlord",
+    "d-landlord"
+   ],
+   [
+    "secret",
+    "d-secret"
+   ],
+   [
+    "offside",
+    "d-offside"
+   ],
+   [
+    "headache",
+    "d-headache"
+   ]
+  ],
+  "f2": [
+   [
+    "daughter",
+    "d-son"
+   ],
+   [
+    "ajvar",
+    "d-ajvar"
+   ],
+   [
+    "draught",
+    "d-draught"
+   ],
+   [
+    "pressure",
+    "d-god"
+   ],
+   [
+    "series",
+    "d-no"
+   ],
+   [
+    "lift",
+    "d-heard"
+   ],
+   [
+    "thin",
+    "d-diet"
+   ],
+   [
+    "biscuit",
+    "d-biscuit"
+   ],
+   [
+    "divorce",
+    "d-bravo"
+   ],
+   [
+    "market",
+    "d-fuckit"
+   ],
+   [
+    "fortune",
+    "d-married"
+   ],
+   [
+    "crypto",
+    "d-agree"
+   ],
+   [
+    "slippers",
+    "d-mine"
+   ],
+   [
+    "queue",
+    "d-agree"
+   ],
+   [
+    "tango",
+    "d-bravo"
+   ],
+   [
+    "cousin",
+    "d-cousin"
+   ],
+   [
+    "cup",
+    "d-cup"
+   ],
+   [
+    "promise",
+    "d-promise"
+   ],
+   [
+    "metro",
+    "d-metro"
+   ],
+   [
+    "fasting",
+    "d-fasting"
+   ],
+   [
+    "cottage",
+    "d-cottage"
+   ],
+   [
+    "newcar",
+    "d-newcar"
+   ],
+   [
+    "bench",
+    "d-bench"
+   ],
+   [
+    "backache",
+    "d-backache"
+   ]
+  ],
+  "m": [
+   [
+    "bitcoin",
+    "d-fuckit"
+   ],
+   [
+    "hangover",
+    "d-bag"
+   ],
+   [
+    "baby",
+    "d-baby"
+   ],
+   [
+    "grill",
+    "d-agree"
+   ],
+   [
+    "goal",
+    "d-goal"
+   ],
+   [
+    "startup",
+    "d-no"
+   ],
+   [
+    "tattoo",
+    "d-tattoo"
+   ],
+   [
+    "flood",
+    "d-god"
+   ],
+   [
+    "catfish",
+    "d-catfish"
+   ],
+   [
+    "inlaw",
+    "d-lap"
+   ],
+   [
+    "bread",
+    "d-burek"
+   ],
+   [
+    "quit",
+    "d-fuckit"
+   ],
+   [
+    "band",
+    "d-no"
+   ],
+   [
+    "moon",
+    "d-agree"
+   ],
+   [
+    "marathon",
+    "d-bravo"
+   ],
+   [
+    "wardrobe",
+    "d-god"
+   ],
+   [
+    "threeam",
+    "d-heard"
+   ],
+   [
+    "coalition",
+    "d-coalition"
+   ],
+   [
+    "lights",
+    "d-lights"
+   ],
+   [
+    "saint",
+    "d-saint"
+   ],
+   [
+    "fine",
+    "d-fine"
+   ],
+   [
+    "bestman",
+    "d-bestman"
+   ],
+   [
+    "coach",
+    "d-coach"
+   ],
+   [
+    "fever",
+    "d-fever"
+   ]
+  ],
+  "m2": [
+   [
+    "knee",
+    "d-knee"
+   ],
+   [
+    "chess",
+    "d-no"
+   ],
+   [
+    "pills",
+    "d-heard"
+   ],
+   [
+    "army",
+    "d-parking"
+   ],
+   [
+    "terrace",
+    "d-god"
+   ],
+   [
+    "songs",
+    "d-order"
+   ],
+   [
+    "wifi",
+    "d-agree"
+   ],
+   [
+    "scan",
+    "d-doctor"
+   ],
+   [
+    "plum",
+    "d-plum"
+   ],
+   [
+    "tomatoes",
+    "d-no"
+   ],
+   [
+    "promises",
+    "d-agree"
+   ],
+   [
+    "silence",
+    "d-mine"
+   ],
+   [
+    "watchme",
+    "d-bravo"
+   ],
+   [
+    "grave",
+    "d-god"
+   ],
+   [
+    "ufo",
+    "d-heard"
+   ],
+   [
+    "fridge",
+    "d-yugo"
+   ],
+   [
+    "swim",
+    "d-heard"
+   ],
+   [
+    "left",
+    "d-left"
+   ],
+   [
+    "socks",
+    "d-socks"
+   ],
+   [
+    "heaven",
+    "d-heaven"
+   ],
+   [
+    "fence",
+    "d-fence"
+   ],
+   [
+    "barber",
+    "d-barber"
+   ],
+   [
+    "mud",
+    "d-mud"
+   ],
+   [
+    "doctors",
+    "d-doctors"
+   ]
+  ]
+ },
+ "tales": [
+  [
+   "d-money",
+   "aha"
+  ],
+  [
+   "d-germany",
+   "true"
+  ],
+  [
+   "d-francuska",
+   "true"
+  ],
+  [
+   "d-yugo",
+   "laugh"
+  ],
+  [
+   "d-doctor",
+   "laugh"
+  ],
+  [
+   "d-wedding",
+   "laugh"
+  ],
+  [
+   "d-wisdom",
+   "true"
+  ],
+  [
+   "d-son",
+   "aha"
+  ],
+  [
+   "d-lottery",
+   "laugh"
+  ],
+  [
+   "d-city",
+   "true"
+  ],
+  [
+   "d-gps",
+   "laugh"
+  ],
+  [
+   "d-famous",
+   "aha"
+  ],
+  [
+   "d-parking",
+   "true"
+  ],
+  [
+   "d-diet",
+   "aha"
+  ],
+  [
+   "d-bus",
+   "true"
+  ],
+  [
+   "d-goodday"
+  ],
+  [
+   "d-tram",
+   "laugh"
+  ],
+  [
+   "d-scooter",
+   "true"
+  ],
+  [
+   "d-zika",
+   "laugh"
+  ],
+  [
+   "d-singer",
+   "aha"
+  ],
+  [
+   "d-minister"
+  ],
+  [
+   "d-budget"
+  ],
+  [
+   "d-bermuda"
+  ],
+  [
+   "d-weatherman"
+  ],
+  [
+   "d-patience"
+  ],
+  [
+   "d-noah"
+  ],
+  [
+   "d-judge"
+  ],
+  [
+   "d-iknowaguy"
+  ],
+  [
+   "d-wig"
+  ],
+  [
+   "d-source"
+  ],
+  [
+   "d-betslip"
+  ],
+  [
+   "d-referee"
+  ],
+  [
+   "d-science"
+  ],
+  [
+   "d-granny"
+  ]
+ ],
+ "remarks": {
+  "greeting": [
+   "greeting",
+   "greeting2",
+   "greeting3",
+   "greeting4"
+  ],
+  "rush": [
+   "late",
+   "late2",
+   "late3"
+  ],
+  "thanks": [
+   "thanks",
+   "thanks2",
+   "thanks3",
+   "thanks4",
+   "thanks5"
+  ],
+  "rough": [
+   "rough",
+   "rough2",
+   "rough3",
+   "rough4"
+  ],
+  "fast": [
+   "slower",
+   "slower2",
+   "slower3",
+   "slower4",
+   "slower5",
+   "slower6",
+   "slower7",
+   "slower8",
+   "slower9"
+  ],
+  "flying": [
+   "mama",
+   "mama2",
+   "mama3",
+   "mama4",
+   "mama5",
+   "mama6"
+  ],
+  "turn": [
+   "turn",
+   "turn2",
+   "turn3",
+   "turn4",
+   "turn5"
+  ],
+  "hurry": [
+   "hurry",
+   "hurry2",
+   "hurry3",
+   "hurry4",
+   "hurry5",
+   "hurry6"
+  ],
+  "hole": [
+   "bump",
+   "teeth",
+   "tank",
+   "bump2",
+   "bump3",
+   "bump4",
+   "bump5"
+  ],
+  "hit": [
+   "watch",
+   "careful",
+   "alive",
+   "watch2",
+   "watch3",
+   "watch4",
+   "watch5",
+   "watch6"
+  ],
+  "crash": [
+   "killus",
+   "living",
+   "killus2",
+   "killus3",
+   "killus4"
+  ],
+  "jam": [
+   "pension",
+   "jam",
+   "jam2",
+   "jam3",
+   "jam4"
+  ],
+  "dFast": [
+   "d-who",
+   "d-relax",
+   "d-stroll",
+   "d-tyres",
+   "d-eyes",
+   "d-slowing",
+   "d-fallapart"
+  ],
+  "dTurn": [
+   "d-shortcut",
+   "d-scenic",
+   "d-awake"
+  ],
+  "dHurry": [
+   "d-chopper",
+   "d-piston",
+   "d-earlier",
+   "d-notrain"
+  ],
+  "dHole": [
+   "d-hole",
+   "d-axle",
+   "d-garage",
+   "d-spoon",
+   "d-oldhole",
+   "d-germany"
+  ],
+  "dHit": [
+   "d-damn",
+   "d-buff",
+   "d-idiot",
+   "d-where",
+   "d-tough"
+  ],
+  "dCrash": [
+   "d-paint",
+   "d-bumper",
+   "d-damn",
+   "d-where",
+   "d-tough",
+   "d-buff"
+  ],
+  "dRetort": [
+   "d-horn",
+   "d-blow",
+   "d-licence",
+   "d-late",
+   "d-idiot",
+   "d-over"
+  ],
+  "dJam": [
+   "d-faster",
+   "d-parked",
+   "d-carpet"
+  ],
+  "dHonk": [
+   "d-faster",
+   "d-carpet",
+   "d-idiot",
+   "d-licence"
+  ],
+  "dHello": [
+   "d-buckle",
+   "d-notime"
+  ],
+  "impressed": [
+   "impressed",
+   "impressed2",
+   "impressed3",
+   "laugh",
+   "true"
+  ]
+ },
+ "react": [
+  "posters",
+  "promise",
+  "coalition",
+  "left",
+  "d-minister",
+  "d-budget",
+  "sofa",
+  "metro",
+  "lights",
+  "socks",
+  "d-bermuda",
+  "d-weatherman",
+  "sin",
+  "fasting",
+  "saint",
+  "heaven",
+  "d-patience",
+  "d-noah",
+  "landlord",
+  "cottage",
+  "fine",
+  "fence",
+  "d-judge",
+  "d-iknowaguy",
+  "secret",
+  "newcar",
+  "bestman",
+  "barber",
+  "d-wig",
+  "d-source",
+  "offside",
+  "bench",
+  "coach",
+  "mud",
+  "d-betslip",
+  "d-referee",
+  "headache",
+  "backache",
+  "fever",
+  "doctors",
+  "d-science",
+  "d-granny"
+ ],
+ "driving": [
+  "f-smooth-liner",
+  "f-smooth-mum",
+  "f-smooth-text",
+  "f-smooth-date",
+  "f-brake-lipstick",
+  "f-brake-hug",
+  "f-corner-seat",
+  "f-corner-bag",
+  "f2-smooth-pot",
+  "f2-smooth-inlaw",
+  "f2-smooth-cake",
+  "f2-smooth-knitting",
+  "f2-brake-teeth",
+  "f2-brake-eggs",
+  "f2-corner-wheel",
+  "f2-corner-organs",
+  "m-smooth-coffee",
+  "m-smooth-lap",
+  "m-smooth-lessons",
+  "m-smooth-bus",
+  "m-brake-test",
+  "m-brake-front",
+  "m-corner-signal",
+  "m-corner-drift",
+  "m2-smooth-road",
+  "m2-smooth-grumble",
+  "m2-smooth-stars",
+  "m2-smooth-knee",
+  "m2-brake-radio",
+  "m2-brake-pedal",
+  "m2-corner-directions",
+  "m2-corner-spin"
+ ]
+}

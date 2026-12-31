@@ -223,7 +223,7 @@ fn holes_nearby_and_borders() {
 
 #[test]
 fn embedded_tables_match_the_sources() {
-    for (ours, theirs) in [("area.json", "area.json"), ("slavija-aprons.json", "slavija-aprons.json"), ("mouths.json", "spans/mouths.json"), ("streets.json", "city-things/streets.json")] {
+    for (ours, theirs) in [("area.json", "area.json"), ("slavija-aprons.json", "slavija-aprons.json"), ("mouths.json", "spans/mouths.json"), ("streets.json", "city-things/streets.json"), ("bus-routes.json", "traffic/bus-routes.json")] {
         let read = |p: PathBuf| std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         assert!(read(here().join("data").join(ours)) == read(here().join("../../src").join(theirs)), "native/sim/data/{ours} is older than src/{theirs}");
     }

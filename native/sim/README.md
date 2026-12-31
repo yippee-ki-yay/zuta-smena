@@ -13,7 +13,7 @@ World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 - `navigation`: the way to a stop, and what the driver is told on the road.
 - `people`: walkers with their routes, crossings, gestures and leaps, and the couriers' riders. `look` dresses them, `tumble` throws those who are hit.
 
-Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, trams in traffic, visits to shops, spilled takeaways, the holes between the decks by Ada (`spans/pockets.ts`), weather and New Year, taxi work; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
+Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, trams in traffic, visits to shops, spilled takeaways, the holes between the decks by Ada (`spans/pockets.ts`), weather and New Year; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
 
 ## Use
 
@@ -63,6 +63,7 @@ The tests repeat what the TypeScript did and compare. Its answers are in `golden
 - `course`: hundreds of cars on their way through the lanes, alone.
 - `traffic`: whole streets of traffic, with a taxi that behaves and one that does not.
 - `people`: crowds, a taxi on the pavement among them.
+- `taxi`: calls, 16 whole shifts with every caption and receipt, the driver's books, bets and parts. The script also writes `data/taxi.json`, the tables of the taxi game. Its reaction of Lana to a crash never comes, as in the original.
 - `look`: faces and clothes.
 - `navigation`: routes between stops, and drives that stray from them.
 
@@ -78,6 +79,7 @@ node --import tsx native/sim/golden/traffic.mts
 node --import tsx native/sim/golden/people.mts
 node --import tsx native/sim/golden/look.mts
 node --import tsx native/sim/golden/navigation.mts
+node --import tsx native/sim/golden/taxi.mts
 ```
 
 `data/` holds copies of tables from `src/`. A test fails when they are out of date. `src/cars/anchors.json` is read from its place when building.
