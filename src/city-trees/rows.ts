@@ -53,9 +53,9 @@ export function twin(roads:Roads,s:Segment,side:number){
   if(width===undefined)known.set(s,width=across(roads,s,side))
   return width
 }
-function across(roads:Roads,s:Segment,side:number){
+function across(roads:Roads,s:Segment,side:number,t=.5){
   for(let d=1;d<27;d+=2){
-    const p=onSeg(s,.5,side*(s.road.width*.5+d))
+    const p=onSeg(s,t,side*(s.road.width*.5+d))
     for(const q of roads.grid.at(p.x,p.z))if(q.road!==s.road&&q.road.one&&!q.elevated&&q.road.name===s.road.name&&q.dx*s.dx+q.dz*s.dz<-.6&&
       Math.hypot(p.x-q.a.x,p.z-q.a.z)<q.length+30){
       const off=Math.abs((p.x-q.a.x)*-q.dz+(p.z-q.a.z)*q.dx)-q.road.width*.5
@@ -93,12 +93,32 @@ export function stretch(s:Segment):[number,number]{
 export const offset=(r:Row)=>r.off??(r.grass?VERGE:PIT)
 
 const strip=(off:number)=>Math.min(1.9,(off-.35)*2)
+/** The grass between the carriageways of a road outside the zone. They run on
+ * for a kilometre without a node, and the gap grows and shrinks on the way. */
+function median(roads:Roads,s:Segment,ox:number,oz:number,out:number[]){
+  const n=Math.ceil(s.length/6)
+  for(let i=0;i<n;i++){
+    const m=onSeg(s,(i+.5)/n)
+    if(Math.hypot(m.x-ox-256,m.z-oz-256)>380)continue
+    const side=[-1,1].find(side=>across(roads,s,side,(i+.5)/n)>=1.5)
+    if(!side)continue
+    const wide=across(roads,s,side,(i+.5)/n),at=(t:number)=>onSeg(s,t,side*(s.road.width+wide)*.5)
+    const [p,c,q]=[at(i/n),at((i+.5)/n),at((i+1)/n)]
+    if([p,c,q].some(p=>roads.grid.at(p.x,p.z).some(q=>q.road!==s.road&&!(q.road.one&&q.road.name===s.road.name)&&!q.elevated&&!q.road.tunnel&&
+      d2Seg(q,p.x,p.z)<(q.road.width*.5+3)**2)))continue
+    out.push(p.x-ox,p.z-oz,q.x-ox,q.z-oz,Math.min(wide-.5,24),0)
+  }
+}
 /** Mown strips of a tile as [x, z, x, z, width, side of the footpath], in metres from its corner. */
 export function verges(roads:Roads,ox:number,oz:number){
   const out:number[]=[]
   const novi=!eastOfSava(ox,oz)
   for(const s of roads.grid.within(ox+256,oz+256,290)){
-    if(!lined(s)||s.length<4||novi&&!kerbGrass(s))continue
+    if(!lined(s)||s.length<4)continue
+    if(novi&&!kerbGrass(s)){
+      if(rural(s)&&s.road.one&&s.dx+s.dz*.01>=0)median(roads,s,ox,oz,out)
+      continue
+    }
     const [a,b]=stretch(s)
     if(b-a<4)continue
     for(const side of [-1,1]){

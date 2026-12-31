@@ -30,6 +30,8 @@ const colourScale=1.5
 export const halfLength=(size:number)=>size<CRATER?.17+.36*size:.72+.8*(size-CRATER)
 
 // Metres of lane to one hole. Side streets wait longest for new asphalt.
+/** The new boulevard to the airport, laid by scripts/airport/boulevard.py. */
+const fresh=new Set([398706809,1489506034,1505842267,1489506033,1545055104,1489506031,1489506032,1525826333,1547319307,1547319308,1547319309,1548130276,1548130277])
 const spacing=(road:Road)=>road.idx>=6?115:80
 
 function shape(rng:()=>number,big:boolean){
@@ -39,7 +41,7 @@ function shape(rng:()=>number,big:boolean){
 }
 
 function* along(road:Road,roads:Roads):Generator<Pothole>{
-  if(road.idx<2||road.idx>=10||road.tunnel||road.bridge||road.bits&16||road.lanes<1||road.width<3.2||road.length<12)return
+  if(fresh.has(road.id)||road.idx<2||road.idx>=10||road.tunnel||road.bridge||road.bits&16||road.lanes<1||road.width<3.2||road.length<12)return
   const rng=random(road.id%2147483647)
   // Some streets were resurfaced lately and some never were.
   const gap=spacing(road)/road.lanes*(.62+1.1*rng())

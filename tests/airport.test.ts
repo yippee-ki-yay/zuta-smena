@@ -8,6 +8,11 @@ import {airfieldEdge,airside,ground,runways,taxiways} from '../src/airport/field
 import {airportSites} from '../src/landmarks/airport.sites'
 import {PlaceBook} from '../src/places'
 import {routeBetween} from '../src/navigation'
+import {lampPlaces} from '../src/city-trees/lamps'
+import {verges} from '../src/city-trees/rows'
+import {wired} from '../src/gray/poles'
+import power from '../src/gray/power.json'
+import type {RawBuilding,Road} from '../src/geo'
 
 const DEPARTURES={x:-13385,z:-1080}
 
@@ -70,5 +75,66 @@ test('no house stands on a runway or taxiway, and the middle of it is airside',(
     if(gone.has(b[0]))continue
     const r=Array.isArray(b[5][0])?b[5][0]:b[5]
     for(let k=0;k<r.length;k+=2)assert.ok(!onLine(i*TILE+r[k]/10,j*TILE+r[k+1]/10),'house '+b[0])
+  }
+})
+
+const by=(id:number)=>roads.roads.filter(r=>r.id===id)
+/** The two directions of the boulevard, without its circles. */
+const outbound=[1489506034,1505842267].flatMap(by),inbound=[398706809,892836159,931018647,834546031,931018644,677667299,677667298,848301091,848301089,848301088,1073232603,1281082727,1305388046,1281082725,1305388048,1281082726,1305388047,667631479,714421217].flatMap(by)
+const near=(r:Road,x:number,z:number)=>Math.min(...r.segments.map(s=>{
+  const t=Math.max(0,Math.min(1,((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/s.length))
+  return Math.hypot(x-s.a.x-s.dx*t*s.length,z-s.a.z-s.dz*t*s.length)
+}))
+
+test('the boulevard has two lanes each way, with a green strip between them',()=>{
+  assert.ok(outbound.length>=2&&inbound.length>=14)
+  for(const r of [...outbound,...inbound])assert.ok(r.one&&r.lanes===2&&Math.abs(r.width-6.7)<.01,String(r.id))
+  // Out to the south-east on one side, in to the north-west on the other.
+  for(const r of outbound)assert.ok(r.points.at(-1)!.x>r.points[0].x)
+  for(const r of inbound)assert.ok(r.points.at(-1)!.x<r.points[0].x)
+  // Between the circles the sides keep more than a kerb's width apart.
+  for(const r of outbound)for(const s of r.segments)for(let d=0;d<s.length;d+=20){
+    const x=s.a.x+s.dx*d,z=s.a.z+s.dz*d,gap=Math.min(...inbound.map(q=>near(q,x,z)))-6.7
+    if(Math.hypot(x+12320,z-304)>60&&Math.hypot(x+11016,z-1254)>25&&Math.hypot(x+14049,z+1313)>70)assert.ok(gap>1.2&&gap<20,`${x|0},${z|0}: ${gap}`)
+  }
+  const strip=verges(roads,-25*TILE,0)
+  let grass=0
+  for(let i=0;i<strip.length;i+=6)if(!strip[i+5])grass+=Math.hypot(strip[i+2]-strip[i],strip[i+3]-strip[i+1])
+  assert.ok(grass>350,'grass '+grass)
+})
+
+test('street lamps line the boulevard, not village poles or power pylons',()=>{
+  const all=[...outbound,...inbound]
+  assert.ok(all.every(r=>r.segments.every(s=>!wired(s))))
+  assert.ok(all.flatMap(r=>r.segments).reduce((n,s)=>n+lampPlaces(s).length,0)>180)
+  for(const [,stands,p] of power.lines as [number,string,number[]][])for(let i=0;i<stands.length;i++)
+    if(stands[i]==='1'&&p[i*2]< -10900&&p[i*2]> -14150)assert.ok(all.every(r=>near(r,p[i*2],p[i*2+1])>3.4),p.slice(i*2,i*2+2).join())
+})
+
+test('both roundabouts turn to the left and lead everywhere',()=>{
+  for(const [id,x,z] of [[1489506033,-14049,-1314],[1545055104,-11018,1254]]){
+    const [ring]=by(id),area=ring.points.reduce((n,p,i,a)=>{const q=a[(i+1)%a.length];return n+(p.x-x)*(q.z-z)-(q.x-x)*(p.z-z)},0)
+    assert.ok(ring.one&&area<0,'circle '+id)
+  }
+  const at=(x:number,z:number)=>roads.place(x,z)!
+  const motorway=at(-14230,-2000),away=at(-14246,-2090),vojvodjanska=at(-10700,1200),surcin=at(-11500,1363),terminal=at(-13498,-504)
+  for(const [from,to,most] of [[vojvodjanska,terminal,4000],[terminal,vojvodjanska,4000],[terminal,surcin,3600],[vojvodjanska,away,5900],[surcin,terminal,4000],[motorway,terminal,16000]] as const){
+    const r=routeBetween(roads,from,{...to,title:'',detail:''} as never)
+    assert.ok(r&&r.distance<most,`${from.x|0} to ${to.x|0}: ${r?.distance}`)
+  }
+})
+
+test('no house stands in the lanes of the streets near the airport road',()=>{
+  // Vojvođanska at the bend, and Diane Budisavljević, where three sheds closed the street.
+  for(const [x,z] of [[-10616,1161],[-11001,971]]){
+    const tx=Math.floor(x/TILE),tz=Math.floor(z/TILE),segments=[...roads.grid.at(x,z)].filter(s=>s.road.idx>=2)
+    assert.ok(segments.length)
+    for(const b of raw(`map/b/${tx}_${tz}`) as RawBuilding[]){
+      const ring=(Array.isArray(b[5][0])?b[5][0]:b[5]) as number[]
+      for(let i=0;i<ring.length;i+=2)for(const s of segments){
+        const u=tx*TILE+ring[i]/10,v=tz*TILE+ring[i+1]/10
+        if(Math.hypot(u-x,v-z)<40)assert.ok(near(s.road,u,v)>2.3,b[0]+' '+near(s.road,u,v))
+      }
+    }
   }
 })
