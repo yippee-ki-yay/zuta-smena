@@ -1,7 +1,7 @@
-# Žuta Smena for the Mac
+# Žuta Smena for the desktop
 
-The taxi game as a native app: Rust, [Bevy](https://bevy.org) on Metal, and the
-same Rapier physics as the web version. No browser inside.
+The taxi game as a native app for macOS, Windows and Linux: Rust,
+[Bevy](https://bevy.org) on Metal, Vulkan or DirectX 12, and the same Rapier physics as the web version. No browser inside.
 
 An early build. You can drive the Yugo through the middle of Belgrade by day,
 evening, dusk and night, wet or dry, with the web game's engine, tyre, road and
@@ -11,7 +11,9 @@ and no fares yet.
 
 ## Run it
 
-Needs Rust (`rustup`, stable) and Node with the web game's packages installed.
+Needs Rust (`rustup`, stable) and Node with the packages of the web game (`npm ci`)
+and of `native/tools` (`npm ci` there) installed. Off the Mac `bake-sound.sh` needs
+ffmpeg, and Linux also `libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`.
 
 ```bash
 # From the repository root: export the city from the game's own generators
@@ -29,7 +31,12 @@ cargo run --release
 cars` only the cars. The baked files are not in the repository.
 
 `sh tools/pack.sh` builds `dist/Žuta Smena.app` with everything inside. It is
-signed for this Mac only; handing it out needs an Apple developer account.
+signed for this Mac only; handing it out needs an Apple developer account. On
+Linux, and on Windows from Git Bash, it fills the folder `dist/Zuta Smena` instead.
+The folder can be moved anywhere as a whole.
+
+`.github/workflows/desktop.yml` does all of this on GitHub for the three systems
+after every push that touches `native/`, and keeps the packed games for a week.
 
 | Key | |
 | --- | --- |

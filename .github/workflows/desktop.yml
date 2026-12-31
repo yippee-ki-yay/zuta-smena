@@ -1,0 +1,83 @@
+# Builds the desktop game for macOS, Windows and Linux and tests what moves in
+# it on each. The packed games are under "Artifacts" of the run for a week.
+name: Desktop
+on:
+  workflow_dispatch:
+  push:
+    paths: [native/**, .github/workflows/desktop.yml]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The city comes out of the web game's own generators, once for all three.
+  bake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci && npm ci --prefix native/tools
+      - run: node --import tsx native/tools/bake.mts
+      - name: Bake the rest side by side
+        run: |
+          printf '%s\n' walks art fleet crowd | xargs -P4 -I{} node --import tsx native/tools/bake-{}.mts
+          sh native/tools/bake-sound.sh
+      # The ground is painted a little differently on every system, so the
+      # crowd is compared with the web game walking on this very ground.
+      - run: node --import tsx native/sim/golden/people.mts
+      - run: tar -cf baked.tar native/baked native/sim/golden/people.json.gz
+      - uses: actions/upload-artifact@v5
+        with: { name: baked, path: baked.tar, retention-days: 1, if-no-files-found: error }
+
+  build:
+    needs: bake
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-22.04 } # an older system, so that it starts on newer ones
+          - { name: windows-x86_64, os: windows-2022 }
+          - { name: macos-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run: { shell: bash }
+    steps:
+      # Tables are compared byte by byte, so no line ends may change.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - if: runner.os == 'macOS'
+        run: npm ci # draws the icon
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: desktop-${{ matrix.name }}-${{ hashFiles('native/Cargo.lock') }}
+      - uses: actions/download-artifact@v5
+        with: { name: baked }
+      - run: tar -xf baked.tar && rm baked.tar
+      - name: Test what moves
+        working-directory: native/sim
+        run: cargo test --release --target-dir ../target/sim
+      - name: Pack
+        run: sh native/tools/pack.sh
+      # An archive keeps the program executable, a plain upload does not.
+      - if: runner.os != 'Windows'
+        run: cd native/dist && tar -czf "$RUNNER_TEMP/zuta-smena-${{ matrix.name }}.tar.gz" *
+      - if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v5
+        with: { name: "zuta-smena-${{ matrix.name }}", path: "${{ runner.temp }}/zuta-smena-${{ matrix.name }}.tar.gz", retention-days: 7, if-no-files-found: error }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v5
+        with: { name: "zuta-smena-${{ matrix.name }}", path: native/dist, retention-days: 7, if-no-files-found: error }

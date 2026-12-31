@@ -135,13 +135,13 @@ pub struct Weight(pub &'static str, pub usize);
 
 /// Where the baked files are: beside the app when shipped, in the project otherwise.
 pub fn baked() -> PathBuf {
-    let shipped = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join("../Resources/baked")));
-    match shipped {
-        Some(p) if p.exists() => p,
-        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("baked"),
-    }
+    // Inside the Mac app, or next to the program on Windows and Linux.
+    let program = std::env::current_exe().unwrap_or_default();
+    let beside = program.parent().unwrap_or(Path::new("."));
+    [beside.join("../Resources/baked"), beside.join("baked")]
+        .into_iter()
+        .find(|p| p.exists())
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("baked"))
 }
 
 fn split(bytes: &[u8]) -> (Head, &[u8]) {

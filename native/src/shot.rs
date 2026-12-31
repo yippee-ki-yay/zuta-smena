@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
     render::{
-        Render, RenderApp, RenderSystems,
+        Render, RenderApp, RenderPlugin, RenderSystems,
         render_resource::{PollType, TextureFormat},
         renderer::{RenderDevice, RenderQueue},
     },
@@ -35,6 +35,9 @@ pub fn plugins(app: &mut App, assets: AssetPlugin) {
                 exit_condition: ExitCondition::DontExit,
                 ..default()
             })
+            // Off the Mac shaders compile beside the frames, and a picture taken
+            // before they are ready is black.
+            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
     )
     // The same picture every time, however fast the frames come.

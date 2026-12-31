@@ -1,4 +1,6 @@
-//! Žuta Smena for the Mac.
+//! Žuta Smena for the desktop: macOS, Windows and Linux.
+// No console window beside the game on Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod car;
 mod city;
 mod crowd;
