@@ -1,4 +1,4 @@
-import {ground as worldHeight} from './ground.mjs'
+import {ground as worldHeight,opening} from './ground.mjs'
 // Shared components for the large, low buildings of Novi Beograd.
 import {Vector2,ShapeUtils} from 'three'
 import {cos,sin,range,tint} from './kit.mjs'
@@ -18,6 +18,12 @@ export function stripe(m,col,points,z){
   }
 }
 export function doors(m,count,width,h,y,z,frame=0x9fadb2,glass=0x304350){
+  // Keep the transom level and extend the kick plate uphill.
+  const [,height]=opening(m,0,y+h/2,z,width,h,.07)
+  if(height<.4)return
+  if(height<h)m.wall(frame,0,y+(h-height)/2,z,width,h-height)
+  y+=h-height
+  h=height
   m.reflect(()=>m.wall(glass,0,y+h/2,z,width,h,count,2))
   const a=width/count
   for(let j=0;j<=count;j++){
@@ -30,7 +36,7 @@ export function doors(m,count,width,h,y,z,frame=0x9fadb2,glass=0x304350){
       m.wall(tint(frame,.69),x+a*.5,y+.091,z+.076,a-.102,.171)
     }
   }
-  for(const i of [2.38,h])m.wall(frame,0,y+i,z+.049,width,.126)
+  for(const i of [Math.min(2.38,h*.85),h])m.wall(frame,0,y+i,z+.049,width,.126)
 }
 export function railing(m,x,y,z,w,color=0xb8bfc1,h=1.08){
   m.box(color,x,y+h,z,w,.078,.078,'bd')
@@ -96,7 +102,20 @@ export function curtain(m,w,b,t,depth,top=w,color=0x366179,frame=0x637986,bay=1.
       const fade=m.random()*.104-.071
       for(let j=0;j<r;j++){
         const factor=.958+.141*(j+.5)/r+fade+(m.random()>.967?.083:0)
-        q(m.shade(tint(color,factor),.043),i/n,j/r,(i+1)/n,(j+1)/r,0)
+        const col=m.shade(tint(color,factor),.043)
+        const lo=j/r,hi=(j+1)/r
+        let sill=lo
+        if(m.pavement&&j===0){
+          // Interpolate along the inclined mullions so the stone and
+          // glass stay coplanar even on the sloping roof of Sava Centar.
+          for(const u of [i/n,(i+1)/n]){
+            const [x,,z]=p(u,0)
+            sill=Math.max(sill,(m.pavement(x,z)+.18-b)/h)
+          }
+          sill=Math.min(hi,sill)
+          if(sill>lo)m.dressed(()=>q(frame,i/n,lo,(i+1)/n,sill,0),0)
+        }
+        if(hi>sill)q(col,i/n,sill,(i+1)/n,hi,0)
       }
     }
   })

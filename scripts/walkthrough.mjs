@@ -19,6 +19,7 @@ async function run(mobile=false,landscape=false){
  const click=async s=>{await page.locator(s).first().click()}
  const start=Date.now()
  await page.goto(url,{waitUntil:'domcontentloaded'})
+ if(mobile)await page.locator('#desktopTip button').tap()
  await page.locator('#splash').waitFor({state:'hidden',timeout:29000})
  await beginShift(page)
  await page.locator('.vozi-phone[data-state="offer"]').waitFor({state:'visible'})

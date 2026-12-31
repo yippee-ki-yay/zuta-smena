@@ -127,26 +127,30 @@ export abstract class Act{
   }
 }
 
-/** Been at a slava since yesterday. Every bend, brake and bump stirs his stomach. */
+/** Been at a slava since yesterday. Hard bends, braking and bumps stir his stomach. */
 export class Gane extends Act{
   private stomach=0
+  private load=0
   private asked=false
   private stops=0
   private sang=false
   constructor(){super('gane',[['gane-slava','d-gane-slava'],['gane-wife','d-gane-wife'],['gane-pig','d-gane-pig'],['gane-dance','d-gane-dance'],['gane-love','d-gane-love']])}
   get hint(){return this.spoiled?'Too late':this.asked?'Stop for air!':'Drive gently'}
-  get detail(){return this.spoiled?'The seat needs cleaning':'Stomach '+Math.round(this.stomach*100)+'%'+(this.sang?' · Singing helps':' · Bends and brakes stir it')}
+  get detail(){return this.spoiled?'The seat needs cleaning':'Stomach '+Math.round(this.stomach*100)+'%'+(this.sang?' · Singing helps':' · Brake and turn gently')}
   get result(){return this.spoiled?'Cleaning −300':'Clean seats +'+this.reward}
   private get reward(){return this.stops?250:350}
   get extra(){return this.spoiled?-300:0}
   protected play(dt:number,s:VehicleState,d:Scene){
     if(this.spoiled){this.level=1;return}
-    const force=shove(s),still=Math.abs(s.speed)<.6
-    this.stomach+=dt*Math.max(0,force-.22)*.38
+    // A tap on a digital pedal can briefly reach full braking force.
+    // Count sustained load, leaving impacts to the separate knock below.
+    const still=Math.abs(s.speed)<.6
+    this.load=still?0:this.load+(Math.min(1,shove(s))-this.load)*(1-Math.exp(-dt/.35))
+    this.stomach+=dt*Math.max(0,this.load-.4)*.2
     this.stomach+=Math.min(.16,knock(s)*1.1)
     // Air does him good, and so does a song.
     if(still)this.stomach-=dt*.13
-    else if(force<.2)this.stomach-=dt*(d.radio?.018:.009)
+    else if(this.load<.35)this.stomach-=dt*(d.radio?.026:.015)
     this.stomach=clamp(this.stomach)
     if(d.radio&&!this.sang&&this.clock>6){this.sang=true;this.say(['gane-sing'])}
     if(this.stomach>=1){
@@ -266,6 +270,7 @@ export class Lana extends Act{
   private idle=0
   private fast=0
   private top=false
+  get reachedThousand(){return this.top}
   private honked=false
   constructor(){super('lana',[['lana-chat','d-lana-chat'],['lana-gummies','d-lana-gummies'],['lana-mum','d-lana-mum'],['lana-filter','d-lana-filter']])}
   get hint(){return this.alarm?'They are leaving!':'Put on a show'}
@@ -307,6 +312,7 @@ export class Marija extends Act{
   private strain=0
   private count=0
   private smooth=0
+  get smoothCount(){return this.smooth}
   constructor(){super('marija',[['marija-husband','d-marija-husband'],['marija-name','d-marija-name'],['marija-doctor','d-marija-doctor'],['marija-burek','d-marija-burek']])}
   get hint(){return this.alarm?'Gently now!':'Go, go, go!'}
   get detail(){return this.alarm?'Contraction · '+Math.ceil(this.pain)+' s':'Next contraction in '+Math.ceil(this.until)+' s'}

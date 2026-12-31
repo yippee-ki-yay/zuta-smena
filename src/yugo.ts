@@ -1,4 +1,5 @@
 import {lighten, whole} from './render/low'
+import {clipRanges} from './render/mesh-bounds'
 import * as THREE from 'three'
 import {binaryAsset} from './transport'
 import {Exhaust} from './driver/exhaust'
@@ -153,6 +154,7 @@ function cutLip(part: Part): Part {
 const doorParts = ['DoorLacquer','DoorCabin','DoorChrome','DoorRubber','DoorGlass','DoorMirrors']
 /** What the mirrors show in Low graphics. */
 const dull = new THREE.Scene()
+const mirrorWidth = 512, mirrorHeight = 146
 const unshaded = ['Seatcloth','Glass','Cabin','DoorGlass','DoorCabin','Steering','Speed','Tach','Dials','Mirrors','Lens','Ambient']
 
 /** One car around the driver: its model, the shaders on it and the parts fitted to it. */
@@ -260,6 +262,7 @@ class Body {
           #include <opaque_fragment>`)
     }
     dressCoachwork(this.parts.values(), shape)
+    for (const part of this.parts.values()) if (!part.name.startsWith('Wheel')) clipRanges(part)
     this.exhaust = new Exhaust(root, shape.exhaust ?? [-.45, .17, shape.stern - .1])
     this.exhaust.middle = shape.shift
     this.driverWindow = new DriverWindow(root, shape)
@@ -417,6 +420,9 @@ export class Yugo {
   lighten(on: boolean) {
     this.light = on
     this.rearView.updated = -Infinity
+    // Low clears an empty scene to a single sky colour. Every texel and
+    // every mip level of that rear view would contain the same value.
+    this.rearView.target.setSize(on ? 1 : mirrorWidth, on ? 1 : mirrorHeight)
     lighten(this.root, on)
   }
   get switches() { return this.body.switches }
@@ -648,7 +654,7 @@ export class Yugo {
 
   /** GPU storage for the render target remains lazy until the first capture. */
   private prepareMirror() {
-    const target = new THREE.WebGLRenderTarget(512, 146,{
+    const target = new THREE.WebGLRenderTarget(mirrorWidth, mirrorHeight,{
       type:THREE.HalfFloatType,
       generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,stencilBuffer:false
     })

@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 import {range, tint, mix, between, pi} from './kit.mjs'
 import {plots} from './dusan-plots.mjs'
 import {edge, level} from './istok-kit.mjs'
@@ -11,6 +12,7 @@ export function windowGlass(m,fn){if(m.near)m.reflect(fn);else fn()}
 // A common level for the whole house. Door thresholds are fitted separately
 // where a side street drops away from the avenue. +z looks out to the street.
 export function house(m,site,key,front,height,wall,roof=tar,style=2,points=plots[key]){
+  survey(m,...site)
   const plan=points.map(([x,z])=>[x-site[0],z-site[1]])
   let base
   edge(m,plan,front,()=>{base=level(m,site)+.038})
@@ -20,13 +22,15 @@ export function house(m,site,key,front,height,wall,roof=tar,style=2,points=plots
     face(i,w=>{
       const pitch=w/cols
       for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
-        const x=(k+.5)*pitch-w/2,y=first+j*step
+        const x=(k+.5)*pitch-w/2,span=Math.min(pitch*.56,1.65)
         const c=m.shade(0x485154,.125)
+        const [y,h]=opening(m,x,first+j*step,.034,span,1.7)
+        if(h<.45)continue
         if(m.near){
-          windowGlass(m,()=>m.wall(c,x,y,.034,Math.min(pitch*.56,1.65),1.7))
-          m.wall(milk,x,y,.055,.081,1.69)
-          m.wall(0xaeaaa1,x,y-.87,.056,Math.min(pitch*.56,1.65)+.08,.076)
-        }else m.wall(c,x,y,.051,Math.min(pitch*.56,1.65),1.7)
+          windowGlass(m,()=>m.wall(c,x,y,.034,span,h))
+          m.wall(milk,x,y,.055,.081,h-.01)
+          m.wall(0xaeaaa1,x,y-h/2-.02,.056,span+.08,.076)
+        }else m.wall(c,x,y,.051,span,h)
       }
     })
   }

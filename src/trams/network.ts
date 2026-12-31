@@ -1,3 +1,4 @@
+import {signalAxis} from '../signals'
 import {Buckets,clamp,dist,heading,mix,type XYZ,type XZ,type Roads} from '../geo'
 
 type PathData=[id:number, flags:number, points:number[]]
@@ -146,7 +147,7 @@ export class Circuit {
         const d=wrap(p.d+(q.x-p.x)*Math.sin(ang)-(q.z-p.z)*Math.cos(ang),this.length)
         // A single signal cluster should regulate one approach.
         if(this.events.some(e=>e.signal!==undefined&&this.separation(e.d,d)<26))continue
-        this.events.push({d,signal:ang})
+        this.events.push({d,signal:signalAxis(q,s,ang)})
       }
     }
     this.events.sort((a,b)=>a.d-b.d)

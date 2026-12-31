@@ -1,3 +1,4 @@
+import {Plots} from '../src/quarters/plots'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {families,cladding,NOVI} from '../src/novi/families'
@@ -29,4 +30,20 @@ test('parapets, piers and balconies stay light and in front of the wall',()=>{
     assert.ok(m.indices.length/3<1600,f.name+' '+m.indices.length/3)
     assert.ok(m.pos.every(Number.isFinite))
   }
+})
+
+test('entrance canopies and posts need a clear forecourt on both sides of the door',()=>{
+  const wall={x:0,z:0,u:1,v:0,len:16,angle:0}
+  function draw(plots:Plots){
+    const m=new Builder()
+    noviDetails(m,wall,families[0],NOVI,{plots,floor:0,story:3,floors:6,bays:5,start:0,phase:0,
+      tint:0xffffff,shops:false,doors:[8]},random(1))
+    return m.pos.filter((v,i)=>i%3===2&&v< -1.6&&m.pos[i-1]<2.9).length
+  }
+  assert.ok(draw(new Plots([0,-7,16,-7,6,2,2,0]))>0)
+  assert.equal(draw(new Plots([0,-4,16,-4,5,2,2,0])),0)
+  assert.equal(draw(new Plots([0,-10,16,-2,6,2,2,0])),0)
+  const alley=new Plots()
+  alley.reserve(0,-3,16,-3,2)
+  assert.equal(draw(alley),0)
 })

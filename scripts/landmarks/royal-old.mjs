@@ -1,3 +1,4 @@
+import {survey} from './ground.mjs'
 // Stari dvor. Study the present arrangement, which has three very different
 // monumental elevations. Right angles are preserved around the loggias, while
 // the Dragoslava Jovanovića frontage follows the surveyed oblique property line.
@@ -264,6 +265,7 @@ function cupola(m){
   })
 }
 export default function old(m){
+  survey(m,204.91,-94.15)
   m.at(0,0,0,-21.12*rad,()=>{
     const plan=[[-19.075,-17.62],[-16.1,-20.115],[21.057,-25.324],[21.057,18.527],[17.947,18.527],[17.947,21.345],[-19.064,21.345]]
     m.dressed(()=>m.plan(0xe3d8c7,plan,-2.38,13.805,roof))

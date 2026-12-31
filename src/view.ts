@@ -8,19 +8,21 @@ import type {City} from './city'
 import type {VehicleState} from './physics'
 import {brankoRoof,isInTunnel} from './spans/profiles'
 import {Pipeline} from './render/pipeline'
+import {installRangeDraws} from './render/mesh-bounds'
 import {Atmosphere} from './atmosphere'
 import type {Yugo} from './yugo'
 import {cabinGain,DriverInertia} from './driver/inertia'
 import {shotRange,shotRise} from './taxi/wreck'
 import type {Stage} from './garage/showroom'
 import {cab} from './cars/shape'
-import {handheld,uploadOnce} from './device'
+import {handheld,uploadPixels} from './device'
 
 export const times=['Afternoon','Golden hour','Night'] as const
 // Solar elevations and horizontal bearings measured from the two HDR skies.
 const lightDirections=[new T.Vector3(-.75,.769,.64),new T.Vector3(-.89,.149,.51),new T.Vector3(.56,.41,-.46)]
 const skyYaw=lightDirections.map((v,k)=>(k===1?.675:.626)-Math.atan2(v.z,v.x))
-const stageSeconds=90,fadeSeconds=6
+// The fade occupies the end of each period, including the return to day.
+const stageSeconds=300,fadeSeconds=45
 const colors=(...values:number[])=>values.map(hex=>new T.Color(hex))
 const sunlight=colors(0xffedcf,0xffc38e,0x9bbcff)
 const skylight=colors(0xe8f4ff,0xdeefff,0x8ca4ca)
@@ -39,6 +41,16 @@ function smaller(from:Uint16Array,w:number,h:number){
   }
   return {data,width,height}
 }
+
+function decodeSky(bytes:ArrayBuffer){
+  const raw=new HDRLoader().setDataType(T.HalfFloatType).parse(bytes)
+  const pixels=raw.data as unknown as Uint16Array
+  const sky=handheld?smaller(pixels,raw.width,raw.height):{data:pixels,width:raw.width,height:raw.height}
+  const cap=T.DataUtils.toHalfFloat(29)
+  for(let i=0;i<sky.data.length;i++)if(sky.data[i]>cap)sky.data[i]=cap
+  return sky
+}
+
 export class View {
   renderer:T.WebGLRenderer
   readonly pipeline:Pipeline
@@ -80,6 +92,7 @@ export class View {
     this.pipeline.reset()
   }
   time=2
+  private cycleTime=true
   private stageAge=0
   private daylightBlend=0
   private stormColor=new T.Color()
@@ -115,7 +128,12 @@ export class View {
   quality=1
   constructor(public palette:Palette,canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
+    installRangeDraws(this.renderer)
+    // The scene origin never moves. Recomputing its matrix would force
+    // every fixed building to recompute its own for each camera.
+    this.scene.matrixAutoUpdate=false
     this.pipeline=new Pipeline(this.renderer,palette)
+    this.scene.onBeforeRender=(_renderer,_scene,camera)=>this.pipeline.surfaces.roadLights.forCamera(camera)
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFSoftShadowMap
     this.renderer.toneMapping=T.ACESFilmicToneMapping
@@ -145,7 +163,7 @@ export class View {
     this.resize()
     window.addEventListener('resize',()=>this.resize())
     canvas.addEventListener('webglcontextrestored',()=>{
-      this.sky.invalidate()
+      this.sky.contextRestored()
       this.refreshTime()
     })
   }
@@ -161,32 +179,28 @@ export class View {
   async loadSky(index:number) {
     const name=['kloofendal_38d_partly_cloudy_puresky_2k','kloppenheim_06_puresky_2k'][index]
     const bytes=await binaryAsset('./textures/'+name+'.hdr')
-    const raw=new HDRLoader().setDataType(T.HalfFloatType).parse(bytes)
-    const sky=handheld?smaller(raw.data as unknown as Uint16Array,raw.width,raw.height):raw
+    const sky=decodeSky(bytes)
     const hdr=new T.DataTexture(sky.data,sky.width,sky.height,T.RGBAFormat,T.HalfFloatType)
-    uploadOnce(hdr)
+    uploadPixels(hdr,()=>decodeSky(bytes).data)
     hdr.wrapS=T.RepeatWrapping
     hdr.flipY=true
     hdr.colorSpace=T.LinearSRGBColorSpace
     hdr.minFilter=hdr.magFilter=T.LinearFilter
     hdr.needsUpdate=true
     hdr.mapping=T.EquirectangularReflectionMapping
-    const pixels=hdr.image.data as Uint16Array
-    const cap=T.DataUtils.toHalfFloat(29)
-    for(let i=0;i<pixels.length;i++){
-      if(pixels[i]>cap)pixels[i]=cap
-    }
     this.skies[index]=hdr
     if(index===(this.time===1?1:0))this.refreshTime()
     return hdr
   }
-  setTime(k:number){
+  setTime(k:number,cycle=this.cycleTime){
+    this.cycleTime=cycle
     this.stageAge=0
     this.daylightBlend=0
     this.time=k
     this.refreshTime()
   }
   advanceTime(dt:number){
+    if(!this.cycleTime)return
     this.stageAge+=dt
     if(this.stageAge>=stageSeconds){
       const elapsed=this.stageAge

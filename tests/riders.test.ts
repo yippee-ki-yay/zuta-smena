@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {roads} from './roads'
-import type {VehicleState} from '../src/physics'
+import {createPhysics,type VehicleState} from '../src/physics'
 import {castFor,fees,inCast,isEffect,perform,roles,type Act,type CastId,type CastLine,type Scene} from '../src/taxi/cast'
 import cast from '../src/taxi/cast.json'
 import words from '../src/taxi/dialogue.json'
@@ -64,10 +64,45 @@ test('Gane keeps it down with a gentle driver, and pays for it',()=>{
   ride(act,90,car(12,.12))
   assert.deepEqual([act.spoiled,act.bonus,act.extra],[false,350,0])
 })
+test('Gane tolerates a city launch and short keyboard inputs at 50 km/h',async t=>{
+  const taxi=await createPhysics(()=>({y:0,surface:'road'}),()=>[])
+  t.after(()=>taxi.dispose())
+  for(const hz of [20,60]){
+    taxi.reset(0,0,0,0)
+    const act=perform('gane')
+    let peak=0
+    function drive(seconds:number,throttle=0,brake=0,steer=0){
+      for(let i=0;i<Math.round(hz*seconds);i++){
+        const s=taxi.step(1/hz,{throttle,brake,steer,digitalPedals:true,handbrake:false})
+        act.update(1/hz,s,quiet)
+        peak=Math.max(peak,act.level)
+      }
+    }
+    drive(6,1)
+    assert.ok(taxi.state.speed*3.6>50)
+    drive(.15,0,0,1)
+    drive(.6)
+    drive(.2,0,1)
+    drive(1)
+    assert.equal(peak,0)
+  }
+})
+test('Gane recovers on gentle bends and recovers faster with the radio',()=>{
+  const levels=[false,true].map(radio=>{
+    const act=perform('gane')
+    ride(act,3,car(14,.7))
+    const peak=act.level
+    ride(act,4,car(14,.25,{longitudinalG:.15}),{radio})
+    assert.ok(act.level>0&&act.level<peak)
+    return act.level
+  })
+  assert.ok(levels[1]<levels[0])
+})
 test('Gane warns, then feels better by the roadside, or else ruins the seat',()=>{
   const act=perform('gane')
   let said:CastLine[]=[]
-  while(!said.includes('gane-stop'))said=said.concat(ride(act,1,car(14,.6)))
+  for(let i=0;i<25&&!said.includes('gane-stop');i++)said=said.concat(ride(act,1,car(14,.6)))
+  assert.ok(said.includes('gane-stop'))
   assert.ok(said.includes('gane-queasy'))
   assert.equal(act.alarm,true)
   assert.ok(ride(act,6,car(0)).includes('gane-air'))

@@ -105,7 +105,7 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
 #nav-distance{font:800 23px/1 var(--display)}
 #nav-total{margin-left:auto;white-space:nowrap;font:700 15px/1 var(--display)}
 .touch-controls{display:none}
-#keytips.honking [data-key=H] kbd{background:var(--orange);box-shadow:0 0 9px #ff6929;transform:translateY(1px)}
+#keytips.honking [data-key=H] kbd,#keytips.sliding [data-key=Space] kbd{background:var(--orange);box-shadow:0 0 9px #ff6929;transform:translateY(1px)}
 @media(max-width:1080px){
   #keytips{font-size:13px;gap:6px;left:54%}
   #keytips>span{height:26px;padding-right:6px}
@@ -215,4 +215,7 @@ kbd{font:740 11.5px/1 'Manrope Variable',sans-serif;display:inline-grid;place-it
   .touch-controls button{width:14vw}
   .touch-controls .touch-middle button{height:36px;width:36px}
 }
-@media(pointer:fine) and (min-width:941px) and (max-width:1120px){#keytips:has([data-key=Shift]){display:grid;grid-template-columns:repeat(4,auto)}}
+/* Fold into rows before the keys reach the phone. Manual and clutch modes have more of them. */
+@media(pointer:fine) and (min-width:941px) and (max-width:1230px){#keytips{display:grid;grid-template-columns:repeat(4,auto)}}
+@media(pointer:fine) and (min-width:941px) and (max-width:1350px){#keytips:has([data-key=Q]){display:grid;grid-template-columns:repeat(5,auto)}}
+@media(pointer:fine) and (min-width:941px) and (max-width:1470px){#keytips:has([data-key=Shift]){display:grid;grid-template-columns:repeat(5,auto)}}

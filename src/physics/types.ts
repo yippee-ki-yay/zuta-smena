@@ -57,6 +57,8 @@ export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 export interface DriveInput {
   /** Keys and touch buttons can only request zero or full input. */
   digitalSteer?: boolean
+  /** Calibrated physical wheel driving the rack without speed or slide assistance. */
+  directSteer?: boolean
   digitalPedals?: boolean
   /** Clutch pedal travel, 0 up to 1 fully depressed. */
   clutch?: number
@@ -64,6 +66,8 @@ export interface DriveInput {
   brake: number
   steer: number
   handbrake: boolean
+  /** Hold a handbrake slide at an angle set by the steering instead of locking the rear wheels. */
+  drift?: boolean
   /** Request nitrous while accelerating in a forward gear. */
   nitro?: boolean
   /** Prevent the brake pedal from selecting reverse after coming to a stop. */
@@ -192,7 +196,7 @@ export interface VehicleState extends Motion {
   slip: number
   skids: number[]
   grounded: boolean
-  /** Lying on its roof, or being turned back from it. */
+  /** Lying on its roof or side, or being rolled back onto its wheels. */
   overturned: boolean
   surface: Surface
   /** A front tyre dropped into a pothole during the last step(), on this side. */

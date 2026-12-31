@@ -18,3 +18,23 @@ export function ground(x,z){
   return 60+.01*lerp(lerp(value(k),value(k+1),t),lerp(value(k+columns),value(k+columns+1),t),v-j)
 }
 export const relative=(x,z,cx,cz)=>ground(x,z)-ground(cx,cz)
+
+// Local pavement under a façade, including all nested translations and
+// rotations in the mesh book. The site is placed at terrain + .115 m.
+export function survey(m,x,z){
+  const datum=ground(x,z)-.02
+  m.pavement=(u,v)=>{
+    const [a,b,c]=m.here([u,0,v])
+    return ground(x+a,z+c)-datum-b
+  }
+}
+
+// Keep the lintel on the common floor line. Raise the whole sill above
+// the uphill jamb, or leave solid masonry where no usable opening fits.
+export function opening(m,x,y,z,w,h,clearance=.24){
+  if(!m.pavement)return [y,h]
+  const top=y+h/2,half=w/2+.12
+  const sill=Math.max(y-h/2,clearance+Math.max(m.pavement(x-half,z),
+    m.pavement(x,z),m.pavement(x+half,z)))
+  return [(top+sill)/2,top-sill]
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { vertexSphere } from '../render/mesh-bounds'
 import { waterJets } from './fountain'
 import { gunzipSync } from 'fflate'
 import { windowLayout } from './windows'
@@ -217,7 +218,6 @@ function readMesh(view: DataView, offset: number, detailed: boolean) {
     }
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   }
-  geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, finishMaterial(kind))
   // The curtain walls are opaque glass. They also have to cast shadows or
   // the upper balcony rings of the Waterfront tower appear on the ground.
@@ -257,6 +257,9 @@ async function load(id: string, radius: number) {
     at += 4
     for (let j = 0; j < meshes; j++) {
       const { mesh, finish } = readMesh(view, at, distance === 0)
+      // Archive fragments are joined before rendering. Only the standalone
+      // levels here need a separate sphere for every piece.
+      mesh.geometry.boundingSphere = vertexSphere(mesh.geometry.attributes.position.array as Float32Array)
       part.add(mesh)
       at = finish
     }

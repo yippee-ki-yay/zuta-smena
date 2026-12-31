@@ -1,3 +1,4 @@
+import {setback} from '../../src/landmarks/setbacks.ts'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {heightAt} from './pupin-kit.mjs'
@@ -12,7 +13,7 @@ for(const j of [-1,-2]){
   const src=new URL(`../../public/map/b/-5_${j}.bg`,import.meta.url)
   for(const [id,floors,height,,,ring,address,shops,,,doors] of JSON.parse(gunzipSync(readFileSync(src)))){
     if(Array.isArray(ring[0]))continue
-    const p=Array.from({length:ring.length*.5},(_,i)=>[-2560+.1*ring[2*i],512*j+.1*ring[2*i+1]])
+    const p=Array.from({length:ring.length*.5},(_,i)=>setback(id,-2560+.1*ring[2*i],512*j+.1*ring[2*i+1]))
     plans.set(id,{id,p,address,floors,height:height*.1,shops:shops||[],doors:doors||[]})
   }
 }

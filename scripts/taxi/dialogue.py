@@ -5,9 +5,11 @@
 With no names every missing clip is made; naming clips (f2-hurry, d-idiot, or a line such as
 hurry for all four passengers) records them again; --mix only repeats the mix. Words are in
 src/taxi/dialogue.json, destinations in stops-voice.json, and src/taxi/topics.json lists the
-subjects that belong to one passenger only. src/taxi/knowhow.json has those sold at Žika's shop. Raw takes stay in .cache/cab-voices.
+subjects that belong to one passenger only. src/taxi/knowhow.json groups passenger exchanges
+and driver stories by subject. Raw takes stay in .cache/cab-voices.
 The five riders with their own rides have their words in src/taxi/cast.json and a direction
-for every line in cast-voice.json, as knowhow-voice.json has for the subjects from the shop. Their sounds (fx-) come from effects.py.
+for every line in cast-voice.json. The cab conversations have directions in knowhow-voice.json.
+Sound effects (fx-) come from effects.py.
 """
 import concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
@@ -65,12 +67,17 @@ DIRECTION = json.loads((ROOT / 'scripts/taxi/cast-voice.json').read_text())
 mood = {line: MOOD['gossip'] for line in owner} | {lines[1]: MOOD['warm'] for subject in KNOWHOW.values() for who, lines in subject.items() if who != 'tales'} | {line: MOOD['tale'] for subject in KNOWHOW.values() for line in subject['tales']} | {line: MOOD[m] for m, lines in MOODS.items() for line in lines.split()} | {line: ' ' + how for line, how in DIRECTION.items()}
 for line, how in json.loads((ROOT / 'scripts/taxi/knowhow-voice.json').read_text()).items():
     mood[line] += ' ' + how
+DRIVING = json.loads((ROOT / 'src/taxi/driving-lines.json').read_text())
+for line, how in json.loads((ROOT / 'scripts/taxi/driving-voice.json').read_text()).items():
+    mood[line] = CALM + ' ' + how
 
 
 def script():
     lines = json.loads((ROOT / 'src/taxi/dialogue.json').read_text())
     places = json.loads((ROOT / 'scripts/taxi/stops-voice.json').read_text())
     clips = {}
+    for key, (_, text) in DRIVING.items():
+        clips[key] = (key.split('-')[0], key, text)
     for key, (_, female, *male) in lines.items():
         if key.startswith('d-'):
             clips[key] = ('d', key, female)

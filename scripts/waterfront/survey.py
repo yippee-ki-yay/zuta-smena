@@ -32,6 +32,18 @@ GROUND = {
 }
 FENCED = [1370835634, 1370835633, 428249380, 1475413911, 1435693177]
 PARK, CYCLEWAY = 1414043329, 1537143218
+BRISTOL = 23680923
+# The former bus station occupies two adjoining plots. There is no fence
+# between them. Keep a public walk along the south edge of the park.
+STATION = (1573401332, 1523740813)
+WALKS = [
+    [(-544, -257), (-542, -230), (-535, -174), (-527, -132), (-510, -105)],
+    [(-606, -172), (-580, -170), (-535, -174), (-508, -181), (-490, -185)],
+    [(-542, -230), (-520, -209), (-508, -181), (-490, -156), (-484, -141),
+     (-486, -133), (-494, -127), (-527, -119), (-541, -115), (-553, -123),
+     (-580, -170), (-560, -204), (-542, -230)],
+    [(-559, -104), (-541, -115), (-527, -132), (-490, -156), (-474, -160)],
+]
 # Roofs, play places and kiosks of the park in src/waterfront/scenery.ts: x, z, radius.
 BOULEVARDS = ('Bulevar Vudroa Vilsona', 'Hercegovačka', 'Nikolaja Kravcova')
 OPEN = [(-272, -2124, 15), (187, -2055, 15), (158, -2062, 11), (-85, -2113, 7), (101, -2056, 7), (-212, -2113, 5), (32, -2072, 5)]
@@ -168,6 +180,7 @@ def flat(shape, tolerance):
 
 def main():
     want = {i for ids in GROUND.values() for i in ids} | {p for ids in PARTS.values() for p in ids} | set(CUTS)
+    want.add(BRISTOL)
     shapes, floors = {}, {}
     with open(ROOT / '.cache/areas.ndjson') as source:
         for line in source:
@@ -196,7 +209,9 @@ def main():
     fenced = {i: closed(shapes[i], streets, paths, bodies) for i in FENCED}
     # A ramp of the Gazela comes down through the southern plot.
     hoarded = [g for i in FENCED for g in closed(shapes[i], unary_union([streets, decks]), paths, bodies)]
-    sites = [g for i in GROUND['site'] for g in fenced.get(i, [shapes[i]])]
+    sites = [g for i in GROUND['site'] if i not in STATION for g in fenced.get(i, [shapes[i]])]
+    station = unary_union([shapes[i] for i in STATION]).difference(shapes[BRISTOL].buffer(3))
+    boundary, = closed(station, streets, paths, bodies)
     park = shapes[PARK]
     cycle = next(g for i, g, _ in paths if i == CYCLEWAY)
     gravel = wavy(cycle, park, 8, 118, .6) + wavy(cycle, park, 15, 190, 2.6)
@@ -211,11 +226,21 @@ def main():
     trees = []
     for k, i in enumerate(GROUND['lawn']):
         trees += rows(shapes[i], paths, streets, bodies, 12 if i == PARK else 10, 1.7 + k, 5.2 if i == PARK else 6.6)
+    walks = [(0, LineString(p), 4 if i < 2 else 2.8) for i, p in enumerate(WALKS)]
+    bristol = shapes[BRISTOL]
+    # Mature trees along the perimeter and both sides of the walks, with
+    # a clearing at their meeting point and space for the benches.
+    planting = bristol.difference(Point(-535, -174).buffer(10))
+    rim = (0, LineString(bristol.buffer(-2).exterior.coords[:-1]), 1)
+    trees += rows(planting, [rim, *walks], streets, bodies, 10, 8.1, 12)
     open_line = lambda g: [round(v, 1) for p in g.simplify(.15).coords for v in p]
     out = {'ground': {'lawn': [flat(shapes[i], .4) for i in GROUND['lawn']], 'site': [flat(g, .4) for g in sites]},
            'fences': [flat(g.buffer(-.4, join_style='mitre'), .4) for g in hoarded],
            'trees': trees, 'beds': beds, 'trails': {'gravel': [open_line(g) for g in gravel], 'track': [open_line(track)], 'cycle': [open_line(cycle.intersection(park))]},
            'masses': {str(k): v for k, v in sorted(masses.items())}}
+    out['ground']['lawn'].append(flat(bristol, .4))
+    out['bristol'] = [[width, *open_line(line)] for _, line, width in walks]
+    out['station'] = flat(boundary, .35)
     path = ROOT / 'src/waterfront/plan.json'
     path.write_text(json.dumps(out, separators=(',', ':')) + '\n')
     for k, v in sorted(masses.items()):

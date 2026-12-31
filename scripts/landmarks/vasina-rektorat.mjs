@@ -1,3 +1,4 @@
+import {opening} from './ground.mjs'
 // Studentski trg 1. Two pairs of triforia, two balconies and the paired
 // doors of the Rectorate. All levels share the surveyed, sloping pavement.
 import {section,both,mould,sash,ink,pi,tint,range,address,brass,iron} from './vasina-kit.mjs'
@@ -13,6 +14,10 @@ function rosette(m,x,y,z,r){
 }
 function curve(m,x,y,z,w,h,sh,segment=false){
   const rise=segment?w*.222:w*.5
+  let centre
+  ;[centre,h]=opening(m,x,y+h/2,z,w,h)
+  if(h<rise+.52)return
+  y=centre-h/2
   if(m.near)m.arch(dark,x,y+h-rise,z+.107,w*.5+.123,rise+.109,.096,.115,12,h-rise)
   sash(m,x,y+h/2,z,w,h,{n:2,frame,trim:sh,arch:rise,fan:true,sill:false,glass:m.shade(0x405059,.13)})
   mould(m,x,y-.046,z-.062,w+.454,.11,.247,sh)

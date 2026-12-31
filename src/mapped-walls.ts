@@ -26,7 +26,7 @@ const STEP=.5
 /** The parts of a wall from a to b that stand, leaving every street it would
  * cross open. The survey draws walls on past gates and over narrow streets,
  * and the game's lanes are wider than some real ones. */
-function standing(a:XZ,b:XZ,length:number,streets:Axis[]):[number,number][]{
+function standing(a:XZ,b:XZ,length:number,streets:Axis[],hedge:boolean):[number,number][]{
   const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length
   const near=streets.filter(s=>{
     const r=s.half+1,x=s.x+s.dx*s.length,z=s.z+s.dz*s.length
@@ -42,7 +42,7 @@ function standing(a:XZ,b:XZ,length:number,streets:Axis[]):[number,number][]{
       const t=Math.max(0,Math.min(s.length,(x-s.x)*s.dx+(z-s.z)*s.dz)),gap=Math.hypot(x-s.x-s.dx*t,z-s.z-s.dz*t)
       // A wall along a street may take the very edge of it.
       const across=Math.abs(ux*s.dz-uz*s.dx)>.5
-      return gap>(across?s.half+.4:s.alley?1.15:s.half-.6)
+      return gap>(hedge?s.half+.3:across?s.half+.4:s.alley?1.15:s.half-.6)
     })
     if(free){
       if(open)spans.push([i*length/n,(i+1)*length/n])
@@ -78,7 +78,7 @@ export function mappedWalls(traces:RawSurface[3],ox:number,oz:number,heights:Hei
       const a=p[j-1],b=p[j],l=Math.hypot(a.x-b.x,a.z-b.z)
       if(!l)continue
       const vx=(b.z-a.z)/l,vz=(a.x-b.x)/l,solid=SOLID.has(type)
-      for(const [from,to] of solid?standing(a,b,l,streets):[[0,l]])for(let k=0,n=Math.ceil((to-from)/5);k<n;k++){
+      for(const [from,to] of solid||type===8?standing(a,b,l,streets,type===8):[[0,l]])for(let k=0,n=Math.ceil((to-from)/5);k<n;k++){
         const d=(from+(to-from)*k/n)/l,e=(from+(to-from)*(k+1)/n)/l
         const x=mix(a.x,b.x,d),z=mix(a.z,b.z,d),u=mix(a.x,b.x,e),v=mix(a.z,b.z,e)
         if(isMouth((x+u)*.5,(z+v)*.5))continue

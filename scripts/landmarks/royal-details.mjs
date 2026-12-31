@@ -1,3 +1,4 @@
+import {opening} from './ground.mjs'
 // Shared limestone vocabulary of the former royal residences on Kralja Milana.
 // Each elevation is built looking out along local +z, in metres.
 import { cos,sin,pi,tau,rad,range,tint,lerp } from './kit.mjs'
@@ -91,6 +92,10 @@ export function pediment(m,x,y,z,w,h,deep=.24,col=lit) {
 }
 export function pane(m,x,b,z,w,h,{arch=false,head='none',frame=stone,sash=chalk,bars=false,shield=false,depth=0,dark=glass}={}){
   const glassTint=m.shade(dark,.18),r=w*.5,top=b+h,baseArc=top-r
+  const [,size]=opening(m,x,b+h/2,z,w,h)
+  if(size<(arch?r:0)+.45)return
+  h=size
+  b=top-h
   m.reflect(()=>{
     if(arch)m.archFill(glassTint,x,baseArc,z+.048,r,r,m.near?10:5,h-r)
     else m.wall(glassTint,x,b+h*.5,z+.048,w,h)

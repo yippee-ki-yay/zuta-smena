@@ -24,8 +24,11 @@ import {heldUp} from './taxi/banter'
 import {ShiftStatus} from './taxi/status'
 import {CabMarkers} from './taxi/marker'
 import {DashboardPhone} from './taxi/phone'
+import {BetApp} from './betting/app'
+import {minuteText} from './betting/match'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
+import {Achievements,type AchievementApi} from './taxi/achievements'
 import {CloudSave,type PatchApi} from './taxi/cloud'
 import {Boards,type BoardApi} from './taxi/boards'
 import {rebuildPrice,type ShiftBook} from './taxi/ledger'
@@ -48,7 +51,7 @@ import {PumpPanel,type PumpOffer} from './fuel/panel'
 import {PumpSale} from './fuel/sale'
 import {pumpGoals} from './fuel/bay'
 import {burnRate,reserveLitres} from './fuel/tank'
-import {bestChance,carOf,gearsOf,items,setupOf} from './garage/catalogue'
+import {bestChance,carOf,gearsOf,setupOf} from './garage/catalogue'
 import {Refreshments} from './garage/refreshments'
 import {stageFor} from './garage/showroom'
 import {Glovebox,Shop} from './garage/shop'
@@ -82,6 +85,11 @@ async function run(){
   const prefs=settings(),audio=new DriveAudio(),weather=new Weather()
   setSeason(prefs.newYear);weather.winter=season.on;weather.refresh()
   const palette=new Palette(),view=new View(palette,canvas)
+  function resetTime(){
+    view.automaticLights=true
+    view.setTime(prefs.time==='auto'?2:prefs.time,prefs.time==='auto')
+  }
+  resetTime()
   // Update the splash as each real asset arrives. Façade sheets are
   // individually decoded so a slower connection still shows progress.
   let loaded=0
@@ -122,14 +130,14 @@ async function run(){
   roads.potholes=new Potholes(roads)
   const state=physics.state
   view.scene.add(car.root,fleet.root,grove.root,people.root)
-  let busy=false,first=true,menuState:'start'|'drive'|'pause'|'map'|'shop'='drive',focusLost=false
+  let busy=false,first=true,menuState:'start'|'drive'|'pause'|'map'|'shop'|'bets'='drive',focusLost=false
   // Standing where the game put the taxi: at the start of a shift, or at
   // the kerb for a fare, until it first drives off. Nobody honks at that.
   let settled=true
   let parked=true,horn=false,wetTime=0,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
-  /** Seconds the taxi has been on its roof. */
+  /** Seconds the taxi has been on its roof or side, including recovery. */
   let rolled=0
   /** Out on the old map, past the taxi zone. */
   let abroad=false
@@ -151,9 +159,12 @@ async function run(){
   // Where Patch serves the game, a signed-in player's shift follows them
   // from one device to the next. Everyone else plays from this browser's copy.
   let accountChanged=()=>{}
-  const patch=(window as {patch?:PatchApi&Partial<BoardApi>}).patch
+  const patch=(window as {patch?:PatchApi&Partial<BoardApi & AchievementApi>}).patch
   const cloud=new CloudSave(patch,shift,()=>accountChanged())
   await cloud.connect()
+  const achievements=new Achievements(patch,shift,cloud,()=>prefs.muted?0:1)
+  void achievements.send()
+  window.addEventListener('online',()=>void achievements.send())
   const boards=new Boards(patch,shift,cloud,()=>shiftStatus.refresh())
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
@@ -203,16 +214,9 @@ async function run(){
   await showCar(taxi.book.car,taxi.book.fitted)
   if(season.on)car.festive(true)
   taxi.charm=()=>{
-    const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance+taxi.rapport)
+    const chance=Math.min(bestChance,taxi.book.perks.tips+fresh.chance)
     fresh.treat=false
     return chance
-  }
-  const stumped=new Set<string>()
-  taxi.onSubject=(subject,known)=>{
-    const name=items.find(i=>i.subject===subject)!.name
-    if(known)hud.notify(name+' · The rider is impressed · Better chance of a tip',2600)
-    // One hint for each subject is enough.
-    else if(!stumped.has(subject)){stumped.add(subject);hud.notify(name+' · Read up on it at '+(handheld?'the shop':'Žika’s shop · J'),2900)}
   }
   let display:{angle:Parameters<typeof stageFor>[0];lamp:boolean;turn:number}|undefined
   const shop=new Shop(taxi.book,{
@@ -228,6 +232,7 @@ async function run(){
     refused:()=>audio.till(false),
     close:()=>change('drive')
   })
+  const bets=new BetApp(taxi.book,{placed:()=>audio.till(true),refused:()=>audio.till(false),close:()=>change('drive')})
   const leaderboard=new Leaderboard(boards,cloud)
   const start=new StartScreen({shift:()=>void toShift(),test:()=>void toTest()},{on:()=>prefs.newYear,pick:on=>edit('newYear',on)})
   if(leaderboard.available)start.board=()=>leaderboard.show()
@@ -255,13 +260,14 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined,home:'Start screen'}
   }
-  accountChanged=()=>{void boards.send();shiftStatus.refresh();leaderboard.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{void achievements.send();void boards.send();shiftStatus.refresh();leaderboard.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
   }
   window.addEventListener('pagehide',()=>{shift.flush(true);cloud.flush()})
-  const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
+  const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto',()=>menuState==='pause'||menuState==='map')
+  menu.attachWheel(input)
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
     view.pipeline.motionBlur=prefs.motionBlur
@@ -291,10 +297,16 @@ async function run(){
     roads.snow=lying*(.78+.22*weather.snow)
     view.snowing=weather.snow>.05
   }
-  function edit(key:keyof Preferences|'camera'|'time',value:number|string|boolean){
-    if(key==='time'){view.setTime(+value);view.automaticLights=true}
-    else if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
+  function edit(key:keyof Preferences|'camera',value:number|string|boolean){
+    if(key==='camera'){view.mode=+value===0?0:1;view.reset()}
     else{
+      if(key==='time'){
+        if(value!=='auto'&&value!==0&&value!==1&&value!==2)return
+        if(value===prefs.time)return
+        // Resume the cycle from the selected light, without a jump to night.
+        view.automaticLights=true
+        view.setTime(value==='auto'?view.time:value,value==='auto')
+      }
       Object.assign(prefs,{[key]:value})
       if(key==='transmission'){physics.setTransmission(value as Transmission);hud.showHints()}
       if(key==='hints')hud.showHints()
@@ -343,6 +355,7 @@ async function run(){
       view.present()
     }
     if(next==='map')atlas.open();else if(before==='map')atlas.hide()
+    if(next==='bets')bets.open();else if(before==='bets')bets.hide()
     if(next==='shop'){
       if(test)shop.clock=clock(test.left)+' left'
       shop.open()
@@ -389,7 +402,7 @@ async function run(){
     try{
       finishService();taxi.off()
       onShift=false
-      taxi.book=book;shop.serve(book)
+      taxi.book=book;shop.serve(book);bets.serve(book)
       fresh.clear();shiftStatus.reset()
       adopt();tune();swapped=false
       await showCar(book.car,book.fitted)
@@ -397,7 +410,7 @@ async function run(){
       if(!await go(stop?.x??shiftStart.x,stop?.z??shiftStart.z,stop?.heading??shiftStart.h,true,undefined,true))return false
       nav.clear();wreck.clear()
       car.repair();dentCar()
-      view.automaticLights=true;view.setTime(2)
+      resetTime()
       view.mode=1
       // Mila's ride teaches the game. A driver who has had her aboard gets somebody else.
       if(book.rides||book.lastFare)taxi.resume(state)
@@ -426,7 +439,7 @@ async function run(){
     if(shift.career)next.book.lastFare=1+Math.floor(Math.random()*500)
     if(!await takeOver(next.book)){
       // Whatever is in the taxi now, the way back to the shift is through its own books.
-      taxi.book=shift;shop.serve(shift);test=undefined
+      taxi.book=shift;shop.serve(shift);bets.serve(shift);test=undefined
       start.problem('Unable to load the street. Try again.')
       return
     }
@@ -478,6 +491,14 @@ async function run(){
       else shop.command(action)
       if(action!=='fullscreen')return
     }
+    if(menuState==='bets'){
+      if(action==='cancel'||action==='bets'||action==='pause')change('drive')
+      else if(action==='map')change('map')
+      else if(action==='fullscreen')toggleFullscreen()
+      else bets.command(action)
+      return
+    }
+    if(action==='bets'){change('bets');return}
     if(action==='shop'){change('shop');return}
     if(action==='cancel'&&radio.open){radio.close();return}
     if(action==='cancel'||action==='pause'){
@@ -527,7 +548,7 @@ async function run(){
         if(fresh.treat)note(taxi.fare.name+' already has a ratluk')
         else if(taxi.stage!=='riding')note('Ratluk is for a rider in the cab')
         else if(!taxi.book.use('treat'))note('No ratluk left · '+toShop)
-        else{fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
+        else{taxi.offeredRatluk=true;fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
         break
       case 'beacon':
         if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · '+toShop);break}
@@ -575,7 +596,15 @@ async function run(){
         if(stopped&&!err)car.switches.ignition()
         note(err||(stopped?'Engine started':'Engine running'));break
       }
-      case 'time':edit('time',(view.time+1)%times.length);note(times[view.time]);break
+      case 'time':{
+        const next=(view.time+1)%times.length
+        if(prefs.time==='auto'){
+          view.automaticLights=true
+          view.setTime(next)
+          rerender=true
+        }else edit('time',next)
+        note(times[view.time]);break
+      }
       case 'newYear':edit('newYear',!prefs.newYear);note(prefs.newYear?'New Year mode on':'New Year mode off');break
       case 'sound':edit('muted',!prefs.muted);note(prefs.muted?'Sound off':'Sound on');break
       case 'camera':edit('camera',view.portrait?view.mode:(view.mode+1)%cameras.length);note(cameras[view.mode]);break
@@ -585,6 +614,18 @@ async function run(){
       case 'lights':view.automaticLights=false;view.lights=!view.lights;car.switches.dipper(view.lights);note(view.lights?'Headlights on':'Headlights off');break
       case 'hud':hud.toggle();break
     }
+  }
+  // The games go on while the taxi is on the road. Goals come up on the phone.
+  function followBets(dt:number){
+    const {goals,result}=taxi.book.follow(dt)
+    for(const {game:{match,score,good},goal} of goals)
+      phone.flash({title:'GOAL  '+minuteText(goal.minute)+(good?'  ·  coming in':'  ·  not yet'),line:match.home.short+' '+score.join('–')+' '+match.away.short,good})
+    if(!result)return
+    const {pays,missed}=result
+    bets.ended(result)
+    phone.flash({title:pays?'SLIP WON':'SLIP LOST',line:pays?'+'+rsd(pays):missed===1&&result.games.length>1?'One match let you down':missed+' of '+result.games.length+' missed',good:!!pays},6)
+    audio.till(!!pays)
+    if(pays)hud.notify('Bethoven Bet · Your slip came in · +'+rsd(pays)+(test?' · Test drive only':''),3200)
   }
   const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
   const priceTag=(n:number)=>taxi.book.trial?'Free':rsd(n)
@@ -656,8 +697,7 @@ async function run(){
       taxi.restart(state)
       fresh.clear();fitOut()
       wreck.clear()
-      view.automaticLights=true
-      view.setTime(2)
+      resetTime()
       car.repair()
       view.mode=1;view.reset(true)
       radio.pause(false);audio.pause(false)
@@ -835,7 +875,7 @@ async function run(){
     forecourt.update(dt,s,palette.night.value,tank.fuel<tank.tankSize*.3||tank.condition<=60)
     const bayNow=forecourt.bay(s)
     if(bayNow!==station){station=bayNow;hud.showHints()}
-    input.roadFeel(dt,s)
+    input.roadFeel(dt,s,!taxi.locked&&!service&&!wreck.playing)
     for(const e of s.impacts){
       if(e.energy>0){
         if(!e.wheel)car.dent(e.localX,e.localZ,e.energy)
@@ -881,6 +921,7 @@ async function run(){
       // Say once that there is something to spend it on.
       else if(taxi.book.rides===1&&!taxi.book.parts.length)hud.notify((handheld?'Tap the shop button':'J opens Žika’s shop')+' · Rims, jelkice, rakija',3600)
     }
+    if(!taxi.wrecked)followBets(dt)
     if(taxi.wrecked&&!wreck.playing){fresh.clear();car.writeOff();endShift(false)}
     markers.update(dt,taxi,s,hud.clean)
     nav.update(dt,s)
@@ -986,11 +1027,19 @@ async function run(){
       const offer=pumpOffer(s.speed)
       pump.show(offer)
       const b=taxi.book
-      hud.update(dt,s,view,car.arms.honking,car.arms.minuteOfDay,nav.step,
+      hud.update(dt,s,view,car.arms.honking,handbrake,car.arms.minuteOfDay,nav.step,
         offer?.busy?'Stop':offer?.fuel?.enabled?'Refuel':b.dry&&!station&&!taxi.locked?'Call a tow':taxi.active||taxi.outside&&taxi.stage==='off'?'':taxi.prompt)
     }
-    view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
-    view.draw();rerender=false
+    // The wet reflection already updated the scene if it drew this frame.
+    // The rear mirror, street probe and main view share that pose. Three
+    // still updates each camera, sorts the scene and selects its own LOD.
+    const auto=view.scene.matrixWorldAutoUpdate
+    if(auto&&!palette.mirror.captured)view.scene.updateMatrixWorld()
+    view.scene.matrixWorldAutoUpdate=false
+    try{
+      view.pipeline.rearPass=view.inCabin&&car.renderMirror(view.renderer,view.scene,palette.mirror.captured)
+      view.draw();rerender=false
+    }finally{view.scene.matrixWorldAutoUpdate=auto}
   }
   // A phone short of memory takes the graphics away, and may not give them back.
   if(handheld)canvas.addEventListener('webglcontextlost',()=>{
@@ -1030,7 +1079,7 @@ async function run(){
   // Not before the start screen: a browser refuses music until the driver presses something.
   radio.pause(!canDrive())
   splash.hidden=true
-  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{go,shop,bets,fresh,fitOut,extras,cloud,taxi,phone,passenger,exchange,curbside,view,state,physics,car,city,roads,tick,input,keys:input.keys,traffic,trams,audio,radio,grove,wreck,props,people,slowPlay,effects,nav,atlas,hud,command,menu,start,toTest,toShift,get test(){return test},prefs,weather,edit,decorations}})
   requestAnimationFrame(frame);city.begin();view.loadSky(1).then(()=>{rerender=true}).catch(console.warn)
 }
 run().catch(e=>{

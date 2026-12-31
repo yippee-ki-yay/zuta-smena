@@ -1,3 +1,4 @@
+import {opening as fit} from './ground.mjs'
 import {scene,hull,edge,pi,sin,cos,tint,sides,indexed,pane,pilaster,frieze,pediment,doors,hip,flag,plaque} from './nemanjina-common.mjs'
 
 // Neo-Renaissance VII regiment barracks. The diagonal facade faces the
@@ -6,6 +7,8 @@ const Y=105.46,rust=0xa46452,rust2=0x764134,sand=0xd59271
 const light=0xeed8aa,ochre=0xc99372,red=0x904c39,bronze=0x714438
 const glass=0x49585b,iron=0x463f36,tile=0x9f4b38
 function window(m,x,y,z,w,h,arch=false,lit=false,barred=false){
+  ;[y,h]=fit(m,x,y,z,w,h,.32)
+  if(h<.45)return
   pane(m,x,y,z,w,h,bronze,glass,{arch,lit,sill:false})
   if(!m.near)return
   frieze(m,light,x,y-h*.5-.134,w+.543,.213,z,.377)

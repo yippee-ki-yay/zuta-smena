@@ -1,5 +1,6 @@
 import plan from './plan.json'
 import {rings,type RawBuilding} from '../geo'
+import type {Walk} from '../terrain'
 
 // The land by the Sava and the Danube which the map only tags as residential,
 // industrial or a construction site. Elsewhere in the city those become paved
@@ -23,7 +24,7 @@ export const yards=[
   [742,-2062,800,-2076,818,-2050,806,-2006,764,-1992,744,-1966,724,-1990,736,-2020],
   [884,-2078,1050,-2042,1040,-1994,872,-2034]
 ].map(plot)
-export const lawns=plan.ground.lawn.map(plot),sites=plan.ground.site.map(plot)
+export const lawns=plan.ground.lawn.map(plot),sites=[...plan.ground.site,plan.station].map(plot)
 /** Compacted tracks through the building plots: half width, then points. */
 const tracks=[
   [3.2,-975,590,-970,640,-966,700,-962,760],[3,-970,650,-930,656,-896,672,-868,664],[2.6,-930,656,-925,690,-934,728],
@@ -44,7 +45,7 @@ function fill(ctx:Ctx,p:Plot,ox:number,oz:number,color:string){
 /** Whether a tile uses the bare ground of the control map. */
 export const hasSites=(ox:number,oz:number)=>[...sites,...yards].some(p=>near(p,ox,oz))
 /** Replaces the paved plots, before the mapped gardens and paths go on top. */
-export function plots(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace:(shape:RawBuilding[5])=>void){
+export function plots(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace:(shape:RawBuilding[5])=>void,walks:Walk[]){
   const grass=lawns.filter(p=>near(p,ox,oz))
   for(const p of grass)fill(ctx,p,ox,oz,LAWN)
   if(!grass.length&&!hasSites(ox,oz))return
@@ -54,6 +55,26 @@ export function plots(ctx:Ctx,ox:number,oz:number,buildings:RawBuilding[],trace:
     trace(b[5]);ctx.strokeStyle=SLABS;ctx.lineWidth=b[7]?11:b[1]>3?7:2.4;ctx.stroke()
   }
   for(const p of sites)fill(ctx,p,ox,oz,EARTH)
+  // Draw the Bristol walks into the terrain itself so their paving also
+  // changes tyre contact and follows the slope across the tile seam.
+  if(oz===-512&&(ox===-1024||ox===-512)){
+    ctx.save()
+    ctx.translate(-ox,-oz)
+    ctx.lineJoin=ctx.lineCap='round'
+    ctx.fillStyle=ctx.strokeStyle=SLABS
+    for(const [width,...line] of plan.bristol){
+      ctx.beginPath()
+      for(let i=0;i<line.length;i+=2){
+        const bx=line[i],bz=line[i+1]
+        ctx.lineTo(bx,bz)
+        // Only one block owns a pedestrian segment crossing the seam.
+        if(i&&bx>=ox&&bx<ox+512)walks.push({ax:line[i-2],az:line[i-1],bx,bz})
+      }
+      ctx.lineWidth=width;ctx.stroke()
+    }
+    ctx.beginPath();ctx.arc(-535,-174,9,0,Math.PI*2);ctx.fill()
+    ctx.restore()
+  }
 }
 /** Yards and haul roads, over everything else but the kerbs. */
 export function worn(ctx:Ctx,ox:number,oz:number){

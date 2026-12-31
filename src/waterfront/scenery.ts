@@ -2,7 +2,7 @@ import plan from './plan.json'
 import {sites,trails} from './ground'
 import {shopPoint,type ShopFace} from '../frontage-trim'
 import {CURB,inRing,random,TILE,type Heights} from '../geo'
-import {UP,colorScale,unit,type Builder,type P} from '../mesh'
+import {UP,colorScale,unit,type Builder,type P,type UV} from '../mesh'
 import type {Collider} from '../physics'
 
 // What stands on the plots between the towers: hoardings, bare frames, cranes
@@ -12,24 +12,27 @@ import type {Collider} from '../physics'
 const SHADE=0x57534d,YELLOW=0xd9962b,RED=0xc0333a,CONCRETE=0xb3aea4,WHITE=0xe6e6e1,GREEN=0x3f9156,RUST=0x583636
 export interface Frame {x:number;z:number;angle:number;length:number;depth:number;floors:number;story:number;rows?:number}
 const along=(x:number,z:number)=>Math.atan2(z,x)
-/** Raw concrete frames, read from photographs of October 2026. */
+/** Raw concrete frames. The former station has a low frame beside the crane. */
 export const frames:Frame[]=[
   {x:-1000,z:680,angle:along(27,224),length:128,depth:22,floors:5,story:3.6},
   {x:-924,z:619,angle:along(164,115),length:92,depth:19,floors:5,story:3.6},
   {x:-887,z:694,angle:along(-71,53),length:72,depth:22,floors:9,story:3.4},
   {x:401,z:-2177,angle:along(136,42),length:112,depth:32,floors:3,story:3.7,rows:4},
-  {x:365,z:-2096,angle:along(59,91),length:68,depth:42,floors:2,story:3.7,rows:5}
+  {x:365,z:-2096,angle:along(59,91),length:68,depth:42,floors:2,story:3.7,rows:5},
+  {x:-419,z:-22,angle:along(86,119),length:58,depth:19,floors:3,story:3.5}
 ]
 /** x, z, height of the jib, its length and direction, colour. */
 export const cranes:[number,number,number,number,number,number][]=[
   [-962,640,46,50,.4,YELLOW],[-976,748,52,52,-1.2,YELLOW],[-905,657,58,50,2.4,RED],[-943,724,49,46,-.5,YELLOW],
   [-1238,1200,44,50,.9,YELLOW],[-1150,1262,50,52,-2.5,YELLOW],[-1176,1186,55,46,2.2,YELLOW],[-1085,1300,42,48,-1.9,RED],
-  [330,-2142,45,48,.2,YELLOW],[386,-2141,52,50,-.9,YELLOW],[440,-2140,44,46,-2.4,YELLOW],[346,-2054,42,42,-1.2,RED],[398,-2058,48,44,-2,YELLOW]
+  [330,-2142,45,48,.2,YELLOW],[386,-2141,52,50,-.9,YELLOW],[440,-2140,44,46,-2.4,YELLOW],[346,-2054,42,42,-1.2,RED],[398,-2058,48,44,-2,YELLOW],
+  [-451,-32,39,43,-.65,YELLOW]
 ]
 /** x, z, direction, cabins in a row, rows, storeys. */
 export const cabins:[number,number,number,number,number,number][]=[
   [-815,786,.62,5,2,2],[-772,742,.62,4,1,2],[-898,498,.47,6,2,2],[-930,464,-.31,4,1,2],
-  [-1262,1236,-.9,6,1,2],[296,-2020,.42,4,1,1],[400,-1977,.42,6,1,1],[-1100,1310,.2,5,1,2]
+  [-1262,1236,-.9,6,1,2],[296,-2020,.42,4,1,1],[400,-1977,.42,6,1,1],[-1100,1310,.2,5,1,2],
+  [-504,-78,-.35,5,1,2],[-548,64,.28,4,2,1]
 ]
 type Pt=[number,number]
 interface Kit {shell:Builder;fine:Builder;walls:Collider[];land:Heights;here:(x:number,z:number)=>boolean;ground:(x:number,z:number)=>number}
@@ -40,8 +43,9 @@ const pole=(k:Kit,id:string,x:number,z:number,radius:number,height:number)=>k.wa
 /** Turns a point given along and across a direction into the map. */
 const local=(x:number,z:number,angle:number)=>(a:number,b:number):Pt=>[x+Math.cos(angle)*a-Math.sin(angle)*b,z+Math.sin(angle)*a+Math.cos(angle)*b]
 
-function hoardings(k:Kit){
-  for(const ring of plan.fences)for(let i=0;i<ring.length;i+=2){
+export const stationTile=(ox:number,oz:number)=>(ox===-1024||ox===-512)&&(oz===-512||oz===0)
+function hoardings(k:Kit,board?:UV){
+  for(const ring of [...plan.fences,plan.station])for(let i=0;i<ring.length;i+=2){
     const j=(i+2)%ring.length,s=face([ring[i],ring[i+1]],[ring[j],ring[j+1]]),n=Math.max(1,Math.round(s.len/6))
     // A plain red-brown wall runs beside the basin of the marina.
     const quay=ring[0]>0&&s.v*s.u<0&&Math.min(s.x,s.x+s.u*s.len)>400
@@ -50,14 +54,29 @@ function hoardings(k:Kit){
       if(!k.here((A[0]+B[0])/2,(A[2]+B[2])/2))continue
       const y=k.ground(A[0],A[2]),v=k.ground(B[0],B[2]),H=quay?3:3.1
       const p=(x:number,h:number,d=0):P=>{const w=(x-a)/(b-a);return shopPoint(s,x,y+(v-y)*w+h,d)}
-      if(quay)k.shell.quad(p(a,-.4),p(a,H),p(b,H),p(b,-.4),0x9f6a64,15,[0,0,1,.6])
+      if(ring===plan.station){
+        // Navy hoarding on concrete kickboards, with a brass stripe and
+        // alternating printed panels facing away from the building site.
+        const strip=(lo:number,hi:number,c:number)=>k.shell.quad(p(a,lo),p(a,hi),p(b,hi),p(b,lo),c)
+        strip(-.4,.24,0x96938b);strip(.24,.34,0xc3a372);strip(.34,H,0x22334d)
+        k.fine.box(A[0],y+1.48,A[2],.09,3.28,.14,0x667079,s.angle,0,false)
+        const mid=(a+b)/2
+        if(board&&q%3===1&&b-a>4.5){
+          const l=mid-2.2,r=mid+2.2
+          k.fine.quad(p(l,1.28,.025),p(l,2.16,.025),p(r,2.16,.025),p(r,1.28,.025),0xffffff,31,
+            [board[2],board[1],board[0],board[3]])
+        }else{
+          const lo=q%2?2.55:.55,hi=3.1-lo
+          for(const offset of [0,.12,.24])k.fine.quad(p(a,lo+offset,.02),p(a,lo+offset+.04,.02),p(b,hi+offset+.04,.02),p(b,hi+offset,.02),0x496178)
+        }
+      }else if(quay)k.shell.quad(p(a,-.4),p(a,H),p(b,H),p(b,-.4),0x9f6a64,15,[0,0,1,.6])
       else{
         const m=a+(b-a)*(q%2?.36:.64),t=a+(b-a)*(q%2?.7:.3)
         k.shell.quad(p(a,-.4),p(a,H),p(t,H),p(m,-.4),q%2?0xb5babb:0x8f9c9b)
         k.shell.quad(p(m,-.4),p(t,H),p(b,H),p(b,-.4),q%2?0x8f9c9b:0xb5babb)
       }
       k.fine.quad(p(a,H,-.05),p(a,H,.05),p(b,H,.05),p(b,H,-.05),0x6d7473)
-      wall(k,'hoarding'+Math.round(A[0]*10)+'_'+Math.round(A[2]*10),[A[0],A[2]],[B[0],B[2]],Math.min(y,v)-.4,H+.6)
+      wall(k,(ring===plan.station?'bas-hoarding':'hoarding')+Math.round(A[0]*10)+'_'+Math.round(A[2]*10),[A[0],A[2]],[B[0],B[2]],Math.min(y,v)-.4,H+.6)
     }
   }
 }
@@ -378,11 +397,11 @@ function stack(k:Kit){
   k.shell.tube([x,y+h*.93,z],[x,y+h*.945,z],at(n)+.8,0x77736d,14)
   pole(k,'dunav-chimney',x,z,r,30)
 }
-export function scenery(shell:Builder,fine:Builder,walls:Collider[],ox:number,oz:number,land:Heights){
+export function scenery(shell:Builder,fine:Builder,walls:Collider[],ox:number,oz:number,land:Heights,board?:UV){
   const near=(x:number,z:number)=>x>ox-120&&x<ox+TILE+120&&z>oz-120&&z<oz+TILE+120
   if(!sites.some(s=>near((s.west+s.east)/2,(s.north+s.south)/2)||s.east>ox&&s.west<ox+TILE&&s.south>oz&&s.north<oz+TILE)&&!near(-24,-2079)&&!near(chimney.x,chimney.z))return
   const k:Kit={shell,fine,walls,land,here:(x,z)=>x>=ox&&x<ox+TILE&&z>=oz&&z<oz+TILE,ground:(x,z)=>land.at(x,z)+CURB}
-  hoardings(k);beds(k)
+  hoardings(k,board);beds(k)
   frames.forEach(f=>{if(k.here(f.x,f.z))frame(k,f)})
   cranes.forEach((c,i)=>{if(k.here(c[0],c[1]))crane(k,c,i)})
   cabins.forEach((c,i)=>{if(k.here(c[0],c[1]))camp(k,c,i)})

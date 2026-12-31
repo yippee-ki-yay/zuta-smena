@@ -3,7 +3,7 @@ import {icon,button} from './icons'
 import {asLL,dist,inside,onMap,type Roads,type XZ} from './geo'
 import {PlaceBook,drives} from './places'
 import {lengthLabel,routeBetween,type Destination,type Navigation} from './navigation'
-import {clock,approach,type TaxiShift} from './taxi/dispatch'
+import {approach,maxLateShare,type TaxiShift} from './taxi/dispatch'
 import {amount} from './taxi/status'
 import type {Action} from './input'
 import type {VehicleState} from './physics'
@@ -153,9 +153,10 @@ export class CityMap {
     cost.title='Set a route to the nearest gas station'
     $('mapTrip').hidden=t.stage==='off'&&!!this.nav.route
     set('mapAction',t.stage==='offer'?a.name+' · '+amount(a.price):t.active?t.stopText:t.stage==='receipt'?'Trip complete':t.stage==='missed'?t.reason:'Free drive')
-    set('mapTime',t.active?t.locked?'':clock(t.remaining):t.stage==='offer'?clock(a.duration):b.rides+' rides')
+    set('mapTime',t.active||t.stage==='offer'?t.locked||t.walkout?'':t.timeLabel:b.rides+' rides')
     set('mapFare',t.active||t.stage==='offer'?a.pickup.title+' → '+a.drop.title:t.stage==='receipt'?'+'+amount(t.charge+t.tip):'Beograd')
-    set('mapRequest',t.via?'Via '+t.via.title:t.messageFor?t.message:t.stage==='riding'&&t.story.active?t.story.label:t.stage==='offer'?lengthLabel(a.distance)+' · '+(a.urgent?'Rush fare':'Standard fare'):t.active?'Timer paused while the map is open':'')
+    const terms=a.urgent?'No pay if late':a.relaxed?'No time penalty':'Late arrival reduces the fare by up to '+maxLateShare*100+'%'
+    set('mapRequest',t.via?'Via '+t.via.title:t.messageFor?t.message:t.stage==='riding'&&t.story.active?t.story.label:t.stage==='offer'?lengthLabel(a.distance)+' · '+terms:t.active?'Ride paused while the map is open':'')
     set('mapAccept',t.active?'Back to the taxi':t.prompt)
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
     $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'

@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 import {rad,pi,range,tint} from './kit.mjs'
 import {pediment,finial,tricolor} from './ornament.mjs'
 import {sign} from './lettering.mjs'
@@ -219,7 +220,8 @@ function gallery(m,s) {
         m.gable(plaster,x,3.913,1.719,3.013,.894,1.799,copper)
         for(const k of signs)m.box(cream,x+k*1.181,1.357,.301,.289,5.473,.517,'b')
       } else {
-        glassWindow(m,x,1.009,.192,1.114,1.66,false)
+        const [y,h]=opening(m,x,1.009,.192,1.114,1.66)
+        if(h>=.45)glassWindow(m,x,y,.192,1.114,h,false)
         glassWindow(m,x,4.481,.191,1.093,1.791)
       }
       glassWindow(m,x,8.933,.204,1.179,2.098)
@@ -295,6 +297,7 @@ function annex(m){
   })
 }
 export default function pozoriste(m){
+  survey(m,82.54,-781.47)
   m.at(0,1.231,0,48.37*rad,()=>{
     front(m)
     m.box(stone,0,5.467,14.154,20.916,23.257,65.913)

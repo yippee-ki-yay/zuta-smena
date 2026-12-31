@@ -17,13 +17,17 @@ Stereo MP3 at 48 kHz and 128 kbps. Plays locally.
 
 NARODNA, TURBO AND RAP SONGS
 
-Narodna   Drumovi bez tabli, Kum na saslušanju, Svadba pod istragom,
-          Crna limuzina, Povratak u varoš
-Turbo     Dok grad spava, Nedostupan, Kraljica splava, Lažno ime,
-          Razglednica s mora
-Rap       Između blokova, Poternica, Čist posao, Treća smena, Dva brata
+Narodna   Majstor Žika, Inspektorov bećarac, Pismo iz Beča, Poslednja tura,
+          Drumovi bez tabli, Kum na saslušanju, Svadba pod istragom,
+          Crna limuzina, Povratak u varoš, Zlatni zub, Harmonikaš ćuti
+Turbo     Prati onaj auto, Svrha uplate, Odbijena, Nisi na spisku,
+          Dok grad spava, Nedostupan, Kraljica splava, Lažno ime,
+          Razglednica s mora, Tetovaža, Sve na crveno
+Rap       Žuti jugo, Kućni savet, Dostava, Ništa nisam video,
+          Između blokova, Poternica, Čist posao, Treća smena, Dva brata,
+          Baka sa prozora, Po propisima
 
-Fifteen songs with original Serbian lyrics, generated for Žuta Smena with
+Thirty-three songs with original Serbian lyrics, generated for Žuta Smena with
 Google Lyria 4. Stereo MP3 at 48 kHz and 192 kbps, in radio/. Play locally.
 
 BOŽIĆ, THE CHRISTMAS STATION

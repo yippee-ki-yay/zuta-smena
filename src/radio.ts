@@ -1,12 +1,17 @@
 import type Hls from 'hls.js'
 import { $, set } from './hud'
 import { icon } from './icons'
-import { Presenter, hasHosts, hosts } from './dj'
+import { Presenter, hasHosts } from './dj'
 import {season} from './winter/season'
 import './radio.css'
 
 const tape=['Most na Savi','Dorćol 7','Noćna vožnja'].map((name,i)=>({name,url:'./audio/tape-'+(i+1)+'.mp3'}))
+// The newest songs open each station.
 const narodna=[
+  {name:'Majstor Žika',url:'./audio/radio/folk/zika.mp3'},
+  {name:'Inspektorov bećarac',url:'./audio/radio/folk/becarac.mp3'},
+  {name:'Pismo iz Beča',url:'./audio/radio/folk/pismo.mp3'},
+  {name:'Poslednja tura',url:'./audio/radio/folk/tura.mp3'},
   {name:'Gagarinovo kolo',url:'./audio/narodna/gagarinovo-kolo.mp3'},
   {name:'Do zore na Savi',url:'./audio/narodna/do-zore-na-savi.mp3'},
   {name:'Žuti taksi',url:'./audio/narodna/zuti-taksi.mp3'},
@@ -19,6 +24,10 @@ const narodna=[
   {name:'Harmonikaš ćuti',url:'./audio/radio/folk/harmonikas.mp3'}
 ]
 const turbo=[
+  {name:'Prati onaj auto',url:'./audio/radio/turbo/prati.mp3'},
+  {name:'Svrha uplate',url:'./audio/radio/turbo/uplata.mp3'},
+  {name:'Odbijena',url:'./audio/radio/turbo/odbijena.mp3'},
+  {name:'Nisi na spisku',url:'./audio/radio/turbo/spisak.mp3'},
   {name:'Dok grad spava',url:'./audio/radio/turbo/dzip.mp3'},
   {name:'Nedostupan',url:'./audio/radio/turbo/nedostupan.mp3'},
   {name:'Kraljica splava',url:'./audio/radio/turbo/kraljica.mp3'},
@@ -28,6 +37,10 @@ const turbo=[
   {name:'Sve na crveno',url:'./audio/radio/turbo/crveno.mp3'}
 ]
 const rap=[
+  {name:'Žuti jugo',url:'./audio/radio/rap/jugo.mp3'},
+  {name:'Kućni savet',url:'./audio/radio/rap/savet.mp3'},
+  {name:'Dostava',url:'./audio/radio/rap/dostava.mp3'},
+  {name:'Ništa nisam video',url:'./audio/radio/rap/svedok.mp3'},
   {name:'Između blokova',url:'./audio/radio/rap/blokovi.mp3'},
   {name:'Poternica',url:'./audio/radio/rap/poternica.mp3'},
   {name:'Čist posao',url:'./audio/radio/rap/cist-posao.mp3'},
@@ -82,7 +95,6 @@ export class Radio {
   /** The song sits under a host who talks over it. */
   private duck=1
   private presenter=new Presenter()
-  private jingle=0
   private host?:HTMLAudioElement
   /** Banter playing in place of a song. The song it leads into is already selected. */
   private banter?:string
@@ -288,8 +300,7 @@ export class Radio {
     if(this.banter){this.banter=undefined;this.follows=true}
     else{
       this.index[band]=(this.index[band]+1)%this.channels.length
-      // In winter every other break is a Christmas jingle.
-      this.banter=season.on&&++this.jingle%2?'./audio/winter/jingle-'+(1+(this.jingle>>1)%3)+'.mp3':this.presenter.talk(band)
+      this.banter=this.presenter.talk(band,season.on)
     }
     this.position=0
     this.play()
@@ -388,7 +399,7 @@ export class Radio {
   }
   private paint(){
     const n=this.index[this.band]
-    const label=this.banter?.includes('/winter/')?'Srećni praznici':this.banter&&hasHosts(this.band)?hosts[this.band]:this.current.name
+    const label=this.banter?.includes('/winter/')?'Srećni praznici':this.banter&&hasHosts(this.band)?this.presenter.title(this.band,this.banter):this.current.name
     $('rx-praznik').hidden=!season.on
     const band=this.live?'FM '+stations[n].freq:isLocal(this.band)?local[this.band].name:'My music'
     const note=this.message||(!this.active?'Off':this.muted?'Muted':this.paused?'Paused':this.connecting?'Tuning…':this.live?'Live':this.banter?'On air':'Playing')

@@ -1,3 +1,4 @@
+import {setback} from '../../src/landmarks/setbacks.ts'
 import {pi,sin,cos,range,tint,mix} from './kit.mjs'
 import {clay,sides,edge,site,iron,cream,sign,brass,archWindow} from './zemun-kit.mjs'
 
@@ -102,7 +103,8 @@ function street(m,way,wall,no,brand,width,top,levels,ground,main){
 
 export function row(m,anchor,records){
   const place=site(m,anchor)
-  for(const [way,col,levels,no,brand,a,index,ring] of records){
+  for(const [way,col,levels,no,brand,a,index,plan] of records){
+    const ring=plan.map(([x,z])=>setback(way,x,z))
     // Retain party walls, gates and setback changes on narrow streets.
     const pts=ring.map(([x,z])=>[x-anchor[0],z-anchor[1]])
     const c=cos(a),s=sin(a),us=[],vs=[]
@@ -114,7 +116,7 @@ export function row(m,anchor,records){
     const front=way===403186090?[2,3]:way===403186086?[0,1]:index
     const start=front.length?front[0]:0
     const road=(g[start]+g[(start+1)%g.length])/2
-    const y=road+4.081+(way%7)*.096+(levels-1)*3.379
+    const y=Math.max(road,Math.max(...g)-.57)+4.081+(way%7)*.096+(levels-1)*3.379
     m.plan(col,pts,Math.min(...g)-1.052,y,tint(col,.791))
     const rect=pts.length===4&&Math.abs(w-d)>.8
     const gable=rect&&way%3!==1

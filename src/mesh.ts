@@ -83,4 +83,55 @@ export class Builder {
       index:this.size<65536?new Uint16Array(this.indices):new Uint32Array(this.indices)}
   }
 }
+
+const pageSize=8192
+export function vertexArrays(size:number){
+  return {pos:new Float32Array(size*3),norm:new Int8Array(size*3),uv:new Float32Array(size*2),
+    color:new Uint8Array(size*3),kind:new Uint8Array(size)}
+}
+/** Streamed tiles can have hundreds of thousands of vertices. Pack a
+ * page at a time so the workers don't each grow six full JS number arrays.
+ * Indices stay absolute, even if a quad or tube crosses a page boundary. */
+export class TileBuilder extends Builder {
+  private pages:Batch[]=[]
+  private count=0
+  private page?:ReturnType<typeof vertexArrays>
+  override get size(){return this.count}
+  override vert(a:P,n:P,u:number,v:number,col:number,k:number,ao=1){
+    const s=this.count%pageSize
+    if(!s){
+      if(this.page){
+        this.pages.push({...this.page,index:this.count<65536?new Uint16Array(this.indices):new Uint32Array(this.indices)})
+        this.indices.length=0
+      }
+      this.page=vertexArrays(pageSize)
+    }
+    const {pos,norm,uv,color,kind}=this.page!,i=s*3,j=s*2,c=rgb(col)
+    pos[i]=a[0];pos[i+1]=a[1];pos[i+2]=a[2]
+    norm[i]=Math.round(n[0]*127);norm[i+1]=Math.round(n[1]*127);norm[i+2]=Math.round(n[2]*127)
+    uv[j]=u;uv[j+1]=v
+    color[i]=Math.round(c[0]*255*ao);color[i+1]=Math.round(c[1]*255*ao);color[i+2]=Math.round(c[2]*255*ao)
+    kind[s]=k
+    this.count++
+  }
+  override finish():Batch{
+    const size=this.size,faces=this.pages.reduce((n,page)=>n+page.index.length,this.indices.length)
+    const out=vertexArrays(size)
+    const index=size<65536?new Uint16Array(faces):new Uint32Array(faces)
+    const pages=this.page?[...this.pages,{...this.page,index:this.indices}]:this.pages
+    let v=0,f=0
+    for(const page of pages){
+      const n=Math.min(pageSize,size-v)
+      out.pos.set(page.pos.subarray(0,3*n),3*v)
+      out.norm.set(page.norm.subarray(0,3*n),3*v)
+      out.color.set(page.color.subarray(0,3*n),3*v)
+      out.uv.set(page.uv.subarray(0,2*n),2*v)
+      out.kind.set(page.kind.subarray(0,n),v)
+      index.set(page.index,f)
+      v+=n;f+=page.index.length
+    }
+    return {...out,index}
+  }
+}
+
 export function transferBatch(b:Batch):ArrayBuffer[]{return Object.values(b).map(a=>a.buffer as ArrayBuffer)}

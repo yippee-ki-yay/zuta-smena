@@ -59,6 +59,14 @@ test('wet captures reuse smooth motion, handle camera cuts and restore the cabin
   assert.ok(visible.length>0&&visible.every(v=>!v))
   eye.rotation.y=Math.PI/2
   assert.ok(advance(0,4))
+  const original=mirror['target']!
+  let disposed=0
+  original.addEventListener('dispose',()=>disposed++)
+  mirror.update(renderer,scene,eye,roads,pose,0,true)
+  assert.equal(disposed,1)
+  assert.equal(mirror['target'],undefined)
+  assert.ok(advance(0,4))
+  assert.notEqual(mirror['target'],original)
   fail=true
   assert.throws(()=>advance(10,5),/interrupted/)
   assert.ok(cab.visible&&shadowMap.autoUpdate&&shadowMap.needsUpdate)

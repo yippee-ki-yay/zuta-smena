@@ -145,7 +145,7 @@ function publicFace(m,w){
 function ramp(m,w){
   windows(m,w,false,'left')
   const l=-w*.5+8.79,t=w*.5
-  m.at((l+t)*.5,0,-.35,0,()=>{
+  m.at((l+t)*.5,0,-1.11,0,()=>{
     const gap=t-l
     m.dressed(()=>m.box(0xae9c85,0,1.18,-.124,gap,6.81,.408,'bd'),9)
     panel(m,gap,4.334,level-.22,Math.round(gap/1.517),1,{seam:true,z:.178,col:0x536678})

@@ -349,6 +349,12 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
       break
     }
   }
+  // The two walks of the Avenue of Peace at Ušće frame an open strip.
+  // Fill gaps after the surveyed trees, without changing the other groves.
+  if(ox===-2048&&oz===-1536)for(let i=0;i<23;i++)for(const side of [-1,1]){
+    const x=-1892+i*10.5,z=-1154-(x+1892)*.113+side*11.3
+    if(lawnAround(x,z,1.4))tree(x,z,BROAD,13+swell(x,z,28,3)*4,{gap:6})
+  }
   return list
 }
 /** What grows on the lawn here. The first row by the rivers is willow. */

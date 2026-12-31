@@ -19,7 +19,7 @@ import {stopBeside,wellHoles,wellPaving} from './novi/stairwells'
 import {plots,tended,worn} from './waterfront/ground'
 import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
-import { Builder, UP, type P } from './mesh'
+import { type Builder, TileBuilder, UP, type P } from './mesh'
 import {onFoot} from './motorway/cut'
 import {ROW,edgeStrip,fastEdges,shoulders,type FastEdge} from './motorway/edges'
 import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, Heights, clamp, mix, decode, random, type XZ } from './geo'
@@ -136,7 +136,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
         ctx.restore()
       }
     }
-    if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape))}
+    if(k===5){lawns(ctx,ox,oz);plots(ctx,ox,oz,buildings,shape=>path(ctx,shape),props.walks)}
   }
   ovalGround(ctx,ox,oz)
   aprons(ctx,ox,oz,buildings,shape=>path(ctx,shape))
@@ -288,7 +288,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   return {mask:q.transferToImageBitmap(),samples}
 }
 function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Builder){
-  const batch=new Builder()
+  const batch=new TileBuilder()
   for(const shape of water){
     const flat:number[]=[],holes:number[]=[],points:P[]=[]
     for(const line of rings(shape)){
@@ -477,7 +477,7 @@ export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buil
   markVerge(fast)
   const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges)
   sides.clear()
-  const m=new Builder(),street=new Builder()
+  const m=new TileBuilder(),street=new TileBuilder()
   const cut=new Map<number,Shape[]>()
   for(const [idx,...s] of data[0])cut.set(idx,s)
   for(let i=0;i<256;i++){

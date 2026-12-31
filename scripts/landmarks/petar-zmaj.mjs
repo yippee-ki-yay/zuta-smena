@@ -6,7 +6,7 @@ const site=[-357,-1284],plaster=0xc8b398,cream=0xdfd4be,stoneGrey=0x968b7d
 const iron=0x464643,walnut=0x604b38,olive=0x4a5643
 
 // The mapped kerb is on the opposite side only. Fit the near pavement to
-// each frontage, keeping its outer lip at least 1.45 m from the lane.
+// each frontage, keeping its outer lip at least 3.5 m from the lane.
 function walk(m,w,at){
   const n=Math.ceil(w/.938),d=w/n
   for(let j=0;j<n;j++){

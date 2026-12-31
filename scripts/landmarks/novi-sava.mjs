@@ -1,3 +1,4 @@
+import {survey} from './ground.mjs'
 // Sava Centar, congress building, post-renovation. The long central block
 // is flanked by banks of white horizontal brise-soleil on inclined glass.
 import {pi,rad,range,sin,cos,lerp} from './kit.mjs'
@@ -229,6 +230,7 @@ function pool(m,grade){
 }
 
 export default function congress(m){
+  survey(m,-2224.3,92.7)
   const yaw=32.82*rad,g=ground(-2224.3,92.7,yaw)
   m.at(0,0,0,yaw,()=>{
     core(m)

@@ -103,7 +103,7 @@ export class Hud {
     set('nav-street',step.street)
     set('nav-total',step.direction==='destination'?'':lengthLabel(step.remaining))
   }
-  update(dt:number,s:VehicleState,v:View,honking:boolean,minutes:number,step?:Maneuver,prompt=''){
+  update(dt:number,s:VehicleState,v:View,honking:boolean,handbrake:boolean,minutes:number,step?:Maneuver,prompt=''){
     this.distance+=Math.abs(s.speed)*dt
     this.guide(step)
     const now=performance.now()
@@ -113,13 +113,14 @@ export class Hud {
     if(this.speedEl.textContent!==speed)this.speedEl.textContent=speed
     const manual=s.transmission!=='auto',pedal=s.transmission==='clutch'
     $('keytips').classList.toggle('honking',honking)
+    $('keytips').classList.toggle('sliding',handbrake)
     $('keytips').classList.toggle('flashing',v.highBeam)
     $('keytips').classList.toggle('boosting',s.boost>.04)
     const bindings=s.transmission+prompt
     if(this.lastBindings!==bindings){
       this.lastBindings=bindings
       $('keytips').innerHTML=(prompt?hint(prompt,'Enter'):'')+
-        hint('Gas','W')+hint(manual?'Brake':'Brake / reverse','S')+hint('Steer','A','D')+
+        hint('Gas','W')+hint(manual?'Brake':'Brake / reverse','S')+hint('Steer','A','D')+hint('Handbrake','Space')+
         (manual?hint('Shift down / up','Q','E'):'')+(pedal?hint('Clutch','Shift'):'')+hint('Honk','H')+hint('Flash','F')+hint('Nitro','N')
     }
     if(this.lastMode!==s.transmission){

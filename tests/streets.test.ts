@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { d2Line, d2Seg, decode, mix, rings, type RawBuilding } from '../src/geo'
+import { d2Line, d2Seg, decode, inFootprints, inRing, mix, rings, type RawBuilding } from '../src/geo'
 import { passages, span } from '../src/passages'
 import { level } from '../src/spans/decks'
 import { Builder } from '../src/mesh'
@@ -12,6 +12,17 @@ import * as places from '../src/places'
 import { streetStarts,PlaceBook } from '../src/places'
 import { makeFare,approach } from '../src/taxi/dispatch'
 import {roads} from './roads'
+
+test('footprint bounds preserve the polygon test at edges, corners and recesses',()=>{
+  const sites:[number,number][][]=[
+    [[-6,1],[-4,-2],[1,-2],[1,4],[-2,1],[-4,4]],
+    [[3,1],[5,0],[6,3],[4,4]]
+  ]
+  const contains=inFootprints(sites),rings=sites.map(site=>site.flat())
+  for(let x=-7;x<=7;x+=.25)for(let z=-3;z<=5;z+=.25){
+    assert.equal(contains(x,z),rings.some(ring=>inRing(x,z,ring)))
+  }
+})
 
 test('Guide streets and map searches land on the same named roads and can offer a reachable pickup',()=>{
   const book=new PlaceBook(roads)
@@ -45,8 +56,8 @@ test('Both Studentski trg lanes clear the two covered passages and the open cour
       const x=a.x+(b.x-a.x)*i/50,z=a.z+(b.z-a.z)*i/50
       return Math.sqrt(Math.min(...rings.flatMap(r=>r.map((p,j)=>d2Line(x,z,p,r[(j+1)%r.length])))))
     }))
-    assert.ok(Math.min(...gaps)>1.94,'PMF lacks lateral clearance for '+id+' at '+Math.min(...gaps))
-    if(id>=569310274&&id<=569310277)assert.ok(Math.min(...gaps)<2.85,'Missing covered way wall at '+id)
+    assert.ok(Math.min(...gaps)>2.72,'PMF lacks lateral clearance for '+id+' at '+Math.min(...gaps))
+    if(id>=569310274&&id<=569310277)assert.ok(Math.min(...gaps)<3.67,'Missing covered way wall at '+id)
   }
 })
 

@@ -1,6 +1,7 @@
+import {coordinateSignals} from './signals'
 import {savamala} from './spans/savamala'
 import {underpass} from './spans/underpass'
-import {motorwayCut} from './motorway/cut'
+import {motorwayCut,rampBed} from './motorway/cut'
 import {brankova} from './spans/brankova'
 import {railway} from './rail/ground'
 import {apron} from './apron'
@@ -56,22 +57,24 @@ export async function read<T>(url:string):Promise<T> { return JSON.parse(new Tex
 export class Heights {
   readonly relief?:Relief
   constructor(public data:Uint16Array,readonly levels?:LevelData){
-    if(levels)this.relief=new Relief(levels)
+    if(levels){
+      this.relief=new Relief(levels)
+      this.levels=this.relief.source
+    }
   }
   /** `side` picks one of the two levels at a wall of the railway. */
   at(x:number,z:number,side=0) {
-    return this.relief?this.base(x,z,side)+this.relief.at(x,z):this.base(x,z,side)
-  }
-  private base(x:number,z:number,side:number) {
+    const relief=this.relief?.at(x,z)??0
     const a=clamp((x-XMIN)/GRID,0,W-1.0001),b=clamp((z-ZMIN)/GRID,0,(ZMAX-ZMIN)/GRID-.0001)
     const i=a|0,j=b|0,t=a-i,k=b-j,n=j*W+i,d=this.data
     const y=60+.01*mix(mix(d[n],d[n+1],t),mix(d[n+W],d[n+W+1],t),k)
     if(x>-5700&&x< -2260&&z> -1980&&z<340){
       const cut=motorwayCut(x,z,y)
-      return x>-5270&&x< -3630&&z> -1000&&z<200?railway(x,z,cut,side):cut
+      const ground=x>-5270&&x< -3630&&z> -1000&&z<200?railway(x,z,cut,side):cut
+      return rampBed(x,z,ground+relief)
     }
-    if(x>-811&&x< -505&&z> -668&&z< -443)return brankova(x,z,x< -608?savamala(x,z,y):y)
-    return x>400&&x<710&&z>1890&&z<2205?underpass(x,z,y):y
+    if(x>-811&&x< -505&&z> -668&&z< -443)return brankova(x,z,x< -608?savamala(x,z,y):y)+relief
+    return (x>400&&x<710&&z>1890&&z<2205?underpass(x,z,y):y)+relief
   }
 }
 export type Shape = number[]|number[][]
@@ -88,6 +91,20 @@ export function inRing(x:number,z:number,ring:number[]) {
     if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)c=!c
   }
   return c
+}
+/** Test a fixed set of separate footprints. Only cross the edges of a
+ * polygon when the point lies within its bounds, including the boundary. */
+export function inFootprints(polygons:[number,number][][]){
+  const footprints=polygons.map(points=>{
+    const xs=points.map(p=>p[0]),zs=points.map(p=>p[1])
+    return {minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),ring:points.flat()}
+  })
+  return (x:number,z:number)=>{
+    for(const f of footprints){
+      if(x>=f.minX&&x<=f.maxX&&z>=f.minZ&&z<=f.maxZ&&inRing(x,z,f.ring))return true
+    }
+    return false
+  }
 }
 export interface Outline { water:number[][][]; green:number[][][] }
 export type RawBuilding = [id:number,levels:number,height:number,style:number,flags:number,shape:Shape,no:string,shops?:Shop[]|0,color?:string,base?:number,entries?:Entry[]]
@@ -269,6 +286,11 @@ export class Roads {
       const node=this.nodes.get(x*1048576+z)
       if(node){node.direction=direction;node.signal=flag;this.controls.push(node)}
     }
+    // At Saborna crkva the light belongs at Kralja Petra. Keep the
+    // separate zebra 35 m up Kneza Sime Markovića without a second light.
+    const church=this.nodes.get(keyed(-645,-871.3))
+    if(church?.signal===3)church.signal=2
+    coordinateSignals(this.nodes.values())
     for(const rule of turns){
       const node=this.nodes.get(rule[1]*1048576+rule[2])
       if(node)(node.rules??=[]).push(rule)

@@ -1,5 +1,6 @@
 import {closestT,type Road,type RoadNode,type Roads,type Segment,type XZ} from './geo'
 import {lanesOf} from './lanes'
+import {vehicleControl} from './signals'
 
 // A signal may be mapped at the actual stop bar, or at the centre of a
 // four-way junction. Queue on the approach side of the crossing road.
@@ -17,7 +18,7 @@ export function stopLine(n:RoadNode,s:Segment){
 
 // The map has a node for every crossing and every light, often several within
 // a few metres: one per half of a street, one for the light and one for the
-// zebra. Traffic heeds them all. The paint shows one of each.
+// zebra. Draw the approach that vehicles actually obey.
 
 /** Half the length of the stripes. */
 const depth=(s:Segment)=>s.road.idx>=6?2.3:1.72
@@ -95,7 +96,7 @@ class Crossings {
   }
   private held(n:RoadNode,s:Segment){
     const sign=n===s.b?1:-1
-    return !!(n.signal&5)&&s.road.idx>1&&(!n.direction||n.direction===sign)&&(!s.road.one||sign>0)
+    return !!(vehicleControl(n,s)&5)&&s.road.idx>1&&(!s.road.one||sign>0)
   }
   /** Whether a stop line is painted for those who come to n along s. */
   stop(n:RoadNode,s:Segment):boolean{

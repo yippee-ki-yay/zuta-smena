@@ -33,6 +33,10 @@
 #start .start-choice:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .start-choice kbd{flex:none;font:700 15px/1 var(--display);border:0;border-radius:3px;color:#1a1c1e;background:linear-gradient(#fffaf0,var(--cream) 30%,#dccfae);box-shadow:inset 0 -2px 0 #a8987299,0 1px 1px #000a}
 .start-problem{margin:0;font-size:13px;color:#ffb39a}
+.start-talk{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:24px;font-size:13px;color:#d3cebf;text-decoration:none}
+.start-talk b{font:700 17px/1 var(--display);color:#f6f3ea}
+.start-talk svg{color:#ffc21c}
+.start-talk:hover b{color:#ffc21c}
 .start-slip{position:relative;padding:16px 18px 14px;color:#1b2326;background:linear-gradient(-3deg,#efe8d3,#fffcef 65%,#f8efdc)}
 #start .start-slip h2{margin:6px 0 2px;color:#b5321f}
 #start .start-slip h2:not(:first-child){margin-top:16px;padding-top:14px;border-top:2px dashed #2829216b}

@@ -2,7 +2,7 @@
 // and stepped returns. The builders use metres across a face as seen from
 // the pavement. Ordinates are above that building's reference threshold.
 import {range,pi,tint,mix} from './kit.mjs'
-import {ground} from './ground.mjs'
+import {ground,survey,opening} from './ground.mjs'
 import {ink} from './inscriptions.mjs'
 import {ac,door,glassPanel,hotelLamp,menu,rail,lampRow} from './madera-kit.mjs'
 import {plant} from './terazije-east-detail.mjs'
@@ -12,6 +12,7 @@ export const light=0xeee8dd,stone=0xd3c4ad,shade=0x776d62,iron=0x2b3037,zinc=0x7
 export const both=[-1,1],blue=0x25568b,cream=0xfff9e8,night=0x303d45
 export function section(m,slug,fn){
   const [x,z]=anchors[slug]
+  survey(m,x,z)
   const g=(u,v)=>ground(u,v)-ground(x,z)+.02
   m.at(-x,0,-z,0,()=>fn((...args)=>building(m,g,...args),g))
 }
@@ -36,12 +37,13 @@ export function building(m,g,id,o){
       const cols=Math.max(1,Math.floor(w/pitch))
       for(let j=0;j<num;j++)range(cols,(-w+w/cols)/2,(w-w/cols)/2,(x,k)=>{
         if(w<1.26||first+j*(h-first)/(num+.1)>h-.73)return
-        const u=first+j*(h-first)/(num+.1)
         const span=Math.min(1.35,w/cols*.57)
-        m.reflect(()=>m.wall(m.shade(0x434951,.22),x,u,.052,span,1.62))
+        const [u,size]=opening(m,x,first+j*(h-first)/(num+.1),.052,span,1.62)
+        if(size<.45)return
+        m.reflect(()=>m.wall(m.shade(0x434951,.22),x,u,.052,span,size))
         if(m.near){
-          m.wall(0xada599,x,u,.073,.058,1.62)
-          m.box(zinc,x,u-.84,.06,span+.15,.077,.18,'bd')
+          m.wall(0xada599,x,u,.073,.058,size)
+          m.box(zinc,x,u-size/2-.03,.06,span+.15,.077,.18,'bd')
           if(j>0&&(j*3+k*7+i)%15===1)ac(m,x+.29,u-1.21,.028,.734)
         }
       })
@@ -78,6 +80,8 @@ export function sill(m,x,y,z,w,h,trim=light){
 // A transom, roller blind and balcony are selected per actual bay.
 export function sash(m,x,y,z,w,h,opt={}){
   const {frame=light,trim=frame,n=2,fan=false,arch=0,brow=false,pediment=false}=opt
+  ;[y,h]=opening(m,x,y,z,w,h)
+  if(h<arch+.52)return false
   const bot=y-h/2,top=y+h/2-arch
   const opaque=opt.blind??0
   const glazing=opt.glass??m.shade([0x33404c,0x494746,0x495460,0x313d46][Math.floor(m.random()*4)],.09)
@@ -85,7 +89,7 @@ export function sash(m,x,y,z,w,h,opt={}){
     if(arch)m.archFill(glazing,x,top,z+.022,w/2,arch,m.near?10:6,top-bot)
     else m.wall(glazing,x,y,z+.022,w,h)
   })
-  if(!m.near)return
+  if(!m.near)return true
   if(arch){
     m.arch(trim,x,top,z+.103,w/2,arch,.111,.098,12,top-bot)
     if(fan)for(let i=1;i<6;i++){
@@ -117,6 +121,7 @@ export function sash(m,x,y,z,w,h,opt={}){
     mould(m,x,top+.32,z,w+.57,.135,.252,trim)
     if(pediment)tympanum(m,x,top+.4,z+.188,w+.63,.391,trim)
   }
+  return true
 }
 export function balcony(m,x,y,z,w,style='metal',depth=.868,c=light){
   mould(m,x,y-.096,z,w+.074,.2,depth,c)

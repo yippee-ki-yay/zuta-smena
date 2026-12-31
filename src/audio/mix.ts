@@ -6,7 +6,8 @@ import {TaxiSounds} from './taxi'
 import {CabinSound} from './cabin'
 import {TramSound,type AudibleTram} from '../trams/sound'
 import type { Impact, VehicleState } from '../physics'
-import { clip, filter, gain, loop, noise, note, play, resonance, smooth } from './sources'
+import { clip, filter, gain, loop, note, play, smooth } from './sources'
+import { effectBuffers, type Samples } from './samples'
 import { tyreSound } from './tyres'
 import { brakeSound } from './brakes'
 import { PassingRider } from './two-wheels'
@@ -142,8 +143,9 @@ export class DriveMix {
   private struck = -1
   private silent = true
 
-  constructor(ctx: BaseAudioContext) {
+  constructor(ctx: BaseAudioContext, samples?: Samples) {
     this.ctx = ctx
+    const effects = effectBuffers(ctx, samples)
     const level = gain(ctx.destination)
     this.master = level.gain
     // Leave headroom for a horn and a collision on the same frame.
@@ -154,8 +156,8 @@ export class DriveMix {
     const windows = gain(this.mix, 1)
     this.exteriorLevel = windows.gain
     this.exterior = filter(windows, 'lowpass', 15800)
-    this.bicycle = new PassingRider(this.exterior, true)
-    this.scooter = new PassingRider(this.exterior, false)
+    this.bicycle = new PassingRider(this.exterior, effects.chain, effects.bell)
+    this.scooter = new PassingRider(this.exterior, effects.motor)
     this.intake = filter(this.mix, 'lowpass', 1560)
     // A small synthesized four-cylinder runs immediately, while the recorded
     // loops stream in. Playback remains possible if audio files are missing.
@@ -170,9 +172,9 @@ export class DriveMix {
       note(hornBus, 411, [0.92, 0.71, 0.5, 0.18, 0.27, 0.12, 0.17, 0.07, 0.08]),
       note(hornBus, 493, [1, 0.38, 0.29, 0.3, 0.16, 0.11, 0.08]),
     ]
-    this.hiss = noise(ctx)
-    this.rush = new RushSound(this.exterior, this.mix, this.hiss)
-    this.cabin=new CabinSound(this.mix,this.exterior,this.hiss)
+    this.hiss = effects.hiss
+    this.rush = new RushSound(this.exterior, this.mix, this.hiss, effects)
+    this.cabin=new CabinSound(this.mix,this.exterior,this.hiss,effects.drops,effects.click)
     this.road = loop(filter(this.mix, 'bandpass', 290, 0.45), this.hiss)
     const rubber = filter(this.mix, 'bandpass', 900, 1.12)
     this.scrubHz = rubber.frequency
@@ -188,12 +190,12 @@ export class DriveMix {
     ]
     this.wind = loop(filter(this.exterior, 'bandpass', 1250, 0.68), this.hiss, ctx.currentTime, 0.72)
     this.rattle = loop(filter(this.mix, 'bandpass', 88, 0.83), this.hiss, ctx.currentTime, 1.51)
-    this.knock = resonance(ctx, false)
-    this.taxi = new TaxiSounds(this.mix,this.knock)
+    this.knock = effects.knock
+    this.taxi = new TaxiSounds(this.mix,this.knock,effects.latch,effects.hinge)
     this.voices=new PassengerVoices(this.mix)
     this.bystanders=new Bystanders(this.mix)
-    this.rails = new TramSound(this.exterior, this.hiss, this.knock)
-    this.metal = resonance(ctx, true)
+    this.rails = new TramSound(this.exterior, this.hiss, this.knock, effects.gong)
+    this.metal = effects.metal
   }
 
   async load(signal: AbortSignal) {
@@ -278,7 +280,7 @@ export class DriveMix {
     const load = clip(state.engineLoad ?? throttle)
     // Leave a little room for the receiver under acceleration. The motor
     // ramps below smooth the change. Tyre and warning cues are independent.
-    const volume = 0.7 * (1 - .39 * clip(radioLevel*2))
+    const volume = 0.56 * (1 - .39 * clip(radioLevel*2))
     const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1) * volume * cab.loud
     smooth(this.intake.frequency, (1450 + 2200 * rev + 1400 * load) * (cockpit ? 0.57 : 1), t)
     smooth(this.fallback.pitch, rpm * cab.pitch / 120, t, 0.031)

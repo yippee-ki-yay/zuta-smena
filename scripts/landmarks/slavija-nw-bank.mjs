@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 import {rad,pi,lerp,mix} from './kit.mjs'
 import {ground,sides,edge} from './slavija-nw-common.mjs'
 import {sign} from './lettering.mjs'
@@ -5,27 +6,34 @@ import {sign} from './lettering.mjs'
 const origin=[375,718],a=39.33*rad,C=Math.cos(a),S=Math.sin(a)
 const datum=ground(...origin)
 const floor=(u,v)=>ground(375+u*C-v*S,718+u*S+v*C)-datum+.02
-const outline=[[-51.7,3.9],[-46.5,3.9],[-46.5,8.8],[-41.6,8.8],[-41.6,13.4],[-37,13.4],[-37,18.4],[-32,18.4],[-32,24.2],[30,24.2],[30,30],[46.1,30],[46.3,-22],[-56.2,-22],[-56.2,-8.6],[-51.6,-8.6]]
+const outline=[[-51.7,3.9],[-46.5,3.9],[-46.5,8.8],[-41.6,8.8],[-41.6,13.4],[-37,13.4],[-37,18.4],[-32,18.4],[-32,24.2],[30,24.2],[30,30],[46.1,30],[46.3,-22],[-54.55,-22],[-54.55,-8.6],[-51.6,-8.6]]
 const stone=0xbda898,brass=0xbbae85,steel=0x737c81,silver=0xbebfba,shadow=0x222c35
 const high=0x8d9ea8,dark=0x273341,sash=0x343b43
 function glass(m,w,b,t,pitch=1.44,rises=3.5,color=high,grid=sash){
   const n=Math.max(1,Math.round(w/pitch)),dx=w/n
   const levels=Math.max(1,Math.round((t-b)/rises)),h=(t-b)/levels
   const mixColor=(y,k)=>mix(dark,color,Math.min(.98,Math.max(.05,.31+.018*y))*(k?.928:1))
+  // A stepped stone plinth under the curtain wall follows the slope.
+  function panel(col,x,lo,hi,width){
+    const [y,h]=opening(m,x,(lo+hi)/2,0,width,hi-lo,.16)
+    const sill=h>.22?hi-h:hi
+    if(sill>lo+.01)m.dressed(()=>m.wall(stone,x,(lo+sill)/2,0,width,sill-lo),0)
+    if(h>.22)m.wall(col,x,y,0,width,h)
+  }
   m.reflect(()=>{
     for(let i=0;i<levels;i++){
       const y0=b+i*h,y1=y0+h*.59,y2=y0+h
       if(!m.near){
-        m.wall(mixColor(y1,false),0,(y0+y1)/2,0,w,y1-y0)
-        m.wall(mixColor(y2,true),0,(y1+y2)/2,0,w,y2-y1)
+        panel(mixColor(y1,false),0,y0,y1,w)
+        panel(mixColor(y2,true),0,y1,y2,w)
         continue
       }
       for(let j=0;j<n;j++){
         const x=(j-(n-1)/2)*dx,open=y0>7.6&&m.random()<.012
         const blinds=y0>4.38&&m.random()<.069
         const col=open?0x21282f:blinds?m.shade(0x9da8ad,.173):m.shade(mixColor(y1,false),.034)
-        m.wall(col,x,(y0+y1)/2,0,dx,y1-y0)
-        m.wall(m.shade(mixColor(y1,true),.043),x,(y1+y2)/2,0,dx,y2-y1)
+        panel(col,x,y0,y1,dx)
+        panel(m.shade(mixColor(y1,true),.043),x,y1,y2,dx)
         if(open){
           const l=x-dx*.482,r=x+dx*.482
           m.face(0xa1aeb3,[l,y0+.12,.33],[r,y0+.12,.33],[r,y1-.041,.024],[l,y1-.041,.024])
@@ -164,10 +172,10 @@ function lower(m) {
     const l=dist(pts[i],pts[i+1])
     edge(m,pts[i],pts[i+1],()=>glass(m,l,.564,8.412,1.35,4.12,0x596266,steel))
   }
-  m.at(-56.04,0,-15.33,pi/2,()=>glass(m,13.29,-1.89,11.47,1.441,3.459))
+  m.at(-54.41,0,-15.33,pi/2,()=>glass(m,13.29,-1.89,11.47,1.441,3.459))
   m.at(-51.42,0,-2.34,pi/2,()=>glass(m,12.38,-1.164,8.49,1.45,4,0x465361,steel))
-  m.plan(dark,[[-55.84,-20.4],[-55.84,-8.71],[-51.25,-8.71],[-51.25,3.64],[-46.37,3.64],[-46.34,8.67],[-41.42,8.67],[-41.42,13.24],[-36.82,13.24],[-36.82,18.18],[-31.81,18.18],[-31.81,23.9],[30.2,23.9],[30.2,27.91],[45.23,27.91],[45.23,-20.4]],-3,7.97)
-  m.dressed(()=>m.plan(stone,[[-55.84,-8.65],[-55.84,-4.51],[-51.38,-4.51],[-51.38,3.38],[-46.24,3.38],[-46.24,8.39],[-41.21,8.39],[-41.21,13.04],[-36.62,13.04],[-36.62,18],[-31.52,18],[-31.52,23.75],[-19.27,23.75],[-19.27,-8.65]],8.33,18.32))
+  m.plan(dark,[[-54.23,-20.4],[-54.23,-8.71],[-51.25,-8.71],[-51.25,3.64],[-46.37,3.64],[-46.34,8.67],[-41.42,8.67],[-41.42,13.24],[-36.82,13.24],[-36.82,18.18],[-31.81,18.18],[-31.81,23.9],[30.2,23.9],[30.2,27.91],[45.23,27.91],[45.23,-20.4]],-3,7.97)
+  m.dressed(()=>m.plan(stone,[[-54.23,-8.65],[-54.23,-4.51],[-51.38,-4.51],[-51.38,3.38],[-46.24,3.38],[-46.24,8.39],[-41.21,8.39],[-41.21,13.04],[-36.62,13.04],[-36.62,18],[-31.52,18],[-31.52,23.75],[-19.27,23.75],[-19.27,-8.65]],8.33,18.32))
   m.box(0x525767,-3.23,15.619,6.39,66.52,8.813,11.47)
   m.at(-34,0,5.34,0,()=>glass(m,36.56,7.62,20.11,1.31,3.38))
   volume(m,6.22,20.16,50.61,7.91,.54,13.54,1.284,4.221,0x61707b,'b',steel)
@@ -212,7 +220,8 @@ function lower(m) {
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 function middle(m) {
   // Slabs stepping above the inclined atrium glazing.
-  volume(m,-11.383,-8.614,89.216,26.751,.419,29.712,1.34,3.636,0x85979f,'f')
+  // Carry the upper slab over the recessed west lobby and pavement.
+  volume(m,-11.383,-8.614,89.216,26.751,5.15,29.712,1.34,3.636,0x85979f,'f')
   volume(m,-9.883,-9.981,86.2,23.862,29.712,33.281,1.34,3.636)
   volume(m,-8.5,-10.281,83.33,23.38,33.281,36.46,1.34,3.636)
   volume(m,-8.285,-11.57,76.94,20.58,36.46,40.64,1.34,3.636)
@@ -249,5 +258,6 @@ function middle(m) {
   }
 }
 export default function bank(m) {
+  survey(m,...origin)
   m.at(0,0,0,a,()=>{lower(m);middle(m);slabWing(m)})
 }

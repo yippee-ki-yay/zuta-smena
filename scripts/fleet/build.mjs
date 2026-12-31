@@ -19,7 +19,7 @@ import { stojadin } from './stojadin.mjs'
 import { golf } from './golf.mjs'
 import { bicycle } from './bicycle.mjs'
 import { scooter } from './scooter.mjs'
-import { closeBus, closeFascia, closeMirror, closeTaxiSign, closeWheel, doorPull, servicePanel } from './closeup.mjs'
+import { busPods, closeBus, closeFascia, closeMirror, closeTaxiSign, closeWheel, doorPull, servicePanel } from './closeup.mjs'
 
 const custom=[niva,beetle,gclass,yaris,q3,stojadin,golf,bicycle,scooter]
 const specs = JSON.parse(readFileSync(new URL('dimensions.json', import.meta.url)))
@@ -347,8 +347,8 @@ function passenger(type,level,dim) {
 
 // A three-door low-floor city bus. Main service colour is driven by the same
 // instance colour as the cars. Passenger door leaves face the right kerb.
-function cityBus(level,dim) {
-  if(level===0)return closeBus(dim)
+function cityBus(level,dim,style=0) {
+  if(level===0)return closeBus(dim,style)
   const m=new Model()
   const far=level===2
   const w=dim.width*.5,L=dim.length*.5,r=dim.radius
@@ -373,7 +373,8 @@ function cityBus(level,dim) {
     }
     panel(s,start,z1,base,shoulder,0,white,BODY)
     panel(s,z0,z1,shoulder,2.763,0,'16191d')
-    panel(s,z0,z1,2.763,top,0,'eeeae2')
+    panel(s,z0,z1,2.763,top,0,style===2?'232c38':style===1?'f2deb7':'eeeae2')
+    if(style===1)panel(s,z0,z1,1.11,1.367,.032,'f2deb7')
     panel(s,z0,z1,shoulder-.044,shoulder,.009,'e4e0d6')
     panel(s,z0,z1,2.763,2.825,.009,white,BODY)
     const sections=s===1?[[-5.69,-5.56],[-4.148,-2.85],[-2.809,-1.351],
@@ -381,7 +382,7 @@ function cityBus(level,dim) {
       [[-5.726,-4.022],[-3.964,-2.112],[-2.055,-.184],[-.125,1.778],[1.833,3.752],[3.802,5.69]]
     for(const [za,zb] of sections){
       panel(s,za,zb,shoulder+.036,2.664,.017,white,BUSWINDOW)
-      if(!far)panel(s,za+.016,zb-.016,2.273,2.305,.026,'15171b')
+      if(!far&&style!==2)panel(s,za+.016,zb-.016,2.273,2.305,.026,'15171b')
     }
     if(s===1){
       for(const [a,b] of doors){
@@ -419,6 +420,13 @@ function cityBus(level,dim) {
       facade(-.917,.917,2.271,2.709,.036,'121416',MATTE,faceSegments)
       facade(-.777,.777,2.315,2.661,.048,white,BUSFRONT,6)
       facade(-.88,.88,.89,1.091,.017,'17191b',MATTE,faceSegments)
+      if(style===1){
+        facade(-.035,.035,1.11,2.266,.025,black)
+        facade(-.51,.51,.64,.977,.023,'252931',MATTE,4)
+      }else if(style===2){
+        facade(-.98,.98,.574,1.063,.021,black,MATTE,faceSegments)
+        facade(-.9,.9,.93,.96,.035,'7ee8e2',DRL,faceSegments)
+      }
       if(!far){
         facade(-.331,.331,.731,.787,.021,silver,STEEL,3)
         facade(-.073,.073,.667,.835,.028,white,CREST)
@@ -455,6 +463,7 @@ function cityBus(level,dim) {
   }
   m.box(0,2.951,0,2.435,.092,11.798,'eee9df')
   m.box(0,.32,0,1.758,.145,11.61,'17181a')
+  if(style){busPods(m,style,level);return m}
   m.box(0,3.098,.57,1.861,.255,6.391,'d6d6d1')
   if(!far){
     m.box(0,3.038,-4.15,1.059,.101,1.042,'c6c6c2')
@@ -470,7 +479,7 @@ const chunks=[]
 for(let type=0;type<specs.length;type++) {
   const counts=[]
   for(let level=0;level<3;level++) {
-    const model=type>=8?custom[type-8](level,specs[type]):type===4?cityBus(level,specs[type]):passenger(type,level,specs[type])
+    const model=type===17||type===18?cityBus(level,specs[type],type-16):type>=8?custom[type-8](level,specs[type]):type===4?cityBus(level,specs[type]):passenger(type,level,specs[type])
     counts.push(model.indices.length/3)
     chunks.push(model.bytes())
   }

@@ -32,7 +32,8 @@ def brief(p, ox, oz):
     a = [r for r in a if len(r) >= 6]
     return a[0] if len(a) == 1 else a
 
-sites = json.loads((ROOT/'.cache/kerbs.json').read_text())
+source = Path(sys.argv[sys.argv.index('--sites') + 1]) if '--sites' in sys.argv else ROOT/'.cache/kerbs.json'
+sites = json.loads(source.read_text())
 raw = read(MAP/'roads.bg')[1]
 ids, ways = [], []
 for i, kind, bits, lanes, width, fw, limit, n, coords, deck, turns in raw:

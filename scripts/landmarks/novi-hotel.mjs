@@ -1,3 +1,4 @@
+import {survey} from './ground.mjs'
 // Crowne Plaza (original InterContinental), connected to the Congress Hall.
 // The blue-green slab has paired bands of operable windows and spandrels.
 import {pi,rad,tau,sin,cos,range} from './kit.mjs'
@@ -190,6 +191,7 @@ function flags(m,grade){
 }
 const silver=0xb1afab
 export default function crownePlaza(m){
+  survey(m,-2045.6,69.4)
   const yaw=32.66*rad
   m.at(0,0,0,yaw,()=>{
     pedestal(m)

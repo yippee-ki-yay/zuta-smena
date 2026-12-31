@@ -10,6 +10,16 @@ import {coverWithSnow} from './snow'
 type Renderable=T.Mesh|T.Sprite|T.Line|T.Points
 type Program=T.WebGLProgramParametersWithUniforms
 
+/** Call once a piece of fixed scenery is fully assembled. The renderer still
+ * chooses levels of detail and updates lighting and shader uniforms per view. */
+export function fixedScenery(root:T.Object3D){
+  root.traverse(node=>{
+    if(node.matrixAutoUpdate)node.updateMatrix()
+    node.matrixAutoUpdate=false
+  })
+  root.userData.fixedScenery=true
+}
+
 // Integrate a decaying layer of aerosols along the line of sight. Use the
 // same density and solar phase response in the mirrors and the main frame.
 const atmosphere=`
@@ -94,6 +104,7 @@ export class WorldSurfaces{
   readonly roadLights=new RoadLights()
   readonly lampSpill:LampSpill
   private known=new WeakSet<T.Material>()
+  private prepared=new WeakSet<T.Object3D>()
   private transforms=new WeakMap<T.Mesh,HistoryTransform>()
   private geometryOwner=new WeakSet<T.BufferGeometry>()
   private tracked:HistoryTransform[]=[]
@@ -170,6 +181,10 @@ export class WorldSurfaces{
     m.needsUpdate=true
   }
   private visit=(node:T.Object3D,dynamic:boolean)=>{
+    if(node.userData.fixedScenery&&!dynamic){
+      if(this.prepared.has(node))return
+      this.prepared.add(node)
+    }
     if(node.userData.motionRoot)dynamic=true
     const mesh=node as Renderable
     if(mesh.material){

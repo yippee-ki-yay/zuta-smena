@@ -191,7 +191,7 @@ export function plantCity(block:Block,roads:Roads,tram?:City['trams']){
     if(!area.more||area.at[2]<ox||area.at[0]>ox+512||area.at[3]<oz||area.at[1]>oz+512)continue
     for(let x=Math.max(ox,area.at[0])+4;x<Math.min(ox+512,area.at[2]);x+=8)for(let z=Math.max(oz,area.at[1])+4;z<Math.min(oz+512,area.at[3]);z+=8){
       const u=x+(rng()-.5)*6,v=z+(rng()-.5)*6
-      if(rng()<area.more*clamp(swell(u,v,60,1)*2.6-.4,0,1.5)&&parkAt(u,v)===area&&lawnAround(u,v,1.4))grove(u,v,area)
+      if(rng()<area.more*clamp(swell(u,v,60,1)*2.6-.4,0,1.5)&&parkAt(u,v)===area&&lawnAround(u,v,1.4)&&clearOfThings(u,v))grove(u,v,area)
     }
     // Shrubs gather under the trees.
     for(let x=Math.max(ox,area.at[0])+6;x<Math.min(ox+512,area.at[2]);x+=12)for(let z=Math.max(oz,area.at[1])+6;z<Math.min(oz+512,area.at[3]);z+=12){

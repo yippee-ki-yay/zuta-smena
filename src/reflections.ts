@@ -61,6 +61,9 @@ export class RoadMirror {
     this.eyePosition.copy(eye.position)
     this.eyeRotation.copy(eye.quaternion)
     if(quality===0||(!wet&&!this.seesRiver(eye,roads,p,now))){
+      // Low and Economy cannot reuse this image. The next higher-quality
+      // capture always starts from a fresh projection.
+      if(quality===0&&this.target){this.target.dispose();this.target=undefined}
       this.color.value=null;this.rendered.value=0;return
     }
     const mode=wet?1:2

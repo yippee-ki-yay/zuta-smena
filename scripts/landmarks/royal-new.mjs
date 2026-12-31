@@ -1,3 +1,4 @@
+import {survey} from './ground.mjs'
 // Novi dvor. The garden side uses the postwar 13-bay Ionic colonnade.
 // The original oblique north-west street corner and the bow on Andrićev
 // venac are measured separately, so the rear façade is visibly asymmetric.
@@ -289,6 +290,7 @@ function tower(m){
   })
 }
 export default function novi(m){
+  survey(m,251.34,10.8)
   m.at(0,0,0,-21.62*rad,()=>{
     const outline=[[-26.969,-13.491],[27.371,-13.491],[27.371,17.579],[-23.977,17.579],[-26.969,14.551]]
     m.dressed(()=>m.plan(0xc0b6a6,outline,-2.73,band,slate))

@@ -1,15 +1,18 @@
+import type {Plots} from '../quarters/plots'
+import type {Heights} from '../geo'
+import {threshold} from '../foundation'
 import {Builder,colorScale,type P} from '../mesh'
 import {shopPoint,type ShopFace} from '../frontage-trim'
 import type {Family} from './families'
 
-interface Front {floor:number;story:number;floors:number;bays:number;start:number;phase:number;tint:number;shops:boolean;doors:number[]}
+interface Front {land?:Heights;plots?:Plots;floor:number;story:number;floors:number;bays:number;start:number;phase:number;tint:number;shops:boolean;doors:number[]}
 
 // The parts of a slab which break its outline: parapets, piers, balconies and
 // the thin canopy over each entrance. The faces towards the street reuse the
 // wall's own sheet at the same coordinates, so nothing swims when the parts
 // come into view.
 export function noviDetails(m:Builder,s:ShopFace,f:Family,kind:number,o:Front,rng:()=>number){
-  const {floor,story,floors,bays,start,phase,tint}=o,l=s.len,bay=l/bays,scale=story/3
+  const {floor,story,floors,bays,start,phase,tint,plots}=o,l=s.len,bay=l/bays,scale=story/3
   if(l<2.4)return
   const p=(x:number,y:number,d:number):P=>shopPoint(s,x,y,d)
   const u=(x:number)=>start+x/bay/3,v=(y:number)=>phase+(y-floor)/(2*story)
@@ -57,9 +60,20 @@ export function noviDetails(m:Builder,s:ShopFace,f:Family,kind:number,o:Front,rn
   }
   // A flat white slab over the steps, on the slabs with their own forecourt.
   if(!o.shops&&floors>4)for(const at of o.doors){
-    const a=Math.max(.05,at-1.9),b=Math.min(l-.05,at+1.9),y=floor+Math.min(story-.12,2.72),d=1.9
+    const entry=o.land?threshold(o.land,s,at-.7,at+.7,.67):floor
+    const a=Math.max(.05,at-1.9),b=Math.min(l-.05,at+1.9),y=Math.min(floor+story-.12,entry+2.72),d=1.9
+    // Keep the entire leading edge, including both supports, behind
+    // the kerb even where the street meets the building at an angle.
+    if(plots&&[a,(a+b)/2,b].some(x=>{
+      const [u,,v]=p(x,y,d)
+      return !plots.clearOfWays(u,v,.35)
+    }))continue
     const c=shopPoint(s,(a+b)/2,y,d/2)
     m.box(c[0],y,c[2],b-a,.16,d,0xd9d8d2,s.angle)
-    for(const x of [a+.14,b-.14])m.tube(p(x,floor-.4,d-.16),p(x,y,d-.16),.045,0x3d4244,6)
+    for(const x of [a+.14,b-.14]){
+      const post=p(x,y,d-.16)
+      const ground=o.land?.at(post[0],post[2])??floor
+      m.tube(p(x,ground-.4,d-.16),post,.045,0x3d4244,6)
+    }
   }
 }

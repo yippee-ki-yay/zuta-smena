@@ -57,8 +57,10 @@ async function shot(name,mode){
   assert.equal(result.quality,quality)
   if(fallback)assert.equal(result.hdr,false)
   assert.equal(result.reflection,quality?mode:0)
-  assert.equal(result.layers,16)
-  assert.equal(result.facadeLayers,8)
+  // Both arrays include three Novi Beograd and four quarter sheets.
+  const sheets=3+4
+  assert.equal(result.layers,16+1+sheets) // Surface maps and ironwork, then relief
+  assert.equal(result.facadeLayers,8+sheets)
   assert.equal(result.facadeColor,'srgb')
   assert.equal(result.wearData,true)
   assert.equal(result.linear,true)
@@ -99,14 +101,22 @@ try{
   assert.ok(results.river.sampling['Sava and Danube']>0)
   await road(23650408,.52,1.21,.14)
   await shot('river-south',2)
-  // The assembly yard stays on land. Both sides of the temporary landing
-  // and the central navigation channel retain their original classification.
-  const site=await page.evaluate(()=>{
+  // The tyre samples are taken before the construction surface is painted.
+  // Check both the original ground contacts and the actual material mask.
+  const {site,landing}=await page.evaluate(()=>{
     const {city,roads}=game
-    return [[-1110,-348],[-1080,-405],[-1040,-351],[-966,-107]].map(([x,z])=>
+    const yard=[[-1110,-348],[-1080,-405]]
+    const site=[...yard,[-1040,-351],[-966,-107]].map(([x,z])=>
       [city.cover(x,z),roads.isWater(x,z)])
+    const block=city.tiles.get('-3_-1')
+    const image=block.materials[1].userData.local[0].image
+    const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d')
+    ctx.drawImage(image,0,0)
+    const landing=yard.map(([x,z])=>ctx.getImageData((x-block.ox)*2,(z-block.oz)*2,1,1).data[2]/255)
+    return {site,landing}
   })
-  assert.deepEqual(site,[['paving',false],['paving',false],['water',true],['water',true]])
+  assert.deepEqual(site,[['grass',false],['grass',false],['water',true],['water',true]])
+  for(const blue of landing)assert.ok(blue>.23&&blue<.35,'Sajmište construction surface')
   await page.evaluate(()=>game.view.setTime(2))
   await shot('river-worklights',2)
   await page.evaluate(()=>game.view.setTime(0))

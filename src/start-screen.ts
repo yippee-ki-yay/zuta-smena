@@ -2,6 +2,7 @@ import {hat,icon,logo,type Icon} from './icons'
 import type {TestDrive} from './taxi/test-drive'
 import {testSeconds} from './taxi/test-drive'
 import './start-screen.css'
+import {discordLink} from './links'
 
 const rsd=(n:number)=>n.toLocaleString('sr-Latn-RS')+' RSD'
 const minutes=testSeconds/60
@@ -11,14 +12,14 @@ export interface Career{rides:number;dinars:number;car:string;
   busy:boolean}
 
 const pressed:Record<Controls,readonly (readonly [string,...string[]])[]>={
-  keys:[['Drive','W','A','S','D'],['Accept a ride','Enter'],['Nitro','W + N'],['Honk','H'],['Map','M'],['Žika’s shop','J'],['Camera','C'],['Settings','Esc']],
+  keys:[['Drive','W','A','S','D'],['Drift','Space'],['Accept a ride','Enter'],['Nitro','W + N'],['Honk','H'],['Map','M'],['Žika’s shop','J'],['Camera','C'],['Settings','Esc']],
   touch:[['Steer','Left arrows'],['Gas and brake','Right pedals'],['Accept a ride','Tap the phone'],['Look around','Drag']],
-  pad:[['Steer','Left stick'],['Gas and brake','RT','LT'],['Accept a ride','LB + Y'],['Nitro','Right stick'],['Honk','Left stick click'],['Camera','B'],['Map','View'],['Settings','Menu']]
+  pad:[['Steer','Left stick'],['Gas and brake','RT','LT'],['Drift','A'],['Accept a ride','LB + Y'],['Nitro','Right stick'],['Honk','Left stick click'],['Camera','B'],['Map','View'],['Settings','Menu']]
 }
 const steps=(how:Controls):[Icon,string,string][]=>[
   ['person','Accept a ride','It comes in on the phone on your dash. '+(how==='touch'?'Tap Accept.':how==='pad'?'Press LB + Y.':'Press Enter.')],
   ['route','Pick up the rider','Follow the arrows and stop in the yellow zone.'],
-  ['destination','Beat the clock','Drop them off in the green zone. If time runs out, they leave without paying.']
+  ['destination','Drop off in green','Only Rush rides fail if you’re late. Most pay less. Crashes cost stars and tips.']
 ]
 const notes:[Icon,string][]=[
   ['shop','Spend dinars at Žika’s on cars, parts, paint and nitro.'],
@@ -45,7 +46,7 @@ export class StartScreen{
       if(this.root.hidden||this.busy||ev.repeat||ev.altKey||ev.ctrlKey||ev.metaKey)return
       const [first,second]=this.root.querySelectorAll<HTMLButtonElement>('.start-choice')
       if(ev.code==='ArrowDown'||ev.code==='ArrowUp'){(document.activeElement===first?second:first).focus();ev.preventDefault()}
-      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!(ev.target instanceof HTMLButtonElement)){first.click();ev.preventDefault()}
+      else if((ev.code==='Enter'||ev.code==='NumpadEnter')&&!(ev.target instanceof HTMLButtonElement||ev.target instanceof HTMLAnchorElement)){first.click();ev.preventDefault()}
     })
   }
   get visible(){return !this.root.hidden}
@@ -69,6 +70,7 @@ export class StartScreen{
         <small>${going?escape(rsd(career.dinars)+' · '+career.car+' · '+plural(career.rides,'ride')):'Earn dinars and buy better cars. Your progress is saved.'}</small></span>${key(how==='pad'?'Menu':'Enter')}</button>
       <button type="button" class="start-choice test"><span><b>${again?'Another '+minutes+' minutes':'Test drive · '+minutes+' min'}</b>
         <small>${career.busy?'Ends your current ride. ':''}Any car, any part, all free. Nothing is saved.</small></span>${how==='pad'?key('X'):''}</button>
+      ${discordLink('start-talk',icon('voice',17,2.2))}
     </footer>`
   }
   private fill(html:string){

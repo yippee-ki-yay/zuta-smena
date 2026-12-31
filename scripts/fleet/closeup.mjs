@@ -154,12 +154,12 @@ function access(m,p,N,d){
 
 /** Three-door low-floor city coach. The crown of the glazing, the rounded
  * corners and the returning bumper all use the same section measurements. */
-export function closeBus(dim){
+export function closeBus(dim,style){
   const m=new Model(),w=dim.width*.5,L=dim.length*.5,r=dim.radius
   const base=.267,top=2.996,sill=1.112,arch=.591
   const axles=[-3.30,2.56],z0=-L+.236,z1=L-.236
   const doors=[[-5.49,-4.198],[-1.30,.049],[3.79,5.06]]
-  const roofWhite='e2e0d9'
+  const roofWhite=style===2?'232c38':style===1?'f2deb7':'e2e0d9'
   const shape=[[base,.067],[.324,.024],[.409,.003],[.648,0],[1.112,.005],[2.22,.008],
     [2.695,.024],[2.789,.031],[2.929,.052],[2.976,.091],[top,.135]]
   const width=y=>w-curve(y,shape)
@@ -195,7 +195,8 @@ export function closeBus(dim){
     sub(z0,z1,2.841,top,0,roofWhite)
     sub(z0,z1,2.74,2.768,.009,'343434')
     sub(z0,z1,2.838,2.856,.008,silver,STEEL)
-    panel(z0,z1,1.077,1.116,.012,'e8e6dd')
+    panel(z0,z1,1.077,1.116,.012,style===2?'60d8d1':'e8e6dd')
+    if(style===1)sub(z0,z1,1.145,1.367,.027,roofWhite)
     panel(z0,z1,1.116,1.143,.014,gasket)
     const windows=s>0?[[-4.152,-2.836],[-2.793,-1.355],[.099,1.707],[1.76,3.73],[5.113,5.65]]:
       [[-5.69,-4.023],[-3.968,-2.106],[-2.049,-.188],[-.13,1.779],[1.829,3.731],[3.791,5.686]]
@@ -203,7 +204,8 @@ export function closeBus(dim){
       const mid=(a+b)*.5
       panel(a,b,1.148,2.704,.009,white,BUSWINDOW,1,4)
       for(const q of [a,b])sub(q-.009,q+.009,1.143,2.724,.014,'333438')
-      if(b-a>.7){
+      if(style===1&&b-a>.7)panel(mid-.039,mid+.039,1.15,2.71,.016,gasket)
+      if(style!==2&&b-a>.7){
         panel(a+.012,b-.012,2.285,2.343,.018,gasket)
         panel(a+.012,b-.012,2.322,2.338,.021,'92999b',STEEL)
         panel(mid-.013,mid+.013,2.329,2.704,.018,black)
@@ -283,14 +285,14 @@ export function closeBus(dim){
     gsp(m,(u,y,d)=>wall(q+.356-s*u,.756+y,.025+d),dx(s),.123,'f4eedf')
   }
   m.box(0,.327,0,1.847,.179,11.48,'17181b')
-  busEnds(m,{L,w,width,z0,z1,shape})
-  busRoof(m)
+  busEnds(m,{L,w,width,z0,z1,shape,style})
+  busRoof(m,style)
   return m
 }
 
-function busEnds(m,{L,w,width,z0,z1,shape}){
+function busEnds(m,{L,w,width,z0,z1,shape,style}){
   for(const s of signs){
-    const front=s<0,N=dz(s),bow=front?.096:.043
+    const front=s<0,N=dz(s),bow=front?(style===1?.035:style===2?.143:.096):.043
     const face=(x,y,d=0)=>{
       const u=x/w,a=abs(u),corner=sat((a-.825)/.175)
       const rake=(front?.073:.023)*sat((y-1.15)/1.86)**2+.044*sat((.49-y)/.225)
@@ -310,7 +312,7 @@ function busEnds(m,{L,w,width,z0,z1,shape}){
     band(.267,1.057,0,white,BODY)
     band(1.057,2.755,0,dark)
     band(2.755,2.841,0,white,BODY)
-    band(2.841,2.996,0,'e2e0d9')
+    band(2.841,2.996,0,style===2?'232c38':style===1?'f2deb7':'e2e0d9')
     band(.277,.323,.012,trim)
     band(.327,.414,.019,gasket)
     band(.402,.417,.021,'7d8389',STEEL)
@@ -377,12 +379,20 @@ function busEnds(m,{L,w,width,z0,z1,shape}){
       }
       access(m,at(face,-.981,1.292,.04),N,.213)
       panel(-.415,-.063,1.204,1.329,.042,white,BUSID,4)
-      gsp(m,at(face,0,.796,.023),N,.123,alloy)
+      if(style===1){
+        panel(-.63,.63,.635,.969,.014,trim,MATTE,12)
+        for(let i=0;i<5;i++)panel(-.62,.62,.649+i*.066,.666+i*.066,.021,silver,STEEL,12)
+        panel(-.044,.044,1.171,2.275,.054,gasket)
+      }else if(style===2){
+        band(.574,1.069,.013,dark)
+        panel(-1.145,1.145,.93,.958,.036,'7ee8e2',DRL,18)
+      }
+      gsp(m,at(face,0,.796,.032),N,.123,alloy)
       for(const side of signs){
         const x=side*.922
         // Swept, black twin-optic bezels. The outer projector is the dipped beam.
-        const lens=(u,y,d)=>face(x+u,.664+y+side*u*.211,.02+d)
-        shell(m,lens,N,.506,.358,.079,[[1,0],[.974,.02,trim],[.923,.032,'595e63',STEEL]],dark)
+        const lens=(u,y,d)=>face(x+u,.664+y+side*u*(style===1?0:style===2?-.26:.211),.02+d)
+        shell(m,lens,N,.506,style===2?.318:.358,style===1?.019:.079,[[1,0],[.974,.02,trim],[.923,.032,'595e63',STEEL]],dark)
         for(const j of signs){
           optic(m,at(lens,j*side*.104,.008,.042),N,j>0?.099:.079,j>0)
         }
@@ -446,7 +456,27 @@ function busEnds(m,{L,w,width,z0,z1,shape}){
   }
 }
 
-function busRoof(m){
+// The older split-screen body has a rear A/C unit and three separate vents.
+// The electric body carries a long battery enclosure with twin cooling grilles.
+export function busPods(m,style,level){
+  const classic=style===1
+  const z=classic?3.54:0, length=classic?3.21:9.68
+  m.box(0,3.045,z,2.17,.137,length,'282e36')
+  m.box(0,3.154,z,2.09,.152,length-.12,classic?'e5d9c2':'485b68')
+  if(classic){
+    for(const q of [-4.47,-2.06,.35])m.box(0,3.077,q,1.26,.162,.79,'ddd5c3')
+  }else{
+    for(const side of signs)m.box(side*1.108,3.09,0,.126,.236,10.26,'222a35')
+  }
+  if(level===2)return
+  for(const q of classic?[z]:[-3.46,3.46]){
+    m.box(0,3.231,q,1.82,.017,1.87,'21262c')
+    for(let i=0;i<(level?6:16);i++)
+      m.box(0,3.248,q-.85+i*(level?.34:.113),1.78,.022,.046,'788188')
+  }
+}
+
+function busRoof(m,style){
   const roof='e1e1de'
   m.box(0,2.964,0,2.277,.064,11.514,roof)
   for(const side of signs){
@@ -456,6 +486,7 @@ function busRoof(m){
     }
     m.grid(20,1,edge,roof,dy())
   }
+  if(style)return busPods(m,style,0)
   for(const q of [-4.049,4.467]){
     const p=(x,y,d)=>v(x,2.992+d,q+y)
     shell(m,p,dy(),1.056,1.014,.13,[[1,0],[.984,.026,'454648'],[.934,.042,'afb2b1'],

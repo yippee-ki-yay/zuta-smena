@@ -28,9 +28,21 @@ export function fit<T extends Texture>(texture:T,side:number):T{
   return texture
 }
 
-/** Let go of the pixels in main memory once they are on the GPU. */
-export function uploadOnce(texture:Texture){
-  if(!handheld)return
+/** An immutable texture needs its decoded pixels only during an upload.
+ * On desktop Three can request them again after a context restore. Keep
+ * the source images or encoded file and rebuild on that read, offline. */
+export function uploadPixels(texture:Texture,rebuild:()=>ArrayBufferView){
+  if(!handheld){
+    let pixels:ArrayBufferView|undefined=texture.image.data
+    texture.image={...texture.image,get data(){return pixels??=rebuild()}}
+    texture.onUpdate=()=>{pixels=undefined}
+    return
+  }
+  // Touch devices already end the session on context loss. Don't keep
+  // even the source images there.
+  discardAfterUpload(texture)
+}
+function discardAfterUpload(texture:Texture){
   texture.onUpdate=()=>{
     const image=texture.image as {data:Uint8Array|Uint16Array}
     image.data=image.data.subarray(0,0).slice()
@@ -50,7 +62,7 @@ export function uploadGeometryOnce(geometry:BufferGeometry|undefined,keep:readon
 }
 
 /** Average each 2 by 2 block of a layered RGBA picture. */
-export function halve(pixels:Uint8Array,size:number,layers:number){
+export function halve(pixels:Uint8Array|Uint8ClampedArray,size:number,layers:number){
   const half=size>>1,out=new Uint8Array(half*half*layers*4),row=size*4
   for(let layer=0,to=0;layer<layers;layer++)for(let y=0;y<half;y++){
     let at=(layer*size+y*2)*row

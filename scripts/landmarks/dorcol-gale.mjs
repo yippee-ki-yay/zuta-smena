@@ -1,3 +1,4 @@
+import {survey,opening} from './ground.mjs'
 // SRPC 25. maj. The OSM layer-1 outline includes the cantilever over the
 // service road at the Danube end. Do not extrude the full plan to grade.
 import { pi, range, ring, lerp, sin, cos, between } from './kit.mjs'
@@ -75,8 +76,11 @@ function poolShell(m) {
       if(j%4===1){
         const u=x+pitch*.51
         m.box(0x7c827f,u,1.129,.093,3.97,2.415,.205,'b')
-        glass(m,()=>m.wall(0x38505c,u,1.257,.219,3.652,1.745))
-        for(const s of [-1,1])m.wall(0x858b8b,u+s*.657,1.255,.266,.072,1.776)
+        const [mid,size]=opening(m,u,1.257,.219,3.652,1.745)
+        if(size>=.45){
+          glass(m,()=>m.wall(0x38505c,u,mid,.219,3.652,size))
+          for(const s of [-1,1])m.wall(0x858b8b,u+s*.657,mid,.266,.072,size+.031)
+        }
       }
     })
     m.rod(0x626a6b,[a,y(a)-.612,.613],[b,y(b)-.612,.613],.081,4)
@@ -345,6 +349,7 @@ function forecourt(m) {
 }
 
 export default function gale(m) {
+  survey(m,...site)
   poolShell(m)
   pavilion(m)
   danubeFlower(m)

@@ -52,6 +52,9 @@ export class Plots {
     for(const w of this.roads.at(x,z))best=Math.min(best,gapTo(w,x,z))
     return best
   }
+  clearOfWays(x:number,z:number,margin:number){
+    return this.roadway(x,z)>margin&&!this.taken.at(x,z).some(w=>gapTo(w,x,z)<margin)
+  }
   /** Metres from a wall to the kerb it looks at, or nothing within 24 m. */
   kerb(a:XZ,b:XZ,id:number):number|undefined{
     const l=dist(a,b),nx=(b.z-a.z)/l,nz=-(b.x-a.x)/l,mx=(a.x+b.x)/2,mz=(a.z+b.z)/2

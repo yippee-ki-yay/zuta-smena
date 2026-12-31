@@ -92,3 +92,14 @@ test('an eased kerb is never felt where the street is drawn, nor stands in the w
   })
   assert.ok(points>1000&&poses>50000,`${points} ${poses}`)
 })
+
+test('both wheel tracks stay on the new Savamala asphalt across the tile seam and junctions',()=>{
+  for(const id of [706050479,23066628,725884940,2000000001,2000000002]){
+    const r=roads.byId.get(id)!
+    for(let d=0;d<r.length;d+=.5)for(const sign of r.one?[0]:[-1,1])for(const tyre of [-.8,.8]){
+      const {x,z}=lanes.at(r,d,sign*r.width/4+tyre)
+      assert.ok(asphalt(x,z),`kerb across ${r.name} at ${x},${z}`)
+      assert.equal(roads.ground(x,z,roads.land.at(x,z)).surface,'road')
+    }
+  }
+})

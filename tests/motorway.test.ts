@@ -91,3 +91,16 @@ test('the hard shoulder is not paved like a footway',()=>{
     assert.ok(!s,`footway slabs along ${s?.road.name} ${s?.road.id}`)
   }
 })
+
+test('the Novi Beograd slip lanes stay off the sloping bank across their full width',()=>{
+  for(const id of [23578388,23788808,23578148,195144034,195144013,195144006,208996923,
+    26491004,26491005,200356459,208920644,692225121,722161648]){
+    const road=roads.byId.get(id)!
+    for(const s of road.segments)for(let d=0;d<s.length;d+=.5){
+      const height=(at:number,off:number)=>roads.land.at(s.a.x+at*s.dx-off*s.dz,s.a.z+at*s.dz+off*s.dx)
+      const half=road.width/2
+      assert.ok(Math.abs(height(d,half)-height(d,-half))<road.width*.035,`camber on ${id} at ${s.along+d}`)
+      assert.ok(Math.abs(height(d+1,0)-height(d,0))<.075,`grade on ${id} at ${s.along+d}`)
+    }
+  }
+})

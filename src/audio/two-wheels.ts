@@ -8,9 +8,8 @@ const tau = 2 * Math.PI
 // One cylinder, one firing every two revolutions. The buffer holds thirty
 // non-identical exhaust pulses at 3600 rpm. A little broadband energy at
 // each onset keeps the CVT's sustained note from sounding like a buzzer.
-function scooterEngine(ctx: BaseAudioContext) {
-  const sample = ctx.createBuffer(1, hz, hz)
-  const pcm = sample.getChannelData(0)
+export function scooterEngine() {
+  const pcm = new Float32Array(hz)
   let seed = 581, aspiration = 0
   for (let j = 0; j < pcm.length; j++) {
     const cycle = j % 800 / 800
@@ -24,14 +23,13 @@ function scooterEngine(ctx: BaseAudioContext) {
     const crank = .07 * Math.sin(angle) + .144 * Math.sin(2 * angle) + .088 * Math.sin(3 * angle)
     pcm[j] = (crank + burn * pop) * (.83 + .041 * Math.sin(3 * timing) + .076 * Math.cos(7 * timing))
   }
-  return sample
+  return pcm
 }
 
-function freewheel(ctx: BaseAudioContext) {
+export function freewheel() {
   // A spring-loaded pawl hitting a lightly damped steel ratchet. Alter
   // successive clicks so the rolling sound does not settle into a tone.
-  const sample = ctx.createBuffer(1, hz, hz)
-  const pcm = sample.getChannelData(0)
+  const pcm = new Float32Array(hz)
   for (let tooth = 0; tooth < 42; tooth++) {
     const amplitude = .53 + .14 * Math.sin(tooth * 1.273) + .21 * Math.cos(tooth * .43)
     const first = Math.round(tooth * hz / 42 + 9 * Math.sin(tooth * 2.7))
@@ -41,13 +39,12 @@ function freewheel(ctx: BaseAudioContext) {
       pcm[first + j] = amplitude * tick * Math.exp(-630 * t)
     }
   }
-  return sample
+  return pcm
 }
 
-function bicycleBell(ctx: BaseAudioContext) {
+export function bicycleBell() {
   // Two strikes on the same brass dome, beating slightly as they ring out.
-  const sample = ctx.createBuffer(1, hz, hz)
-  const pcm = sample.getChannelData(0)
+  const pcm = new Float32Array(hz)
   for (const first of [0, 2112]) {
     for (let i = first; i < pcm.length; i++) {
       const t = (i - first) / hz
@@ -56,7 +53,7 @@ function bicycleBell(ctx: BaseAudioContext) {
       pcm[i] += (tone + strike) * Math.min(1, 860 * t) * (first ? .62 : 1)
     }
   }
-  return sample
+  return pcm
 }
 
 /** One independent exterior voice per class. A pedestrian-scale sound
@@ -64,20 +61,17 @@ function bicycleBell(ctx: BaseAudioContext) {
 export class PassingRider {
   private readonly voice: ReturnType<typeof loop>
   private readonly pan: AudioParam
-  private readonly bell?: AudioBuffer
   private hit?: AudioBufferSourceNode
   private nextRing = 0
   private distance = Infinity
   private speed = 0
   private source?: number | AudibleCar
-  constructor(private readonly bus: AudioNode, bicycle: boolean) {
+  constructor(private readonly bus: AudioNode, sound: AudioBuffer, private readonly bell?: AudioBuffer) {
     const ctx = bus.context
     const pan = ctx.createStereoPanner()
     pan.connect(bus)
     this.pan = pan.pan
-    if (bicycle) this.bell = bicycleBell(ctx)
-    this.voice = loop(filter(pan, 'lowpass', bicycle ? 5100 : 2550),
-      bicycle ? freewheel(ctx) : scooterEngine(ctx))
+    this.voice = loop(filter(pan, 'lowpass', bell ? 5100 : 2550), sound)
   }
 
   stop() {

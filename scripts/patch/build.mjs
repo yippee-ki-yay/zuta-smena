@@ -47,12 +47,12 @@ for(const item of ['index.html','map/roads.bg','map/levels.bg','landmarks/solids
   'textures/zuta-fare.webp','textures/zuta-bridge.webp',
   'textures/city-surfaces.webp','textures/asphalt_surface.webp','textures/novi-leaves.webp',
   ...['novi1','novi2','novi3','novi-surfaces','quarter1','quarter2','quarter3','quarter4','quarter-surfaces'].map(s=>'textures/'+s+'.webp'),
-  ...['narodna','turbo','rap'].flatMap(s=>['hello-1','hello-2',...Array.from({length:8},(_,i)=>'talk-'+(i+1))].map(c=>'audio/radio/dj/'+s+'/'+c+'.mp3')),
+  ...['narodna','turbo','rap'].flatMap(s=>['hello-1','hello-2',...Array.from({length:13},(_,i)=>'talk-'+(i+1)),...Array.from({length:6},(_,i)=>'show-'+(i+1))].map(c=>'audio/radio/dj/'+s+'/'+c+'.mp3')),
   'yugo/surfaces.bin.gz','yugo/trim.webp','yugo/hands.yg','yugo/forearms.webp','yugo/driver.webp','audio/tape-1.mp3','audio/tape-2.mp3','audio/tape-3.mp3',
   'audio/narodna/gagarinovo-kolo.mp3','audio/narodna/do-zore-na-savi.mp3','audio/narodna/zuti-taksi.mp3',
-  'audio/radio/folk/drumovi.mp3','audio/radio/folk/kum.mp3','audio/radio/folk/svadba.mp3','audio/radio/folk/limuzina.mp3','audio/radio/folk/povratak.mp3','audio/radio/folk/zlatni-zub.mp3','audio/radio/folk/harmonikas.mp3',
-  'audio/radio/turbo/dzip.mp3','audio/radio/turbo/nedostupan.mp3','audio/radio/turbo/kraljica.mp3','audio/radio/turbo/lazno-ime.mp3','audio/radio/turbo/razglednica.mp3','audio/radio/turbo/tetovaza.mp3','audio/radio/turbo/crveno.mp3',
-  'audio/radio/rap/blokovi.mp3','audio/radio/rap/poternica.mp3','audio/radio/rap/cist-posao.mp3','audio/radio/rap/nocna-voznja.mp3','audio/radio/rap/dva-brata.mp3','audio/radio/rap/baka.mp3','audio/radio/rap/propisi.mp3',
+  'audio/radio/folk/drumovi.mp3','audio/radio/folk/kum.mp3','audio/radio/folk/svadba.mp3','audio/radio/folk/limuzina.mp3','audio/radio/folk/povratak.mp3','audio/radio/folk/zlatni-zub.mp3','audio/radio/folk/harmonikas.mp3','audio/radio/folk/zika.mp3','audio/radio/folk/becarac.mp3','audio/radio/folk/pismo.mp3','audio/radio/folk/tura.mp3',
+  'audio/radio/turbo/dzip.mp3','audio/radio/turbo/nedostupan.mp3','audio/radio/turbo/kraljica.mp3','audio/radio/turbo/lazno-ime.mp3','audio/radio/turbo/razglednica.mp3','audio/radio/turbo/tetovaza.mp3','audio/radio/turbo/crveno.mp3','audio/radio/turbo/prati.mp3','audio/radio/turbo/uplata.mp3','audio/radio/turbo/odbijena.mp3','audio/radio/turbo/spisak.mp3',
+  'audio/radio/rap/blokovi.mp3','audio/radio/rap/poternica.mp3','audio/radio/rap/cist-posao.mp3','audio/radio/rap/nocna-voznja.mp3','audio/radio/rap/dva-brata.mp3','audio/radio/rap/baka.mp3','audio/radio/rap/propisi.mp3','audio/radio/rap/jugo.mp3','audio/radio/rap/savet.mp3','audio/radio/rap/dostava.mp3','audio/radio/rap/svedok.mp3',
   'licenses.txt'])assert(files.includes(item))
 const credits=[
   {files:'map/b/**',license:'ODbL-1.0',author:'OpenStreetMap contributors',source:'https://www.openstreetmap.org/copyright'},

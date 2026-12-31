@@ -477,6 +477,19 @@ function smallArt(c:Ctx){
   })
 }
 let sheets:{ground:T.DataTexture;art:T.CanvasTexture;ready:Promise<void>}|undefined
+// Only resident tiles need the two district sheets on the GPU. The
+// painted sources stay available for the next visit, including offline.
+const users=new WeakMap<T.Texture,number>()
+export function useSheet(map:T.Texture,geometry:T.BufferGeometry){
+  users.set(map,(users.get(map)??0)+1)
+  const release=()=>{
+    geometry.removeEventListener('dispose',release)
+    const remaining=users.get(map)!-1
+    users.set(map,remaining)
+    if(!remaining)map.dispose()
+  }
+  geometry.addEventListener('dispose',release)
+}
 /** The sheets are painted over some twenty short tasks, from the moment the
  * taxi nears the first of these tiles. They are blank until then. */
 export function noviSheets(){

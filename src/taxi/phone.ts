@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {coat} from '../driver/surface'
 import {instrumentGlass} from '../driver/coachwork'
 import {Minimap} from '../minimap'
-import {drawPhone,W,H} from './phone-screen'
+import {betIcon,drawPhone,iconSize,W,H,type Alert} from './phone-screen'
 import type {TaxiShift} from './dispatch'
 import type {Roads} from '../geo'
 import type {VehicleState} from '../physics'
@@ -100,6 +100,9 @@ export class DashboardPhone{
   private location:HTMLElement
   private details:HTMLElement
   private path:HTMLButtonElement
+  private bets:HTMLButtonElement
+  private alert?:Alert
+  private alertTime=0
   private previous=''
   private dirty=true
   private since=0
@@ -117,6 +120,7 @@ export class DashboardPhone{
     wrap.className='vozi-phone'
     wrap.setAttribute('role','group');wrap.setAttribute('aria-label','VOZI taxi phone')
     wrap.innerHTML=`<button class="drive-minimap" aria-keyshortcuts="M" title="Open city map (M)"></button>
+      <button id="bet-app" aria-keyshortcuts="Shift+M" title="Bethoven Bet (Shift + M)" aria-label="Bethoven Bet, football betting"></button>
       <button id="ride-yes" aria-keyshortcuts="Enter"></button>
       <button id="ride-no" title="Skip ride (Backspace)" aria-label="Skip ride" aria-keyshortcuts="Backspace"></button>
       <span class="drive-minimap-street assistive"></span><output class="assistive" id="ride-state" aria-live="polite"></output>`
@@ -125,7 +129,9 @@ export class DashboardPhone{
     this.accept=wrap.querySelector('#ride-yes')!
     this.decline=wrap.querySelector('#ride-no')!
     this.path=wrap.querySelector('.drive-minimap')!
+    this.bets=wrap.querySelector('#bet-app')!
     this.path.onclick=()=>command('map')
+    this.bets.onclick=()=>command('bets')
     this.accept.onclick=()=>command('accept')
     this.decline.onclick=()=>command('skip')
     wrap.prepend(this.canvas)
@@ -139,6 +145,8 @@ export class DashboardPhone{
     const point=new T.Vector3(yes?.014:-.0325,-.077,.001).applyMatrix4(root.matrix)
     this.car.arms.tapPhone(point,root.quaternion)
   }
+  /** Show a line from the betting app for a while. */
+  flash(alert:Alert,seconds=4){this.alert=alert;this.alertTime=seconds;this.dirty=true}
   /** Out of the way of the parts on show in the shop, until the next update. */
   stow(){this.kit.root.visible=false}
   private position(){
@@ -149,7 +157,8 @@ export class DashboardPhone{
     let projected=false
     if(active){
       placeHandset(root,cam.aspect)
-      screen.updateWorldMatrix(true,false)
+      // The mount can slide after the road reflection updated the scene.
+      root.updateWorldMatrix(true,true)
       cam.updateMatrixWorld()
       for(let i=0;i<4;i++)this.points[i].copy(this.corners[i]).applyMatrix4(screen.matrixWorld).project(cam)
       const [a,b,c,d]=this.points
@@ -178,12 +187,13 @@ export class DashboardPhone{
     const t=this.taxi
     this.position()
     this.since+=dt
+    if(this.alert&&(this.alertTime-=dt)<=0){this.alert=undefined;this.dirty=true}
     const label=t.stage+'-'+t.fare.id+'-'+t.message+'-'+!!t.messageFor+'-'+t.prompt+'-'+(this.nav.step?.street||'')
     const changed=this.previous!==label
     if(!changed&&!this.dirty&&this.since<1/18)return
     this.since=0;this.dirty=false;this.previous=label
     if(!this.car.arms.touchingPhone||!this.kit.root.visible){
-      drawPhone(this.ctx,this.map,s,street,t,this.nav)
+      drawPhone(this.ctx,this.map,s,street,t,this.nav,this.alert)
       this.texture.needsUpdate=true
     }
     if(street!==this.location.textContent){
@@ -191,13 +201,19 @@ export class DashboardPhone{
       this.path.setAttribute('aria-label','Open city map at '+street)
     }
     if(changed){
+      const at=betIcon(t,!!this.nav.step)
+      this.bets.hidden=!at
+      if(at){
+        const [left,top,right,bottom]=[at[0]/W,at[1]/H,1-(at[0]+iconSize[0])/W,1-(at[1]+iconSize[1])/H]
+        this.bets.style.inset=[top,right,bottom,left].map(n=>(100*n).toFixed(2)+'%').join(' ')
+      }
       this.wrapper.dataset.state=t.stage
       this.wrapper.inert=t.wrecked
       this.accept.hidden=t.active||t.wrecked
       this.decline.hidden=t.active||t.stage==='off'||t.wrecked
       this.accept.title=t.prompt+' (Enter)'
       this.accept.setAttribute('aria-label',t.prompt+(t.stage==='offer'?' ride':''))
-      this.details.textContent=t.wrecked?'Shift over · taxi out of service':[t.stage,t.fare.name,t.fare.pickup.title,t.fare.drop.title,t.message].join(' · ')
+      this.details.textContent=t.wrecked?'Shift over · taxi out of service':[t.stage,t.fare.name,t.fare.pickup.title,t.fare.drop.title,t.stage==='offer'?t.timeLabel:'',t.message].filter(Boolean).join(' · ')
     }
   }
   dispose(){

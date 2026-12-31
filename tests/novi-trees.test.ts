@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import * as T from 'three'
+import type {Palette} from '../src/materials'
 import {plantNovi,rows} from '../src/novi/trees'
-import {build,names,BUSH,GIANT,HEDGE,LINDEN} from '../src/novi/trees-mesh'
+import {build,names,BUSH,GIANT,HEDGE,LINDEN,NoviGrove} from '../src/novi/trees-mesh'
 import {within} from '../src/novi/bloks'
 import courts from '../src/novi/courts.json'
 import {Buckets,d2Seg,onSeg} from '../src/geo'
@@ -24,6 +26,34 @@ function lawnTile(tx:number,tz:number){
 }
 const tiles=[[-9,1],[-8,-3],[-7,-4],[-11,2],[-6,-1]].map(([x,z])=>lawnTile(x,z))
 const planted=tiles.map(block=>plantNovi(block,roads))
+
+test('tree bounds cover raised leaves and the original shadow at every detail level',()=>{
+  const grove=new NoviGrove({textures:{'novi-leaves':new T.Texture()}} as unknown as Palette)
+  const matrix=new T.Matrix4(),point=new T.Vector3()
+  for(const [novi,levels] of grove.meshes.entries()){
+    for(let i=0;i<levels.length;i++)grove.put({
+      novi,x:3,y:81,z:-43,w:4,h:6,turn:.7,lean:.17,to:1.2,hue:[1,1,1]
+    },[1,90**2,165**2][i])
+  }
+  grove.finish()
+  for(const m of grove.meshes.flat()){
+    assert.equal(m.count,1)
+    assert.ok(m.visible&&m.frustumCulled)
+    m.getMatrixAt(0,matrix)
+    const {position,kind}=m.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(matrix)
+      assert.ok(m.boundingSphere!.distanceToPoint(point)<1e-5)
+      if(kind.getX(i)<1.5)continue
+      point.fromBufferAttribute(position,i)
+      point.y=Math.max(point.y,.56-(.56-point.y)*.35)
+      assert.ok(m.boundingSphere!.distanceToPoint(point.applyMatrix4(matrix))<1e-5)
+    }
+  }
+  grove.clear()
+  grove.finish()
+  assert.ok(grove.meshes.flat().every(m=>!m.visible))
+})
 
 test('trees keep clear of carriageways and of sports courts',()=>{
   let count=0

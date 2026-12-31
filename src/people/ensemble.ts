@@ -5,7 +5,7 @@ import { clamp, mix, random, type XYZ } from '../geo'
 import { riderPose,type Ride } from './rider'
 import type { Thrown } from '../traffic/tumble'
 import { blend, stanceAt, type Dodge } from './dodge'
-import { InstanceBounds } from '../render/instance-bounds'
+import { InstanceBounds,uploadInstances } from '../render/instance-bounds'
 import { DeliveryGear } from './delivery-gear'
 import type { Food } from './takeaway'
 import { Bone, Fabric, Finish, LegStyle, TopStyle, Weave, crowdMesh } from './model'
@@ -18,6 +18,7 @@ const smooth=(a:number,b:number,v:number)=>{
   return t*t*(3-2*t)
 }
 const capacity=176
+const initialRows=96 // Usual crowd of 88, plus riders.
 const paletteStart=Bone.Count*6 // Current and previous pose, three texels per joint.
 const width=paletteStart+Fabric.Count
 type Motion={id:number;frame:number;bones:Float32Array}
@@ -648,7 +649,7 @@ export class Ensemble {
   root=new T.Group()
   private weather={value:0}
   private data=new Float32Array(width*capacity*4)
-  private tex=new T.DataTexture(this.data,width,capacity,T.RGBAFormat,T.FloatType)
+  private tex=new T.DataTexture(this.data.subarray(0,width*initialRows*4),width,initialRows,T.RGBAFormat,T.FloatType)
   private solid=skinMaterial(this.tex,false,this.weather)
   private depth=skinMaterial(this.tex,true)
   private groups:T.InstancedMesh[]=[]
@@ -783,16 +784,22 @@ export class Ensemble {
     this.gear?.spill(food,eye)
     this.gear?.finish()
     for(const batch of this.bounds)batch.update()
-    this.tex.needsUpdate=true
+    // One row per actor, sampled with texelFetch. Keep the same backing
+    // array and shader uniforms when a larger crowd needs the full texture.
+    if(n>this.tex.image.height){
+      this.tex.dispose()
+      this.tex.image={data:this.data,width,height:capacity}
+    }
+    if(n)this.tex.needsUpdate=true
     for(const mesh of this.groups){
       mesh.visible=!!mesh.count
       if(mesh.count){
-        mesh.instanceMatrix.needsUpdate=true
-        mesh.geometry.getAttribute('actor').needsUpdate=true
+        uploadInstances(mesh.instanceMatrix,mesh.count)
+        uploadInstances(mesh.geometry.getAttribute('actor') as T.InstancedBufferAttribute,mesh.count)
       }
     }
-    this.contact.instanceMatrix.needsUpdate=true
-    this.contact.geometry.getAttribute('contactStrength').needsUpdate=true
+    uploadInstances(this.contact.instanceMatrix,this.contact.count)
+    uploadInstances(this.contact.geometry.getAttribute('contactStrength') as T.InstancedBufferAttribute,this.contact.count)
   }
   dispose(){
     this.gear?.dispose()

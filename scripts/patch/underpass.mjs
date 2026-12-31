@@ -31,7 +31,7 @@ try {
       const path = new URL(r.url()).pathname
       if ((!expected || path.startsWith('/_patch/r/' + expected + '/')) && path.endsWith('terrain.bin'))
         found = true
-      if (path.endsWith('turbo/dzip.mp3')) heard = true
+      if (path.endsWith('turbo/prati.mp3')) heard = true
     })
     const shot = name => tab.screenshot({ path: dir + '/' + mode + '-' + name + '.jpg', quality: 94 })
     await tab.goto(base.href, { waitUntil: 'domcontentloaded' })

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {XMIN,XMAX,ZMIN,ZMAX, type Heights} from './geo'
 import {cityGrid as city} from './area'
-import {fit} from './device'
+import {fit,handheld} from './device'
+import {clipRanges,vertexSphere} from './render/mesh-bounds'
 
 // A single draped mesh under the high-detail tiles keeps distant shorelines
 // and the skyline together. Re-centre on 512 m steps so texels stay fixed.
@@ -14,6 +15,7 @@ export class Horizon {
   /** The old map's ground, fetched once the taxi can see past the city's. */
   private readonly old={value:null as T.Texture|null}
   private readonly mat:T.MeshStandardMaterial
+  private outer?:T.Texture
   private asked=false
   constructor(scene:T.Scene,private heights:Heights){
     const tex=this.load('terrain-far')
@@ -49,6 +51,7 @@ export class Horizon {
       ].join('\n'))
     }
     this.root=new T.Mesh(this.geometry,mat)
+    this.root.matrixAutoUpdate=false
     this.root.frustumCulled=false;this.root.visible=false
     this.root.name='Distant hills'
     scene.add(this.root)
@@ -59,19 +62,35 @@ export class Horizon {
     tex.anisotropy=2
     return tex
   }
+  private groundMap(){
+    const x=this.lastX,z=this.lastZ
+    const margin=Math.min(x-city.west,city.east-x,z-city.north,city.south-z)
+    const defines=(this.mat as unknown as {defines:Record<string,string>}).defines
+    if(margin<3328){
+      if(!this.asked){
+        this.asked=true
+        this.load('terrain-old',t=>{this.outer=t;this.groundMap()})
+      }
+      if(this.outer&&!this.old.value){
+        this.old.value=this.outer
+        defines.OLD_GROUND=''
+        this.mat.needsUpdate=true
+      }
+    }else if(this.old.value&&!handheld&&margin>=4096){
+      // The mesh reaches 2816 m, plus a narrow blend at the map edge.
+      // Leave a gap before eviction so a turn won't re-upload 85 MiB.
+      // Desktop retains the original image for a return without a fetch.
+      this.old.value.dispose()
+      this.old.value=null
+      delete defines.OLD_GROUND
+      this.mat.needsUpdate=true
+    }
+  }
   update(a:number,b:number){
     const x=Math.round(a/512)*512,z=Math.round(b/512)*512
     if(this.lastX===x&&this.lastZ===z)return
     this.lastX=x;this.lastZ=z
-    if(!this.asked&&(x-3328<city.west||x+3328>city.east||z-3328<city.north||z+3328>city.south)){
-      this.asked=true
-      this.load('terrain-old',t=>{
-        this.old.value=t
-        // On the material itself, so that three compiles a new program.
-        Object.assign((this.mat as unknown as {defines:Record<string,string>}).defines,{OLD_GROUND:''})
-        this.mat.needsUpdate=true
-      })
-    }
+    this.groundMap()
     const pos=this.geometry.getAttribute('position'),uv=this.geometry.getAttribute('uv')
     for(let j=0;j<=this.n;j++)for(let i=0;i<=this.n;i++){
       const index=i+(this.n+1)*j,u=x+32*i-2816,v=z+32*j-2816
@@ -80,7 +99,8 @@ export class Horizon {
     }
     pos.needsUpdate=uv.needsUpdate=true
     this.geometry.computeVertexNormals()
-    this.geometry.computeBoundingSphere()
+    this.geometry.boundingSphere=vertexSphere(pos.array as Float32Array)
+    if(!this.root.visible)clipRanges(this.root)
     this.root.visible=true
   }
 }

@@ -51,7 +51,7 @@ try{
     await page.setViewportSize({width:1440,height:900})
     await page.evaluate(()=>document.querySelector('#splash').hidden=true)
   }
-  // Turbo comes on with the shift. Check the Narodna instrumentals from the
+  // Turbo comes on with the shift. Check the first Narodna songs from the
   // guest origin, plus the original cassette and band memory.
   const radioTrack=async (title,suffix)=>{
     await page.waitForFunction(([title,suffix])=>{
@@ -61,28 +61,28 @@ try{
     },[title,suffix],{timeout:20000})
     assert.ok([...assets].some(url=>url.endsWith(suffix)),suffix)
   }
-  await radioTrack('Dok grad spava','turbo/dzip.mp3')
+  await radioTrack('Prati onaj auto','turbo/prati.mp3')
   await key('v')
   await page.locator('#rx-narodna').click()
-  await radioTrack('Gagarinovo kolo','gagarinovo-kolo.mp3')
+  await radioTrack('Majstor Žika','folk/zika.mp3')
   await page.locator('#rx-next').click()
-  await radioTrack('Do zore na Savi','do-zore-na-savi.mp3')
+  await radioTrack('Inspektorov bećarac','folk/becarac.mp3')
   await shot('radio')
   await key('BracketRight')
-  await radioTrack('Žuti taksi','zuti-taksi.mp3')
+  await radioTrack('Pismo iz Beča','folk/pismo.mp3')
   await page.locator('#rx-tape').click()
   await radioTrack('Most na Savi','tape-1.mp3')
   await page.locator('#rx-next').click()
   await radioTrack('Dorćol 7','tape-2.mp3')
   await page.locator('#rx-turbo').click()
-  await radioTrack('Dok grad spava','turbo/dzip.mp3')
+  await radioTrack('Prati onaj auto','turbo/prati.mp3')
   await page.locator('#rx-prev').click()
   await radioTrack('Sve na crveno','turbo/crveno.mp3')
   await page.locator('#rx-rap').click()
-  await radioTrack('Između blokova','rap/blokovi.mp3')
+  await radioTrack('Žuti jugo','rap/jugo.mp3')
   await shot('radio-rap')
   await page.locator('#rx-narodna').click()
-  await radioTrack('Žuti taksi','zuti-taksi.mp3')
+  await radioTrack('Pismo iz Beča','folk/pismo.mp3')
   await key('v')
   await key('m')
   await page.locator('#atlas').waitFor({state:'visible'})
@@ -124,14 +124,16 @@ try{
     await page.locator('#resume').waitFor({state:'visible'})
     assert.equal(await page.locator('#toggleRain').count(),0)
     assert.equal(await page.locator('#motionBlur').isChecked(),false)
-    for(const level of [0,2,1]){
-      const choice=page.locator('#qualityChoices button[data-index="'+level+'"]')
+    // Low is the first button, with a saved quality of -1.
+    for(const level of [-1,0,2,1]){
+      const choice=page.locator('#qualityChoices button[data-index="'+(level+1)+'"]')
       const started=Date.now()
       await choice.click()
       await page.evaluate(async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)})
       assert.equal(await choice.getAttribute('aria-pressed'),'true')
       const size=await page.locator('#world').evaluate(canvas=>[canvas.width,canvas.height])
-      assert.deepEqual(size,[1440,900].map(n=>Math.floor(n*[.76,1,1.18][level])))
+      const scale=level<0?.62:[.76,1,1.18][level]
+      assert.deepEqual(size,[1440,900].map(n=>Math.floor(n*scale)))
       profiles.push({level,size,ms:Date.now()-started})
     }
     await shot('graphics')

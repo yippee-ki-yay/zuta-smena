@@ -82,15 +82,40 @@ test('footbrake pitches the body forward and needs more distance off-road', asyn
   assert.ok(grass.state.z < 1.4 * dry.state.z)
 })
 
-test('brake selects reverse only after slowing down, then throttle selects first', async t => {
+test('a held brake pauses at a stop before reversing, a fresh press reverses at once, then throttle selects first', async t => {
   const p = await car(t)
   p.reset(0, 0, 0, 0, 7)
   const slowing = run(p, 0.4, { brake: 1 })
   assert.ok(slowing.speed > 0 && slowing.braking && slowing.gear === 1)
+  const stopping = () => {
+    p.reset(0, 0, 0, 0, 7)
+    for (let i = 0; i < 180 && p.state.speed > 0.1; i++) run(p, 1 / 60, { brake: 1 })
+    return run(p, 0.8, { brake: 1 })
+  }
+  const paused = stopping()
+  close(paused.speed, 0, 0.01)
+  assert.ok(paused.gear === 1 && paused.braking)
+  assert.equal(run(p, 0.3, { brake: 1 }).gear, -1)
+  assert.equal(stopping().gear, 1)
+  run(p, 0.1)
+  assert.equal(run(p, 0.1, { brake: 1 }).gear, -1)
+  // Held for the driver, as during boarding, the pause starts over afterwards.
+  p.reset(0, 0, 0, 0)
+  run(p, 3, stop)
+  assert.equal(run(p, 0.8, { brake: 1 }).gear, 1)
   const reverse = run(p, 2, { brake: 1 })
   assert.ok(reverse.speed < -1 && reverse.gear === -1 && !reverse.braking)
   const forward = run(p, 2, accelerate)
   assert.ok(forward.speed > 0.8 && forward.gear === 1)
+})
+
+test('easing a trigger off within the pause never selects reverse', async t => {
+  const p = await car(t)
+  p.reset(0, 0, 0, 0, 7)
+  run(p, 1.4, { brake: 1 })
+  close(p.state.speed, 0, 0.05)
+  for (let brake = 1; brake > 0; brake -= 0.03) assert.equal(run(p, 1 / 60, { brake }).gear, 1)
+  close(run(p, 1).speed, 0, 0.01)
 })
 
 test('the rear handbrake induces a recoverable slide with rear tyre skids', async t => {

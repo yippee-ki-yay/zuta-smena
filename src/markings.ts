@@ -1,3 +1,4 @@
+import {asphaltAt} from './ground-grid'
 import {Builder,UP,type P} from './mesh'
 import {mix,onSeg,type Roads,type Segment,type Road} from './geo'
 import transit from './busways.json'
@@ -52,7 +53,7 @@ export function transitLettering(b:Builder,s:Segment,roads:Roads,centre:(lane:nu
       const middle=onSeg(s,(d-s.along)/s.length,centre(i,d))
       const point=(x:number,y:number):P=>{
         const a=middle.x+sign*(y*s.dx-x*s.dz),c=middle.z+sign*(y*s.dz+x*s.dx)
-        return [a,roads.land.at(a,c)+.037,c]
+        return [a,asphaltAt(roads.land,a,c)+.037,c]
       }
       const word=(text:string,y:number,h:number,w:number,thickness:number)=>{
         let x=-(.5*text.length-.112)*w
@@ -80,7 +81,7 @@ export function transitLettering(b:Builder,s:Segment,roads:Roads,centre:(lane:nu
 // separate paths for the flared mouths, where the OSM way alone doesn't
 // describe the diverging lines or tram lane. Coordinates are local metres.
 export function slavijaPaint(b:Builder,roads:Roads){
-  const p=(x:number,z:number):P=>[x,roads.land.at(x,z)+.041,z]
+  const p=(x:number,z:number):P=>[x,asphaltAt(roads.land,x,z)+.041,z]
   function stripe(path:Pair[],w:number,color=white,dash=0,ratio=.52){
     let along=0
     for(let i=1;i<path.length;i++){

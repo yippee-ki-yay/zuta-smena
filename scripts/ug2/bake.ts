@@ -182,7 +182,8 @@ export function bake(map:CityMap):Baked{
         const h=[[u,v],[u+4,v],[u,v+4],[u+4,v+4]].map(([a,b])=>land.at(x+a,z+b))
         if(Math.max(...h)-Math.min(...h)>1.5)steep=true
       }
-      const step=steep?2:STEP
+      // The coarse grid can span an entire bank beside a graded street.
+      const step=steep||land.relief?.uneven(x,z,true)?2:STEP
       const near=kinds.filter(k=>k.box[0]<x+CELL&&k.box[2]>x&&k.box[1]<z+CELL&&k.box[3]>z)
       const parts=cut.get(i),all=[...near,...(parts??[]).map(s=>({kind:'lot',region:{rings:world(s)}}))]
       for(const t of trapezoids(x,z,x+CELL,z+CELL,all.map(k=>k.region))){

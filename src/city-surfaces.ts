@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {ironwork} from './render/ironwork'
 import type {Palette} from './materials'
-import {halve,handheld,uploadOnce} from './device'
+import {halve,handheld,uploadPixels} from './device'
 
 // A single WebGL 2 array keeps filtering inside each layer and leaves room for
 // shadows, the light atlas, sky and local reflection probe on 16-sampler GPUs.
@@ -11,30 +11,11 @@ export async function citySurfaces(){
   const [image,...strips]=await Promise.all(['city-surfaces','novi-surfaces','quarter-surfaces'].map(n=>loader.loadAsync('./textures/'+n+'.webp')))
   const {width,height}=image
   if(width!==512||height!==16*width)throw Error('Invalid city surface maps')
-  const canvas=new OffscreenCanvas(width,height)
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-  ctx.drawImage(image,0,0)
-  const data=ctx.getImageData(0,0,width,height).data
-  // A strip from either bank holds a relief layer and a mask for each sheet.
-  // The mask travels in alpha: 0 fixed colour, .5 building tint, 1 window.
-  const layer=width*width*4,sheets=reliefNames.length
-  if(strips.some(s=>s.width!==width)||strips.reduce((n,s)=>n+s.height,0)!==sheets*2*width)throw Error('Invalid facade relief maps')
-  const packed=new Uint8Array(data.length+layer*(1+sheets))
-  packed.set(data)
-  packed.set(ironwork(),data.length)
-  let at=data.length+layer
-  for(const strip of strips){
-    ctx.drawImage(strip,0,0)
-    const relief=ctx.getImageData(0,0,width,strip.height).data
-    for(let from=0;from<relief.length;from+=2*layer,at+=layer){
-      packed.set(relief.subarray(from,from+layer),at)
-      for(let j=3;j<layer;j+=4)packed[at+j]=relief[from+layer+j-3]
-    }
-  }
-  canvas.width=canvas.height=1
-  const layers=height/width+1+sheets,side=handheld?width/2:width
-  const tex=new T.DataArrayTexture(handheld?halve(packed,width,layers):packed,side,side,layers)
-  uploadOnce(tex)
+  if(strips.some(s=>s.width!==width||s.height%(2*width))||strips.reduce((n,s)=>n+s.height,0)!==reliefNames.length*2*width)throw Error('Invalid facade relief maps')
+  const layers=height/width+1+reliefNames.length,side=handheld?width/2:width
+  const pack=()=>surfacePixels(image,strips,layers)
+  const tex=new T.DataArrayTexture(pack(),side,side,layers)
+  uploadPixels(tex,pack)
   tex.name='Belgrade · tangent normal XY + roughness'
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.minFilter=T.LinearMipmapLinearFilter
@@ -45,6 +26,35 @@ export async function citySurfaces(){
   return tex
 }
 
+// Read a single square at a time instead of keeping several full strips
+// and the packed array in memory at once. All input strips are opaque.
+function surfacePixels(image:HTMLImageElement,strips:HTMLImageElement[],layers:number){
+  const size=image.width,layer=size*size*4
+  const canvas=new OffscreenCanvas(size,size)
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
+  const read=(sheet:HTMLImageElement,y:number)=>{
+    ctx.drawImage(sheet,0,-y)
+    return ctx.getImageData(0,0,size,size).data
+  }
+  const side=handheld?size/2:size,packed=new Uint8Array(side*side*4*layers)
+  let at=0
+  const append=(rgba:Uint8Array|Uint8ClampedArray)=>{
+    const data=handheld?halve(rgba,size,1):rgba
+    packed.set(data,at)
+    at+=data.length
+  }
+  for(let y=0;y<image.height;y+=size)append(read(image,y))
+  append(ironwork())
+  // The mask travels in alpha: 0 fixed colour, .5 building tint, 1 window.
+  for(const strip of strips)for(let y=0;y<strip.height;y+=2*size){
+    const relief=read(strip,y),mask=read(strip,y+size)
+    for(let j=3;j<layer;j+=4)relief[j]=mask[j-3]
+    append(relief)
+  }
+  canvas.width=canvas.height=1
+  return packed
+}
+
 const reliefNames=['novi1','novi2','novi3','quarter1','quarter2','quarter3','quarter4']
 export const facadeNames=['hist','apartments','offices','shops','services','retail','food','entries',...reliefNames]
 // Match the first eight normal map layers (the painted sheets of both
@@ -53,21 +63,20 @@ export const facadeNames=['hist','apartments','offices','shops','services','reta
 // sampler leaves room for sky, local probe and the headlight shadow maps.
 export async function facadeArray(onLayer:()=>void){
   const loader=new T.ImageLoader()
-  const full=1254,size=handheld?full/2:full,layer=size*size*4
-  const pixels=new Uint8Array(layer*facadeNames.length)
-  const canvas=new OffscreenCanvas(size,size)
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-  ctx.setTransform(1,0,0,-1,0,size)
-  await Promise.all(facadeNames.map(async(name,index)=>{
+  const full=1254,size=handheld?full/2:full
+  const sheet=facadeSheet(size)
+  const images:HTMLImageElement[]=[]
+  await Promise.all(facadeNames.map(async(name,i)=>{
     const image=await loader.loadAsync('./textures/'+name+'.webp')
     if(image.width!==full||image.height!==full)throw Error('Wrong façade dimensions for '+name)
-    ctx.drawImage(image,0,0,size,size)
-    pixels.set(ctx.getImageData(0,0,size,size).data,index*layer)
+    sheet.paint(image,i)
+    // Only desktop restores textures. On phones each full-size image can
+    // be released as soon as its half-size layer has been painted.
+    if(!handheld)images[i]=image
     onLayer()
   }))
-  canvas.width=canvas.height=1
-  const tex=new T.DataArrayTexture(pixels,size,size,facadeNames.length)
-  uploadOnce(tex)
+  const tex=new T.DataArrayTexture(sheet.finish(),size,size,facadeNames.length)
+  uploadPixels(tex,restoreFacades(images,size))
   tex.name='Belgrade · façades, displays and entrances'
   tex.colorSpace=T.SRGBColorSpace
   tex.magFilter=T.LinearFilter
@@ -76,6 +85,27 @@ export async function facadeArray(onLayer:()=>void){
   tex.anisotropy=8
   tex.needsUpdate=true
   return tex
+}
+
+function facadeSheet(size:number){
+  const layer=size*size*4,pixels=new Uint8Array(layer*facadeNames.length)
+  const canvas=new OffscreenCanvas(size,size)
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
+  ctx.setTransform(1,0,0,-1,0,size)
+  const paint=(image:HTMLImageElement,i:number)=>{
+    ctx.drawImage(image,0,0,size,size)
+    pixels.set(ctx.getImageData(0,0,size,size).data,i*layer)
+  }
+  return {paint,finish(){canvas.width=canvas.height=1;return pixels}}
+}
+
+// Keep only the source images in this closure, never the original sheet.
+function restoreFacades(images:HTMLImageElement[],size:number){
+  return ()=>{
+    const sheet=facadeSheet(size)
+    images.forEach(sheet.paint)
+    return sheet.finish()
+  }
 }
 
 // Reuse the out-of-focus rooms behind the glass of existing displays. Only

@@ -39,7 +39,7 @@ test('the tread solve conserves angular impulse and shares grip between axes', (
       for (const side of [-3, 0, 0.4]) {
         for (const force of [-4600, -780, 0, 600, 4400]) {
           wheel.reset(v)
-          wheel.prepare(true, v, side, 0.92, load, 2100, 0, 0, false, false)
+          wheel.prepare(true, v, side, 0.92, load, 2100, 0, 0, 0, false)
           const predicted = wheel.predict(force)
           wheel.predict(-force)
           assert.equal(wheel.tread, v)
@@ -56,7 +56,7 @@ test('the tread solve conserves angular impulse and shares grip between axes', (
   }
   function lateral(torque: number) {
     wheel.reset(14)
-    wheel.prepare(true, 14, 2, 0.92, 2100, 2100, 0, 0, false, false)
+    wheel.prepare(true, 14, 2, 0.92, 2100, 2100, 0, 0, 0, false)
     wheel.finish(torque)
     return Math.abs(wheel.fy)
   }
@@ -70,7 +70,7 @@ test('a stationary brake holds in both directions and never drives a wheel backw
     wheel.reset(v)
     let last = 14
     for (let i = 0; i < 60; i++) {
-      wheel.prepare(false, v, 0, 0.92, 1500, 1500, 0.014, 0, true, false)
+      wheel.prepare(false, v, 0, 0.92, 1500, 1500, 0.014, 0, 1, false)
       wheel.finish(0)
       assert.ok(wheel.tread * direction >= 0 && wheel.tread * direction <= last)
       last = Math.abs(wheel.tread)
@@ -267,6 +267,37 @@ test('the handbrake locks the rear pair, opposite lock and throttle can catch th
   const released = slide(0, 0.5)
   assert.ok(released > caught + 18)
   assert.ok(slide(-0.6, 0.7) > 120)
+})
+
+test('a held handbrake drifts at the angle steered instead of spinning, and releases into line', async t => {
+  const { p, drive, reset, s } = await car(t)
+  p.setTransmission('auto')
+  const lever = { ...keys, handbrake: true, drift: true }
+  for (const kmh of [40, 60, 90]) for (const throttle of [0, 1]) for (const side of [1, -1]) {
+    const name = [kmh, throttle, side].join(' ')
+    reset(kmh)
+    drive(0.25, { ...keys, steer: side, throttle })
+    let least = 90, most = 0
+    for (let i = 0; i < 180; i++) {
+      drive(DT, { ...lever, steer: side, throttle })
+      const slide = -side * beta(s)
+      most = Math.max(most, slide)
+      if (i > 72) least = Math.min(least, slide)
+    }
+    assert.ok(least > 14 && most < 42, name + ': ' + least + ' to ' + most)
+    assert.ok(s.heading * side * deg > 35 && s.skids[2] > 0.8 && s.skids[3] > 0.8, name)
+    drive(1.5, { ...keys, throttle: 1 })
+    assert.ok(Math.abs(beta(s)) < 2 && Math.abs(s.yawRate) < 0.05, name)
+  }
+  // Without steering the lever still locks the rear axle and stops the car in line.
+  reset(60)
+  drive(0.6, lever)
+  assert.ok(s.wheelSpeeds[2] < 0.05 && s.wheelSpeeds[3] < 0.05 && Math.abs(s.heading) < 0.01)
+  // The footbrake on top leaves the lever to the player, who can spin it around.
+  reset(50)
+  drive(0.25, { ...keys, steer: 1 })
+  drive(1.5, { ...lever, steer: 1, brake: 1 })
+  assert.ok(s.heading * deg > 70, 'turned ' + s.heading * deg)
 })
 
 test('light throttle creeps, a short key tap nudges forward and an uphill launch has minimal rollback', async t => {

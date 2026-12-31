@@ -8,6 +8,7 @@ import * as M from './models'
 import {containers,ranks} from './sites.json'
 import {overrun} from './turns'
 import {zoneAt} from './zones'
+import routes from '../traffic/bus-routes.json'
 
 // Where the things of today's streets stand east of the Sava. The tile says
 // what is free; everything here keeps to paving and off the carriageway.
@@ -144,8 +145,7 @@ export class CityThings {
   wires(segments:Iterable<Segment>,places:(s:Segment)=>[number,number][]){
     const {site}=this,{roads,kit}=site,b=kit.solid
     for(const s of segments){
-      if(s.elevated||s.road.tunnel)continue
-      if(cobbles.has(s.road.id)){
+      if(!s.elevated&&!s.road.tunnel&&cobbles.has(s.road.id)){
         for(let d=(20-s.along%20)%20;d<s.length;d+=20){
           const side=Math.floor((s.along+d)/20)%2?1:-1
           for(const off of [.6,.95]){
@@ -159,7 +159,8 @@ export class CityThings {
       }
       if(!trolley.has(s.road.id))continue
       const road=s.road,lines=wireLines(roads,s)
-      if(this.inside(...middle(s)))for(const line of lines)for(let i=0,n=spans(line);i<n;i++)b.tube(wireAt(roads,line,i/n),wireAt(roads,line,(i+1)/n),.013,0x343638,3)
+      if(this.inside(...middle(s)))for(const line of lines)for(let i=0,n=s.elevated?1:spans(line);i<n;i++)b.tube(wireAt(roads,line,i/n,s),wireAt(roads,line,(i+1)/n,s),.013,0x343638,3)
+      if(s.elevated||s.road.tunnel)continue
       for(const [d,side] of places(s)){
         const u=d/s.length,mid=onSeg(s,u)
         if(!this.inside(mid.x,mid.z))continue
@@ -295,19 +296,68 @@ function through(s:Segment,atStart:boolean){
 }
 const spans=([p,q]:[P,P])=>Math.max(1,Math.ceil(dist(p,q)/24))
 /** A point of a wire, which follows the slope of the street from span to span. */
-export function wireAt(roads:Roads,line:[P,P],u:number):P{
+export function wireAt(roads:Roads,line:[P,P],u:number,s?:Segment):P{
+  if(s?.elevated)return [mix(line[0][0],line[1][0],u),mix(line[0][1],line[1][1],u),mix(line[0][2],line[1][2],u)]
   const [p,q]=line,n=spans(line),i=Math.min(n-1,Math.floor(u*n)),y=(k:number)=>k===0?p[1]:k===n?q[1]:roads.land.at(mix(p[0],q[0],k/n),mix(p[2],q[2],k/n))+5.75
   return [mix(p[0],q[0],u),mix(y(i),y(i+1),u*n-i),mix(p[2],q[2],u)]
 }
-/** The wires over a segment, meeting those of its neighbours at both ends. */
-export function wireLines(roads:Roads,s:Segment):[P,P][]{
-  if(s.elevated||s.road.tunnel||s.length<.1)return []
+type Span=[P,P][]
+const trolleyRoutes=routes.filter(r=>r.trolley)
+const liveWays=new Set(trolleyRoutes.flatMap(r=>r.ways.map(Math.abs)))
+const spansByRoads=new WeakMap<Roads,Map<Segment,Span>>()
+
+/** Use the actual route to join the correct pair through turns and lane
+ * changes. The moving shoes and the tile on either side share the joint. */
+export function wireLines(roads:Roads,s:Segment):Span{
+  if(!liveWays.has(s.road.id))return wiresOver(roads,s)
+  let map=spansByRoads.get(roads)
+  if(!map){
+    map=new Map()
+    spansByRoads.set(roads,map)
+    for(const route of trolleyRoutes){
+      let previous:P[]|undefined
+      for(const id of route.ways){
+        const segments=roads.byId.get(Math.abs(id))?.segments
+        if(!segments){previous=undefined;continue}
+        const rev=id<0
+        for(const seg of rev?[...segments].reverse():segments){
+          const lines=map.get(seg)??wiresOver(roads,seg)
+          map.set(seg,lines)
+          if(!lines.length){previous=undefined;continue}
+          const pair=rev?lines.slice(-2).reverse():lines.slice(0,2)
+          if(previous&&dist(previous[0],pair[0][rev?1:0])<6){
+            const [left,right]=previous
+            const a=pair[0][rev?1:0],b=pair[1][rev?1:0]
+            // Averaging the ends separately pinches the two wires together
+            // on a sharp corner. Keep their 60 cm spacing on the bisector.
+            const dx=right[0]-left[0]+b[0]-a[0],dz=right[2]-left[2]+b[2]-a[2]
+            const scale=.3/Math.max(.001,Math.hypot(dx,dz))
+            for(const [k,offset] of [dx*scale,0,dz*scale].entries()){
+              const mid=(left[k]+right[k]+a[k]+b[k])*.25
+              left[k]=a[k]=mid-offset
+              right[k]=b[k]=mid+offset
+            }
+          }
+          previous=pair.map(l=>l[rev?0:1])
+        }
+      }
+    }
+  }
+  return map.get(s)??[]
+}
+
+function wiresOver(roads:Roads,s:Segment):Span{
+  // The approaches to the Ruzveltova underpass descend below the terrain.
+  // Lower both pairs to the tunnel ceiling height before the portals.
+  const cut=s.elevated&&liveWays.has(s.road.id)
+  if(!cut&&(s.elevated||s.road.tunnel)||s.length<.1)return []
   // Wires stop short of a bridge that is too low for them.
   const [mx,mz]=middle(s),low=roads.land.at(mx,mz)
-  for(const q of roads.grid.at(mx,mz))if(q.elevated&&!q.road.tunnel&&d2Seg(q,mx,mz)<(q.road.width/2+3)**2&&Math.min(q.ya,q.yb)<low+7.2)return []
+  if(!cut)for(const q of roads.grid.at(mx,mz))if(q.elevated&&!q.road.tunnel&&d2Seg(q,mx,mz)<(q.road.width/2+3)**2&&Math.min(q.ya,q.yb)<low+7.2)return []
   const ends=[through(s,true),through(s,false)].map((t,i)=>{
-    const n=i?s.b:s.a,lanes=s.road.one?[Math.max(0,t.width/2-2.1)]:[t.width/4,-t.width/4]
-    return lanes.flatMap(o=>[o-.3,o+.3]).map((o):P=>[n.x-t.dz*o*t.stretch,roads.land.at(n.x,n.z)+5.75,n.z+t.dx*o*t.stretch])
+    const n=i?s.b:s.a,lanes=s.road.one&&s.road.forward===s.road.lanes?[Math.max(0,t.width/2-2.1)]:[t.width/4,-t.width/4]
+    const y=roads.height(s,i)+(cut&&n.links.some(q=>q.road.tunnel)?4.12:5.75)
+    return lanes.flatMap(o=>[o-.3,o+.3]).map((o):P=>[n.x-t.dz*o*t.stretch,y,n.z+t.dx*o*t.stretch])
   })
   return ends[0].map((p,i)=>[p,ends[1][i]])
 }

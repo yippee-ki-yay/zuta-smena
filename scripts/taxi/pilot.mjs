@@ -1,3 +1,4 @@
+import {signalAxis} from '../../src/signals.ts'
 import {steeringLock} from '../../src/physics/steering.ts'
 // Route follower used only in browser acceptance tests. Read the route, obey
 // lights and choose a steering angle, throttle and brake for a virtual gamepad.
@@ -85,7 +86,7 @@ function roadLine(route,target){
     if(node.signal&1&&(!node.direction||(node.direction>0)!==l.rev)){
       // Map nodes may sit at the centre of a junction, or on a crosswalk.
       const buffer=Math.max(stopLine(node,l.seg)+2.1,node.signal&2?8.2:6.3)
-      signs.push({d:total-buffer,dir:a})
+      signs.push({d:total-buffer,dir:signalAxis(node,l.seg,a)})
     }
   }
   const end=total

@@ -1,6 +1,6 @@
 # Žuta Smena · Belgrade Taxi
 
-Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions before the timer runs out. A clean trip earns more dinars. People may change the plan on the way.
+Take a yellow Yugo 45 through Belgrade. Accept a fare on the VOZI phone, pull up at the right curb, then follow the passenger's directions. A clean trip earns more dinars, even when you're late. People may change the plan on the way.
 
 [Play Žuta Smena](https://01a29fc0a8df759b9a1ed79cb37fc3fb-production.patchusercontent.com/)
 
@@ -36,9 +36,19 @@ On a dev server, browsers driven by scripts skip the start screen. `game.command
 
 1. Press **Enter** on **Start your shift**. It begins at 22:00 in the driver's seat on Bulevar kralja Aleksandra. The headlights come on automatically. The phone is on the dash above the radio. Press **Enter** or tap **Accept** for Mila.
 2. Ease forward about 27 m and brake in the yellow bay at Madera. Wait for the passenger to get in.
-3. After she boards, you have 64 seconds to reach Narodna skupština. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
+3. After she boards, aim to reach Narodna skupština in 64 seconds. Follow the arrows and the phone. Brake in the green bay and wait for the receipt. Press **Enter** for the next fare.
 
-Later riders are in more of a hurry. Their time is about 80% of what a fast driver needs on an empty road, so you will have to run red lights and find shortcuts. A ride that even a flat-out Yugo could not make by breaking every rule gets that time plus a little under half for the traffic. When the time runs out, the rider makes you stop, gets out and leaves without paying, and your reputation drops. A rider you don't collect in time walks away too.
+Every rider expects you to reach the pickup in time. Once they're aboard, check the phone.
+
+- **Target** (80% of offers) gives you a time to aim for. The fare drops gradually after zero. Taking 50% longer costs 25% of the fare. At twice the target time the deduction stops at 50%.
+- **Rush** (10%) means a hard deadline. If the clock runs out, the rider asks you to stop, leaves without paying and costs you reputation.
+- **No hurry** (10%) pays the full fare however long the trip takes.
+
+Watch the driving tip on the phone. Passengers may comment on hard braking and sharp turns, but those maneuvers no longer reduce the driving tip or cost stars. Crashes still cost stars.
+
+The driving tip is 18% of the quote for five stars or 8% for four, rounded to the nearest 10 RSD. At three stars or fewer the driving tip is gone.
+
+Arriving late doesn't reduce the tip. For example, take 80 seconds on Mila's trip and you lose 56 RSD on time. A smooth five-star drive earns 80 RSD, bringing the total to 474 RSD before other bonuses.
 
 The bottom strip shows the controls needed for the current drive. The Yugo starts in automatic.
 
@@ -49,9 +59,11 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | W / S | Accelerate / brake and reverse |
 | A / D | Steer |
 | Q / E | Shift down / up. This switches to manual with an assisted clutch. |
+| Space | Handbrake. Hold it while steering to drift through a corner |
 | H / F | Honk / flash the high beams |
 | W + N | Use nitro while accelerating |
 | M | Open the VOZI phone and map, or find a gas station |
+| Shift + M | Open Bethoven Bet on the phone. The street waits meanwhile. |
 | J | Open Žika's shop for parts, drinks and nitro refills. The street waits meanwhile. |
 | 5 / 6 / 7 | Drink a šljivovica, drink a coffee or offer the rider ratluk |
 | 8 | Switch the "police" light on or off |
@@ -68,7 +80,6 @@ The bottom strip shows the controls needed for the current drive. The Yugo start
 | Mouse drag, Z, B, Y | Hold a mouse button and drag to look around, recenter, look back or glance down at the console. A plain click presses what is under the pointer and never moves the view. |
 | 1–4, 0, minus | Choose a gear, neutral or reverse. Stop before reversing. **E** reaches the higher gears of the other cars. |
 | G, Shift, I | Cycle transmission, hold the clutch in clutch mode or start the engine |
-| Space | Handbrake |
 | Backspace | Skip an offer or cancel an active ride |
 | V, K, [ and ] | Open the radio, switch it on or off, or change songs |
 | Comma, period, slash | Left indicator, right indicator or hazards |
@@ -82,6 +93,12 @@ Money, damage, dents, fuel, nitro, completed stops and personal records are save
 The game saves the shift every third ride, once it is paid. Starting over goes back to the latest save: its last stop, the cash, the car and the parts owned then, in sound condition with a full tank. Anything bought later is gone. A driver who is wrecked before the third ride starts again with Mila, a plain Yugo and an empty pocket. Career totals and reputation are always kept.
 
 Reputation is the driver's standing with the dispatcher. Five stars earn three points, three stars one, one star costs a point, and a missed fare costs two. There are four tiers: Rookie, Regular from 10 points, Trusted from 40 and Legend from 120. Their fares pay 10%, 20% and 30% more than a Rookie's. Regular adds long hauls across town, which pay 15% over the meter, and Trusted and Legend add premium riders who pay half as much again. A tier once reached is kept.
+
+## Cab conversations
+
+Some riders compliment a smooth stretch or complain about a hard stop or sharp turn. Each ordinary passenger has a 40% chance to make one such remark if there's a quiet moment, with at least 75 seconds between remarks across rides. Each of the four passenger voices has eight recorded reactions with English captions. See the [recording sheet](docs/driving-voices.md) and [voice model CSV](docs/driving-voices.csv).
+
+From the first ride, passengers can chat about politics, football, gossip, medicine, conspiracy theories, law and theology. Each passenger has their own questions, and the driver has answers and stories of his own. These conversations cost nothing and leave the odds of a tip unchanged. The exchanges are in `src/taxi/knowhow.json`, with captions in `src/taxi/dialogue.json` and a [recording script](docs/know-how-voices.md).
 
 ## Riders with a story
 
@@ -112,14 +129,23 @@ A clean ride can end with a *bakšiš*: 60% of the fare on top, at least 150 RSD
 | Paint | Six resprays: cream, white, red, Danube blue, olive and graphite. Taxi yellow is always free to go back to |
 | Cabin | Jelkice, deodorant, better cigarettes, fuzzy dice, a nodding dog, an icon of Saint Nicholas, a hanging cross and leopard seat covers, all for tips |
 | Show | A blue rotating light that moves traffic ahead out of the way, underglow and a FAKE TAXI sticker |
-| Talk | Seven subjects the driver can learn: gossip, football, medicine, politics, conspiracy theories, law and theology. See below |
 | Kafana | Šljivovica (about 10% more top speed for a minute), coffee (sharper steering for 90 seconds) and ratluk (+25% tips on this ride) |
-
-Riders bring up the subjects of the **Talk** shelf on ordinary rides. A driver who has learned one has an answer ready and stories of his own, and each time that happens the chance of a *bakšiš* on that ride goes up by 25%, by 50% at most. One who has not mumbles something, and the game says once what to read up on. The more he knows, the more often they come up. Riders with a story keep to their own. A subject is learned for good, but like a part it is lost by starting over if it was bought after the save. The lines are in `src/taxi/knowhow.json` and `src/taxi/dialogue.json`. The recording script is [docs/know-how-voices.md](docs/know-how-voices.md).
 
 On Patch, a signed-in player's shift is also saved to their Patch account and follows them to other devices. Nobody has to sign in: the pause menu and the end-of-shift slip offer it, and guests keep playing from the save in their browser.
 
 Patch also ranks signed-in players on two leaderboards: **Best shift**, the most ever grossed in one shift, and **Earned this week**, which adds up every fare and starts again on Monday (UTC). **Leaderboard** on the start screen and on the end-of-shift slip lists the top hundred of each with the player's own line marked, for guests too, and the slip shows the player's place on both. What a guest earns this week waits in their browser and counts if they sign in before the week is over. Test drives never count. The game reports its own scores (`src/taxi/boards.ts`), so a determined cheat can fake one. Take it down with `pch game leaderboard yippee/zuta-smena <board> --remove <player>`.
+
+### Bethoven Bet
+
+The green **BET** button on the VOZI phone, **Shift + M**, or the left bumper with the map button opens the driver's betting app. Six football games are on the coupon. Back 1, X or 2 on as many as you like, stake 50 to 1,000 RSD of the shift's cash, and every pick has to come in. One slip plays at a time.
+
+The games run for two and a half minutes of driving, and only while driving. Goals come up on the phone, whose button shows the minute. The slip is settled at the final whistle, and winnings are cash like any other. They are not fares, so neither leaderboard counts them.
+
+Odds and scores come from the same goal model (`src/betting/match.ts`), and the bookmaker keeps 7% on every pick, so a long slip loses more on average. A slip pays 50,000 RSD at most. The result is drawn when the slip is paid for and saved with it: reloading the page changes nothing, and starting over neither refunds a stake nor takes back a win.
+
+In a test drive every bet is free and nothing won is kept.
+
+The clubs, games and odds are made up. The names are deliberate bends of well-known ones, with two plain colours in place of a crest, and no club or bookmaker has any connection with the game. It is all in-game dinars, which cannot be bought or cashed out.
 
 ### Cars
 
@@ -152,7 +178,7 @@ The radio is on when a shift starts, tuned to **Turbo**. Press **V** to open it.
 | [Do zore na Savi](public/audio/narodna/do-zore-na-savi.mp3) | Starogradska ballad | 2m 28s |
 | [Žuti taksi](public/audio/narodna/zuti-taksi.mp3) | Folk pop | 2m 14s |
 
-The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries seven sung folk songs, and Turbo and Rap have seven songs each. Those twenty-one have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. **]** skips them. Their Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py). All the music and speech is served with the game. The first song loads when you start driving.
+The three instrumentals were generated for this game with OpenAI Sound and edited for consistent levels and radio fades. Narodna also carries eleven sung folk songs, and Turbo and Rap have eleven songs each. The newest four open each station. Those thirty-three have original Serbian lyrics and were generated with Google Lyria 4 ([track list](public/audio/radio/tracks.txt)). Each of the three stations has two fictional hosts who greet you, talk between songs and introduce the next one. After one song they run a longer segment, after the next a quick exchange. Listeners phone in to *Kafanski telefon* on Narodna, *Ljubavna hitna* on Turbo and *Otvorena linija* on Rap, and there are classified ads, a horoscope and the neighbourhood news. The display names the segment. **]** skips to the next song. The Serbian script, voices and mix are in [dj.py](scripts/radio/dj.py) and [shows.py](scripts/radio/shows.py). All the music and speech is served with the game. The first song loads when you start driving.
 
 ## Night traffic
 
@@ -196,7 +222,7 @@ Run `node scripts/driver/hands.mjs` and `node scripts/driver/forearm.mjs` to reb
 
 ## Driving the Yugo
 
-Tap **A** or **D** to make a small correction. Hold to take a tight turn. The wheel reaches its stop in about a fifth of a second, so the nose turns in as the key goes down, and at town speeds the driver keeps more lock: the taxi turns inside a 5 m radius at 20 km/h. At higher speeds the driver uses smaller steering angles and can wind on more opposite lock if the rear breaks loose. Steering, braking and acceleration all draw on the grip at each tyre. Try easing off the accelerator if the nose runs wide. A short pull on **Space** progressively locks the rear wheels. Release it and steer into the slide to recover.
+Tap **A** or **D** to make a small correction. Hold to take a tight turn. The wheel reaches its stop in about a fifth of a second, so the nose turns in as the key goes down, and at town speeds the driver keeps more lock: the taxi turns inside a 5 m radius at 20 km/h. At higher speeds the driver uses smaller steering angles and can wind on more opposite lock if the rear breaks loose. Steering, braking and acceleration all draw on the grip at each tyre. Try easing off the accelerator if the nose runs wide. Pull **Space** with the wheel turned to drift: the rear locks and breaks loose, and as long as you hold the key the driver works the lever and the front wheels to keep the car sideways at up to about 30° (`src/physics/drift.ts`). Steer less for a smaller angle or the other way to swing the tail across. Let go of Space to straighten out. With **S** held as well the rear stays locked, which spins the car around.
 
 Hard braking now leaves rubber on the road and makes itself heard: a full stop from any speed howls at the tyres and lays a pair of dark stripes that stay for a few minutes, while the handbrake, a locked or spinning wheel and a fast bend taken at the limit each leave their own marks. The Yugo's worn brakes rush under the pedal and squeal over the last metres of a stop, and all of it is softer in the rain.
 
@@ -204,9 +230,20 @@ On a phone or tablet the game first says that it plays best on a computer, once 
 
 **W** and **S** build pedal pressure gradually. Keyboard and touch braking include a threshold assist. With a standard gamepad, use the left stick, right and left triggers, D-pad up and down to shift, and the bottom face button for the handbrake. Full trigger pressure can lock the wheels. Supported controllers can vibrate on a shift, skid, bump or impact. Switching to the keyboard or enabling reduced motion turns that feedback off.
 
-The gearbox starts in automatic. Hold **S** to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The Yugo's four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
+**Racing wheels** — Plug in the wheel, start a drive and press **Esc → Wheel**. Press a wheel button to wake the device, then select it. If it does not appear, try **Connect USB** in a desktop browser with [WebHID](https://developer.chrome.com/docs/capabilities/hid). Direct USB access needs a secure page or localhost and permission from the browser. A game embedded on another site may have restricted device access.
 
-If the taxi ends up on its roof, wait a moment. Once it has come to rest it rolls back onto its wheels where it lies, free of charge, with the ride and its clock still running. If it is wedged in and cannot, it is put back on the last street it was driven on.
+1. Center the wheel, take your feet off the pedals and click **Bind** beside Steering. Turn all the way right, then all the way left and return to center.
+2. Bind each pedal separately by pressing it fully and releasing it. For standalone pedals, switch the device selector first. Inverted axes and two pedals on opposite halves of one axis are supported.
+3. Open **Buttons & paddles** to assign shifts, horn, handbrake and other actions. Check the live bars and button lights. Click an assignment to redo it or **×** to clear it.
+4. Adjust dead zone and sensitivity under **Steering & feedback**. The default steering keeps the driving assists. **Direct steering** gives full lock at any speed and leaves countersteering to you. Use **Settings → Manual + clutch** for a clutch pedal.
+
+Bindings save in this browser. Reconnect direct USB devices after reloading. Release the throttle once after resuming or reconnecting. Uncheck **Racing wheel** to disable the bindings.
+
+**Centering force** is experimental and opt-in each session. Bind steering through **Connect USB** on a compatible Logitech G27 or G29 in native mode. The light spring varies with speed and front tyre grip. Press **F8** to switch it off. Reduced motion disables it. Other devices can still use the controller vibration effects if the browser exposes a compatible actuator.
+
+The gearbox starts in automatic. **S** brakes to a stop. Keep holding it for a second, or let go and press it again, to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The Yugo's four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
+
+If the taxi ends up on its roof or either side, wait a moment. Once it has come to rest it rolls back onto its wheels where it lies, free of charge, with the ride and its clock still running. If it is wedged in and cannot, it is put back on the last street it was driven on.
 
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 
@@ -259,7 +296,7 @@ A dotted white line in the gray part marks 4.56 km² around Medaković I, II and
 
 ## Graphics
 
-The shift starts at night. Every 90 seconds of active play the light changes, cycling through afternoon, golden hour and night. Choose a time in **Settings** or press **T** to start a fresh 90 seconds at that time.
+In **Settings → Time of day**, select **Afternoon**, **Golden hour** or **Night** to keep that light across shifts and reloads on this device. Choose **Auto** to resume cycling from the current light. Auto starts new shifts at night and changes every five minutes of active play, with a gradual fade over the last 45 seconds. Press **T** to skip ahead in Auto or change the saved time in a fixed mode.
 
 Press **Esc** to change **Graphics**, **Motion blur** or the time of day. Motion blur follows the system’s reduced-motion preference until you set it yourself. Use **X** for a clean PNG with eight subpixel samples and the shutter effect off on HDR-capable hardware.
 
@@ -281,6 +318,48 @@ The renderer filters HDR skies for ambient light and glossy reflections. Night u
 WebGL 2 without a renderable floating-point framebuffer uses the direct rendering path with mapped surfaces, directional and local lighting, and simplified reflections. Temporal filtering, screen-space occlusion, bloom and velocity blur require the HDR path. The game uses one shared rear camera for the three mirror panes.
 
 ## Patch build
+
+Version 0.30.1 keeps a single signal head on the approach side of each crossing and removes repeated stops at closely spaced lights on the same approach. The zebra crossings remain.
+
+Version 0.30.0 adds trolleybus 28 between Studentski trg and Zvezdara, grass near the taxi, and quieter engine audio. There are more benches and trees around Vukov spomenik, new evening lighting at Proleće and improvements to [16 other parks and walks](scripts/park-walks.md), including Tašmajdan, Ušće and the plateau by the Temple of Saint Sava.
+
+Version 0.29.0 smooths road surfaces and lane markings across the map, including Radnička, Brankova and the motorway ramps in Novi Beograd. Closely spaced traffic lights now share a stop point where they control the same crossing. The update adds benches at Terazijska terasa and evening lighting around Knez Mihailova.
+
+Version 0.28.2 gets a taxi stuck on either side back onto its wheels once it comes to rest. The ride and its clock keep running.
+
+Version 0.28.1 gives a faster taxi more room before another driver changes lanes in front of it. Drivers who have already pulled ahead keep moving when the taxi catches up from behind.
+
+Version 0.28.0 adds racing wheel and pedal bindings under **Esc → Wheel**. Traffic follows the kerb past parked cars and leaves more room at busy crossings. Gane tolerates brief taps on the brake and recovers faster when the ride is smooth.
+
+Version 0.27.0 adds [15 Patch achievements](docs/achievements/README.md). Regular shifts record progress, including guest rides. Sign in to claim awards on Patch and open its trophy menu to see them. Test drives do not count. Existing saves get credit for milestones they prove. Passenger challenges unlock when the ride pays.
+
+The active keys, descriptions and uploaded icon IDs for `yippee/zuta-smena` are in `scripts/patch/achievements.json`. Keep keys stable across releases. Patch shares the list across releases and retires omitted keys. The artwork is built separately with Blender using `scripts/achievements/collectibles.py`, then packaged with `node scripts/achievements/package.mjs`.
+
+Version 0.26.2 turns off driving tip and star penalties for braking and steering. Passengers still react to hard stops and sharp turns, and crashes still cost stars.
+
+Version 0.26.1 restores the missing links from Braće Krsmanović and Svetozara Radića to the roundabout by the Zadruga, fixes two-way traffic there and removes extra traffic lights near Saborna crkva. Bristol Park has trees and paths, and a construction fence surrounds the former bus station site. Dialogue captions now follow the start of each line, and a stalled recording no longer holds up the conversation.
+
+Version 0.26.0 features three bus designs across 13 mapped Belgrade lines, with directional signs and stops. Settings now remember a fixed time of day, and Auto has longer transitions. Narodna, Turbo and Rap gain 12 songs, 12 song introductions, 18 longer segments and 15 short exchanges between the hosts.
+
+Version 0.25.2 brings 32 new passenger reactions to smooth driving, hard stops and sharp turns. Repeated hard braking and sharp cornering now cost stars even on a crash-free ride. A single brief stop can still earn five stars.
+
+Version 0.25.1 gives oncoming drivers turns on narrow streets. Cars wait for the last vehicle to clear, leave room for traffic to exit at junctions and follow coordinated lights at skewed crossings.
+
+Version 0.25.0 gives each passenger a pace. Only Rush rides fail at zero. Standard fares fall gradually by up to half, and No hurry riders pay in full. The phone shows how hard braking, sharp turns and crashes affect your driving tip. The receipt lists that bonus separately from any late deduction.
+
+Version 0.24.6 uses less memory while driving, especially on Low. Buildings share more of their geometry, the skyline stores lighting data once per landmark and the renderer releases unused buffers. Phones can release each full-size façade image as soon as the game has copied its smaller version. Your graphics settings, saved shift and car handling stay the same.
+
+Version 0.24.5 lets passengers bring up all seven conversation topics on ordinary rides from the start. Žika no longer sells the Talk shelf, and these conversations no longer affect tips.
+
+Version 0.24.4 makes driving smoother, especially on rainy nights. The main camera, mirrors and reflections now share one update of the scene per frame. The game skips drawing hidden parts of the city and calculating light from headlights that cannot reach the surface. Preparing sound effects while the game loads shortens the pause on the first input. Graphics settings, traffic and handling stay the same.
+
+Version 0.24.3 makes the Discord link work on Patch. The game runs there in a frame that cannot open a tab, so the link did nothing. It now copies the invite and says so, and shows the address if it cannot copy.
+
+Version 0.24.2 links the game's Discord server from the start screen and from the bottom of the settings menu, for bug reports, ideas and records. It holds everything in 0.24.1, which fixed roads, kerbs and blocked passages and fitted buildings and landmarks to sloping streets. Since 0.24.1 the releases carry the subjects of the Talk shelf too.
+
+Version 0.24.0 makes the handbrake drift. Hold **Space** and steer, and the tail swings out and stays out at an angle set by the steering, where it used to spin the car within a second. Let go to straighten out, or press the brake as well to spin around. It works with touch and a gamepad too, and Space has joined the keys along the bottom of the screen. The subjects of the Talk shelf are on `main` but not in this release.
+
+Version 0.23.0 puts Bethoven Bet on the driver's phone: six made-up football games a coupon, backed with the shift's dinars. The games run for two and a half minutes of driving, and goals come up on the phone. Bets are free in a test drive, where nothing won is kept. In Automatic, a held brake now keeps the taxi still for a second before it selects reverse. The subjects of the Talk shelf are on `main` but not in this release.
 
 Version 0.22.0 adds a New Year mode. The Santa hat on the start screen and among the driving buttons puts it on and takes it off, and it is off until the player picks it. Snow falls and lies on streets, roofs and bare trees, and the roads are slippery. Knez Mihailova, Trg republike and Trg Nikole Pašića get lights and decorations after pictures of December 2026, and the street lamps carry stars and snowflakes. The taxi wears antlers, a red nose and strings of lights, some pedestrians a Santa hat, and the radio has a Christmas station. Santa crosses the sky with his reindeer every couple of minutes. The driver on the bridge loading screen sits at the wheel on the left. The subjects of the Talk shelf are on `main` but not in this release.
 
@@ -345,14 +424,14 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.22.0 npm run build:patch
+PCH_VERSION=0.30.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
 
 The two leaderboards are defined in `scripts/patch/stats.json` and the text of the game's Patch page in `scripts/patch/listing.md`. Send changes with `pch game settings yippee/zuta-smena --stats scripts/patch/stats.json` and `pch project update yippee/zuta-smena --description-file scripts/patch/listing.md`. A board's order and how it keeps scores are fixed once it has any. `pch dev yippee/zuta-smena artifacts/patch/game` plays a build against Patch's sandbox, where `?test=1` is a signed-in test player whose scores never reach the real boards.
 
-Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **public** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. Publishing puts the game live for everyone once Patch's file checks pass, and a published release cannot be taken down. The project's source setting on Patch is closed. The deployment contains the browser distribution only. The direct Patch game address works for guests.
+Supply a fresh version when preparing an update. `scripts/patch/build.mjs` sets the channel to **public** and stages only `artifacts/patch/game` and the manifest `artifacts/patch/patch.json` for distribution. The checks above do not publish. Publishing puts the game live for everyone once Patch's file checks pass, and a published release cannot be taken down. Publishing the browser build leaves the separate source repository on Patch untouched. The direct Patch game address works for guests.
 
 ## Verification
 
@@ -407,6 +486,7 @@ node --import tsx scripts/taxi/stops-drive.mjs --all --depart
 node scripts/render/weather.mjs --complete
 node scripts/render/drive.mjs wet-drive 1 1 storm 35
 QUALITY=1 node scripts/render/cost.mjs wet-cost
+node scripts/render/ranges.mjs
 ```
 
 The storm run drives the opening fare with fully wet roads for 35 seconds in Balanced mode. Look in `artifacts/render/wet-drive` for a frame log, the driving view, the range of resolution scales and frame times while moving. The cost check groups draw calls and triangle counts by view and lighting pass.
@@ -420,6 +500,8 @@ The `--depart` check loads a passenger at each curb, holds first gear for two se
 To refresh the local tour after making changes, run `LIGHT=night node --import tsx scripts/taxi/scenery.mjs` for street views. The assembly, stadium and Piramida shots in `artifacts/zone/streets` are separate captures from the fare recording and the two landmark checks. Use `node --import tsx scripts/taxi/tour.mjs` to embed the captures and map in one file, then `node scripts/taxi/tour-check.mjs` to test map pins, images and navigation at five screen sizes.
 
 The virtual driver uses steering, pedals, horn and manual shifts against live traffic. It logs contacts, vehicle damage, route errors and payouts. The first command tests four different traffic-light phases at two speeds. Set `SPEEDS` to try others, in metres per second. The third starts with one paid trip. The collision test verifies deformation across a page reload, total loss and a new shift. With the optimized preview on port 4173, use `node scripts/walkthrough.mjs` and `node scripts/taxi/cabin.mjs --prod` for keyboard, touch and layout tests. To test a separately hosted game in a clean Chrome profile, run `node scripts/patch/play.mjs GAME_URL --guest` with its direct game URL. Use `node scripts/patch/fare.mjs GAME_URL --boost` to finish the first fare as a guest inside its 50 seconds, pay for a partial refill and check the new balance after reloading. Both commands use temporary browser profiles.
+
+The ranges check draws the same view twice and compares the buffers pixel for pixel with and without clipping hidden triangles and instances. It checks the camera, motion, surfaces, shadow maps and, where enabled, mirrors, the wet street and six reflection faces. Set `QUALITY` to test a different preset. Add `--slavija` for dense traffic or `--touch --winter` for a phone view in snow.
 
 To check the graphics presets, time controls, camera cuts, motion vectors, photo capture and live frame times, use the same dev server.
 
@@ -450,7 +532,7 @@ The city adds 6,563 shallow, recessed shop bays with displays and lighting by bu
 
 The map uses a December 2026 [OpenStreetMap](https://www.openstreetmap.org/copyright) extract and Copernicus terrain and height data. The 61.83 km² playable area has 31,520 mapped building footprints, 360 individually modelled sites, 43,932 searchable places and addresses, and 112 taxi stops. The 360 sites replace 1,045 building and building-part outlines and include monuments, landscaping and public spaces. The old map around it covers 461 km² and adds another 141,194 building footprints. Landmark models, real mapped business names, numbered entrances, procedural blocks and painted textures share the same street graph. Individual façades, interiors, missing heights, traffic timing and some signs are approximations. Local traffic and people can occasionally queue, clip or take unusual turns. The simulation is unsuitable for real navigation.
 
-The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Then run `node scripts/old-map.mjs .cache/focus/wide` to put the old map back around the city, `node --import tsx scripts/kerbs.mjs` once to ease the kerbs where streets change width, `node --import tsx scripts/setbacks.mjs` to cut back houses that stand in the path of a car, and `.venv/bin/python scripts/median-beds.py`. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
+The development source of the boundary is `src/area.json`. To recompile after adjusting it, run `.venv/bin/python scripts/focus.py .cache/focus/wide .cache/focus/new-map` with the original wide atlas as input and an unused staging directory. Install the staged directory as `public/map`, preserving the wide source outside the public tree. Then run `node scripts/old-map.mjs .cache/focus/wide` to put the old map back around the city, `node --import tsx scripts/kerbs.mjs` once to ease the kerbs where streets change width, `.venv/bin/python scripts/savamala.py` to restore the streets closed in the source extract near Brankov most, `node --import tsx scripts/setbacks.mjs` to cut back houses that stand in the path of a car, and `.venv/bin/python scripts/median-beds.py`. Regenerate affected stops and heights before building. The browser loads the compiled files directly.
 
 - [Data, projection, sources and licences](public/map/README.txt)
 - [Landmarks and visual references](scripts/landmarks/README.md)

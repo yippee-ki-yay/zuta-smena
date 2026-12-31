@@ -4,6 +4,7 @@ import {
   clamp, DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, HALF_TRACK, MASS, Powertrain, RADIUS,
 } from './powertrain'
 import { lockFor, Steering, steeringLock } from './steering'
+import { Drift } from './drift'
 import { DisplayPose } from './pose'
 import { Righting } from './righting'
 import { Tyre } from './tyre'
@@ -55,6 +56,7 @@ export class RunningGear {
   readonly display = new DisplayPose()
   readonly righting = new Righting()
   private readonly steering = new Steering()
+  private readonly drift = new Drift()
   private readonly wheels = [0, 1, 2, 3].map(i => new Wheel(i))
   private readonly forward = new Vector3()
   private readonly right = new Vector3()
@@ -152,6 +154,7 @@ export class RunningGear {
     this.power.reset(speed)
     this.display.reset()
     this.steering.reset()
+    this.drift.reset()
     this.righting.reset()
     this.airTime = 0
     this.position.set(0, 0, 0)
@@ -212,7 +215,8 @@ export class RunningGear {
     const speed = velocity.dot(forward)
     const side = velocity.dot(right)
     this.potholes(speed, state, contacts)
-    this.steering.step(input, speed, side, -omega.dot(this.up))
+    this.drift.step(input, speed, side)
+    this.steering.step(input, speed, side, -omega.dot(this.up), this.drift)
     power.step(input, speed, side)
     body.resetForces(true)
     body.resetTorques(true)
@@ -252,7 +256,7 @@ export class RunningGear {
       const park = power.holding ? w.normalForce * (.02 + .42 * Math.abs(w.speed)) : 0
       w.tyre.prepare(w.front, w.speed, w.lateral, w.grip, w.normalForce, w.load, w.rolling,
         Math.max(request, park),
-        input.handbrake && !w.front, power.digitalBrake)
+        w.front ? 0 : this.drift.lever, power.digitalBrake)
     }
     const planted = wheels[0].normalForce > 0 && wheels[1].normalForce > 0
     const used = power.inject(input, speed, planted ? nitroSeconds : 0)

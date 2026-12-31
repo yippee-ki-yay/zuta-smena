@@ -1,11 +1,15 @@
 import {lowGraphics} from './render/low'
 import * as T from 'three'
 import {groundPlants,pit,soil} from './tree-beds'
+import {grassCapacity,grassClump,grassNear} from './city-trees/grass'
+import {season} from './winter/season'
+import {handheld} from './device'
 import {plantCity} from './city-trees/plant'
 import {eastOfSava} from './city-trees/rows'
 import {plantNovi} from './novi/trees'
 import {NoviGrove,type Plant} from './novi/trees-mesh'
-import type {Palette} from './materials'
+import {uploadInstances} from './render/instance-bounds'
+import {geometry,type Palette} from './materials'
 import {clamp,type Roads} from './geo'
 import type {Block,City} from './city'
 
@@ -45,15 +49,23 @@ export class Grove{
   private up=new T.Vector3(0,1,0)
   private slope=new T.Vector3()
   private plants:NoviGrove
+  private lawn:T.InstancedMesh
+  private winter=false
   root=new T.Group()
   constructor(mat:Palette){
     this.plants=new NoviGrove(mat)
     this.beds={grass:groundPlants(mat),soil:soil(mat),pit:pit(mat)}
+    this.lawn=new T.InstancedMesh(geometry(grassClump()),mat.streets,grassCapacity)
+    this.lawn.name='Nearby grass'
+    this.lawn.count=0
+    this.lawn.receiveShadow=true
+    this.root.add(this.lawn)
     this.shade.count=0
     this.root.add(this.shade,...Object.values(this.beds),this.plants.root)
   }
   update(city:City,x:number,z:number){
-    if(Math.abs(this.x-x)+Math.abs(this.z-z)<6&&this.n===city.tiles.size&&this.low===lowGraphics.on)return
+    if(Math.abs(this.x-x)+Math.abs(this.z-z)<6&&this.n===city.tiles.size&&this.low===lowGraphics.on&&this.winter===season.on)return
+    this.winter=season.on
     this.low=lowGraphics.on
     this.x=x;this.z=z;this.n=city.tiles.size
     this.plants.clear()
@@ -85,12 +97,24 @@ export class Grove{
         this.shade.setMatrixAt(this.shade.count++,s.matrix)
       }
     }
-    for(const m of [...this.plants.meshes.flat(),this.shade,...Object.values(this.beds)]){
+    this.plants.finish()
+    this.lawn.count=0
+    if(!handheld&&!this.low&&!this.winter)grassNear(city,x,z,(u,y,v,turn,height)=>{
+      this.body.position.set(u,y,v)
+      this.body.rotation.set(0,turn,0)
+      this.body.scale.set(1,height,1)
+      this.body.updateMatrix()
+      this.lawn.setMatrixAt(this.lawn.count++,this.body.matrix)
+    })
+    this.lawn.visible=this.lawn.count>0
+    if(this.lawn.visible){
+      this.lawn.computeBoundingSphere()
+      uploadInstances(this.lawn.instanceMatrix,this.lawn.count)
+    }
+    for(const m of [this.shade,...Object.values(this.beds)]){
       m.visible=m.count>0
-      const local=m.count
-      m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,local*16)
-      m.instanceMatrix.needsUpdate=true
-      if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,local*3);m.instanceColor.needsUpdate=true}
+      uploadInstances(m.instanceMatrix,m.count)
+      if(m.instanceColor)uploadInstances(m.instanceColor,m.count)
     }
   }
 }
