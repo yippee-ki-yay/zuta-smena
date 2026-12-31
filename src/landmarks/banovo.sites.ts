@@ -20,7 +20,19 @@ export const banovoSites:ReturnType<typeof site>[]=[
   site('banovo-ada','Ada Mall, Radnička 9',-3284,2545,343,[485874154]),
   site('banovo-beteks','Beteks, Požeška 42a',-3352,3075,206,[404293032]),
   site('banovo-maxi','Maxi i Woby Haus, Požeška 41',-3191,3093,193,[38966481]),
-  site('banovo-roda','Galerija ’73 i bioskop Roda',-3600,3996,226,[208733613,403369698])
+  site('banovo-roda','Galerija ’73 i bioskop Roda',-3600,3996,226,[208733613,403369698]),
+  site('brdo-petka','Crkva Svete Petke · Čukarička padina',-4206.8,3837.6,300,[182032525,307692694]),
+  site('brdo-stankom','TC Stankom',-3872,4120,330,[403457782,403457783,403457784,403457785,403457786,403457787,1261408369,1261408371,1261408372,1261408373]),
+  site('brdo-cuk','Stadion Čukarički',-3043,4112,420,[675733320,1264304271]),
+  site('brdo-hipodrom','Hipodrom Beograd',-2756,2700,520,[412743357,412743358,412743359,412743360,412768195]),
+  site('brdo-hipodrom-stale','Hipodrom · Štale',-2526,2710,460,[674384757,674384758]),
+  site('brdo-hipodrom-sever','Hipodrom · Severna krivina',-2526,2460,420,[]),
+  site('brdo-hipodrom-kas','Hipodrom · Kasačka staza',-2756,2460,420,[]),
+  site('brdo-bmw','Delta Motors · Radnička 8',-3816,2905,330,[404255274]),
+  site('brdo-mega','Mega Maxi · Obrenovački drum',-4072,2918,360,[51072220]),
+  site('brdo-citroen','Radnička 22 i pešački most',-3949,3030,320,[168043327]),
+  site('brdo-jysk','JYSK i Pešački most Stankom',-3795,4635,340,[39258384,404579867,990146845]),
+  site('brdo-golf','Restoran Golf',-2548,4372,300,[403481007,466752713,829710623])
 ]
 
 function along(ax:number,az:number,bx:number,bz:number){

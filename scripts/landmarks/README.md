@@ -107,7 +107,7 @@ node scripts/landmarks/streets-encode.mjs
 
 ### Other neighbourhoods
 
-- [Ada Mall, Beteks, Maxi and Bioskop Roda in Banovo brdo](banovo.md)
+- [Ada Mall, Beteks, Maxi and Bioskop Roda in Banovo brdo, with Stankom, the racecourse, the Čukarički stadium and Radnička](banovo.md)
 - [TC Piramida and Gandijeva storefronts in Novi Beograd](blok.md)
 - [SC 25. maj, its restaurant, swimming pools and parking in Dorćol](dorcol.md)
 - [Pionir, the ice rink, the seminary and the Karaburma tower](istok.md)
