@@ -232,7 +232,8 @@ fn cars_keep_to_the_recording() {
         println!("{}: together for {:.1} s{}", d.name, parted.as_ref().map_or(end, |p| p.at), parted.as_ref().map_or(String::new(), |p| format!(", then {}", p.what)));
         // To the last row, at 40 s. A sine that differs in its last bit grows where two cars
         // yield to each other, and after a while one goes first who did not before: at
-        // Slavija after 41.5 s, elsewhere later or never.
+        // Slavija after 41.5 s, at
+        // Trg republike after 34 s, where the recording stops earlier, elsewhere later or never.
         if let Some(p) = parted { panic!("{}: parts after {:.2} s, {}", d.name, p.at, p.what) }
     }
 }
@@ -263,13 +264,15 @@ fn nobody_misbehaves() {
                     // for longer than the bold ones start ahead of the green. Someone who
                     // rolls to a stop with the nose past the line does no harm. And a car can
                     // be put on the road at 9 m/s right before a red light, as in the original.
-                    red += (a.speed > 1. && late != Some(q.id) && [-2., 0., 1.6].iter().all(|k| light_phase(t.clock + k, q.bearing) == Phase::Red)) as usize;
+                    red += (a.speed > 1. && late != Some(q.id) && [-2., 0., 1.6].iter().all(|k| light_phase(t.clock + k, q.axis(roads)) == Phase::Red)) as usize;
                 }
                 match next { Some((q, left)) => { lines.insert(a.id, (q.id, left)); } None => { lines.remove(&a.id); } }
             }
             if frame % 7 != 0 { return }
             for (i, a) in cars.iter().enumerate() {
                 let Some(r) = &minds[i].route else { continue };
+                // At the end of its way, and gone within a second.
+                if r.remaining() < 1. { continue }
                 seen += 1;
                 // Beside the middle of the streets it is on, less half their width.
                 let away = r.line[r.current.saturating_sub(1)..].iter().take(4).map(|q| {

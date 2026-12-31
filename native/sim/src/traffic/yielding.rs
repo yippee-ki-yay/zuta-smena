@@ -1,9 +1,10 @@
 //! Who gives way to whom: forecasts of every car along its own way, compared
 //! in pairs. From src/yielding.ts; the gaps between boxes are in `crate::gap`.
+use super::course::Course;
 use super::flow::{Mind, Scene};
 use crate::car::math::{cos, hypot, sin};
 use crate::car::{shape::Cab, types::VehicleState};
-use crate::fleet::{BICYCLE, DIMENSIONS, FleetCar};
+use crate::fleet::{BICYCLE, DIMENSIONS, FleetCar, courier};
 use crate::gap::{MovingShape, Pedestrian, separation};
 use crate::roads::{RoadId, Roads};
 use crate::tumble::{HIPS, Thrown};
@@ -15,17 +16,19 @@ pub struct Body {
     pub length: f64, pub width: f64, pub stuck: f64,
     /// Drives along a course of its own. The taxi, parked cars and wrecks do not.
     pub routed: bool,
+    /// Stands at the kerb and nobody has run into it.
+    pub parked: bool,
 }
 impl Body {
     pub fn car(a: &FleetCar, m: &Mind) -> Self {
         let d = &DIMENSIONS[a.kind];
         Body { id: a.id, x: a.x, y: a.y, z: a.z, heading: a.heading, vx: a.vx, vz: a.vz, speed: a.speed, length: d.length, width: d.width,
-            stuck: a.stuck, routed: m.route.is_some() }
+            stuck: a.stuck, routed: m.route.is_some(), parked: a.parked && !m.crashed }
     }
     /// The taxi with its 3.5 m, or 3.49 m where the original says so.
     pub fn taxi(s: &VehicleState, cab: &Cab, length: f64) -> Self {
         Body { id: crate::gap::TAXI, x: s.x, y: s.y, z: s.z, heading: s.heading, vx: s.vx, vz: s.vz, speed: s.speed,
-            length: length + cab.longer, width: 1.56 + cab.wider, stuck: 0., routed: false }
+            length: length + cab.longer, width: 1.56 + cab.wider, stuck: 0., routed: false, parked: false }
     }
     /// Someone on the ground, as the drivers behind see them.
     pub fn lying(r: &Thrown) -> Self {
@@ -56,8 +59,20 @@ fn overlap(p: &Print, q: &Print, pad: f64) -> bool {
 
 /// Where a car will be at each of `TIMES`, and how fast it may go.
 #[derive(Clone)]
-struct Plan { actor: Body, place: [Print; TIMES.len()], inside: bool, goal: f64, rate: f64, limit: f64 }
-fn fill(plan: &mut Plan, g: &Roads, a: Body, mind: Option<&Mind>, goal: f64) {
+struct Plan {
+    actor: Body, place: [Print; TIMES.len()], inside: bool, goal: f64, rate: f64, limit: f64,
+    /// From the middle to the axles.
+    span: f64,
+    /// Where it will be every metre further on, made when someone asks.
+    sweep: Vec<Print>,
+    /// It has to brake as hard as it can.
+    urgent: bool,
+}
+fn pose(g: &Roads, course: &Course, d: f64, span: f64, w: f64, l: f64) -> Print {
+    let (back, front, mid) = (course.target(g, d - span), course.target(g, d + span), course.target(g, d));
+    footprint(mid.x * 0.52 + (back.x + front.x) * 0.24, mid.z * 0.52 + (back.z + front.z) * 0.24, front.x - back.x, front.z - back.z, w, l)
+}
+fn fill(plan: &mut Plan, g: &Roads, a: Body, rides: bool, mind: Option<&Mind>, goal: f64) {
     let course = mind.and_then(|m| m.route.as_deref());
     plan.actor = a;
     let (l, w) = (a.length, a.width);
@@ -68,7 +83,7 @@ fn fill(plan: &mut Plan, g: &Roads, a: Body, mind: Option<&Mind>, goal: f64) {
     let speed = if course.is_some() { a.speed.max(0.03).max(goal.min(2.45)) } else { a.speed };
     plan.rate = speed;
     let (dx, dz) = (sin(a.heading), -cos(a.heading));
-    let span = if l > 7. { 3.7 } else { 1.9 };
+    plan.span = if l > 7. { 3.7 } else if rides { 0.64 } else { 1.9 };
     plan.place[0] = footprint(a.x, a.z, dx, dz, w, l);
     for (p, &t) in plan.place.iter_mut().zip(&TIMES).skip(1) {
         let Some(course) = course else {
@@ -76,9 +91,7 @@ fn fill(plan: &mut Plan, g: &Roads, a: Body, mind: Option<&Mind>, goal: f64) {
             *p = footprint(a.x + t * a.vx, a.z + t * a.vz, dx, dz, w, l);
             continue;
         };
-        let d = t * speed;
-        let (back, front, mid) = (course.target(g, d - span), course.target(g, d + span), course.target(g, d));
-        *p = footprint(mid.x * 0.52 + (back.x + front.x) * 0.24, mid.z * 0.52 + (back.z + front.z) * 0.24, front.x - back.x, front.z - back.z, w, l);
+        *p = pose(g, course, t * speed, plan.span, w, l);
     }
 }
 fn speed_at(a: &Plan, time: f64) -> f64 {
@@ -111,14 +124,19 @@ fn cross_priority(g: &Roads, a: &mut Plan, b: &mut Plan, minor: Option<&Mind>, m
     let on = |seg: usize| -> RoadId { g.segs[seg].road };
     let (sid, rid) = (on(minor.line[minor.current + 1].path.seg), on(major.line[major.current + 1].path.seg));
     let (street, road) = (&g.roads[sid], &g.roads[rid]);
-    if !street.one || street.lanes != 1 || street.idx != 2 || road.one || road.lanes != 2 || road.idx < 4 { return None }
-    // Only straight-through vehicles at the same unsignalised four-way
-    // junction. Turns, parallel streets and signal queues use normal sweeps.
+    // At Zeleni venac the left turn crosses both southbound lanes.
+    // Let the through queue clear before a second turn boxes it in.
+    let venac = matches!(street.id, 37053189 | 1390862989) && road.id == 834023364;
+    if !venac && (!street.one || street.lanes != 1 || street.idx != 2 || road.one || road.lanes != 2 || road.idx < 4) { return None }
+    let beyond = if venac { 196715567 } else { road.id };
+    // Elsewhere only straight-through vehicles at unsignalised crossroads.
     for i in minor.current.saturating_sub(1).max(1)..minor.line.len() - 1 {
         let p = &minor.line[i];
         let d = p.d - minor.s;
         if d > 24. { break }
-        if d < -a.place[0].l - road.width * 0.5 || on(p.path.seg) != sid || on(minor.line[i + 1].path.seg) != sid { continue }
+        if d < -a.place[0].l - road.width * 0.5 { continue }
+        let next = on(minor.line[i + 1].path.seg);
+        if if venac { next != rid } else { on(p.path.seg) != sid || next != sid } { continue }
         let at = g.to(p.path);
         let node = &g.nodes[at];
         if node.links.len() != 4 || node.signal & 5 != 0 { continue }
@@ -128,9 +146,11 @@ fn cross_priority(g: &Roads, a: &mut Plan, b: &mut Plan, minor: Option<&Mind>, m
             if dist > 2.6 * b.actor.speed.max(2.45) { break }
             if dist < -2. * b.place[0].l - street.width { continue }
             let (ps, qs) = (&g.segs[p.path.seg], &g.segs[q.path.seg]);
-            if g.to(q.path) != at || on(q.path.seg) != rid || on(major.line[j + 1].path.seg) != rid
+            if g.to(q.path) != at || on(q.path.seg) != rid || g.road(major.line[j + 1].path.seg).id != beyond
                 || (ps.dx * qs.dx + ps.dz * qs.dz).abs() > 0.4 { continue }
-            let stop = d - a.place[0].l - road.width * 0.5 - 0.8;
+            // Measure to the near edge from the actual lane, before the
+            // left turn’s smoothed vertex on the far side of the centreline.
+            let stop = d - a.place[0].l - road.width * 0.5 - 0.8 - if venac { 2.5 } else { 0. };
             // When normal braking can no longer hold the side-street driver
             // behind the line, let that driver clear the junction first.
             if stop + 1.1 < a.actor.speed * a.actor.speed / 9.7 && dist > -0.3 {
@@ -142,6 +162,113 @@ fn cross_priority(g: &Roads, a: &mut Plan, b: &mut Plan, minor: Option<&Mind>, m
         }
     }
     None
+}
+// Matching arrival times misses a second conflict: a driver can stop
+// across the other driver's turn. Compare the two sweeps independently
+// of speed, and hold the yielding car outside the first shared space.
+fn sweep(g: &Roads, plan: &mut Plan, course: &Course) {
+    // One sample per metre. Only build these for nearby drivers at a
+    // common junction, once per scan even if several others are waiting.
+    if !plan.sweep.is_empty() { return }
+    let p = plan.place[0];
+    plan.sweep.push(p);
+    plan.sweep.extend((1..=17).map(|i| pose(g, course, i as f64, plan.span, p.w * 2., p.l * 2.)));
+}
+fn shared_junction(g: &Roads, r: &Course, s: &Course) -> bool {
+    // Include the last few vertices until a turning driver's tail clears.
+    // Roundabouts already have their own merge and entry priorities.
+    let round = |seg: usize| g.road(seg).bits & 8 != 0;
+    for i in r.current.saturating_sub(2).max(1)..r.line.len() - 1 {
+        let (p, next) = (&r.line[i], r.line[i + 1].path.seg);
+        let d = p.d - r.s;
+        if d > 23. { break }
+        let node = g.to(p.path);
+        if d < -7. || g.nodes[node].links.len() < 3 || round(next) { continue }
+        for j in s.current.saturating_sub(2).max(1)..s.line.len() - 1 {
+            let (q, other) = (&s.line[j], s.line[j + 1].path.seg);
+            let e = q.d - s.s;
+            if e > 23. { break }
+            if e < -7. || g.to(q.path) != node || round(other) { continue }
+            // Same-lane queues follow normally. Adjacent lanes can still
+            // cross each other when they take different exits.
+            if p.path.seg == q.path.seg && (p.lane == q.lane || next == other) { continue }
+            return true;
+        }
+    }
+    false
+}
+fn braking_distance(speed: f64) -> f64 { speed * (0.14 + speed / 9.7) }
+/// Whether `a` goes first where the two ways cross. None if they do not.
+fn crossing(g: &Roads, a: &mut Plan, b: &mut Plan, ma: Option<&Mind>, mb: Option<&Mind>) -> Option<bool> {
+    let (r, s) = (ma?.route.as_deref()?, mb?.route.as_deref()?);
+    if a.inside || b.inside || !shared_junction(g, r, s) { return None }
+    sweep(g, a, r);
+    sweep(g, b, s);
+    let (mut da, mut db) = (f64::INFINITY, f64::INFINITY);
+    for (i, u) in a.sweep.iter().enumerate() {
+        if let Some(j) = b.sweep.iter().position(|v| overlap(u, v, 0.26)) { da = da.min(i as f64); db = db.min(j as f64) }
+    }
+    if da.is_infinite() || da == 0. && db == 0. { return None }
+    // A driver stopped short of the crossing (e.g. a red light) does
+    // not claim it. Once inside, let that driver finish the manoeuvre.
+    if a.rate < 0.1 && da > 0. || b.rate < 0.1 && db > 0. { return None }
+    let (x, y) = (a.actor, b.actor);
+    let (left, right) = (da - braking_distance(x.speed), db - braking_distance(y.speed));
+    let first = if da == 0. || db == 0. { da < db }
+        // If neither can stop normally, compare the space left under hard
+        // braking at 10 m/s². Otherwise favour the committed driver, then
+        // distance to the conflict, with a stable tie-break for equal arrivals.
+        else if left < 1.5 && right < 1.5 {
+            let margin = da - x.speed * x.speed / 20. - (db - y.speed * y.speed / 20.);
+            if margin == 0. { x.id < y.id } else { margin < 0. }
+        } else if left < 1.5 || right < 1.5 { left < right }
+        else if (da - db).abs() > 1. { da < db } else { x.id < y.id };
+    let (wait, gap) = if first { (b, db) } else { (a, da) };
+    wait.limit = wait.limit.min((6.6 * (gap - 1.5).max(0.)).sqrt());
+    if gap <= braking_distance(wait.actor.speed) + 1.2 { wait.urgent = true }
+    Some(first)
+}
+// Following distance alone can leave the next car parked across a
+// junction. Wait on the near side until the queue on our exit moves.
+fn keep_clear(g: &Roads, follower: &mut Plan, lead: &Plan, turning: bool, fm: Option<&Mind>, lm: Option<&Mind>) {
+    if lead.actor.speed > 3.5 { return }
+    let (Some(r), Some(s)) = (fm.and_then(|m| m.route.as_deref()), lm.and_then(|m| m.route.as_deref())) else { return };
+    let (own, other) = (follower.place[0].l, lead.place[0].l);
+    for i in r.current + 1..r.line.len() - 1 {
+        let (p, exit) = (&r.line[i], &r.line[i + 1]);
+        let d = p.d - r.s;
+        if d > 24. { break }
+        let at = g.to(p.path);
+        let node = &g.nodes[at];
+        if node.links.len() < 3 || (g.road(p.path.seg).bits | g.road(exit.path.seg).bits) & 8 != 0 { continue }
+        if turning && !g.inside_junction(p.path.seg) && p.stop & 1 == 0 { continue }
+        // On short one-way exits a slowing queue can still be rolling
+        // when the follower reaches the stop line. Waiting for a complete
+        // stop leaves the follower in the crossing for the whole next phase.
+        // Check the junction and zebra even when they share one stop upstream.
+        if lead.actor.speed > 0.5 && (node.signal & 1 == 0 || g.nodes[g.to(exit.path)].signal & 1 == 0 || !g.road(exit.path.seg).one || exit.d - p.d > 20.) { continue }
+        for j in (1..=s.current).rev() {
+            let (q, next) = (&s.line[j], &s.line[j + 1]);
+            let past = s.s - q.d;
+            if past > 16. { break }
+            if g.to(q.path) != at || exit.path.seg != next.path.seg || exit.lane != next.lane { continue }
+            let half = node.links.iter().filter(|l| **l != p.path.seg && **l != exit.path.seg && g.road(**l).idx >= 2)
+                .fold(0f64, |h, l| h.max(g.road(*l).width * 0.5));
+            // A turning car and a through car can share the same exit lane.
+            // Wait at the approach light if we haven't crossed it yet.
+            let mut gap = d - half - own - 0.6;
+            for bar in r.line[r.current + 1..=i].iter().rev() {
+                if bar.stop & 1 != 0 {
+                    let before = bar.d - r.s - bar.clearance - own - 0.89;
+                    if before > -1. { gap = gap.min(before) }
+                    break;
+                }
+                if !g.inside_junction(bar.path.seg) { break }
+            }
+            if half != 0. && gap > -1. && past < half + other + 2. * own + 1.25 { follower.limit = follower.limit.min((6.6 * gap.max(0.)).sqrt()) }
+            return;
+        }
+    }
 }
 fn constrain(g: &Roads, a: &mut Plan, b: &mut Plan, ma: Option<&Mind>, mb: Option<&Mind>) {
     let (ax, bx) = (a.actor, b.actor);
@@ -155,9 +282,16 @@ fn constrain(g: &Roads, a: &mut Plan, b: &mut Plan, ma: Option<&Mind>, mb: Optio
     let parallel = p.s * q.s + p.c * q.c;
     let (reserved_a, reserved_b) = (!ax.routed, !bx.routed);
     if reserved_a && reserved_b { return }
-    let priority = if parallel.abs() < 0.56 && !reserved_a && !reserved_b {
+    if !reserved_a && !reserved_b {
+        if front > 4. { keep_clear(g, a, b, parallel <= 0.8, ma, mb) }
+        if other > 4. { keep_clear(g, b, a, parallel <= 0.8, mb, ma) }
+    }
+    let mut priority = if parallel.abs() < 0.56 && !reserved_a && !reserved_b {
         cross_priority(g, a, b, ma, mb).or_else(|| cross_priority(g, b, a, mb, ma).map(|b_first| !b_first))
     } else { None };
+    if priority.is_none() && !reserved_a && !reserved_b && dx.abs() < 30. && dz.abs() < 30. && front > -5. && other > -5. {
+        priority = crossing(g, a, b, ma, mb);
+    }
     let has_priority = priority.unwrap_or_else(|| reserved_a || !reserved_b && (
         if parallel > 0.75 { if (front - other).abs() > 1. { front < other } else { ax.id < bx.id } }
         else if other < 0. { false } else if front < 0. { true }
@@ -165,11 +299,16 @@ fn constrain(g: &Roads, a: &mut Plan, b: &mut Plan, ma: Option<&Mind>, mb: Optio
         else if (ax.speed - bx.speed).abs() > 2.2 { ax.speed > bx.speed } else { ax.id < bx.id }));
     let (first, wait) = if has_priority { (a, b) } else { (b, a) };
     if wait.goal <= 0. || wait.rate < 0.1 { return }
+    let lead = if has_priority { other } else { front };
     for i in 1..TIMES.len() {
         if !overlap(&wait.place[i], &first.place[i], 0.21 + TIMES[i] * 0.055) { continue }
+        // The taxi has priority at a crossing, but braking in front of
+        // a faster taxi catching us from behind only closes the gap faster.
+        let (taxi, heading, pose) = (&first.actor, &first.place[0], &wait.place[i]);
+        if taxi.id == crate::gap::TAXI && lead < -p.l - q.l && parallel > 0.85 && pose.s * heading.s + pose.c * heading.c > 0.85
+            && taxi.vx * pose.s - taxi.vz * pose.c > wait.rate { return }
         let gap = TIMES[i - 1];
         let moving = if parallel > 0.56 { (first.actor.speed * parallel).max(0.) } else { 0. };
-        let lead = if has_priority { other } else { front };
         let need = p.l + q.l + 1. + 0.28 * wait.rate;
         wait.goal = if parallel > 0.68 && lead < need {
             // Side-by-side at a taper. Matching the leader's speed would keep
@@ -283,7 +422,8 @@ impl Junctions {
         if goal > 0.16 || a.stuck < 1. && minds[k].easing < clock { return }
         let speed = self.plans[i].limit.min(1.52).min(route.speed(s.roads, clock, &cars[k], minds[k].manner()));
         if speed < 1. { return }
-        fill(&mut self.plans[i], s.roads, a, Some(&minds[k]), speed);
+        let rides = courier(cars[k].kind);
+        fill(&mut self.plans[i], s.roads, a, rides, Some(&minds[k]), speed);
         let plan = &self.plans[i];
         let blocked = self.plans.iter().enumerate().any(|(j, b)| {
             let r = 14. + 3. * b.rate.abs();
@@ -295,21 +435,22 @@ impl Junctions {
             let stopped = b.actor.routed && b.actor.stuck > 2.1 && b.actor.speed < 0.1 && minds[j - 1].easing < clock;
             (1..TIMES.len()).any(|t| overlap(&plan.place[t], &b.place[if stopped { 0 } else { t }], 0.127))
         });
-        if blocked { fill(&mut self.plans[i], s.roads, a, Some(&minds[k]), goal) }
+        if blocked { fill(&mut self.plans[i], s.roads, a, rides, Some(&minds[k]), goal) }
         else { minds[k].easing = clock + 0.48 }
     }
     /// Bring every `Mind::target` down to what the others leave room for.
     pub fn scan(&mut self, s: &Scene, cars: &[FleetCar], minds: &mut [Mind]) {
         let (g, n) = (s.roads, cars.len() + 1);
-        let blank = Plan { actor: Body::default(), place: Default::default(), inside: false, goal: 0., rate: 0., limit: f64::INFINITY };
+        let blank = Plan { actor: Body::default(), place: Default::default(), inside: false, goal: 0., rate: 0., limit: f64::INFINITY, span: 0., sweep: vec![], urgent: false };
         self.plans.resize(n, blank);
         for i in 0..n {
             let (before, rest) = self.plans.split_at_mut(i);
             let (p, mind) = (&mut rest[0], i.checked_sub(1).map(|k| &minds[k]));
-            p.limit = f64::INFINITY;
+            (p.limit, p.urgent) = (f64::INFINITY, false);
+            p.sweep.clear();
             match mind {
-                None => fill(p, g, Body::taxi(s.taxi, s.cab, 3.49), None, 0.),
-                Some(m) => fill(p, g, Body::car(&cars[i - 1], m), mind, if m.route.is_some() { m.target } else { 0. }),
+                None => fill(p, g, Body::taxi(s.taxi, s.cab, 3.49), false, None, 0.),
+                Some(m) => fill(p, g, Body::car(&cars[i - 1], m), courier(cars[i - 1].kind), mind, if m.route.is_some() { m.target } else { 0. }),
             }
             for (j, q) in before.iter_mut().enumerate() { constrain(g, q, p, j.checked_sub(1).map(|k| &minds[k]), mind) }
         }
@@ -322,7 +463,7 @@ impl Junctions {
             let v = (sin(p.heading) * p.pace, -cos(p.heading) * p.pace);
             for q in others.iter_mut() { crosswalk(q, p, v) }
         }
-        for (p, m) in others.iter().zip(minds.iter_mut()) { m.target = p.goal.min(p.limit) }
+        for (p, m) in others.iter().zip(minds.iter_mut()) { m.target = p.goal.min(p.limit); m.urgent = p.urgent }
         kolarceva_merge(g, cars, minds);
     }
 }

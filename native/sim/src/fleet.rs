@@ -36,6 +36,10 @@ pub struct FleetCar {
     pub speed: f64,
     /// Turn of the wheels so far, in radians.
     pub spin: f64,
+    /// The line of a bus, an index into `traffic::ROUTES`.
+    pub bus_board: Option<usize>,
+    /// Where the poles of a trolleybus touch the wires, left and right.
+    pub contacts: Option<[[f64; 3]; 2]>,
     pub vx: f64, pub vz: f64, pub omega: f64,
     /// Seconds without moving.
     pub stuck: f64,

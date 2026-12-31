@@ -6,6 +6,7 @@ use crate::roads::buckets::FastMap;
 use crate::roads::js::mix;
 use crate::roads::lanes::{at, join};
 use crate::roads::{NodeId, Road, RoadId, Roads, SegId, Segment, XZ};
+use super::single_file::Passages;
 use std::sync::{Arc, LazyLock};
 
 /// From the middle of a street to the middle of the nearest car.
@@ -92,10 +93,10 @@ fn onward(g: &Roads, r: RoadId, at_start: bool, same: bool) -> Vec<(RoadId, f64)
 
 /// The lanes of traffic of a whole network. The original works them out street
 /// by street as they are needed, here all of it is done at once.
-pub struct Lanes { asides: Vec<Vec<Aside>> }
+pub struct Lanes { asides: Vec<Vec<Aside>>, /** Streets that one side has to itself at a time. */ pub passages: Passages }
 impl Lanes {
     pub fn new(g: &Roads) -> Lanes {
-        let mut lanes = Lanes { asides: vec![vec![]; g.roads.len()] };
+        let mut lanes = Lanes { asides: vec![vec![]; g.roads.len()], passages: Passages::new(g) };
         for r in 0..g.roads.len() {
             if g.roads[r].segments.is_empty() { continue }
             for at_start in [true, false] { lanes.keep_off(g, r, at_start); }

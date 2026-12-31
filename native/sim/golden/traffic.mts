@@ -95,6 +95,8 @@ interface Scene {
   ring?:boolean
   /** Somebody gets hit all the time. The taxi trails couriers with its lights and runs over whoever lies there. */
   brawl?:boolean
+  /** Seconds after which rounding has parted the two versions, if that is before `most`. */
+  until?:number
   /** Paving everywhere and no walls, for places that are not baked. */
   bare?:boolean
 }
@@ -107,7 +109,7 @@ const scenes:Scene[]=[
   {name:'the opening place',x:shiftStart.x,z:shiftStart.z,h:shiftStart.h,exactly:true,seconds:60,frames:[.0167,.0166],waiting:[[0,22]]},
   {name:'Slavija',x:560,z:775,h:-2.3,seconds:70,frames:uneven,cruise:9,horn:[[20,20.4],[31,31.3]],flash:[[44,44.3]]},
   {name:'Terazije',x:60,z:-250,h:-.6,seconds:70,frames:uneven,cruise:11,flash:[[12,12.3],[40,40.3]]},
-  {name:'Trg republike',x:90,z:-640,h:-.9,seconds:60,frames:uneven,cruise:7,density:1.6,beacon:[[10,50]]},
+  {name:'Trg republike',x:90,z:-640,h:-.9,seconds:60,frames:uneven,cruise:7,density:1.6,beacon:[[10,50]],until:33},
   {name:'a side street',x:1010,z:520,h:.4,seconds:60,frames:uneven,cruise:6,hits:[[25,'parked',5]]},
   {name:'people and bumps',x:700,z:330,h:.7,seconds:80,frames:uneven,cruise:10,people:9,
     horn:[[6,6.3],[14,14.5],[52,53]],flash:[[20,20.2],[60,60.3]],across:[[26,38,1.1]],
@@ -166,7 +168,7 @@ const out=scenes.map((d,k)=>{
   const known=new Map<number,Agent>(),hitting=[...d.hits??[]],count={bumped:0,fallen:0,merged:0,most:0,parked:0}
   const mean=d.frames.reduce((a,b)=>a+b)/d.frames.length
   const row=(frame:number)=>{
-    if(frame*mean>most)return
+    if(frame*mean>(exact?most:Math.min(most,d.until??most)))return
     const born=traffic.cars.filter(a=>!known.has(a.id)),now=new Set(traffic.cars.map(a=>a.id)),gone=[...known.keys()].filter(id=>!now.has(id))
     for(const id of gone)known.delete(id)
     for(const a of born)known.set(a.id,a)

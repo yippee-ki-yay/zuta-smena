@@ -13,6 +13,8 @@ import {grid} from '../../../src/area'
 import {stopLine} from '../../../src/crossings'
 import {lanesOf} from '../../../src/lanes'
 import {Course,type Agent} from '../../../src/traffic'
+import {BusTrip,busNetwork} from '../../../src/traffic/buses'
+import {exits,flow,stopGap,type Flow} from '../../../src/traffic/single-file'
 import {BICYCLE,SCOOTER} from '../../../src/traffic/kinds'
 
 const gz=(file:string)=>gunzipSync(readFileSync('public/'+file)),raw=(name:string)=>JSON.parse(gz(name+'.bg').toString())
@@ -130,11 +132,39 @@ const out=starts.map(({seg,rev,lane,kind},k)=>{
   }
   return {start:[seg.road.id,seg.road.segments.indexOf(seg),+rev,lane,kind,seed],t,pace,bold,rush:rushUntil,line,rows,events}
 })
+// Streets that one side has to itself at a time: where either way ends, what
+// leads on from there, and how far off to wait at each entrance.
+const way=(f:Flow)=>[f.end.seg.road.id,f.end.seg.road.segments.indexOf(f.end.seg),+f.end.rev]
+const narrow=roads.roads.filter(r=>r.segments.length&&flow(r,false)).map(r=>[r.id,...[false,true].map(rev=>{const f=flow(r,rev)!;return [way(f),exits(f).map(way)]})])
+const gaps:number[][]=[]
+for(const r of roads.roads)if(r.one&&r.segments.length){const g=stopGap({seg:r.segments.at(-1)!,rev:false});if(g!==6)gaps.push([r.id,n7(g)])}
+// Every bus along its whole line, with its stops and the wires over it.
+const lines=new Map<number,{steps:any[]}>()
+let begins=0
+for(const list of busNetwork(roads).values())for(const s of list){lines.set(s.board,s);begins++}
+const buses=[...lines].sort((a,b)=>a[0]-b[0]).map(([board,{steps}])=>{
+  const {seg,rev}=steps[0],trip=new BusTrip({board,steps,index:0})
+  const route=new Course(roads,seg,rev?1:0,rev,0,()=>{throw Error('a turn of its own')},true,BUS,undefined,trip)
+  const car={id:board,type:BUS,color:'',x:0,y:0,z:0,heading:0,pitch:0,roll:0,spin:0,speed:0,braking:false,vx:0,vz:0,omega:0,stuck:0,route,crashed:false,pace:1,target:0,parked:false} as unknown as Agent
+  const rows:number[][]=[]
+  route.place(car,0)
+  let clock=0,i=0
+  for(;route.remaining>=1;i++){
+    clock+=.05
+    trip.update(clock,route.s,car.speed)
+    const wanted=route.speed(clock,car)
+    car.speed=Math.max(0,car.speed+Math.max(-.2425,Math.min(.0665,wanted-car.speed)))
+    route.place(car,.05)
+    if(i%157===0)rows.push([i,+trip.stopping,...[car.x,car.y,car.z,car.heading,car.speed,route.s,...(car as any).contacts?.flat()??[]].map(n7)])
+  }
+  return {board,steps:steps.length,ticks:i,rows}
+})
 const file=process.argv[2]??fileURLToPath(new URL('./course.json.gz',import.meta.url))
-const bytes=gzipSync(JSON.stringify({frames,ticks:TICKS,row:ROW,aims,asides,stops,courses:out}),{level:9})
+const bytes=gzipSync(JSON.stringify({frames,ticks:TICKS,row:ROW,aims,asides,stops,courses:out,narrow,gaps,buses,begins}),{level:9})
 writeFileSync(file,bytes)
 const {streets,pairs,...rest}=count
 console.log(`${out.length} courses, ${out.reduce((n,c)=>n+c.rows.length,0)} rows on ${streets.size} ways, ${asides.length} lanes that move over, ${stops.length} stop lines, ${(bytes.length/1e6).toFixed(2)} MB`)
+console.log(`${narrow.length} narrow streets, ${gaps.length} forks before them, ${buses.length} bus lines, ${begins} places to begin, ${buses.reduce((n,b)=>n+b.rows.length,0)} rows`)
 console.log(rest,Object.fromEntries([CAR,VAN,BUS,BICYCLE,SCOOTER].map(k=>[k,out.filter(c=>c.start[4]===k).length])))
 console.log('of the junctions with rules of their own:',['23168082>1426682763','1426682762>1426682765','1426682761>23078542','676055081>1157414120','768501209>676885138','1426682763>721794451'].map(p=>p+(pairs.has(p)?' yes':' no')).join(', '))
 console.log('known by number:',known.map(id=>id+(streets.has(id)?'':roads.byId.has(id)?' not driven':' not on the map')).join(', '))

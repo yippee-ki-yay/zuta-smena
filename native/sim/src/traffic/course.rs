@@ -1,7 +1,9 @@
 //! The way a car takes through the streets: the lanes it follows, the turns it
 //! picks, and how fast the street allows. From src/traffic.ts, down to the end
 //! of its class Course.
+use super::buses::BusTrip;
 use super::lanes::{Lanes, stop_line, transit_lanes};
+use super::single_file::{Crowd, FlowId, single_file, stop_gap};
 use crate::car::math::{atan, atan2, cos, exp, hypot, sin};
 use crate::fleet::{BICYCLE, DIMENSIONS, FleetCar, SCOOTER, courier};
 use crate::roads::js::{Random, clamp, clamp01, mix};
@@ -35,7 +37,8 @@ pub fn courier_street(g: &Roads, seg: SegId, kind: usize) -> bool {
 // signal. A driver nosing into it and the queue would each wait for the other
 // for good, so simulated traffic goes straight on. The taxi may still turn.
 const SHUNNED: i64 = 80581173;
-fn choose_next(g: &Roads, prev: Travel, rng: &Rng, bus: bool, lane: i64, vehicle: usize) -> Option<Travel> {
+enum Next { Go(Travel), /** Until this passage is free. */ Wait(FlowId) }
+fn choose_next(g: &Roads, lanes_of: &Lanes, prev: Travel, rng: &Rng, bus: bool, lane: i64, vehicle: usize, oncoming: impl Fn(Travel) -> bool) -> Option<Next> {
     let (n, base, incoming) = (g.to(prev), g.angle(prev), g.road(prev.seg));
     let level = incoming.idx;
     // turn:lanes is listed from left to right. Our lane index starts
@@ -47,7 +50,8 @@ fn choose_next(g: &Roads, prev: Travel, rng: &Rng, bus: bool, lane: i64, vehicle
     } else { None };
     let from_round = incoming.bits & 8 != 0;
     let lanes = if prev.rev { incoming.lanes - incoming.forward } else { incoming.forward };
-    let (mut best, mut cost) = (None, f64::INFINITY);
+    let (mut best, mut cost, mut blocked) = (None, f64::INFINITY, None);
+    let flow = |t: Travel| lanes_of.passages.flow(g.segs[t.seg].road, t.rev);
     for e in g.outgoing(n, false) {
         let r = g.road(e.seg);
         if e.seg == prev.seg || !g.permitted(prev, e.seg) || r.idx == 0 || (bus && r.idx < 4) || r.id == SHUNNED { continue }
@@ -55,6 +59,12 @@ fn choose_next(g: &Roads, prev: Travel, rng: &Rng, bus: bool, lane: i64, vehicle
         let change = delta(base, g.angle(e));
         let turn = change.abs();
         if turn > 2.56 { continue }
+        // Drivers already in a narrow passage must be able to finish it,
+        // even if a queue has since formed at the opposite end.
+        if g.segs[e.seg].road != g.segs[prev.seg].road && let Some(entry) = flow(e) && flow(prev) != Some(entry) && oncoming(e) {
+            blocked.get_or_insert(entry);
+            continue;
+        }
         let penalty = turn * 0.82 + (if r.id == incoming.id { -0.35 } else { 0. }) + (level.min(6) - r.idx).max(0) as f64 * 0.21;
         let exiting = from_round && r.bits & 8 == 0;
         // Through traffic uses the inner lanes. An outside-lane car is more
@@ -73,7 +83,7 @@ fn choose_next(g: &Roads, prev: Travel, rng: &Rng, bus: bool, lane: i64, vehicle
             - (if exiting { match lane { 0 => 1.3, 1 => 0.83, _ => 0.46 } } else { 0. });
         if score < cost { cost = score; best = Some(e) }
     }
-    best
+    best.map(Next::Go).or(blocked.map(Next::Wait))
 }
 // Some divided approaches are mapped down the centre of the combined
 // carriageway until their splitter island. Carry the adjoining lane through
@@ -106,6 +116,9 @@ fn taper(way: i64, p: XZ, lane: i64) -> f64 {
 /// travel. Lane 0 is the one at the right kerb.
 pub fn track_lane(g: &Roads, travel: Travel, lane: i64, vehicle: usize) -> f64 {
     let (road, seg) = (g.road(travel.seg), &g.segs[travel.seg]);
+    // A shared street may still be tagged as two lanes. Traffic already
+    // takes turns here, so leave the same kerb clearance as on a single lane.
+    if road.lanes == 2 && single_file(g, seg.road) { return (road.width * 0.5 - 1.24).max(0.) }
     // The outside lane of Slavija carries the tramway. Ordinary traffic
     // merges into one of the four lanes inside the rails.
     let shared = road.bits & 8 != 0 && road.lanes == 5 && (seg.ax - 499.).abs() < 39. && (seg.az - 836.).abs() < 39.;
@@ -117,22 +130,32 @@ pub fn track_lane(g: &Roads, travel: Travel, lane: i64, vehicle: usize) -> f64 {
 // Where the two one-way halves of a street run together, both are mapped to
 // one point on the centre line. Follow the painted lanes, which keep to their
 // own half, or cars from both sides meet nose to nose in the middle.
-fn aside(g: &Roads, lanes: &Lanes, seg: SegId, lane: i64, along: f64) -> f64 {
+fn aside(g: &Roads, lanes: &Lanes, Travel { seg, rev }: Travel, lane: i64, along: f64) -> f64 {
     let r = g.road(seg);
-    if !r.one || r.bits & 8 != 0 || HAND_MADE.contains(&r.id) { return 0. }
+    if rev || !r.one || r.bits & 8 != 0 || HAND_MADE.contains(&r.id) { return 0. }
     lanes.aside(g, g.segs[seg].road, (r.lanes - 1 - lane).max(0) as usize, along)
 }
+/// A shorter piece of kerb has no parked cars.
+pub const MIN_PARKING_LENGTH: f64 = 17.;
 /// Bends on the way to a waypoint: how far along each is, x and z.
 type Knees = Option<Vec<[f64; 3]>>;
-fn knees_of(g: &Roads, lanes: &Lanes, id: SegId, lane: i64, off: f64) -> Knees {
-    let (r, seg) = (g.road(id), &g.segs[id]);
-    if !r.one || r.bits & 8 != 0 || HAND_MADE.contains(&r.id) { return None }
+fn knees_of(g: &Roads, lanes: &Lanes, it: Travel, lane: i64, off: f64) -> Knees {
+    let (r, seg) = (g.road(it.seg), &g.segs[it.seg]);
+    if it.rev || !r.one || r.bits & 8 != 0 || HAND_MADE.contains(&r.id) { return None }
     let mut found: Vec<f64> = lanes.bends(g, seg.road, (r.lanes - 1 - lane).max(0) as usize).into_iter()
         .map(|d| (d - seg.along) / seg.length).filter(|u| *u > 0.04 && *u < 0.96).collect();
+    // Stay in lane until the kerb widens. Interpolating to the wider
+    // join over the entire block steers traffic into the parking strip.
+    if seg.length >= MIN_PARKING_LENGTH && let Some(kerbs) = &r.kerbs {
+        for e in kerbs[1].iter().filter(|e| !e.plain && e.by > 0.) {
+            let d = (if e.at_start { e.length } else { r.length - e.length }) - seg.along;
+            if d > 1. && d < seg.length - 1. { found.push(d / seg.length) }
+        }
+    }
     if found.is_empty() { return None }
     found.sort_by(f64::total_cmp);
     Some(found.into_iter().map(|u| {
-        let p = on_seg(seg, u, off + aside(g, lanes, id, lane, seg.along + u * seg.length));
+        let p = on_seg(seg, u, off + aside(g, lanes, it, lane, seg.along + u * seg.length));
         [u, p.x, p.z]
     }).collect())
 }
@@ -181,7 +204,11 @@ pub struct Waypoint {
     /// Bends between the last point and this one, by how far along they are.
     pub knees: Knees,
 }
-impl Waypoint { fn at(&self) -> (f64, f64) { (self.x, self.z) } }
+impl Waypoint {
+    fn at(&self) -> (f64, f64) { (self.x, self.z) }
+    /// The bearing that the signal here goes by.
+    pub fn axis(&self, g: &Roads) -> f64 { g.signal_axis(g.to(self.path), self.path.seg, g.segs[self.path.seg].angle) }
+}
 /// The old lane, while a car changes to the new one.
 #[derive(Clone)]
 pub struct Merge { pub source: Box<Course>, pub origin: f64, pub start: f64, pub end: f64, /** -1 left, 1 right. */ pub side: i8 }
@@ -216,6 +243,13 @@ pub struct Course {
     pub merge: Option<Merge>,
     tuck: Option<Tuck>,
     pub dead: bool,
+    /// Which narrow passage it waits for, how far before the end of the course,
+    /// and for how many plans now.
+    pub waiting: Option<FlowId>,
+    wait_gap: f64,
+    pub(super) wait_ticks: u32,
+    /// A bus on its line.
+    pub trip: Option<BusTrip>,
     /// The last waypoint passed.
     pub current: usize,
     /// Metres driven, as `Waypoint::d`.
@@ -223,7 +257,7 @@ pub struct Course {
     correction: Option<Correction>,
     pub lane: i64,
     pub bus: bool,
-    vehicle: usize,
+    pub(super) vehicle: usize,
     count: u32,
     rng: Rng,
     lanes: Arc<Lanes>,
@@ -233,21 +267,26 @@ impl Course {
     /// `t` runs from 0 to 1 along the segment as mapped, also with `rev`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(g: &Roads, lanes: &Arc<Lanes>, seg: SegId, t: f64, rev: bool, lane: i64, rng: Rng, bus: bool, vehicle: usize) -> Course {
+        Course::among(g, None, lanes, seg, t, rev, lane, rng, bus, vehicle, None)
+    }
+    /// The same between others, for whom it waits before narrow streets. `trip` keeps a bus to its line.
+    #[allow(clippy::too_many_arguments)]
+    pub fn among(g: &Roads, crowd: Option<Crowd>, lanes: &Arc<Lanes>, seg: SegId, t: f64, rev: bool, lane: i64, rng: Rng, bus: bool, vehicle: usize, trip: Option<BusTrip>) -> Course {
         let dir = Travel { seg, rev };
         let (a, s) = (g.pos(g.from(dir)), &g.segs[seg]);
-        let off = (track_lane(g, dir, lane, vehicle) + taper(g.road(seg).id, a, lane) + aside(g, lanes, seg, lane, s.along)) * if rev { -1. } else { 1. };
+        let off = (track_lane(g, dir, lane, vehicle) + taper(g.road(seg).id, a, lane) + aside(g, lanes, dir, lane, s.along)) * if rev { -1. } else { 1. };
         let start = Waypoint { id: 0, x: a.x - off * s.dz, z: a.z + off * s.dx, y: g.height(seg, if rev { 1. } else { 0. }), d: 0., path: dir, lane,
             stop: 0, clearance: 0., bearing: g.angle(dir), sharpness: 0., knees: None };
-        let mut c = Course { line: vec![start], blocked: None, early: None, merge: None, tuck: None, dead: false, current: 0, s: 0., correction: None,
+        let mut c = Course { line: vec![start], blocked: None, early: None, merge: None, tuck: None, dead: false, waiting: None, wait_gap: 6., wait_ticks: 0, trip, current: 0, s: 0., correction: None,
             lane, bus, vehicle, count: 1, rng, lanes: lanes.clone() };
-        c.add(g, dir);
         let t = if rev { 1. - t } else { t };
+        c.add(g, dir, t);
         c.s = s.length * t;
-        c.extend(g);
+        c.extend(g, crowd);
         c.s = c.line[1].d * t;
         c
     }
-    fn add(&mut self, g: &Roads, it: Travel) {
+    fn add(&mut self, g: &Roads, it: Travel, start: f64) {
         let last = self.line.len() - 1;
         let (node, bearing, road, seg) = (g.to(it), g.angle(it), g.road(it.seg), &g.segs[it.seg]);
         let before = last.saturating_sub(1);
@@ -280,34 +319,49 @@ impl Course {
                 } else { exit };
             }
         }
+        if self.trip.is_some() && road.bits & 8 == 0 && was.bits & 8 == 0 { self.lane = 0 }
         let offset = track_lane(g, it, self.lane, self.vehicle);
         let to = g.pos(node);
-        let off = offset + taper(road.id, to, self.lane) + aside(g, &self.lanes, it.seg, self.lane, seg.along + seg.length);
-        let mut knees = knees_of(g, &self.lanes, it.seg, self.lane, offset);
+        let off = offset + taper(road.id, to, self.lane) + aside(g, &self.lanes, it, self.lane, seg.along + seg.length);
+        let mut knees = knees_of(g, &self.lanes, it, self.lane, offset);
         let (x, z) = (to.x + off * cos(bearing), to.z + off * sin(bearing));
         if last > 0 {
             let th = delta(old_bearing, bearing);
             let nx = g.pos(g.from(it));
             let prev_seg = &g.segs[prev.seg];
             let prev_off = track_lane(g, prev, old_lane, self.vehicle) + taper(was.id, nx, old_lane);
-            let held = aside(g, &self.lanes, prev.seg, old_lane, prev_seg.along + prev_seg.length);
+            let held = aside(g, &self.lanes, prev, old_lane, prev_seg.along + prev_seg.length);
             let mid = bearing - th * 0.5;
             // Stay in the inside lane until the Terazije north exit widens to
             // three lanes. Moving to the centre at the join sweeps the rear
             // corner of a bus across a car still in the adjacent queue.
             let stay_inside = was.id == 1426682763 && road.id == 721794451 && old_lane == 1;
             let next_off = if stay_inside { prev_off } else { offset + taper(road.id, nx, self.lane) };
-            let kept = aside(g, &self.lanes, it.seg, self.lane, seg.along);
-            // A half on its own holds its lane, else meet halfway.
-            let halfway = (next_off + prev_off) * 0.5;
+            let kept = aside(g, &self.lanes, it, self.lane, seg.along);
+            // Keep the join inside a single-file street. The wider road has
+            // room for the lateral shift, the shared lane does not.
+            let mut halfway = (next_off + prev_off) * 0.5;
+            if single_file(g, prev_seg.road) { halfway = halfway.min(prev_off) }
+            if single_file(g, seg.road) { halfway = halfway.min(next_off) }
             let between = if held != 0. && kept != 0. { halfway + (held + kept) * 0.5 } else {
                 halfway.max(if held != 0. { prev_off + held } else { f64::NEG_INFINITY }).max(if kept != 0. { next_off + kept } else { f64::NEG_INFINITY })
             };
             let join = between / cos(th * 0.5).max(0.75);
             self.line[last].x = nx.x + cos(mid) * join;
             self.line[last].z = nx.z + sin(mid) * join;
+            // The slip lane enters the only southbound lane of Dečanska.
+            // Averaging its zero offset with the kerb lane sends both front
+            // corners into the opposite (third northbound) lane.
+            if was.id == 98993994 && road.id == 23098071 {
+                self.line[last].x = nx.x + cos(bearing) * offset;
+                self.line[last].z = nx.z + sin(bearing) * offset;
+            }
             let twin_right = was.id == 768501209 && road.id == 676885138;
-            if twin_left || twin_right || th.abs() > 0.38 && th.abs() < 2.46 && was.width > road.width + 2. && was.bits & 8 == 0 && road.idx < 5 {
+            // The two left arrows on Baba-Višnjina feed one lane of Krunska.
+            // Averaging the inner lane's negative offset with the exit offset
+            // sends it along the centre line into the opposing red-light queue.
+            let krunska = was.id == 1105798504 && road.id == 56693672;
+            if twin_left || twin_right || krunska || th.abs() > 0.38 && th.abs() < 2.46 && was.width > road.width + 2. && was.bits & 8 == 0 && road.idx < 5 {
                 // Intersect the incoming lane with the narrow cross street.
                 // Averaging their offsets made right turns veer into the next lane.
                 // Leave room for the inside front corner on a swept left turn.
@@ -326,6 +380,12 @@ impl Course {
                 // line. Moving the inside lane's vertex farther into the junction
                 // must not also move its red-light queue over Terazije.
                 if twin_right && old.stop != 0 { old.clearance += reach.max(0.) }
+            }
+            // The split on Krunska puts the through vertex four metres past
+            // the intersection. Keep the queue at the physical stop bar.
+            if was.id == 56693672 && road.id == 391815713 {
+                let old = &mut self.line[last];
+                old.clearance += (old.x - nx.x) * sin(old.bearing) - (old.z - nx.z) * cos(old.bearing);
             }
             // The bend at point k, between its neighbours.
             let sharp = |line: &[Waypoint], k: usize| {
@@ -358,8 +418,7 @@ impl Course {
             let (a, b) = (&self.line[before], &self.line[last]);
             self.line[last].sharpness = delta(atan2(b.x - a.x, a.z - b.z), atan2(x - b.x, b.z - z)).abs();
         }
-        let n = &g.nodes[node];
-        let stop = if n.direction != 0 && (n.direction > 0) == it.rev { 0 } else { n.signal };
+        let stop = g.vehicle_control(node, it.seg);
         let mut clearance = if stop != 0 { lane_stop(g, node, it.seg, off) } else { 0. };
         // The left turn from Terazije crosses the other carriageway on a
         // short link between two signals. While the second signal is red,
@@ -370,14 +429,22 @@ impl Course {
         self.line.push(Waypoint { id: self.count, x, z, d, y: g.height(it.seg, if it.rev { 0. } else { 1. }), path: it, lane: self.lane,
             bearing, stop, clearance, sharpness: 0., knees });
         self.count += 1;
+        if let Some(trip) = &mut self.trip { trip.register(self.line[last].id, self.count - 1, start) }
     }
     /// Pick the streets ahead. `place` does it by itself.
-    pub fn extend(&mut self, g: &Roads) {
+    pub fn extend(&mut self, g: &Roads, crowd: Option<Crowd>) {
         let mut n = 0;
-        while !self.dead && self.remaining() < 118. && n < 100 {
+        while self.waiting.is_none() && !self.dead && self.remaining() < 118. && n < 100 {
             n += 1;
-            match choose_next(g, self.line[self.line.len() - 1].path, &self.rng, self.bus, self.lane, self.vehicle) {
-                Some(next) => self.add(g, next),
+            let end = self.line[self.line.len() - 1].path;
+            let next = match &mut self.trip {
+                Some(trip) => trip.next().map(Next::Go),
+                None => choose_next(g, &self.lanes, end, &self.rng, self.bus, self.lane, self.vehicle,
+                    |e| crowd.is_some_and(|c| c.oncoming(g, &self.lanes.passages, g.segs[e.seg].road, e.rev, Some(self)))),
+            };
+            match next {
+                Some(Next::Wait(flow)) => { self.waiting = Some(flow); self.wait_gap = stop_gap(g, end) }
+                Some(Next::Go(next)) => { self.wait_ticks = 0; self.add(g, next, 0.) }
                 None => self.dead = true,
             }
         }
@@ -420,7 +487,7 @@ impl Course {
     }
     /// The course to go on with in the lane to the left (-1) or right (1), if it is
     /// open. Put it in the place of this one, which it keeps a copy of.
-    pub fn change_lane(&self, g: &Roads, side: i8, speed: f64, seed: i64, fast: bool) -> Option<Course> {
+    pub fn change_lane(&self, g: &Roads, crowd: Option<Crowd>, side: i8, speed: f64, seed: i64, fast: bool) -> Option<Course> {
         if self.bus || courier(self.vehicle) || self.merge.is_some() || self.correction.is_some() { return None }
         let q = &self.line[self.current + 1];
         let (Travel { seg, rev }, road) = (q.path, g.road(q.path.seg));
@@ -448,7 +515,7 @@ impl Course {
         // follow its own lane arrows after the two approaches diverge.
         let prev = &self.line[self.current];
         let u = clamp01((self.s - prev.d) / (q.d - prev.d));
-        let mut next = Course::new(g, &self.lanes, seg, if rev { 1. - u } else { u }, rev, lane, Rng::new(seed), false, 0);
+        let mut next = Course::among(g, crowd, &self.lanes, seg, if rev { 1. - u } else { u }, rev, lane, Rng::new(seed), false, self.vehicle, None);
         if next.remaining() < clear { return None }
         let (sin, cos) = (sin(q.bearing), cos(q.bearing));
         for i in 0..=4 {
@@ -548,13 +615,14 @@ impl Course {
     /// From the middle of a vehicle to its axles.
     fn axle(&self, kind: usize) -> f64 { if self.bus { 3.7 } else if courier(kind) { 0.64 } else { 1.9 } }
     /// Drive on at the car's speed and put the car there.
-    pub fn place(&mut self, g: &Roads, car: &mut FleetCar, dt: f64) {
+    pub fn place(&mut self, g: &Roads, car: &mut FleetCar, dt: f64) { self.place_among(g, None, car, dt) }
+    pub fn place_among(&mut self, g: &Roads, crowd: Option<Crowd>, car: &mut FleetCar, dt: f64) {
         self.s += car.speed * dt;
         let s = self.s;
         if self.merge.as_ref().is_some_and(|m| s > m.end + 4.) { self.merge = None }
         if self.tuck.is_some_and(|t| s > t.end + 4.) { self.tuck = None }
         if self.correction.is_some_and(|c| s > c.until + 12.) { self.correction = None }
-        self.extend(g);
+        self.extend(g, crowd);
         while self.current < self.line.len() - 2 && self.line[self.current + 1].d < self.s { self.current += 1 }
         let (axle, last_heading) = (self.axle(car.kind), car.heading);
         let (back, front, mid) = (self.target(g, -axle), self.target(g, axle), self.target(g, 0.));
@@ -567,6 +635,7 @@ impl Course {
         car.y = if mid.elevated { mid.y + 0.018 } else { land(x, z) + 0.025 };
         let rise = if mid.elevated { front.y - back.y } else { land(front.x, front.z) - land(back.x, back.z) };
         car.pitch = clamp(atan2(rise, base), -0.18, 0.18);
+        if let Some(trip) = &self.trip && trip.trolley { car.contacts = trip.buses.contacts(g, &self.line, self.current, self.s) }
         let (rz, rx) = (sin(car.heading), cos(car.heading));
         let camber = if mid.elevated { 0. } else { atan2(land(x + rx, z + rz) - land(x - rx, z - rz), 2.) };
         if courier(car.kind) {
@@ -584,6 +653,41 @@ impl Course {
     }
     /// Metres of street picked so far that are still ahead.
     pub fn remaining(&self) -> f64 { self.line[self.line.len() - 1].d - self.s }
+    /// Whether the car is in a bend.
+    pub fn turning(&self) -> bool {
+        let (before, after, span) = (&self.line[self.current], &self.line[self.current + 1], self.smoothing_half_span());
+        before.sharpness > 0.16 && self.s - before.d < span || after.sharpness > 0.16 && after.d - self.s < span
+    }
+    /// Lets a bus open and close its doors.
+    pub fn keep_time(&mut self, clock: f64, speed: f64) { if let Some(trip) = &mut self.trip { trip.update(clock, &self.line, self.s, speed) } }
+    /// If there was no other legal turn, look again on the next planning
+    /// tick. Treat the approach as a stop until the street clears.
+    pub fn retry_turn(&mut self, g: &Roads, crowd: Option<Crowd>) {
+        if self.waiting.is_none() { return }
+        if self.remaining() < (self.wait_gap + length(self.vehicle)).max(24.) { self.wait_ticks += 1 }
+        self.waiting = None;
+        self.extend(g, crowd);
+    }
+    // A red just beyond an unsignalled crossing can leave the queue
+    // across the through lanes (Nikolaja Kravcova). Hold on the near
+    // side if the whole vehicle won't fit beyond the crossing.
+    fn queue_gap(&self, g: &Roads, j: usize, half: f64, stop_at: f64) -> f64 {
+        let mut gap = stop_at - 0.55;
+        if j <= self.current + 1 { return gap }
+        let (q, entry) = (&self.line[j], &self.line[j - 1]);
+        if entry.stop & 1 != 0 || g.road(q.path.seg).bits & 8 != 0 || q.d - entry.d >= q.clearance + 2. * half + 10. { return gap }
+        let links = &g.nodes[g.to(entry.path)].links;
+        if links.len() < 3 || self.line[1..j - 1].iter().rev().take_while(|p| entry.d - p.d < 30.).any(|p| p.stop & 1 != 0) { return gap }
+        let (approach, d) = (&g.segs[entry.path.seg], entry.d - self.s);
+        for &id in links {
+            let (link, r) = (&g.segs[id], g.road(id));
+            if r.idx < 4 || r.bits & 8 != 0 || id == q.path.seg || id == entry.path.seg || (link.dx * approach.dz - link.dz * approach.dx).abs() < 0.55 { continue }
+            let edge = r.width * 0.5;
+            let before = d - half - edge - 0.7;
+            if before > -1. && stop_at - half < d + edge + 0.6 { gap = gap.min(before) }
+        }
+        gap
+    }
     /// The speed that the streets and signals ahead allow at a time of day.
     pub fn speed(&self, g: &Roads, clock: f64, car: &FleetCar, manner: Manner) -> f64 {
         let street = g.road(self.line[self.current + 1].path.seg);
@@ -605,7 +709,9 @@ impl Course {
         if street.bits & 8 != 0 { wanted = wanted.min(ring) }
         if courier(car.kind) { wanted = wanted.min((if car.kind == BICYCLE { 6.14 } else { 12.65 }) * manner.pace) }
         let half = length(car.kind) * 0.5;
-        for q in &self.line[self.current..] {
+        if let Some(trip) = &self.trip { wanted = wanted.min(trip.limit(&self.line, self.s)) }
+        if self.waiting.is_some() { wanted = wanted.min((6.6 * (self.remaining() - half - self.wait_gap).max(0.)).sqrt()) }
+        for (j, q) in self.line.iter().enumerate().skip(self.current) {
             let d = q.d - self.s;
             if d > 55. { break }
             if g.road(q.path.seg).bits & 8 != 0 { wanted = wanted.min((ring * ring + 5.45 * (d - 6.).max(0.)).sqrt()) }
@@ -616,14 +722,15 @@ impl Course {
                 wanted = wanted.min((target + 4.7 * (d - 5.6).max(0.)).sqrt());
             }
             if q.stop & 1 != 0 {
-                let phase = light_phase(clock, q.bearing);
+                let axis = q.axis(g);
+                let phase = light_phase(clock, axis);
                 let stop_at = d - half - q.clearance - 0.34;
                 // An impatient driver also runs a late amber, as long as it will
                 // still be showing when the nose reaches the line.
                 let late = phase == Phase::Amber && stop_at > car.speed * 1.45 && !(manner.bold && car.speed > 6.
-                    && stop_at < car.speed * 2.05 && light_phase(clock + stop_at / car.speed + 0.2, q.bearing) == Phase::Amber);
+                    && stop_at < car.speed * 2.05 && light_phase(clock + stop_at / car.speed + 0.2, axis) == Phase::Amber);
                 if (self.blocked == Some(q.id) || self.early != Some(q.id) && (phase == Phase::Red || late)) && stop_at > -1.1 {
-                    wanted = wanted.min(((stop_at - 0.55).max(0.) * 6.8).sqrt());
+                    wanted = wanted.min((6.8 * self.queue_gap(g, j, half, stop_at).max(0.)).sqrt());
                 }
             } else if q.stop & 4 != 0 { wanted = wanted.min(((d - half - 1.8).max(0.) * 6. + 1.15).sqrt()) }
         }

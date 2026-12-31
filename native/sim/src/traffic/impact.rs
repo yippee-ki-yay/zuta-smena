@@ -1,6 +1,7 @@
 //! What a crash does to the car that was hit: it slides, bounces off whatever
 //! is in the way and drives on if it can. Couriers put a foot down or fall.
 //! From src/traffic/impact.ts.
+use super::single_file::Crowd;
 use super::flow::{Mind, Resume, Scene};
 use crate::car::math::{cos, exp, hypot, sign, sin};
 use crate::fleet::{BICYCLE, DIMENSIONS, FleetCar, courier};
@@ -237,7 +238,7 @@ pub fn slide(g: &Scene, i: usize, dt: f64, cars: &mut [FleetCar], minds: &mut [M
         (a.stuck, a.omega) = (0., 0.);
         a.speed = a.speed.max(0.);
         m.target = a.speed;
-        route.place(g.roads, a, 0.);
-        m.route = Some(route);
+        route.place_among(g.roads, Some(Crowd { minds, me: Some(i) }), a, 0.);
+        minds[i].route = Some(route);
     }
 }

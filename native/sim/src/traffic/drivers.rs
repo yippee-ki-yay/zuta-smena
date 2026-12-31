@@ -3,10 +3,12 @@
 //! lean on the horn. From src/traffic/drivers.ts.
 use super::course::{Course, Waypoint};
 use super::flow::{Mind, Scene};
+use super::single_file::Crowd;
 use super::yielding::Body;
 use crate::car::math::{atan2, cos, hypot, sin};
 use crate::fleet::{BUS, DIMENSIONS, FleetCar, courier};
 use crate::gap::{MovingShape, obstacle_gap, separation};
+use crate::roads::Roads;
 use crate::roads::js::{Random, clamp, round, sq};
 use crate::signals::{Phase, light_phase};
 
@@ -88,23 +90,26 @@ fn gap_clear(s: &Scene, cars: &[FleetCar], minds: &[Mind], i: usize, side: f64, 
     let sweep = next.merge.as_ref().map_or(0., |m| m.end - next.s);
     let horizon = clamp(sweep / a.speed.max(6.), 1.75, 3.);
     let margin = if fast { 2.35 } else { 3.65 };
-    let blocked = |b: &Body, course: Option<&Course>| {
+    let blocked = |b: &Body, course: Option<&Course>, taxi: bool| {
         if (b.y - a.y).abs() > 2.35 { return false }
         let (x, z) = (b.x - a.x, b.z - a.z);
         if x * x + z * z > 115. * 115. { return false }
         let (along, lateral) = (x * sin - z * cos, (x * cos + z * sin) * side);
+        // A faster taxi can still catch the rear bumper just after the
+        // lane change. Check the full three seconds that Junctions forecasts.
+        let time = if taxi && along < 0. { 3. } else { horizon };
         let (dx, dz) = match course.filter(|c| c.merge.is_some()) {
-            Some(c) => { let p = c.target(s.roads, b.speed * horizon); (p.x - b.x, p.z - b.z) }
-            None => (b.vx * horizon, b.vz * horizon),
+            Some(c) => { let p = c.target(s.roads, b.speed * time); (p.x - b.x, p.z - b.z) }
+            None => (b.vx * time, b.vz * time),
         };
         let lateral_end = lateral + (dx * cos + dz * sin) * side;
         if lateral.max(lateral_end) < 0.93 || lateral.min(lateral_end) > 5.55 { return false }
-        let along_end = along + dx * sin - dz * cos - a.speed * horizon;
+        let along_end = along + dx * sin - dz * cos - a.speed * time;
         let space = (DIMENSIONS[a.kind].length + b.length) * 0.5 + margin;
         along.min(along_end) < space + 2. && along.max(along_end) > -space
     };
-    if blocked(&Body::taxi(s.taxi, s.cab, 3.49), None)
-        || cars.iter().zip(minds).enumerate().any(|(j, (b, m))| j != i && blocked(&Body::car(b, m), m.route.as_deref())) { return false }
+    if blocked(&Body::taxi(s.taxi, s.cab, 3.49), None, true)
+        || cars.iter().zip(minds).enumerate().any(|(j, (b, m))| j != i && blocked(&Body::car(b, m), m.route.as_deref(), false)) { return false }
     for p in s.people {
         if !p.crossing || (p.y - a.y).abs() > 2.35 { continue }
         let (x, z) = (p.x - a.x, p.z - a.z);
@@ -131,7 +136,7 @@ fn switch_lane(s: &Scene, cars: &[FleetCar], minds: &mut [Mind], i: usize, fast:
     let first: i8 = if fast { -1 } else { 1 };
     let (side, next) = [first, -first].into_iter().find_map(|side| {
         // Flashing asks for a quicker sweep, never a smaller safety gap.
-        let next = route.change_lane(s.roads, side, a.speed, a.id * 2119 + round(s.clock * 10.) as i64, fast || prompt)?;
+        let next = route.change_lane(s.roads, Some(Crowd { minds, me: None }), side, a.speed, a.id * 2119 + round(s.clock * 10.) as i64, fast || prompt)?;
         gap_clear(s, cars, minds, i, side as f64, &next, fast).then_some((side, next))
     })?;
     minds[i].route = Some(Box::new(next));
@@ -179,7 +184,7 @@ fn jump_start(s: &Scene, cars: &[FleetCar], minds: &mut [Mind], i: usize) {
     let ready = |q: &&Waypoint| {
         let stop_at = q.d - route.s - DIMENSIONS[a.kind].length * 0.5 - q.clearance - 0.34;
         if route.blocked == Some(q.id) || stop_at > 1.5 || stop_at < -1.1 || s.roads.road(q.path.seg).bits & 8 != 0
-            || light_phase(s.clock, q.bearing) != Phase::Red || light_phase(s.clock + 1.55, q.bearing) != Phase::Green { return false }
+            || light_phase(s.clock, q.axis(s.roads)) != Phase::Red || light_phase(s.clock + 1.55, q.axis(s.roads)) != Phase::Green { return false }
         let close = |x: f64, y: f64, z: f64, range: f64| (y - q.y).abs() < 2.6 && near((x, z), (q.x, q.z), range);
         if s.people.iter().any(|p| p.crossing && close(p.x, p.y, p.z, 18.)) { return false }
         let conflict = |x: f64, y: f64, z: f64, heading: f64, speed: f64, vx: f64, vz: f64| {
@@ -227,13 +232,13 @@ fn leader(cars: &[FleetCar], minds: &[Mind], i: usize, mut reach: f64) -> Option
 #[derive(PartialEq)]
 enum Light { None, Green, Held }
 /// The first signal still ahead on a driver's own route.
-fn signal_ahead(a: &FleetCar, r: &Course, clock: f64, range: f64) -> Light {
+fn signal_ahead(g: &Roads, a: &FleetCar, r: &Course, clock: f64, range: f64) -> Light {
     let half = DIMENSIONS[a.kind].length * 0.5;
     for q in &r.line[r.current + 1..] {
         let d = q.d - r.s;
         if d > range { break }
         if q.stop & 1 == 0 || d - half - q.clearance - 0.34 < -1.1 { continue }
-        return if r.blocked == Some(q.id) || light_phase(clock, q.bearing) != Phase::Green { Light::Held } else { Light::Green };
+        return if r.blocked == Some(q.id) || light_phase(clock, q.axis(g)) != Phase::Green { Light::Held } else { Light::Green };
     }
     Light::None
 }
@@ -466,7 +471,7 @@ impl Drivers {
         let (a, clock) = (&cars[i], s.clock);
         let manner = minds[i].manner();
         let Some(route) = minds[i].route.as_deref() else { return };
-        let light = signal_ahead(a, route, clock, 34.);
+        let light = signal_ahead(s.roads, a, route, clock, 34.);
         let held = !waiting && (light == Light::Held || route.speed(s.roads, clock, a, manner) < 2.2 || yielding(s, a, 24.) || taxi_waits(s, cars, i));
         let m = temper(a, &mut minds[i]);
         if waiting {
@@ -519,7 +524,7 @@ impl Drivers {
         if clock < temper(a, &mut minds[i]).next { return }
         let blame = leader(cars, minds, i, 3.).filter(|&l| {
             minds[l].route.is_some() && cars[l].speed <= 0.3 && !yielding(s, a, 34.)
-                && minds[i].route.as_deref().is_some_and(|r| signal_ahead(a, r, clock, 75.) != Light::Held)
+                && minds[i].route.as_deref().is_some_and(|r| signal_ahead(s.roads, a, r, clock, 75.) != Light::Held)
         }).is_some_and(|l| {
             // The one to blame heads the queue, or sits across it. A driver
             // boxed in by the same queue is as stuck as this one. Behind the

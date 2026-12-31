@@ -4,8 +4,9 @@
 use serde::Deserialize;
 use std::{io::Read, path::PathBuf, sync::Arc, time::Instant};
 use zuta_sim::fleet::{BUS, FleetCar};
-use zuta_sim::roads::{Roads, SegId};
-use zuta_sim::traffic::{Course, Lanes, Manner, Rng, stop_line};
+use zuta_sim::roads::{Roads, SegId, Travel};
+use zuta_sim::traffic::single_file::stop_gap;
+use zuta_sim::traffic::{BusTrip, Buses, Course, Lanes, Manner, Rng, stop_line};
 
 /// Largest difference allowed, in metres, radians and m/s. The recording is
 /// rounded to 1e-7.
@@ -21,7 +22,12 @@ struct Drive {
 struct Golden {
     frames: Vec<f64>, ticks: usize, row: usize, aims: Vec<f64>,
     asides: Vec<(i64, usize, Vec<f64>, Vec<f64>)>, stops: Vec<(i64, usize, i64, f64)>, courses: Vec<Drive>,
+    narrow: Vec<(i64, Way, Way)>, gaps: Vec<(i64, f64)>, buses: Vec<Bus>, begins: usize,
 }
+/// Where a passage ends (way, segment, direction), and the same of those that go on.
+type Way = ([i64; 3], Vec<[i64; 3]>);
+#[derive(Deserialize)]
+struct Bus { board: usize, steps: usize, ticks: usize, rows: Vec<Vec<f64>> }
 fn golden() -> Golden {
     let raw = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("golden/course.json.gz")).expect("run golden/course.mts first");
     let mut text = vec![];
@@ -47,7 +53,7 @@ fn repeat(g: &Roads, lanes: &Arc<Lanes>, golden: &Golden, k: usize) -> Run {
         let (dt, n) = (golden.frames[i % golden.frames.len()], i as f64);
         clock += dt;
         if i % 70 == 40 {
-            let next = route.change_lane(g, if (i + k) % 2 == 1 { 1 } else { -1 }, car.speed, (k * 2119 + i) as i64, i % 3 == 0);
+            let next = route.change_lane(g, None, if (i + k) % 2 == 1 { 1 } else { -1 }, car.speed, (k * 2119 + i) as i64, i % 3 == 0);
             let open = next.is_some();
             if let Some(next) = next { route = next }
             run.events.push(vec![n, 1., open as u8 as f64, route.s]);
@@ -141,6 +147,56 @@ fn the_same_starts_take_the_same_ways() {
     }
     println!("{} courses, {} rows, at most {worst:.1e} off", golden.courses.len(), golden.courses.iter().map(|c| c.rows.len()).sum::<usize>());
     assert!(golden.courses.len() > 250 && wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(8)].join("\n"));
+}
+#[test]
+fn narrow_streets_let_one_side_through() {
+    let (g, golden) = (map(), golden());
+    let lanes = Lanes::new(&g);
+    let name = |t: Travel| [g.road(t.seg).id, g.road(t.seg).segments.iter().position(|s| *s == t.seg).unwrap() as i64, t.rev as i64];
+    let ours: Vec<(i64, Way, Way)> = (0..g.roads.len()).filter_map(|r| {
+        let of = |rev| -> Option<Way> { let (end, exits) = lanes.passages.ends(lanes.passages.flow(r, rev)?); Some((name(end), exits.into_iter().map(name).collect())) };
+        Some((g.roads[r].id, of(false)?, of(true)?))
+    }).collect();
+    let odd: Vec<_> = ours.iter().zip(&golden.narrow).filter(|(a, b)| a != b).take(5).collect();
+    println!("{} narrow streets", ours.len());
+    assert!(ours.len() == golden.narrow.len() && ours.len() > 100 && odd.is_empty(), "{} and not {}: {odd:#?}", ours.len(), golden.narrow.len());
+    let gaps: Vec<(i64, f64)> = g.roads.iter().filter(|r| r.one && !r.segments.is_empty())
+        .map(|r| (r.id, stop_gap(&g, Travel { seg: *r.segments.last().unwrap(), rev: false }))).filter(|q| q.1 != 6.).collect();
+    assert!(gaps.len() == golden.gaps.len() && gaps.iter().zip(&golden.gaps).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() <= CLOSE));
+}
+#[test]
+fn buses_keep_to_their_lines() {
+    let (g, golden) = (map(), golden());
+    let lanes = Arc::new(Lanes::new(&g));
+    let buses = Arc::new(Buses::new(&g));
+    assert_eq!((0..g.segs.len()).map(|s| buses.starts(s).len()).sum::<usize>(), golden.begins);
+    let (mut wrong, mut worst, mut shoes) = (vec![], 0f64, 0);
+    for b in &golden.buses {
+        assert_eq!(buses.line(b.board).count(), b.steps);
+        let Travel { seg, rev } = buses.way((b.board, 0));
+        let mut route = Course::among(&g, None, &lanes, seg, if rev { 1. } else { 0. }, rev, 0, Rng::new(1), true, BUS, Some(BusTrip::new(&buses, (b.board, 0))));
+        let mut car = FleetCar { id: b.board as i64, kind: BUS, ..Default::default() };
+        route.place(&g, &mut car, 0.);
+        let (mut rows, mut clock, mut i) = (vec![], 0., 0);
+        while route.remaining() >= 1. {
+            clock += 0.05;
+            route.keep_time(clock, car.speed);
+            let wanted = route.speed(&g, clock, &car, Manner::calm(1.));
+            car.speed = (car.speed + (wanted - car.speed).min(0.0665).max(-0.2425)).max(0.);
+            route.place(&g, &mut car, 0.05);
+            if i % 157 == 0 {
+                let mut row = vec![i as f64, route.trip.as_ref().unwrap().stopping() as u8 as f64, car.x, car.y, car.z, car.heading, car.speed, route.s];
+                row.extend(car.contacts.iter().flatten().flatten());
+                shoes += car.contacts.is_some() as usize;
+                rows.push(row);
+            }
+            i += 1;
+        }
+        wrong.extend(compare(&format!("line {} row", b.board), &rows, &b.rows, &mut worst));
+        if i != b.ticks { wrong.push(format!("line {} takes {i} and not {} ticks", b.board, b.ticks)) }
+    }
+    println!("{} lines, {shoes} looks at the wires, at most {worst:.1e} off", golden.buses.len());
+    assert!(golden.buses.len() == zuta_sim::traffic::ROUTES.len() && shoes > 100 && wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(8)].join("\n"));
 }
 /// Traffic is worked out away from the main thread.
 #[test]

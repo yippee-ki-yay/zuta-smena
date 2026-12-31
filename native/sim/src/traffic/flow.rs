@@ -1,11 +1,13 @@
 //! All cars of the neighbourhood: where they appear, how they follow each
 //! other, who is parked at the kerb and what the taxi does to them. From the
 //! second half of src/traffic.ts. There are no trams here.
-use super::course::{Course, Manner, Rng, courier_street};
+use super::buses::{BusTrip, Buses};
+use super::course::{Course, MIN_PARKING_LENGTH, Manner, Rng, Waypoint, courier_street};
 use super::drivers::{Driver, Drivers, Honk, Reply, Signals, Temper, driver_for, impatient};
 use super::impact::{Balance, shove, slide};
 use super::lanes::Lanes;
 use super::parking::{DORCOL, JGS, JGW, SLAVIJA_EAST, taxi_parking_reserved};
+use super::single_file::{Crowd, single_file};
 use super::yielding::{Body, Junctions, closing};
 use crate::car::math::{atan2, cos, hypot, sin};
 use crate::car::{shape::Cab, types::{Impact, VehicleState}};
@@ -13,6 +15,7 @@ use crate::fleet::{BICYCLE, BUS, DIMENSIONS, FleetCar, SCOOTER, courier};
 use crate::gap::{MovingShape, Pedestrian, obstacle_gap};
 use crate::roads::{RoadId, Roads, SegId, XZ, closest_t, d2_seg, kerbs::widened, on_seg};
 use crate::roads::js::{Random, clamp, round};
+use crate::signals::{Phase, light_phase};
 use crate::town::Town;
 use crate::tumble::{KNOCK, SOFT_MASS};
 use crate::{Collider, Movable, Shape};
@@ -52,6 +55,8 @@ pub struct Mind {
     pub target: f64,
     /// Buses keep to a timetable and couriers to their legs. Neither has one.
     pub driver: Option<Driver>,
+    /// Has to brake as hard as it can.
+    pub(super) urgent: bool,
     pub(super) balance: Option<Balance>,
     pub(super) temper: Option<Temper>,
     // A vehicle easing out of a queue must keep checking the actual sweep
@@ -121,6 +126,20 @@ fn initialize(id: i64, kind: usize, mut rng: impl FnMut() -> f64) -> (FleetCar, 
     let pace = if kind == BUS || courier(kind) { 0.72 + rng() * 0.28 } else { 0.82 + rng() * 0.3 };
     (FleetCar { id, kind, color, ..Default::default() }, Mind { pace, easing: -1., ..Default::default() })
 }
+// A refill beyond a stop bar has no opportunity to yield on red.
+// Reject it if its initial velocity puts it in crossing traffic before
+// it can brake. The normal occupancy checks only see the current pose.
+fn cuts_across(a: &FleetCar, b: &FleetCar) -> bool {
+    if (a.y - b.y).abs() > 2.4 || cos(a.heading - b.heading).abs() > 0.8 { return false }
+    let (x, z, vx, vz) = (b.x - a.x, b.z - a.z, a.vx - b.vx, a.vz - b.vz);
+    let t = (x * vx + z * vz) / (vx * vx + vz * vz);
+    t > 0. && t < 0.14 + a.speed / 4.85 && hypot(x - t * vx, z - t * vz) < (length(a.kind) + length(b.kind)) * 0.5
+}
+fn refill_conflict(g: &Roads, a: &FleetCar, route: &Course, cars: &[FleetCar], minds: &[Mind], clock: f64) -> bool {
+    let q: &Waypoint = &route.line[1];
+    if !g.inside_junction(q.path.seg) && (q.stop & 1 == 0 || q.d - route.s >= q.clearance + length(a.kind) * 0.5 + 0.34) { return false }
+    light_phase(clock, q.axis(g)) == Phase::Red && cars.iter().zip(minds).any(|(b, m)| m.route.is_some() && cuts_across(a, b))
+}
 /// Whether a car stands in another, or with `extra` metres too close before or behind it.
 fn overlaps(p: &FleetCar, b: &Body, extra: f64) -> bool {
     if (p.y - b.y).abs() > 2.65 { return false }
@@ -133,7 +152,7 @@ fn overlaps(p: &FleetCar, b: &Body, extra: f64) -> bool {
         && (dx * s - dz * c).abs() < (length(p.kind) + a * b.length + q * b.width) * 0.5 + extra
 }
 /// The speed that is safe behind or beside `b`, at most `speed`. `c` and `s` are of the heading of `a`.
-fn following(a: &FleetCar, (c, s): (f64, f64), driver: &Option<Driver>, b: &Body, speed: f64) -> f64 {
+fn following(a: &FleetCar, (c, s): (f64, f64), m: &Mind, b: &Body, speed: f64) -> f64 {
     if (a.y - b.y).abs() > 2.3 { return speed }
     let (dx, dz) = (b.x - a.x, b.z - a.z);
     if dx * dx + dz * dz > 56. * 56. { return speed }
@@ -151,16 +170,19 @@ fn following(a: &FleetCar, (c, s): (f64, f64), driver: &Option<Driver>, b: &Body
         }
         return speed;
     }
+    // Mid-turn, the tangent points into the parking row on the exit.
+    // Let Junctions check the curved path against stationary parked cars.
+    if b.parked && m.route.as_ref().is_some_and(|r| r.turning()) { return speed }
     let theirs = (s * b.vx - c * b.vz).max(0.);
     // Buses, bicycles and scooters have no Driver and keep their old gap.
-    let safe = 1.25 + (a.speed * driver.map_or(0.69, |d| if d.bold { 0.4 } else { 0.61 })).max(0.);
+    let safe = 1.25 + (a.speed * m.driver.map_or(0.69, |d| if d.bold { 0.4 } else { 0.61 })).max(0.);
     if gap <= 0.9 { return 0. }
     if gap < safe { return speed.min(theirs + 1.45 * (gap - safe)).max(0.) }
     speed.min((theirs * theirs + (gap - safe).max(0.) * 6.8).sqrt())
 }
 
-/// Cars that move, and buses among them, while more are being added.
-struct Tally { first: bool, opening: bool, count: usize, buses: usize }
+/// Cars that move, while more are being added.
+struct Tally { first: bool, opening: bool, count: usize }
 
 pub struct Traffic {
     /// The same car has the same place in both.
@@ -183,6 +205,7 @@ pub struct Traffic {
     junctions: Junctions,
     drivers: Drivers,
     lanes: Option<Arc<Lanes>>,
+    buses: Option<Arc<Buses>>,
     walls: Vec<Collider>,
 }
 impl Default for Traffic { fn default() -> Self { Traffic::new() } }
@@ -190,7 +213,7 @@ impl Traffic {
     /// Empty streets until the first `reset`.
     pub fn new() -> Self {
         Traffic { cars: vec![], minds: vec![], honks: vec![], clock: 0., density: 1., cab: Cab::default(), spawn_time: -1., control_time: -1., uid: 0,
-            rng: Rng::new(978746), slots: HashSet::new(), junctions: Junctions::default(), drivers: Drivers::new(), lanes: None, walls: vec![] }
+            rng: Rng::new(978746), slots: HashSet::new(), junctions: Junctions::default(), drivers: Drivers::new(), lanes: None, buses: None, walls: vec![] }
     }
     /// Every vehicle, parked ones too.
     pub fn cars(&self) -> &[FleetCar] { &self.cars }
@@ -202,6 +225,7 @@ impl Traffic {
     /// A new day around the taxi. Always the same one at the same place.
     pub fn reset(&mut self, roads: &Roads, town: &dyn Town, taxi: &VehicleState) {
         self.lanes.get_or_insert_with(|| Arc::new(Lanes::new(roads)));
+        self.buses.get_or_insert_with(|| Arc::new(Buses::new(roads)));
         self.cars.clear();
         self.minds.clear();
         self.slots.clear();
@@ -215,30 +239,33 @@ impl Traffic {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn try_car(&mut self, g: &Roads, s: &VehicleState, n: &mut Tally, seg: SegId, t: f64, rev: bool, kind: usize, lane: i64, nearby: bool, paint: Option<u32>) {
+    fn try_car(&mut self, g: &Roads, s: &VehicleState, n: &mut Tally, seg: SegId, t: f64, rev: bool, kind: usize, lane: i64, nearby: bool, paint: Option<u32>, trip: Option<BusTrip>) {
         let (q, street) = (&g.segs[seg], g.road(seg));
         // Reject nearby refills before allocating and routing a vehicle.
         if !n.first && d2_seg(q, s.x, s.z, t) < 116. * 116. { return }
         if n.opening && lane == 0 && street.id == 676603330 { return }
         if courier(kind) && !courier_street(g, seg, kind) || street.id == SHUNNED { return }
         let Some(lanes) = &self.lanes else { return };
-        let mut route = Course::new(g, lanes, seg, t, rev, lane, self.rng.clone(), kind == BUS, kind);
-        if route.remaining() < 24. { return }
+        let crowd = Crowd { minds: &self.minds, me: None };
+        if single_file(g, q.road) && crowd.oncoming(g, &lanes.passages, q.road, rev, None) { return }
+        let mut route = Course::among(g, Some(crowd), lanes, seg, t, rev, lane, self.rng.clone(), kind == BUS, kind, trip);
+        if route.remaining() < 24. || route.trip.as_ref().is_some_and(|t| route.remaining() < 115. || t.gap(&route.line, route.s) < 18.) { return }
         self.uid += 1;
         let (mut a, mut m) = initialize(self.uid, kind, || self.rng.next());
+        a.bus_board = route.trip.as_ref().map(|t| t.board);
         a.speed = if kind == BICYCLE { 3.6 + self.rng.next() * 1.3 } else { (5. + self.rng.next() * 4.5) * if street.idx >= 10 { 1.6 } else { 1. } };
-        route.place(g, &mut a, 0.);
+        route.place_among(g, Some(crowd), &mut a, 0.);
         let d = hypot(a.x - s.x, a.z - s.z);
         if d < (if nearby { 3.6 } else if n.first { 11. } else { 132. }) || d > 315. || a.pitch.abs() > 0.17
             || overlaps(&a, &Body::taxi(s, &self.cab, 3.5), 8.) { return }
         if let Some(c) = paint { a.color = c }
         if self.cars.iter().zip(&self.minds).any(|(v, w)| overlaps(&a, &Body::car(v, w), 5.) || hypot(a.x - v.x, a.z - v.z) < 3.3) { return }
+        if !n.first && refill_conflict(g, &a, &route, &self.cars, &self.minds, self.clock) { return }
         if kind != BUS && !courier(kind) { m.driver = Some(driver_for(a.id, self.clock)) }
         m.route = Some(Box::new(route));
         self.cars.push(a);
         self.minds.push(m);
         n.count += 1;
-        if kind == BUS { n.buses += 1 }
     }
     fn random_car(&self) -> usize { KINDS[floor(self.rng.next() * KINDS.len() as f64)] }
 
@@ -252,7 +279,7 @@ impl Traffic {
         let opening = first && hypot(s.x - 792.042, s.z - 204.236) < 9.;
         let busy = s.x > -2050. && s.x < 1870. && s.z > -2070. && s.z < 1550.;
         let targets = round((if slavija { 72. } else if busy { 64. } else { 51. }) * self.density).min(108.) as usize;
-        let mut n = Tally { first, opening, count: self.cars.iter().filter(|a| !a.parked).count(), buses: self.cars.iter().filter(|a| a.kind == BUS).count() };
+        let mut n = Tally { first, opening, count: self.cars.iter().filter(|a| !a.parked).count() };
         if first && self.density > 0. { self.open(g, s, &mut n, slavija) }
         // Reserve part of the local vehicle budget for delivery traffic.
         // Alternate services instead of letting random refills pick only one.
@@ -273,7 +300,7 @@ impl Traffic {
                     if hypot(p.x - s.x, p.z - s.z) < (if first { 30. + (bikes + mopeds) as f64 * 13. } else { 132. }) { continue }
                     let previous = n.count;
                     let rev = !r.one && (s.x - p.x) * q.dx + (s.z - p.z) * q.dz < 0.;
-                    self.try_car(g, s, &mut n, seg, t, rev, kind, 0, false, None);
+                    self.try_car(g, s, &mut n, seg, t, rev, kind, 0, false, None, None);
                     if n.count != previous { if kind == BICYCLE { bikes += 1 } else { mopeds += 1 } }
                 }
             }
@@ -299,7 +326,7 @@ impl Traffic {
                 let lanes = if lead < 0. { r.lanes - r.forward } else { r.forward };
                 let kind = self.random_car();
                 let lane = (rng.next() * lanes as f64) as i64;
-                self.try_car(g, s, &mut n, seg, t, lead < 0., kind, lane, false, None);
+                self.try_car(g, s, &mut n, seg, t, lead < 0., kind, lane, false, None, None);
             }
         }
         // Keep a few arrivals on long main streets. Sampling a single
@@ -327,10 +354,28 @@ impl Traffic {
                     if !(!first && distance < 130. || first && distance.abs() < 17.) {
                         let lane = start + ((lanes - start) as f64 * rng.next()) as i64;
                         let kind = self.random_car();
-                        self.try_car(g, s, &mut n, seg, forward / q.length, rev, kind, lane, false, None);
+                        self.try_car(g, s, &mut n, seg, forward / q.length, rev, kind, lane, false, None, None);
                     }
                     p += 22. + 19. * rng.next();
                 }
+            }
+        }
+        // Reserve a few slots for distinct scheduled services, only on streets
+        // they serve. Both the traffic budget and the normal spawn checks apply.
+        let quota = (self.density * 2.4).ceil() as usize;
+        let mut active: HashSet<usize> = self.cars.iter().filter_map(|a| a.bus_board).collect();
+        if n.count < targets && active.len() < quota && let Some(buses) = self.buses.clone() {
+            let start = if first { 0 } else { self.uid as usize % segments.len().max(1) };
+            for i in 0..segments.len() {
+                if n.count >= targets || active.len() >= quota { break }
+                let (away, seg) = segments[(start + i) % segments.len()];
+                let options = buses.starts(seg);
+                if options.is_empty() || away < (if first { 34. * 34. } else { 115. * 115. }) { continue }
+                let pick = options[(self.uid as usize + i) % options.len()];
+                if active.contains(&pick.0) { continue }
+                let previous = n.count;
+                self.try_car(g, s, &mut n, seg, 0.5, buses.way(pick).rev, BUS, 0, false, None, Some(BusTrip::new(&buses, pick)));
+                if n.count > previous { active.insert(pick.0); }
             }
         }
         for _ in 0..3 {
@@ -341,12 +386,11 @@ impl Traffic {
                 if r.bits & 8 != 0 || rng.next() > clamp(q.length / 38., 0.11, 0.96) { continue }
                 let rev = !r.one && rng.next() < 0.5;
                 let lanes = if rev { r.lanes - r.forward } else { r.forward };
-                let bus = (n.buses as f64) < (self.density * 2.7).max(1.) && r.idx >= 6 && r.lanes >= 2 && q.length > 31. && rng.next() < 0.18;
-                let kind = if bus { BUS } else { self.random_car() };
+                let kind = self.random_car();
                 if q.length < length(kind) * 1.12 { continue }
                 let t = 0.16 + 0.68 * rng.next();
-                let lane = if bus { 0 } else { (rng.next() * lanes as f64) as i64 };
-                self.try_car(g, s, &mut n, seg, t, rev, kind, lane, false, None);
+                let lane = (rng.next() * lanes as f64) as i64;
+                self.try_car(g, s, &mut n, seg, t, rev, kind, lane, false, None, None);
             }
         }
         if self.density != 0. { self.fill_kerbs(g, town, s, &segments, slavija) }
@@ -370,7 +414,7 @@ impl Traffic {
                 (far, 0.367, 2, 8, 0xacb291),
                 (near, 0.584, 2, 14, 0x596477),
             ];
-            for (seg, t, lane, kind, tint) in spots.into_iter().take(quota) { self.try_car(g, s, n, seg, t, false, kind, lane, true, Some(tint)) }
+            for (seg, t, lane, kind, tint) in spots.into_iter().take(quota) { self.try_car(g, s, n, seg, t, false, kind, lane, true, Some(tint), None) }
         }
         // Seed the short roundabout arcs explicitly. They otherwise fail the
         // minimum straight segment length used on the surrounding streets.
@@ -384,16 +428,16 @@ impl Traffic {
             for (i, lane) in lanes.into_iter().enumerate().take(if circle.is_empty() { 0 } else { quota as usize }) {
                 let seg = circle[floor((i as f64 + 0.17) * circle.len() as f64 / quota) % circle.len()].1;
                 let kind = self.random_car();
-                self.try_car(g, s, n, seg, 0.5, false, kind, lane, false, None);
+                self.try_car(g, s, n, seg, 0.5, false, kind, lane, false, None, None);
             }
         }
         // Start a few vehicles on the visible approaches; the same lane planner drives all traffic.
-        for (id, f, t, l) in [(676671123, 0.51, 1, 1), (472134926, 0.66, 0, 1), (1468065367, 0.26, 4, 0), (676671123, 0.89, 2, 3)] {
+        for (id, f, t, l) in [(676671123, 0.51, 1, 1), (472134926, 0.66, 0, 1), (676671123, 0.89, 2, 3)] {
             let Some(r) = way(id) else { continue };
             let p: XZ = g.pos(r.points[0]);
             if hypot(s.x - p.x, s.z - p.z) > 110. { continue }
             let Some(seg) = r.segments.iter().copied().reduce(|a, b| if g.segs[a].length > g.segs[b].length { a } else { b }) else { continue };
-            self.try_car(g, s, n, seg, f, false, t, l, false, None);
+            self.try_car(g, s, n, seg, f, false, t, l, false, None, None);
         }
     }
 
@@ -416,7 +460,7 @@ impl Traffic {
         for &(away, seg) in segments {
             let (q, r) = (&g.segs[seg], g.road(seg));
             if self.cars.len() >= MOST_CARS || away > 185. * 185. { break }
-            if q.length < 17. || r.idx > 6 || r.bits & 14 != 0 || r.width > 10.7 { continue }
+            if q.length < MIN_PARKING_LENGTH || r.idx > 6 || r.bits & 14 != 0 || r.width > 10.7 { continue }
             // Novi Beograd and Zemun lie west of here.
             let east = q.ax > -1450.;
             if r.idx > (if east { 4 } else { 3 }) && r.bits & 96 == 0 { continue }
@@ -431,8 +475,8 @@ impl Traffic {
                     let slot = -(((r.id % 1000000000) * 10000) as f64 + q.i * 200. + at.floor() + 70. * (side + 1.)) as i64;
                     if rand.next() < 0.13 || self.slots.contains(&slot) { continue }
                     let pos = on_seg(q, at / q.length, side * (r.width / 2. + 1.22));
-                    // The street is wider here than its lanes, so this is carriageway.
-                    if widened(g, seg, pos.x, pos.z) > 0.3 { continue }
+                    // Leave the widening clear for the front and rear overhang of a bus.
+                    if widened(g, seg, pos.x, pos.z) > 0. { continue }
                     let heading = q.angle + if side < 0. && !r.one { PI } else { 0. };
                     self.park(g, town, s, slot, pos, heading, &mut rand, Some(seg));
                 }
@@ -473,11 +517,15 @@ impl Traffic {
         clear_terazije(roads, cars, minds);
         let player = Body::taxi(taxi, g.cab, 3.5);
         for i in 0..cars.len() {
-            if minds[i].route.is_some() && minds[i].driver.is_some_and(|d| d.bold) { impatient(g, cars, minds, i) }
+            let Some(mut route) = minds[i].route.take() else { continue };
+            route.retry_turn(roads, Some(Crowd { minds, me: Some(i) }));
+            route.keep_time(self.clock, cars[i].speed);
+            minds[i].route = Some(route);
+            if minds[i].driver.is_some_and(|d| d.bold) { impatient(g, cars, minds, i) }
             let (a, m) = (&cars[i], &minds[i]);
             let Some(route) = m.route.as_deref() else { continue };
             let turn = (cos(a.heading), sin(a.heading));
-            let follow = |b: &Body, v: f64| following(a, turn, &m.driver, b, v);
+            let follow = |b: &Body, v: f64| following(a, turn, m, b, v);
             let mut v = follow(&player, route.speed(roads, g.clock, a, m.manner()));
             for (j, b) in cars.iter().enumerate() {
                 if v <= 0. { break }
@@ -540,26 +588,27 @@ impl Traffic {
         let player = MovingShape::taxi(taxi, &cab);
         for i in 0..self.cars.len() {
             let (a, m) = (&mut self.cars[i], &mut self.minds[i]);
-            if let Some(route) = &mut m.route {
+            if let Some(mut route) = m.route.take() {
                 let diff = m.target - a.speed;
                 a.braking = diff < -0.8 || m.target < 0.3;
                 let accel = match a.kind {
                     BICYCLE => 1.18, SCOOTER => 2.68, BUS => 1.33,
                     _ => m.driver.map_or(2.45, |d| if d.rush_until > clock { 4.8 } else if d.bold { 3.9 } else { 2.45 }),
                 };
-                a.speed += clamp(diff, -dt * if diff < -5. { 7.75 } else { 4.85 }, dt * accel);
+                a.speed += clamp(diff, -dt * if m.urgent { 10. } else if diff < -5. { 7.75 } else { 4.85 }, dt * accel);
                 let (old, d, spin) = (MovingShape::of(a), route.s, a.spin);
-                route.place(roads, a, dt);
+                route.place_among(roads, Some(Crowd { minds: &self.minds, me: Some(i) }), a, dt);
                 if dt > 0. && a.speed > 0.001 && closing(i, &old, &self.cars, &player) {
                     let a = &mut self.cars[i];
                     route.s = d;
                     if route.current > 0 && route.line[route.current].d > d { route.current -= 1 }
                     a.spin = spin;
-                    (a.speed, m.target, a.braking) = (0., 0., true);
-                    route.place(roads, a, 0.);
+                    (a.speed, self.minds[i].target, a.braking) = (0., 0., true);
+                    route.place_among(roads, Some(Crowd { minds: &self.minds, me: Some(i) }), a, 0.);
                 }
                 let a = &mut self.cars[i];
-                a.stuck = if a.speed < 0.5 { a.stuck + dt } else { 0. };
+                a.stuck = if a.speed < 0.5 && !route.trip.as_ref().is_some_and(|t| t.stopping()) { a.stuck + dt } else { 0. };
+                self.minds[i].route = Some(route);
             } else if m.crashed { slide(&g, i, dt, &mut self.cars, &mut self.minds, &mut self.walls) }
             let (a, m) = (&mut self.cars[i], &self.minds[i]);
             if let Some(d) = &m.driver {
