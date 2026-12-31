@@ -3,6 +3,7 @@
 //! cars of a kind lies in one buffer, so they are drawn together.
 //! From src/fleet.ts, src/fleet-shadow.ts and src/driver/surface.ts.
 use crate::{
+    gloss::Sheen,
     city::{Weight, baked},
     drive::Town,
     material::{CityMaterial, Role},
@@ -64,6 +65,7 @@ struct Weather {
     night: f32,
     lamps: f32,
     pad: f32,
+    sheen: Sheen,
 }
 /// Mirrors `Car` in `fleet_types.wesl`.
 #[repr(C)]
@@ -384,7 +386,7 @@ fn weather(mood: Res<Mood>, garage: Res<Garage>, mut paints: ResMut<Assets<Paint
     if !mood.is_changed() {
         return;
     }
-    let now = Weather { rain: mood.rain, night: mood.night, lamps: lamps_on(&mood) as u8 as f32, pad: 0. };
+    let now = Weather { rain: mood.rain, night: mood.night, lamps: lamps_on(&mood) as u8 as f32, pad: 0., sheen: Sheen::of(&mood) };
     if let Some(mut m) = paints.get_mut(&garage.paint) {
         m.weather = now;
     }

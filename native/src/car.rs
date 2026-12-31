@@ -1,6 +1,7 @@
 //! The Yugo and the other cars, part by part. Every part keeps its pivot, so
 //! wheels, needles and doors turn where they should.
 use crate::city::baked;
+use crate::gloss::Lacquer;
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
@@ -52,6 +53,7 @@ pub fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    paints: &mut Assets<Lacquer>,
     id: &str,
 ) -> Entity {
     let bytes = std::fs::read(baked().join(format!("cars/{id}.zcr"))).expect("car file");
@@ -129,11 +131,15 @@ pub fn spawn(
         };
         let mut bit = commands.spawn((
             Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(look)),
             rest,
             Bit { name: piece.name.clone(), rest },
             ChildOf(root),
         ));
+        if part.contains("Lacquer") {
+            bit.insert(MeshMaterial3d(paints.add(Lacquer { base: look, extension: default() })));
+        } else {
+            bit.insert(MeshMaterial3d(materials.add(look)));
+        }
         if piece.transparent || INSIDE.contains(&part) {
             bit.insert(NotShadowCaster);
         }

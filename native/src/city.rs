@@ -84,7 +84,7 @@ struct Shop {
     warm: bool,
     strength: f32,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Part {
     material: usize,
     vertices: usize,
@@ -592,8 +592,19 @@ pub fn load(
     let (head, data) = split(&bytes);
     let mut kinds: HashMap<usize, Vec<(Mesh3d, usize, usize)>> = HashMap::new();
     for part in &head.meshes {
-        let shape = Mesh3d(meshes.add(cut(part, data, true, false).pop().unwrap()));
-        kinds.entry(part.species.unwrap()).or_default().push((shape, part.material, part.indices / 3));
+        let kind = part.species.unwrap();
+        let models = kinds.entry(kind).or_default();
+        // The first model of each is the one seen from close by.
+        let (shape, corners) = if models.is_empty() && crate::grove::split(kind) {
+            let from = part.at + part.vertices * 28;
+            let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+            let (raw, index) = crate::grove::finer(&data[part.at..from], &index);
+            let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
+            (mesh(&fine, &raw, &index, true, false), index.len())
+        } else {
+            (cut(part, data, true, false).pop().unwrap(), part.indices)
+        };
+        models.push((Mesh3d(meshes.add(shape)), part.material, corners / 3));
     }
     for t in &trees.0 {
         let w = t.width / SPREAD[t.species];

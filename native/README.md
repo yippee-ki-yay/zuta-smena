@@ -80,6 +80,8 @@ come only from the streets that are.
   drives a few fares from call to receipt and back from a wreck.
 - `air.rs` adds clouds, sun shafts, haze round the lamps and the grading of each
   time of day; `sky.rs` has the sun, the lamps and the quality levels.
+- `grove.rs` breaks the leaf sprays of nearby trees into small ones, and `gloss.rs`
+  gives car paint a street to mirror.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings

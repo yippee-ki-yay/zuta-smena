@@ -404,7 +404,7 @@ fn shade_tree(s: ptr<function, Surface>) {
     let across = cross((*s).world_dx, (*s).world_dy);
     let plane = across * inverseSqrt(max(dot(across, across), 1e-30));
     let to_eye = normalize(view.world_position - (*s).world);
-    alpha *= mix(smoothstep(0.1, 0.34, abs(dot(plane, to_eye))), 1.0, bark);
+    alpha *= mix(smoothstep(0.18, 0.5, abs(dot(plane, to_eye))), 1.0, bark);
     if alpha < 0.45 { discard; }
 
     let rain = settings.rain;
@@ -419,14 +419,14 @@ fn shade_tree(s: ptr<function, Surface>) {
         let toward = dot(n, sun);
         if toward < 0.0 && sun.y > 0.0 {
             n = normalize(n - sun * toward * 1.7);
-            (*s).color *= mix(vec3(1.0), vec3(1.5, 1.22, 0.42), saturate(-toward * 1.6));
+            (*s).color *= mix(vec3(1.0), vec3(1.75, 1.5, 0.5), saturate(-toward * 1.6));
         }
         (*s).normal = n;
         // Less like lettuce: duller, with darker gaps between the leaves.
         let grey = dot((*s).color, vec3(0.21, 0.72, 0.07));
         (*s).color = mix(vec3(grey) * vec3(1.05, 1.0, 0.82), (*s).color, 0.72);
         let tone = dot(leaf.rgb, vec3(0.21, 0.72, 0.07));
-        (*s).color *= 0.55 + 0.75 * smoothstep(0.02, 0.22, tone);
+        (*s).color *= 0.62 + 0.8 * smoothstep(0.02, 0.2, tone);
     }
     (*s).color *= 1.0 - rain * mix(0.1, 0.28, bark);
     (*s).rough = 0.8 * (1.0 - rain * 0.3);

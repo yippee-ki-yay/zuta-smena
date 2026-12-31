@@ -10,6 +10,7 @@ import bevy_pbr::render::view_transformations::position_world_to_clip;
 import bevy_pbr::render::pbr_types::pbr_input_new;
 @if(MOTION_VECTOR_PREPASS) import bevy_pbr::render::pbr_prepass_functions::calculate_motion_vector;
 import super::fleet_types::{Weather, Car, unlit_state};
+import super::gloss::{around, lacquer};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> weather: Weather;
 /// Plates, displays, lamps and cabins, see tools/bake-fleet.mts.
@@ -352,6 +353,11 @@ fn fragment(in: Between) -> FragmentOutput {
         pbr.material.clearcoat = mirrored;
         pbr.material.clearcoat_perceptual_roughness = clamp(rough * 0.3, 0.034, 0.2);
         pbr.material.reflectance = vec3(mix(0.3, 0.85, mirrored));
+        // The colours of the street on top: sky, houses, lamps passing by.
+        let axes = get_world_from_local(in.ids.z);
+        let turn = mat3x3(axes[0].xyz, axes[1].xyz, axes[2].xyz);
+        let seen = around(weather.sheen, reflect(-v, n) * turn, dot(in.world_position.xyz, turn[2]), 0.02 + 0.0025 * far);
+        pbr.material.emissive += vec4(seen * lacquer(dot(n, v)) * (1.0 - smoothstep(60.0, 140.0, far)), 0.0);
         rough = mix(rough, 0.6, max(rises, smoothstep(26.0, 44.0, far)));
     } else if glass {
         pbr.material.reflectance = vec3(mix(0.45, 1.0, mirrored));

@@ -1,10 +1,12 @@
 // What fleet.wesl and fleet_ground.wesl share. Mirrors src/fleet.rs.
+import super::gloss::Sheen;
 struct Weather {
     rain: f32,
     night: f32,
     /// 1 when traffic drives with its lights on.
     lamps: f32,
     pad: f32,
+    sheen: Sheen,
 }
 struct Car {
     /// Cosine and sine of the wheels' turn, now and one frame ago.

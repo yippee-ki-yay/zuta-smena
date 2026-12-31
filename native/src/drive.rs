@@ -375,7 +375,7 @@ pub fn animate(
     mood: Res<Mood>,
     work: Res<Work>,
     fare: Res<Fare>,
-    mut bits: Query<(&Bit, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+    mut bits: Query<(&Bit, &mut Transform, Option<&MeshMaterial3d<StandardMaterial>>)>,
     mut looks: ResMut<Assets<StandardMaterial>>,
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
     mut tails: Query<&mut SpotLight, (With<TailGlow>, Without<Beam>)>,
@@ -420,7 +420,7 @@ pub fn animate(
                     "TaxiLamp" => Some(([1., 0.86, 0.55], if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 })),
                     _ => None,
                 };
-                if let (Some((c, k)), Some(mut m)) = (glow, looks.get_mut(&look.0)) {
+                if let (Some((c, k)), Some(mut m)) = (glow, look.and_then(|l| looks.get_mut(&l.0))) {
                     m.emissive = LinearRgba::rgb(c[0] * k, c[1] * k, c[2] * k);
                 }
             }
