@@ -141,7 +141,8 @@ fn find(roads: &Roads, start: Snapped, end: Snapped, goal: &Destination, heading
             let (next, road) = (Travel { seg, rev: roads.segs[seg].b == node }, roads.road(seg));
             if next.rev && road.one || !roads.permitted(a, seg) || a.seg == seg { continue }
             if delta(roads.angle(a), roads.angle(next)).abs() > 2.65 && roads.road(a.seg).width.max(road.width) < 10.5 { continue }
-            let control = if n.signal & 1 != 0 { 31. } else if n.signal & 4 != 0 { 16. } else { 0. };
+            let signal = roads.vehicle_control(node, a.seg);
+            let control = if signal & 1 != 0 { 31. } else if signal & 4 != 0 { 16. } else { 0. };
             let g = g + turn_cost(roads, a, next) + control;
             let length = roads.segs[seg].length;
             if seg == end.seg && approach(next.rev) {

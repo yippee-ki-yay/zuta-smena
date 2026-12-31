@@ -1,6 +1,6 @@
 use super::area;
 use super::js::mix;
-use super::{brankova::brankova, motorway::motorway_cut, railway::railway, savamala::savamala, underpass::underpass};
+use super::{brankova::brankova, motorway::{motorway_cut, ramp_bed}, railway::railway, savamala::savamala, underpass::underpass};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -17,15 +17,20 @@ pub struct LevelData {
     pub trams: HashMap<String, Vec<f64>>,
     pub cells: Vec<(i64, i64)>,
     pub data: Vec<Vec<i32>>,
+    /// Tiles on a grid of one metre: number of the cell, then pairs of a vertex and its height.
+    #[serde(default)]
+    pub fine: Vec<(usize, Vec<i32>)>,
 }
 const RELIEF_STEP: f64 = 2.; const RELIEF_CELL: f64 = 32.; const RELIEF_UNIT: f64 = 0.005;
 const N: usize = 17;
+/// Vertices along a cell on the finer grid.
+const FINE: usize = 33;
 
 /// The fine correction to the ground, in cells of 32 m.
 #[derive(Default)]
-pub struct Relief { index: Vec<u16>, data: Vec<i16>, i0: i64, j0: i64, w: i64, h: i64 }
+pub struct Relief { index: Vec<u16>, data: Vec<i16>, fine: HashMap<usize, Vec<i16>>, i0: i64, j0: i64, w: i64, h: i64 }
 impl Relief {
-    pub fn new(cells: &[(i64, i64)], data: &[Vec<i32>]) -> Self {
+    pub fn new(LevelData { cells, data, fine, .. }: &LevelData) -> Self {
         let mut r = Relief::default();
         let Some(first) = cells.first() else { return r };
         let (mut i1, mut j1) = *first;
@@ -39,6 +44,10 @@ impl Relief {
             let mut last = 0;
             for (n, d) in data[k].iter().enumerate() { last += d; r.data[k * N * N + n] = last as i16 }
         }
+        for (k, pairs) in fine.iter().filter(|f| !f.1.is_empty()) {
+            let samples = r.fine.entry(k + 1).or_insert_with(|| vec![0; FINE * FINE]);
+            for p in pairs.chunks_exact(2) { samples[p[0] as usize] = p[1] as i16 }
+        }
         r
     }
     pub fn at(&self, x: f64, z: f64) -> f64 {
@@ -51,7 +60,13 @@ impl Relief {
         let (a, b) = ((N - 2).min(u as usize), (N - 2).min(v as usize));
         let (s, t, o) = (u - a as f64, v - b as f64, (k - 1) * N * N + b * N + a);
         let d = |n: usize| self.data[o + n] as f64;
-        RELIEF_UNIT * ((d(0) * (1. - s) + d(1) * s) * (1. - t) + (d(N) * (1. - s) + d(N + 1) * s) * t)
+        let base = RELIEF_UNIT * ((d(0) * (1. - s) + d(1) * s) * (1. - t) + (d(N) * (1. - s) + d(N + 1) * s) * t);
+        let Some(fine) = self.fine.get(&k) else { return base };
+        let (x, z) = (u * RELIEF_STEP, v * RELIEF_STEP);
+        let (i, j) = ((FINE - 2).min(x as usize), (FINE - 2).min(z as usize));
+        let (f, g) = (x - i as f64, z - j as f64);
+        let d = |n: usize| fine[j * FINE + i + n] as f64;
+        base + RELIEF_UNIT * ((d(0) * (1. - f) + d(1) * f) * (1. - g) + (d(FINE) * (1. - f) + d(FINE + 1) * f) * g)
     }
 }
 
@@ -75,17 +90,14 @@ impl Heights {
         Heights {
             data, columns, west: g.west, north: g.north,
             last_a: columns as f64 - 1.0001, last_b: (g.south - g.north) / GRID - 0.0001,
-            relief: levels.map(|l| Relief::new(&l.cells, &l.data)),
+            relief: levels.map(|l| Relief::new(l)),
             trams: levels.map(|l| l.trams.iter().filter_map(|(id, y)| Some((id.parse().ok()?, y.clone()))).collect()).unwrap_or_default(),
         }
     }
     pub fn at(&self, x: f64, z: f64) -> f64 { self.at_side(x, z, 0) }
     /// `side` picks one of the two levels at a wall of the railway.
     pub fn at_side(&self, x: f64, z: f64, side: u8) -> f64 {
-        let y = self.base(x, z, side);
-        self.relief.as_ref().map_or(y, |r| y + r.at(x, z))
-    }
-    fn base(&self, x: f64, z: f64, side: u8) -> f64 {
+        let relief = self.relief.as_ref().map_or(0., |r| r.at(x, z));
         let a = ((x - self.west) / GRID).min(self.last_a).max(0.);
         let b = ((z - self.north) / GRID).min(self.last_b).max(0.);
         let (i, j) = (a as usize, b as usize);
@@ -94,12 +106,13 @@ impl Heights {
         let y = 60. + 0.01 * mix(mix(d(n), d(n + 1), t), mix(d(n + self.columns), d(n + self.columns + 1), t), k);
         if x > -5700. && x < -2260. && z > -1980. && z < 340. {
             let cut = motorway_cut(x, z, y);
-            return if x > -5270. && x < -3630. && z > -1000. && z < 200. { railway(x, z, cut, side) } else { cut };
+            let ground = if x > -5270. && x < -3630. && z > -1000. && z < 200. { railway(x, z, cut, side) } else { cut };
+            return ramp_bed(x, z, ground + relief);
         }
         if x > -811. && x < -505. && z > -668. && z < -443. {
-            return brankova(x, z, if x < -608. { savamala(x, z, y) } else { y });
+            return brankova(x, z, if x < -608. { savamala(x, z, y) } else { y }) + relief;
         }
-        if x > 400. && x < 710. && z > 1890. && z < 2205. { underpass(x, z, y) } else { y }
+        (if x > 400. && x < 710. && z > 1890. && z < 2205. { underpass(x, z, y) } else { y }) + relief
     }
 }
 

@@ -152,8 +152,8 @@ impl Routes {
     }
     fn crossings(&mut self, roads: &Roads, town: &dyn Town, id: SegId) {
         let (s, road) = (&roads.segs[id], roads.road(id));
-        for n in [s.a, s.b] {
-            let n = &roads.nodes[n];
+        for node in [s.a, s.b] {
+            let n = &roads.nodes[node];
             if n.signal & 2 == 0 || n.links.first() != Some(&id) || road.idx < 1 { continue }
             if sq(n.x - self.x) + sq(n.z - self.z) > 198. * 198. { continue }
             let (dx, dz, ln) = (-s.dz, s.dx, road.width * 0.5 + 1.27);
@@ -164,7 +164,7 @@ impl Routes {
                 let (mut ok, mut j) = (true, 0.5);
                 while ok && j < ln * 2. { ok = clear(x + j * dx, z + j * dz, true); j += 0.81 }
                 if !ok { continue }
-                self.add(x, z, dx, dz, ln * 2., PathKind::Zebra, (n.signal & 1 != 0).then_some(s.angle));
+                self.add(x, z, dx, dz, ln * 2., PathKind::Zebra, (n.signal & 1 != 0).then(|| roads.signal_axis(node, id, s.angle)));
                 break;
             }
         }

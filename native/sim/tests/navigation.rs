@@ -9,7 +9,7 @@ type Goal = (String, f64, f64, Option<f64>, bool);
 #[derive(Deserialize)]
 struct Drive { goal: Goal, start: [f64; 4], track: Vec<[f64; 4]>, steps: Vec<Vec<serde_json::Value>>, said: Vec<String> }
 #[derive(Deserialize)]
-struct Golden { routes: Vec<([f64; 4], Goal, Option<Vec<f64>>)>, drives: Vec<Drive>, labels: Vec<(f64, String)> }
+struct Golden { routes: Vec<([f64; 4], Goal, Option<Vec<f64>>)>, drives: Vec<Drive>, labels: Vec<(f64, String)>, inside: Vec<[f64; 3]>, axes: Vec<[f64; 5]> }
 
 fn here() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")) }
 static GOLDEN: LazyLock<Golden> = LazyLock::new(|| {
@@ -80,6 +80,29 @@ fn the_driver_hears_the_same() {
     }
     println!("{} drives, {detours} detours", GOLDEN.drives.len());
     assert!(detours > 5 && wrong.is_empty(), "{} wrong\n{}", wrong.len(), wrong[..wrong.len().min(8)].join("\n"));
+}
+
+#[test]
+fn lights_belong_to_the_same_junctions() {
+    let (mut inside, mut axes) = (vec![], vec![]);
+    for road in &ROADS.roads {
+        for &id in &road.segments {
+            let s = &ROADS.segs[id];
+            let key = [road.id as f64, s.ax, s.az];
+            if ROADS.inside_junction(id) { inside.push(key) }
+            for (end, n) in [(0., s.a), (1., s.b)] {
+                let axis = ROADS.signal_axis(n, id, 99.);
+                if axis != 99. { axes.push([key[0], key[1], key[2], end, axis]) }
+            }
+        }
+    }
+    println!("{} links inside junctions, {} shifted lights", inside.len(), axes.len());
+    assert!(!GOLDEN.inside.is_empty() && !GOLDEN.axes.is_empty());
+    let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= CLOSE);
+    let odd: Vec<_> = inside.iter().filter(|a| !GOLDEN.inside.iter().any(|b| near(*a, b))).take(5).collect();
+    assert!(inside.len() == GOLDEN.inside.len() && odd.is_empty(), "{} and not {}: {odd:?}", inside.len(), GOLDEN.inside.len());
+    let odd: Vec<_> = axes.iter().filter(|a| !GOLDEN.axes.iter().any(|b| near(*a, b))).take(5).collect();
+    assert!(axes.len() == GOLDEN.axes.len() && odd.is_empty(), "{} and not {}: {odd:?}", axes.len(), GOLDEN.axes.len());
 }
 
 #[test]

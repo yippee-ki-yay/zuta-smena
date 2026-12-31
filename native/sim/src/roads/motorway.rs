@@ -37,5 +37,30 @@ pub fn place(u: f64, v: f64) -> [f64; 2] { [X + u * EX - v * EZ, Z + u * EZ + v 
 pub fn motorway_cut(x: f64, z: f64, source: f64) -> f64 {
     let v = across(x, z);
     if !(-REACH..=REACH).contains(&v) { return source }
-    floor(along(x, z)).map_or(source, |y| source.min(y + (v.abs() - FLAT).max(0.) / RUN))
+    let u = along(x, z);
+    let Some(y) = floor(u) else { return source };
+    let cut = source.min(y + (v.abs() - FLAT).max(0.) / RUN);
+    // The last few centimetres of the cut at Narodnih heroja fade into the
+    // ground before the entry lane toward the city crosses the seam.
+    if u > 2905. && u < 2925. { cut + (source - cut) * (u - 2905.) / 20. } else { cut }
+}
+/// Slip lanes leave the motorway before the bank rises: start, full width from
+/// and to, end, half width.
+const SLIPS: [[f64; 5]; 5] = [
+    [205., 222., 272., 309., 22.8],    // Milentija Popovića
+    [423., 445., 494., 520., 21.],
+    [1976., 1997., 2078., 2100., 27.], // Bulevar umetnosti
+    [2205., 2226., 2276., 2314., 23.], // Omladinskih brigada
+    [3930., 3955., 3988., 4010., 23.], // Partizanske avijacije
+];
+/// Carries the grade of the lanes out past the outer kerb of a slip lane, then
+/// blends it back into the bank.
+pub fn ramp_bed(x: f64, z: f64, ground: f64) -> f64 {
+    let v = across(x, z).abs();
+    if v > REACH { return ground }
+    let u = along(x, z);
+    let Some([start, a, b, end, width]) = SLIPS.into_iter().find(|s| u > s[0] && u < s[3]) else { return ground };
+    let weight = f64::min(1., (u - start) / (a - start)).min((end - u) / (end - b)).min((width + 18. - v) / 18.);
+    if weight <= 0. { return ground }
+    floor(u).map_or(ground, |y| ground + (y - ground) * weight)
 }

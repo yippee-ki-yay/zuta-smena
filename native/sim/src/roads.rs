@@ -28,6 +28,7 @@ pub use potholes::{Hole, Potholes};
 pub use trams::TramRails;
 
 use crate::car::math;
+use crate::signals::{Lights, coordinate};
 use crate::{Ground, GroundHit, Surface};
 use buckets::FastMap;
 use js::{clamp, clamp01, mix, sq};
@@ -157,6 +158,8 @@ pub struct Roads {
     pub by_key: FastMap<NodeId>,
     /// Road by OpenStreetMap way.
     pub by_id: FastMap<RoadId>,
+    /// Which lights belong together.
+    pub lights: Lights,
     /// Nodes with signals or crossings.
     pub controls: Vec<NodeId>,
     pub water: Vec<Vec<Vec<f64>>>, pub green: Vec<Vec<Vec<f64>>>,
@@ -226,7 +229,7 @@ impl Roads {
         }
         let mut g = Roads {
             land, water, green, hydro, roads: Vec::with_capacity(raw.len()), segs: vec![], nodes: vec![], grid: Buckets::new(42.),
-            by_key: FastMap::default(), by_id: FastMap::default(), controls: vec![], cover: None, rail_at: None, potholes: None, wet: 0.,
+            by_key: FastMap::default(), by_id: FastMap::default(), lights: Lights::default(), controls: vec![], cover: None, rail_at: None, potholes: None, wet: 0.,
         };
         for (id, idx, bits, lanes, width, forward, limit, n, mapped, profile, turns) in raw {
             let coords = DETOURS.iter().find(|d| d.0 == id).map_or(mapped, |d| d.1.iter().map(|&v| v.into()).collect());
@@ -279,6 +282,10 @@ impl Roads {
                 g.controls.push(n);
             }
         }
+        // At Saborna crkva the light belongs at Kralja Petra. The zebra 35 m up
+        // Kneza Sime Markovića has none of its own.
+        if let Some(&n) = g.by_key.get(&keyed(-645., -871.3)) && g.nodes[n].signal == 3 { g.nodes[n].signal = 2 }
+        g.lights = coordinate(&g);
         for rule in turns {
             if let Some(&n) = g.by_key.get(&(rule.1 * 1048576 + rule.2)) { g.nodes[n].rules.push(rule) }
         }

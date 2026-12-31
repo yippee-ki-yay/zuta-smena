@@ -87,13 +87,33 @@ pub fn brankova(x: f64, z: f64, source: f64) -> f64 {
         }
         y = y.min(floor);
     }
+    // The last bend below the bridge and the merge share a broad apron. Its
+    // nearest centre line changes at an angle, so one smooth grade leads from
+    // the crest of the loop right through the merge instead.
+    if x < -616. && x > -666. && z < -558. && z > -600. {
+        let along = -(x + 633.) * 0.767 + (z + 583.9) * 0.642;
+        let across = (x + 633.) * 0.642 + (z + 583.9) * 0.767;
+        let apron = 88.19 - 0.00205 * along * along;
+        let f = fade((x + 666.) / 12.) * fade((-616. - x) / 10.) * fade((z + 600.) / 6.) * fade((-558. - z) / 6.);
+        let lane = fade((11. - across.abs()) / 5.);
+        let merge = fade((-637. - x) / 11.) * fade((z + 577.) / 9.);
+        let approach = 86.75 + 0.082 * (x + 653.7);
+        let target = apron + (approach - apron) * merge;
+        y += (target - y) * f * lane.max(merge);
+    }
     if y < source { y += (source - y) * held(x, z) } else { y = source }
     // The map holds pavement and kerbs below the decks. Keep them under the slab
     // near its ends, where the ground comes up to the level of the lanes.
+    // The last vertex of the terrain at each approach stays on the plane of the
+    // road, or its asphalt would be pulled down under the deck.
+    // The upper approach rounds the corner of the wall at Pop Lukina.
+    if x > -556. && x < -554. && z > -566. && z < -564. {
+        y += (brankova_height(x) - y) * fade(1. - (x + 555.).abs()) * fade(1. - (z + 565.).abs());
+    }
     let low = brankova_height(x) - 0.8;
     if y > low {
         for [x0, x1, z0, z1] in SLABS {
-            y += (low - y).min(0.) * fade((x - x0) / 1.2) * fade((x1 - x) / 1.2) * fade((z - z0) / 0.9) * fade((z1 - z) / 0.9);
+            y += (low - y).min(0.) * fade((x - x0.ceil()) / 0.75) * fade((x1.floor() - x) / 0.75) * fade((z - z0) / 0.9) * fade((z1 - z) / 0.9);
         }
     }
     y
