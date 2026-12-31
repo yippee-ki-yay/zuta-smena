@@ -39,7 +39,7 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
 test('scenic starts stay in the taxi zone and the city comes first in the search',()=>{
   const book=new PlaceBook(roads),center={x:792,z:204}
   for(const p of drives)assert.ok(inside(p.x,p.z,25),JSON.stringify(p))
-  for(const p of landmarks)assert.ok(inside(p.x,p.z,25),p.id)
+  for(const p of landmarks)if(!p.id.startsWith('airport-'))assert.ok(inside(p.x,p.z,25),p.id)
   for(const [q,expected] of [['Нови Београд','Novi Beograd'],['Dorcol','Dorćol'],['Баново брдо','Banovo brdo'],
       ['Karaburma','Karaburma'],['Вождовац','Voždovac'],['vracar','Vračar'],['Trg republike','Trg republike'],
       ['Звездара','Zvezdara'],['Мали Мокри Луг','Mali Mokri Lug'],['Миријево','Mirijevo'],

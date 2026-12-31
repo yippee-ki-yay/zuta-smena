@@ -71,8 +71,8 @@ https://doi.org/10.5270/ESA-c5d3d65
 The GLO-30 N44 E020 cell is filtered for buildings and vegetation, resampled
 every 16 m, and adjusted around the rivers, road structures and civic plazas.
 terrain.bin is a gzip-compressed grid of unsigned 16-bit little-endian samples
-in centimetres above 60 m, with 1409 columns and 1281 rows beginning in the
-northwest. terrain-far.webp uses the mapped land cover.
+in centimetres above 60 m, with 1601 columns and 1281 rows beginning in the
+northwest. The ground of Aerodrom Nikola Tesla is levelled. terrain-far.webp uses the mapped land cover.
 
 Additional art and sound
 

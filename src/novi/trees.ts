@@ -5,11 +5,13 @@ import {LINDEN,BROAD,POPLAR,BIRCH,WILLOW,PINE,SPRUCE,HEDGE,BUSH,type Plant} from
 import {customGarden,customTrees} from '../landmarks/streets'
 import {noviClear} from '../landmarks/novi.sites'
 import {noviEastView} from '../landmarks/novi-east.sites'
+import {airportView} from '../landmarks/airport.sites'
 import {savaHillsView} from '../landmarks/sava-hills.sites'
 import {oldTownView} from '../landmarks/old-town.sites'
 import {taxiParkingReserved} from '../taxi/stops'
 import {isMouth} from '../spans/portals'
 import {isWell} from './stairwells'
+import {airside} from '../airport/field'
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
 import {SPACING,isMotorway,median} from '../motorway/furniture'
 import type {Block,City} from '../city'
@@ -183,7 +185,7 @@ export function clearing(block:Block,roads:Roads,tram?:City['trams']){
       }else if((x-w.x)**2+(z-w.z)**2<(w.kind==='box'?Math.max(w.width,w.length)*.5+.9:w.radius+1.1)**2)return false
     }
     // The longer lists of special places come last.
-    if(isReserved(x,z)||isWell(x,z,3.2)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||oldTownView(x,z)||savaHillsView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
+    if(airside(x,z)||isReserved(x,z)||isWell(x,z,3.2)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||oldTownView(x,z)||savaHillsView(x,z)||airportView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
     return true
   }
   const stand=<T extends {x:number;z:number}>(t:T)=>{

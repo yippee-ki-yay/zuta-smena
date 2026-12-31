@@ -18,6 +18,7 @@ import {furnish} from './motorway/furniture'
 import {railwayWest} from './rail'
 import {glazing,stairwells} from './novi/stairwell-mesh'
 import {overpasses} from './motorway/overpass'
+import {airfieldPaint} from './airport/paint'
 import {footbridges} from './motorway/footbridges'
 import {signSteel} from './motorway/signs'
 import {lanesOf,type Lanes} from './lanes'
@@ -256,6 +257,9 @@ export class Pavement{
     signSteel(roads,ox,oz,fast,collide)
     for(const hole of roads.potholes?.within(ox+256,oz+256,257)??[])if(inside(hole))drawPothole(marksMesh,hole,roads)
     kerbPaint(marksMesh,roads,stops,ox,oz)
+    const runway=new Builder()
+    airfieldPaint(ox,oz,roads.land,runway,light)
+    if(runway.size)addBatch(this.rails,runway.finish(),mat.markings)
     if(ox===0&&oz===512)slavijaPaint(marksMesh,roads)
     if(ox===512&&(oz===1536||oz===2048))retaining(roads,ox,oz,bridge,rail,collide)
     if((ox===-1024||ox===-512)&&oz===-1024)brankovaWall(roads,ox,oz,bridge,rail,collide)

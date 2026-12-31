@@ -5,6 +5,7 @@ import {fuelSites} from './fuel/sites'
 import {pumpStop} from './fuel/bay'
 import type {Route,Position,Destination} from './navigation'
 import {passages,span} from './passages'
+import {ground as airfield,runways} from './airport/field'
 
 const overviewLabels=new Set(['Zvezdara','Mirijevo','Mali Mokri Lug','Kaluđerica','Zemun','Rakovica',
   'Medaković','Vidikovac','Žarkovo','Banjica','Kumodraž','Veliki Mokri Lug','Altina'])
@@ -41,6 +42,8 @@ export class Chart {
   private water:Path2D[]=[]
   private beaches=new Path2D()
   private green=new Path2D()
+  private airfield=new Path2D()
+  private runways=new Path2D()
   private zone=zonePath()
   /** Showing the whole taxi zone, or the whole map with the old part around it. */
   private full?:'zone'|'map'='zone'
@@ -57,6 +60,8 @@ export class Chart {
     for(const r of roads.roads)if(r.points.length)trace(this.overview[avg(r)],r.points)
     for(const poly of roads.beaches)for(const r of poly)addRing(this.beaches,r)
     for(const poly of roads.green)for(const r of poly)addRing(this.green,r)
+    for(const poly of airfield)for(const r of poly)addRing(this.airfield,r.flat())
+    for(const {a,b} of runways){this.runways.moveTo(...a);this.runways.lineTo(...b)}
     for(const poly of roads.water){
       const p=new Path2D()
       for(const r of poly)addRing(p,r)
@@ -219,6 +224,8 @@ export class Chart {
     c.fillStyle='#1b6685';c.strokeStyle='#4291a5';c.lineWidth=1/s
     for(const lake of this.water){c.fill(lake,'evenodd');c.stroke(lake)}
     const a=this.unproject({x:this.left,z:0}),b=this.unproject({x:w,z:h})
+    c.fillStyle='#51626f';c.fill(this.airfield,'evenodd')
+    c.lineWidth=Math.max(45,2.2/s);c.strokeStyle='#8a9ba7';c.lineCap='butt';c.stroke(this.runways)
     this.blocks(a,b)
     const names:Road[]=[]
     const local=s>.155

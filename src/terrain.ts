@@ -21,6 +21,8 @@ import earcut from 'earcut'
 import {shore,bankCurbs} from './shore'
 import { Builder, UP, type P } from './mesh'
 import {onFoot} from './motorway/cut'
+import {airfieldRim} from './airport/edges'
+import {airside} from './airport/field'
 import {ROW,edgeStrip,fastEdges,shoulders,type FastEdge} from './motorway/edges'
 import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, Heights, clamp, mix, decode, random, type XZ } from './geo'
 
@@ -245,7 +247,7 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
       if(p!==5&&p!==2)continue
       if(rng()>(p===5?.65:.16))continue
       if(samples[offset+1]===4||samples[offset-1]===4||samples[offset+512]===4||samples[offset-512]===4)continue
-      if(tended(ox+x,oz+z))continue
+      if(tended(ox+x,oz+z)||airside(ox+x,oz+z))continue
       addTree(ox+x,oz+z,p===5?9+rng()*9:5+rng()*8)
     }
   }
@@ -475,7 +477,7 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
 export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array,foot?:Float32Array){
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
-  const {edges,fast}=fastEdges(bankCurbs(data[1],lakes),wear)
+  const {edges:kerbs,fast}=fastEdges(bankCurbs(data[1],lakes),wear),edges=airfieldRim(kerbs,fast,ox,oz)
   markVerge(fast)
   const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges)
   sides.clear()

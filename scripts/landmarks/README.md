@@ -113,6 +113,7 @@ node scripts/landmarks/streets-encode.mjs
 - [Pionir, the ice rink, the seminary and the Karaburma tower](istok.md)
 - [BIGZ, Skyline, the Clinical Centre, Beograd Centar and the Ineks tower](sava-hills.md)
 - [Historic churches, palaces and museums from the old town to Topčider](old-town.md)
+- [Aerodrom Nikola Tesla, its control towers and Muzej vazduhoplovstva](airport.md)
 - [Kalenić market](kalenic.md) and [the Nikola Tesla Museum in Vračar](vracar.md)
 - [Hotel Srbija in Voždovac](vozdovac.md) and the [Rajko Mitić stadium](marakana.md)
 
