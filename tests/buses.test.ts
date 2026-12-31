@@ -8,7 +8,8 @@ import type {VehicleState} from '../src/physics'
 import {stops} from '../src/taxi/stops'
 import {type Agent,Course,Traffic} from '../src/traffic'
 import routes from '../src/traffic/bus-routes.json'
-import {BusTrip,busNetwork} from '../src/traffic/buses'
+import {BusTrip,busNetwork,poleContacts} from '../src/traffic/buses'
+import {trolley} from '../src/city-things/lists'
 import {singleFile} from '../src/traffic/single-file'
 import {roads} from './roads'
 
@@ -61,6 +62,35 @@ test('only mapped services spawn and the board matches the actual lane and direc
   t.density=0
   t.reset(observer(450,450))
   assert.ok(!t.cars.some(a=>a.type===4))
+})
+
+test('both directions of trolleybus 28 have paired wires above the carriageway through the underpass',()=>{
+  const starts=[...network.values()].flat()
+  const boards=routes.flatMap((r,i)=>r.trolley?[i]:[])
+  assert.equal(boards.length,2)
+  for(const board of boards){
+    const start=starts.find(p=>p.board===board)!
+    assert.ok(new BusTrip(start).trolley)
+    assert.equal(routes[board].ref,'28')
+    assert.ok(start.steps.some(q=>q.seg.road.tunnel))
+    let last:ReturnType<typeof poleContacts>
+    for(const path of start.steps){
+      const {seg}=path
+      assert.ok(trolley.has(seg.road.id))
+      const span=[{d:0,path},{d:seg.length,path}]
+      const first=poleContacts(roads,span,0,5.45)!
+      if(last)for(const j of [0,1])for(const k of [0,1,2])assert.ok(Math.abs(first[j][k]-last[j][k])<.001)
+      last=poleContacts(roads,span,0,seg.length+5.45)
+      const pair=poleContacts(roads,span,0,seg.length/2+5.45)!
+      const [a,b]=pair
+      const spacing=Math.hypot(a[0]-b[0],a[2]-b[2])
+      assert.ok(spacing>.48&&spacing<1.1)
+      for(const p of pair){
+        const height=p[1]-roads.height(seg,.5)
+        assert.ok(height>3.6&&height<6.6,`${seg.road.id} at ${height}`)
+      }
+    }
+  }
 })
 
 test('line 16 brakes at the platform, dwells once and departs across frame rates',()=>{

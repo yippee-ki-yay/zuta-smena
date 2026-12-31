@@ -60,11 +60,14 @@ function gapClear(a:Agent,side:-1|1,next:Course,s:VehicleState,cars:Agent[],
     const x=b.x-a.x,z=b.z-a.z
     if(x*x+z*z>115**2)return false
     const along=x*sin-z*cos,lateral=(x*cos+z*sin)*side
-    const p='route' in b&&b.route?.merge?b.route.target(b.speed*horizon):null
-    const dx=p?p.x-b.x:b.vx*horizon,dz=p?p.z-b.z:b.vz*horizon
+    // A faster taxi can still catch the rear bumper just after the
+    // lane change. Check the full three seconds that Junctions forecasts.
+    const time=b===s&&along<0?3:horizon
+    const p='route' in b&&b.route?.merge?b.route.target(b.speed*time):null
+    const dx=p?p.x-b.x:b.vx*time,dz=p?p.z-b.z:b.vz*time
     const lateralEnd=lateral+(dx*cos+dz*sin)*side
     if(Math.max(lateral,lateralEnd)<.93||Math.min(lateral,lateralEnd)>5.55)return false
-    const alongEnd=along+dx*sin-dz*cos-a.speed*horizon
+    const alongEnd=along+dx*sin-dz*cos-a.speed*time
     const length='type' in b?fleetDimensions[b.type].length:'length' in b?b.length:3.49+cab.longer
     const space=(fleetDimensions[a.type].length+length)*.5+margin
     return Math.min(along,alongEnd)<space+2&&Math.max(along,alongEnd)>-space

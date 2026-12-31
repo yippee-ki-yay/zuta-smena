@@ -1,6 +1,6 @@
-import {BusTrip,busNetwork} from './traffic/buses'
+import {BusTrip,busNetwork,poleContacts} from './traffic/buses'
 import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
-import {signalAxis,vehicleControl} from './signals'
+import {insideJunction,signalAxis,vehicleControl} from './signals'
 import {cab} from './cars/shape'
 import {type XZ,type XYZ, type Travel, type Road, type Segment,type RoadNode,Roads, angle, outgoing, permitted, from, to, laneOffset, onSeg, d2Seg, random,clamp, dist, mix, delta} from './geo'
 import {fleetDimensions,type FleetCar,type Fleet} from './fleet'
@@ -37,6 +37,7 @@ const picks=[0,1,2,5,7,11,12,8,0,6,9,5,10,11,12,13,14,14]
 // Belgrade parks on every kerb it can. Moving cars keep their own budget.
 const mostCars=()=>lowGraphics.on?150:232
 const bayCars=picks.filter(type=>length(type)<4.96)
+const minParkingLength=17
 
 // Stay on surface streets. No motorways, ramps, fast trunk roads or
 // tunnels. The five-lane Slavija tram ring is unsuitable for pedals.
@@ -132,6 +133,9 @@ function taper(r:number,p:XZ,lane:number){
 }
 function trackLane(travel:Travel,lane:number,vehicle:number){
   const road=travel.seg.road
+  // A shared street may still be tagged as two lanes. Traffic already
+  // takes turns here, so leave the same kerb clearance as on a single lane.
+  if(road.lanes===2&&singleFile(road))return Math.max(0,road.width*.5-1.24)
   // The outside lane of Slavija carries the tramway. Ordinary traffic
   // merges into one of the four lanes inside the rails.
   const shared=(road.bits&8)&&road.lanes===5&&Math.abs(travel.seg.a.x-499)<39&&Math.abs(travel.seg.a.z-836)<39
@@ -151,9 +155,16 @@ function aside(roads:Roads,{seg,rev}:Travel,lane:number,along:number){
 function kneesOf(roads:Roads,it:Travel,lane:number,off:number){
   const {seg,rev}=it,r=seg.road
   if(rev||!r.one||r.bits&8||handMade.has(r.id))return
-  const found=lanesOf(roads).bends(r,Math.max(0,r.lanes-1-lane)).map(d=>(d-seg.along)/seg.length).filter(u=>u>.04&&u<.96).sort((a,b)=>a-b)
+  const found=lanesOf(roads).bends(r,Math.max(0,r.lanes-1-lane)).map(d=>(d-seg.along)/seg.length).filter(u=>u>.04&&u<.96)
+  // Stay in lane until the kerb widens. Interpolating to the wider
+  // join over the entire block steers traffic into the parking strip.
+  if(seg.length>=minParkingLength&&r.kerbs)for(const e of r.kerbs[1]){
+    if(e.plain||e.by<=0)continue
+    const d=(e.atStart?e.length:r.length-e.length)-seg.along
+    if(d>1&&d<seg.length-1)found.push(d/seg.length)
+  }
   if(!found.length)return
-  return found.map((u):[number,number,number]=>{
+  return found.sort((a,b)=>a-b).map((u):[number,number,number]=>{
     const p=onSeg(seg,u,off+aside(roads,it,lane,seg.along+u*seg.length))
     return [u,p.x,p.z]
   })
@@ -266,8 +277,11 @@ export class Course {
       const stayInside=prev.seg.road.id===1426682763&&road.id===721794451&&old.lane===1
       const nextOff=stayInside?prevOff:offset+taper(road.id,nx,this.lane)
       const kept=aside(this.roads,it,this.lane,it.seg.along)
-      // A half on its own holds its lane, else meet halfway.
-      const halfway=(nextOff+prevOff)*.5
+      // Keep the join inside a single-file street. The wider road has
+      // room for the lateral shift, the shared lane does not.
+      let halfway=(nextOff+prevOff)*.5
+      if(singleFile(prev.seg.road))halfway=Math.min(halfway,prevOff)
+      if(singleFile(road))halfway=Math.min(halfway,nextOff)
       const between=held&&kept?halfway+(held+kept)*.5:Math.max(halfway,held?prevOff+held:-Infinity,kept?nextOff+kept:-Infinity)
       const join=between/Math.max(.75,Math.cos(th*.5))
       old.x=nx.x+Math.cos(mid)*join
@@ -280,7 +294,11 @@ export class Course {
         old.z=nx.z+Math.sin(bearing)*offset
       }
       const twinRight=prev.seg.road.id===768501209&&road.id===676885138
-      if(twinLeft||twinRight||Math.abs(th)>.38&&Math.abs(th)<2.46&&prev.seg.road.width>road.width+2&&!(prev.seg.road.bits&8)&&road.idx<5){
+      // The two left arrows on Baba-Višnjina feed one lane of Krunska.
+      // Averaging the inner lane's negative offset with the exit offset
+      // sends it along the centre line into the opposing red-light queue.
+      const krunska=prev.seg.road.id===1105798504&&road.id===56693672
+      if(twinLeft||twinRight||krunska||Math.abs(th)>.38&&Math.abs(th)<2.46&&prev.seg.road.width>road.width+2&&!(prev.seg.road.bits&8)&&road.idx<5){
         // Intersect the incoming lane with the narrow cross street.
         // Averaging their offsets made right turns veer into the next lane.
         // Leave room for the inside front corner on a swept left turn.
@@ -297,6 +315,10 @@ export class Course {
         // must not also move its red-light queue over Terazije.
         if(twinRight&&old.stop)old.clearance+=Math.max(0,reach)
       }
+      // The split on Krunska puts the through vertex four metres past
+      // the intersection. Keep the queue at the physical stop bar.
+      if(prev.seg.road.id===56693672&&road.id===391815713)
+        old.clearance+=(old.x-nx.x)*Math.sin(old.bearing)-(old.z-nx.z)*Math.cos(old.bearing)
       const before=this.line[this.line.length-2]
       if((prev.seg.road.bits&8)&&prev.seg.road.lanes===2&&!(road.bits&8)&&
          it.rev&&road.lanes===4&&road.forward===2){
@@ -526,6 +548,7 @@ export class Course {
     const wheelPitch=mid.elevated?Math.atan2(front.y-back.y,dist(back,front)):
       Math.atan2(this.roads.land.at(front.x,front.z)-this.roads.land.at(back.x,back.z),dist(back,front))
     car.pitch=clamp(wheelPitch,-.18,.18)
+    if(this.trip?.trolley)car.contacts=poleContacts(this.roads,this.line,this.current,this.s)
     const rx=Math.cos(car.heading),rz=Math.sin(car.heading)
     const camber=mid.elevated?0:Math.atan2(this.roads.land.at(x+rx,z+rz)-this.roads.land.at(x-rx,z-rz),2)
     if(riding){
@@ -541,6 +564,11 @@ export class Course {
     car.vx=car.speed*rz;car.vz=-car.speed*rx
   }
   get remaining(){return this.line[this.line.length-1].d-this.s}
+  get turning(){
+    const before=this.line[this.current],after=this.line[this.current+1]
+    return before.sharpness>.16&&this.s-before.d<this.smoothingHalfSpan||
+      after.sharpness>.16&&after.d-this.s<this.smoothingHalfSpan
+  }
   // If there was no other legal turn, look again on the next planning
   // tick. Treat the approach as a stop until the street clears.
   retryTurn(){
@@ -680,8 +708,9 @@ export function refillConflict(a:Agent,cars:Agent[],clock:number){
   const route=a.route
   if(!route)return false
   const q=route.line[1]
-  return !!(q.stop&1)&&q.d-route.s<q.clearance+length(a.type)*.5+.34&&
-    lightPhase(clock,signalAxis(to(q.path),q.path.seg))==='red'&&cars.some(b=>cutsAcross(a,b))
+  const inside=insideJunction(q.path.seg)
+  if(!inside&&(!(q.stop&1)||q.d-route.s>=q.clearance+length(a.type)*.5+.34))return false
+  return lightPhase(clock,signalAxis(to(q.path),q.path.seg))==='red'&&cars.some(b=>cutsAcross(a,b))
 }
 function overlaps(p:Agent,b:Agent|VehicleState,extra=0){
   if(Math.abs(p.y-b.y)>2.65)return false
@@ -713,6 +742,9 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
     }
     return speed
   }
+  // Mid-turn, the tangent points into the parking row on the exit.
+  // Let Junctions check the curved path against stationary parked cars.
+  if('parked'in b&&b.parked&&!b.crashed&&a.route?.turning)return speed
   const theirSpeed=Math.max(0,s*b.vx-c*b.vz)
   // Buses, bicycles and scooters have no Driver and keep their old gap.
   const safe=1.25+Math.max(0,a.speed*(a.driver?(a.driver.bold?.4:.61):.69))
@@ -990,7 +1022,7 @@ export class Traffic {
     for(const seg of segments){
       const r=seg.road
       if(this.cars.length>=mostCars()||d2Seg(seg,s.x,s.z)>185**2)break
-      if(seg.length<17||r.idx>6||r.bits&14||r.width>10.7)continue
+      if(seg.length<minParkingLength||r.idx>6||r.bits&14||r.width>10.7)continue
       const east=oldCity(seg.a.x)
       if(r.idx>(east?4:3)&&!(r.bits&96))continue
       const rand=random(r.id+seg.i*509),empty=r.idx>3?.55:east?.2:.5
@@ -1000,8 +1032,8 @@ export class Traffic {
           const slot=-((r.id%1000000000)*10000+seg.i*200+Math.floor(d)+70*(side+1))
           if(rand()<.13||this.slots.has(slot))continue
           const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
-          // The street is wider here than its lanes, so this is carriageway.
-          if(widened(seg,pos.x,pos.z)>.3)continue
+          // Leave the widening clear for the front and rear overhang of a bus.
+          if(widened(seg,pos.x,pos.z)>0)continue
           const aHeading=seg.angle+(side<0&&!r.one?Math.PI:0)
           this.park(slot,pos,aHeading,rand,s,seg)
         }

@@ -2,7 +2,8 @@ import {icon,button,logo,type Icon} from './icons'
 import {$,cameras} from './hud'
 import {times,type View} from './view'
 import type {Transmission} from './physics'
-import type {Action} from './input'
+import type {Action,Input} from './input'
+import {WheelMenu} from './driver/wheel-menu'
 import './panels.css'
 import {handheld} from './device'
 import {discordLink} from './links'
@@ -74,7 +75,7 @@ export class Menu {
         <button id="showMap" class="subtle">${icon('map',18)} City map</button>
         <button id="showShop" class="subtle">${icon('shop',18)} Žika’s shop</button></div>
       <div id="career" hidden><i>${icon('person',19,2.1)}</i><span><b></b><small></small></span><button id="keepProgress" class="subtle" hidden>Save to Patch account</button><button id="goHome" class="subtle"></button></div>
-      <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Credits</button></nav>
+      <nav class="tabs" aria-label="Menu sections"><button>Settings</button><button>Controls</button><button>Wheel</button><button>Credits</button></nav>
       <div class="tab-page">
         <div class="setting"><span>Gearbox</span>${choices('gearChoices',modeNames)}</div>
         <div id="gearHelp"></div>
@@ -102,6 +103,7 @@ export class Menu {
           <p>Use the left stick to steer, the triggers for pedals and the right stick to look around. Hold A for the handbrake to drift and B for the camera. Hold the left bumper and press Y to take a fare. At a gas station press X to refuel, or hold the left bumper and press X to repair. Press X again to stop early. Press the left stick to honk or Y to flash. Press the right stick while accelerating for nitro. Shift with the D-pad. Use the left bumper for the clutch and click the right stick off the gas to start.</p>
         </details>
       </div>
+      <div class="tab-page wheel-panel" hidden></div>
       <div class="tab-page text-content" hidden>
         <h3>Žuta Smena · Belgrade Taxi</h3>
         <p>An independent driving simulation set in Belgrade, Serbia. Buildings combine surveyed footprints, original landmark models and inferred architecture. Business names come from mapped locations. Storefront designs and sign placement are interpretations.</p>
@@ -143,7 +145,12 @@ export class Menu {
   }
   /** The driver's standing, and the offer to keep it on an account, where there is one to make. */
   career?:()=>{title:string;detail:string;keep?:()=>void;home:string}
+  private wheel?:WheelMenu
+  attachWheel(input:Input){
+    this.wheel=new WheelMenu(this.root.querySelector<HTMLElement>('.wheel-panel')!,input)
+  }
   private chooseTab(index:number){
+    this.wheel?.visible(index===2)
     this.tab=index
     this.root.querySelectorAll('.tabs button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)))
     this.root.querySelectorAll<HTMLElement>('.tab-page').forEach((el,i)=>el.hidden=i!==index)
@@ -177,6 +184,6 @@ export class Menu {
     if(on){
       this.sync()
       $('resume').focus({preventScroll:true})
-    }else this.tab=0
+    }else {this.wheel?.visible(false);this.tab=0}
   }
 }

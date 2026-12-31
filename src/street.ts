@@ -5,7 +5,7 @@ import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
 import * as T from 'three'
 import type {Block,City} from './city'
-import {type XZ,random,clamp,d2Seg,onSeg,CURB,mix} from './geo'
+import {type XZ,random,tileAt,clamp,d2Seg,onSeg,CURB,mix} from './geo'
 import {Builder,UP,type P} from './mesh'
 import {addBatch,geometry} from './materials'
 import type {Collider,Impact} from './physics'
@@ -22,6 +22,10 @@ import {lampPlaces} from './city-trees/lamps'
 import {Breakables,type Car,type Fixture,type Part} from './breakables'
 import {enamel} from './city-surfaces'
 import {gapTo,noviProps} from './novi/props'
+import {parkWalks} from './city-things/park-walks'
+import {hramLamps} from './landmarks/hram.sites'
+import {frame,lantern,parkLamp} from './city-things/models'
+import {islandBeds,islandLights,prolece,promenade,terrace,vukLights,vukSeats} from './city-things/squares'
 import {CityThings,atContainers} from './city-things/layout'
 import {cobbles,oldCity,trolley} from './city-things/lists'
 const steel=0xa3a7a6,graphite=0x353737,galvanized=0x9d9f99
@@ -276,6 +280,47 @@ export class StreetLife {
     }
     yield
     things.fountain();things.fences()
+    const vuk=(ox===1024||ox===1536)&&(oz===0||oz===512)
+    const seats=vuk?vukSeats:terrace
+    if(vuk||inside(-100,-330))for(const [x,z,a] of seats){
+      if(!clear(x,z,1.2)||block.walls.at(x,z).some(w=>gapTo(w,x,z)<1.2))continue
+      if(vuk&&block.sample(x,z)!==2)continue
+      const y=yAt(x,z)
+      begin();bench(m,x,y,z,a);breaks(box(x,y,z,a,1.81,.58,.86),60)
+    }
+    const lanterns=vuk?vukLights:inside(-379,-800)?promenade.concat(prolece):promenade
+    for(const [x,z,a] of lanterns){
+      if(!clear(x,z,.8)||block.walls.at(x,z).some(w=>gapTo(w,x,z)<1.25))continue
+      if(vuk&&block.sample(x,z)!==2)continue
+      const y=yAt(x,z)
+      lantern(frame({solid:m,labels,signs},x,y,z,a))
+      pole(x,y,z,4,.2);lamps.push({x,y:y+3.55,z,warm:true,reach:19})
+    }
+    if(oz===1024&&(ox===0||ox===512))for(const [x,z] of hramLamps){
+      if(inside(x,z))lamps.push({x,y:yAt(x,z)+4.6,z,warm:true,reach:21})
+    }
+    // Only inspect this tile's walks, once when the street batch is built.
+    // Reserve room for mapped benches and posts that are added below.
+    for(const {x,z,yaw,kind} of parkWalks.get(tileAt(ox,oz))??[]){
+      const seat=kind==='seat',cover=block.sample(x,z)
+      if((cover!==2&&cover!==5)||!clear(x,z,seat?1.3:.8))continue
+      if(block.walls.at(x,z).some(w=>gapTo(w,x,z)<(seat?1.35:1.15)))continue
+      if(block.props.street.some(p=>(p.x-x)**2+(p.z-z)**2<(p.kind===(seat?4:2)?8:2.8)**2))continue
+      const y=yAt(x,z)
+      if(seat){
+        begin();bench(m,x,y,z,yaw);breaks(box(x,y,z,yaw,1.81,.58,.86),60)
+      }else{
+        const h=parkLamp(frame({solid:m,labels,signs},x,y,z,yaw),kind)
+        pole(x,y,z,h+.2,.15);lamps.push({x,y:y+h,z,warm:kind!=='slim',reach:21})
+      }
+    }
+    if(inside(461,2488)){
+      islandBeds(m,roads.land)
+      for(const [x,z,a] of islandLights)if(clear(x,z,1.5)){
+        const y=yAt(x,z)
+        lamp(lamps,m,x,y,z,a,-1,7.6);pole(x,y,z,7.6,.12)
+      }
+    }
     // Park Bristol. Face the seats in toward the circular meeting place,
     // keeping the four approaches clear for walkers.
     if(inside(-535,-174)){

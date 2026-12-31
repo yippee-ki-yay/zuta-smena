@@ -17,6 +17,7 @@ pairs = {
     '74': (2648172, 2648173), '83': (2684328, 2684329),
     '88': (2682271, 2682272), '94': (2684330, 2684331),
     '95': (2655312, 2655313),
+    '28': (2627540, 2627541),  # trolleybus, last two displays on the sheet
 }
 _, raw, flags = json.load(gzip.open('public/map/roads.bg'))
 roads = {r[0]: r for r in raw if r[1]}
@@ -99,7 +100,7 @@ def stops(ids, segments, keep_clear, total):
 
 services = {}
 for r in osmium.FileProcessor('.cache/serbia.osm.pbf', osmium.osm.RELATION).with_filter(
-        osmium.filter.TagFilter(('route', 'bus'))):
+        osmium.filter.TagFilter(('route', 'bus'), ('route', 'trolleybus'))):
     ref = r.tags.get('ref')
     if r.id not in pairs.get(ref, ()):
         continue
@@ -111,6 +112,8 @@ for r in osmium.FileProcessor('.cache/serbia.osm.pbf', osmium.osm.RELATION).with
     print(ref, target, round(total), 'm', len(calls), '/', len(ids))
     assert len(calls) >= len(ids)*.65
     services[r.id] = dict(ref=ref, to=target.upper(), ways=signed, stops=calls)
+    if r.tags['route'] == 'trolleybus':
+        services[r.id]['trolley'] = True
 rows = [json.dumps(services[i], ensure_ascii=False, separators=(',', ':'))
         for pair in pairs.values() for i in pair]
 Path('src/traffic/bus-routes.json').write_text('[\n'+',\n'.join(rows)+'\n]\n')

@@ -1,0 +1,29 @@
+.wheel-panel{min-width:0}
+.wheel-top,.wheel-row,.wheel-panel label,.wheel-slider{display:flex;align-items:center;gap:8px}
+.wheel-panel label,.wheel-row{font:600 17px/1.2 var(--display);color:var(--cream)}
+.wheel-panel label{min-height:36px;cursor:pointer}
+.wheel-panel input{margin:0;accent-color:#ffc21c;cursor:pointer}
+.wheel-panel input[type=checkbox]{height:17px;width:17px}
+.wheel-top{justify-content:space-between;margin-bottom:8px}
+.wheel-top label{font-size:20px}
+.wheel-source{display:flex;gap:8px}
+.wheel-source select{min-width:0}
+.settings-panel :is(.wheel-source,.wheel-top) button{flex:0 0 auto;min-height:34px;font-size:16px}
+#wheel-device{width:100%;height:35px;border:1px solid #ffffff30;background:#101214;color:var(--cream);color-scheme:dark;border-radius:3px;font:inherit;padding:0 7px}
+#wheel-status{position:sticky;top:0;z-index:1;color:var(--lit);font:600 16px/1.2 var(--display);background:linear-gradient(165deg,#321e11,#160d07);padding:8px 10px;border-radius:3px;margin:9px 0;box-shadow:inset 0 1px 5px #000,0 1px #ffffff20}
+.wheel-axes,.wheel-buttons{margin-bottom:9px}
+.wheel-row{min-height:41px}
+.wheel-row span{width:68px}
+.wheel-row button{width:64px;height:32px;box-shadow:var(--socket),var(--edge);border-radius:3px;background:var(--plastic);font:inherit}
+.wheel-row button.unbind{width:30px;font-size:21px;color:#d3cebf}
+.wheel-row button:disabled{opacity:.45;cursor:default}
+.wheel-row button:enabled:hover{background:var(--lit-plastic)}
+.wheel-row:is(.learning,.pressed) .bind{color:#ffc21c;background:var(--pressed);outline:1px solid #ffc21c}
+.wheel-panel output{text-align:right;width:44px;font-variant-numeric:tabular-nums;color:var(--lit)}
+.wheel-track{flex:1;position:relative;height:10px;background:#090b0c;border-radius:2px;box-shadow:0 1px #ffffff2b}
+.wheel-track i{position:absolute;height:100%;background:#ffb91c;border-radius:2px}
+[data-control=steer] .wheel-track:after{content:'';position:absolute;left:50%;top:-3px;height:16px;width:1px;background:#fbf2ce}
+.wheel-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));column-gap:24px}
+.wheel-buttons span{flex:1}
+.wheel-slider input{min-width:0;flex:1}
+@media(max-width:420px){.wheel-row{gap:5px;font-size:16px}.wheel-row span{width:55px}.wheel-row .bind{width:54px}}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import type {City} from '../src/city'
 import type {Fleet} from '../src/fleet'
-import {random} from '../src/geo'
+import {d2Seg,onSeg,random} from '../src/geo'
 import {lightPhase} from '../src/pavement'
 import {signalAxis} from '../src/signals'
 import type {VehicleState} from '../src/physics'
@@ -32,6 +32,8 @@ function approach([id,type,road,segment,reverse,lane,seed,vertex]:Approach,dista
 // Recorded paths. The turn and the opposing straight approach share
 // space at different distances from the same mapped junction.
 const junctions:{name:string;clock:number;turn:Approach;straight:Approach}[]=[
+  {name:'Zeleni venac into Kraljice Natalije',clock:77,
+    turn:[196,13,37053189,0,true,0,2,2],straight:[220,1,834023364,2,false,0,1,2]},
   {name:'Katanićeva into Bore Stankovića',clock:25,
     turn:[132,6,9473979,4,false,0,9,2],straight:[118,3,9473979,6,true,0,2,1]},
   {name:'Francuska into Trg republike',clock:50,
@@ -71,6 +73,53 @@ test('a blocked single-file continuation is retried after opposing traffic clear
   assert.equal(t.cars[0],car)
   assert.equal(route.line[route.current+1].path.seg.road.name,'Lenke Rabasović')
   assert.ok(car.speed>1)
+})
+
+test('traffic passes kerb parking without stopping on an open stretch',()=>{
+  // A widening, a shared street meeting a wider road, and a 3.4 m
+  // single-file street mapped as two lanes. Keep the real parking rows.
+  for(const [id,index,type] of [[1191501599,0,4],[1191501599,0,12],
+    [235483309,13,0],[235483309,13,6],[477924421,14,3],[1281158026,3,10]]){
+    const seg=roads.byId.get(id)!.segments[index]
+    const mid=onSeg(seg,.5,24),taxi=observer(mid.x,mid.z),t=scene()
+    t.city.cover=()=>'paving'
+    t.city.obstacles=()=>[]
+    t.reset(taxi)
+    const parked=t.cars.filter(p=>p.parked&&d2Seg(seg,p.x,p.z)<(seg.road.width/2+1.25)**2)
+    assert.ok(parked.length>=4)
+    const route=new Course(roads,seg,.05,false,0,random(1),type===4,type)
+    const car=driver(route,250,type,7),end=route.line[1].d+3
+    car.target=car.speed
+    t.density=0
+    t.cars=[car,...parked]
+    for(let i=0;i<20*24&&route.s<end;i++){
+      t.update(.05,taxi)
+      assert.ok(car.speed>1,`stopped on ${seg.road.name} at ${route.s} m`)
+      for(const p of parked)assert.ok(separation(car,p)>.2)
+    }
+    assert.ok(route.s>=end,seg.road.name)
+  }
+})
+
+test('a turn onto Trubareva clears kerb parking but stops for a blocked lane',()=>{
+  for(const blocked of [false,true]){
+    const seg=roads.byId.get(312834188)!.segments[0]
+    const route=new Course(roads,seg,.5,true,0,random(1),false,13)
+    const car=driver(route,1,13,6),turn=route.line[1].d,exit=route.line[2].path.seg
+    assert.equal(exit.road.name,'Trubareva')
+    const pos=onSeg(exit,6/exit.length,blocked?.26:exit.road.width/2+1.22)
+    const parked={...car,...pos,id:-1,type:12,route:null,parked:true,heading:exit.angle,speed:0,vx:0,vz:0}
+    const t=scene(),taxi=observer(car.x,car.z)
+    t.density=0
+    t.cars=[car,parked]
+    for(let i=0;i<160;i++){
+      t.update(.05,taxi)
+      assert.ok(separation(car,parked)>.2)
+      if(!blocked)assert.ok(car.speed>1)
+    }
+    if(blocked)assert.equal(car.speed,0)
+    else assert.ok(route.s>turn+12)
+  }
 })
 
 test('passing clearance depends on width and a passage continues across map seams',()=>{
@@ -214,6 +263,7 @@ test('skewed crossing streets get separate green phases, including split exits a
   // Each group spans both sides of one street. The last junction has
   // signals on the arms only, with a separate stop bar on Resavska.
   const crossings=[
+    [[63204501,676379851],[437717139,676379849,779973176],844,-269],
     [[121005674,751933284],[289948617,676606164],1481,457],
     [[204028995,629807506],[676333410,676333411],702,-759],
     [[56693672,30424732,391815713],[1105798504,36948808],1172,892],
@@ -309,4 +359,78 @@ test('the slip lane into Dečanska clears the inner northbound lane',()=>{
     assert.ok(separation(a,b)>.1)
   }
   assert.ok(join.s>entry+20&&north.s>opposite+20)
+})
+
+test('traffic turning from Njegoševa waits behind the zebra for space on Svetozara Markovića',()=>{
+  const turn:Approach=[1,2,195576435,1,true,0,1,2]
+  const straight:Approach=[2,2,1120911308,1,false,0,2,2]
+  const follower=approach(turn,22,4),lead=approach(straight,-6,0)
+  const t=scene(),taxi=observer(lead.car.x,lead.car.z)
+  Object.assign(taxi,lead.car.route!.target(5),{heading:lead.car.heading})
+  t.clock=17
+  t.density=0
+  t.cars=[follower.car,lead.car]
+  const r=follower.car.route!,bar=r.line[1]
+  for(let i=0;i<100;i++)t.update(.05,taxi)
+  assert.ok(r.s<bar.d-bar.clearance-2,`stopped ${follower.remaining()} m before the turn`)
+  taxi.y+=40
+  for(let i=0;i<200;i++){
+    t.update(.05,taxi)
+    assert.ok(separation(follower.car,lead.car)>.1)
+  }
+  assert.ok(follower.remaining()< -9)
+})
+
+test('the inside left turn from Baba-Višnjina clears the red-light queue on Krunska',()=>{
+  const left=approach([21,3,1105798504,0,false,1,1,2],18,5)
+  const opposite=approach([36,1,56693672,0,true,0,1,1],12,4)
+  assert.equal(left.car.route!.line[3].path.seg.road.id,56693672)
+  const t=scene(),taxi=observer(left.car.x,left.car.z)
+  t.density=0
+  t.cars=[opposite.car,left.car]
+  for(let i=0;i<240;i++){
+    t.update(.05,taxi)
+    assert.ok(separation(left.car,opposite.car)>.1)
+  }
+  assert.ok(opposite.remaining()>5,'the opposing car waits at red')
+  assert.ok(left.remaining()< -15,'the left turn clears without waiting for the opposing green')
+})
+
+test('a turn onto Kralja Milana clears the exit zebra while the cross street has red',()=>{
+  const car=approach([1,2,1120911308,1,false,0,2,5],13,4).car
+  const r=car.route!,exit=r.line[7],t=scene(),taxi=observer(car.x,car.z)
+  assert.equal(exit.path.seg.road.name,'Kralja Milana')
+  t.clock=17
+  t.density=0
+  t.cars=[car]
+  for(let i=0;i<200;i++)t.update(.05,taxi)
+  assert.ok(r.s>exit.d+4)
+})
+
+test('a car entering on green clears the boulevard even when the light changes mid-crossing',()=>{
+  for(const [id,index,end] of [[5210062,10,3],[681230657,0,4],[23712306,2,3],[1191408501,0,3]]){
+    const {car}=approach([1,2,id,index,false,0,1,1],8,5)
+    const r=car.route!,exit=r.line[end],t=scene(),taxi=observer(car.x,car.z)
+    assert.equal(exit.path.seg.road.name,r.line[1].path.seg.road.name)
+    t.clock=12
+    t.density=0
+    t.cars=[car]
+    for(let i=0;i<140;i++)t.update(.05,taxi)
+    assert.ok(r.s>exit.d+5,`stopped inside junction on ${id}`)
+  }
+})
+
+test('both lanes of Karađorđeva wait at the first red and leave together on green',()=>{
+  const t=scene(),cars=[0,1].map(lane=>approach([lane+1,2,762895938,1,false,lane,1,1],15,4).car)
+  const taxi=observer(cars[0].x,cars[0].z)
+  t.clock=26
+  t.density=0
+  t.cars=cars
+  for(let i=0;i<100;i++)t.update(.05,taxi)
+  for(const car of cars){
+    assert.equal(car.speed,0)
+    assert.ok(car.route!.s<car.route!.line[1].d-5)
+  }
+  for(let i=0;i<140;i++)t.update(.05,taxi)
+  for(const car of cars)assert.ok(car.route!.s>car.route!.line[2].d+5)
 })

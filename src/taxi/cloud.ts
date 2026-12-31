@@ -1,3 +1,4 @@
+import {history} from './achievements'
 import type {ShiftBook} from './ledger'
 
 // Patch keeps a signed-in player's saves and offers them on any device. The
@@ -14,7 +15,7 @@ export interface PatchApi{
     update(key:string,change:(now:unknown)=>unknown):Promise<unknown>
   }
 }
-type Copy={career:number;best:number;reputation:number;at:number}
+type Copy={awards?:unknown;career:number;best:number;reputation:number;at:number}
 const key='shift'
 const whole=(n:unknown):n is number=>Number.isSafeInteger(n)&&(n as number)>=0
 const usable=(p:unknown):p is Copy&Record<string,unknown>=>!!p&&typeof p==='object'&&
@@ -29,7 +30,7 @@ export function merge<T extends Copy>(mine:T,theirs:unknown):T{
   if(!usable(theirs))return mine
   const base=(ahead(theirs,mine)?theirs:mine) as T
   const reputation=Math.max(whole(mine.reputation)?mine.reputation:0,whole(theirs.reputation)?theirs.reputation:0)
-  return {...base,reputation,best:Math.max(mine.best,theirs.best),career:Math.max(mine.career,theirs.career)}
+  return {...base,awards:history(mine.awards,theirs.awards),reputation,best:Math.max(mine.best,theirs.best),career:Math.max(mine.career,theirs.career)}
 }
 
 export type CloudState='none'|'guest'|'saved'|'offline'

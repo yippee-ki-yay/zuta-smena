@@ -91,6 +91,7 @@ export class Steering {
     const response = keys ? 30 : unwind ? 19 : 16.5
     this.angle += clamp((target - this.angle) * (1 - Math.exp(-DT * response)), -rate * DT, rate * DT)
     if (!target && Math.abs(this.angle) < 1e-6) this.angle = 0
+    if (input.directSteer) this.angle = command * stop
     // A knock arrives over a few hundredths of a second and is held off again
     // in about a fifth.
     this.push *= Math.exp(-DT * 9)

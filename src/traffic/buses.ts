@@ -1,4 +1,6 @@
-import {from,to,type Roads,type Segment,type Travel} from '../geo'
+import {clamp,from,to,type Roads,type Segment,type Travel} from '../geo'
+import {wireAt,wireLines} from '../city-things/layout'
+import type {P} from '../mesh'
 import {transitLanes} from '../markings'
 import {singleFile} from './single-file'
 import routes from './bus-routes.json'
@@ -51,14 +53,29 @@ export function busNetwork(roads:Roads){
 }
 
 type Point={d:number}
+// The shoes trail the roof pivots, so they often occupy the preceding
+// span. Sample the actual rendered wires, including their change of grade.
+export function poleContacts(roads:Roads,line:(Point&{path:Travel})[],current:number,d:number):[P,P]|undefined{
+  const at=d-5.45
+  while(current>0&&line[current].d>at)current--
+  const a=line[current],b=line[current+1],{seg,rev}=b.path
+  const lines=wireLines(roads,seg)
+  if(lines.length<2)return
+  const t=clamp((at-a.d)/Math.max(.001,b.d-a.d)),u=rev?1-t:t
+  const i=rev?lines.length-1:0
+  return [wireAt(roads,lines[i],u,seg),wireAt(roads,lines[i+(rev?-1:1)],u,seg)]
+}
+
 export class BusTrip {
   readonly board:number
+  readonly trolley:boolean
   private index:number
   private steps:Step[]
   private stops:{a:Point;b:Point;t:number}[]=[]
   private until=0
   constructor(start:Start){
     this.board=start.board
+    this.trolley=!!routes[start.board].trolley
     this.index=start.index
     this.steps=start.steps
   }

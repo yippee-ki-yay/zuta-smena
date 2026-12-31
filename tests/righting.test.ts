@@ -25,13 +25,13 @@ function run(p:Physics,seconds:number,each?:()=>void){
   for(let i=0;i<seconds*60;i++){p.step(1/60,coast);each?.()}
 }
 
-test('a taxi on its roof lies still for a moment, then rolls back onto its wheels where it is',async t=>{
+test('a taxi on its roof or either side lies still, then rolls back onto its wheels where it is',async t=>{
   const p=await car(t)
-  for(const [angle,axis] of [[Math.PI,Z],[Math.PI-.4,Z],[Math.PI+.4,Z],[Math.PI,X],[2.6,X]] as const){
+  for(const [angle,axis] of [[Math.PI/2,Z],[-Math.PI/2,Z],[Math.PI,Z],[Math.PI-.4,Z],[Math.PI+.4,Z],[Math.PI,X],[2.6,X]] as const){
     drop(p,angle,axis)
     run(p,1.4)
     const label=angle.toFixed(2)+(axis===X?' end over end':'')
-    assert.ok(upright(p)<-.5,label+' lies there first')
+    assert.ok(Math.abs(angle)===Math.PI/2?Math.abs(upright(p))<.1:upright(p)<-.5,label+' lies there first')
     const {x,z}=p.state
     let low=Infinity,high=0,hurt=0,flagged=false
     run(p,5,()=>{flagged||=p.state.overturned;low=Math.min(low,p.state.y);high=Math.max(high,p.state.y);for(const i of p.state.impacts)hurt+=i.energy})
@@ -49,9 +49,11 @@ test('every car in the yard gets back on its wheels',async t=>{
   const p=await car(t)
   for(const id of ['yugo','octavia','cactus','p408','rav4','giulia','a6','eclass'] satisfies CarId[]){
     p.fit(chassisOf(shapeOf(id)))
-    drop(p,Math.PI)
-    run(p,7)
-    assert.ok(!p.state.overturned&&upright(p)>.99&&Math.abs(p.state.y)<.05,id)
+    for(const angle of [Math.PI,Math.PI/2,-Math.PI/2]){
+      drop(p,angle)
+      run(p,7)
+      assert.ok(!p.state.overturned&&upright(p)>.99&&Math.abs(p.state.y)<.05,id+' at '+angle)
+    }
   }
 })
 test('it also works on a hill, beside a wall and in a narrow alley',async t=>{
@@ -60,7 +62,7 @@ test('it also works on a hill, beside a wall and in a narrow alley',async t=>{
   run(hill,8)
   assert.ok(!hill.state.overturned&&hill.state.grounded)
   const wall=(id:string,x:number):Collider=>({kind:'wall',id,x1:x,z1:-20,x2:x,z2:20,y:0,height:4,thickness:.2})
-  for(const walls of [[wall('a',1.1)],[wall('a',-1.1)],[wall('a',1.4),wall('b',-1.4)]])for(const angle of [Math.PI,Math.PI-.3,Math.PI+.3]){
+  for(const walls of [[wall('a',1.1)],[wall('a',-1.1)],[wall('a',1.4),wall('b',-1.4)]])for(const angle of [Math.PI,Math.PI-.3,Math.PI+.3,Math.PI/2,-Math.PI/2]){
     const p=await car(t,flat,walls)
     drop(p,angle)
     run(p,9)
@@ -70,7 +72,7 @@ test('it also works on a hill, beside a wall and in a narrow alley',async t=>{
 })
 /** The gear that does the turning, to switch it off in a second car. */
 const righting=(p:Physics)=>(p as unknown as {car:{righting:{end():void}}}).car.righting
-test('in any position but on the roof the car moves exactly as it would without it',async t=>{
+test('normal driving and falls that resolve themselves are unchanged by automatic recovery',async t=>{
   const ramp=(grade:number):Ground=>(_,z)=>({y:z>-10?0:z>-18?(-10-z)*grade:0,surface:'road'})
   const kerbs:Ground=(x,z)=>x>0&&Math.floor(-z/4)%2===1?{y:.15,surface:'paving'}:{y:0,surface:'road'}
   const steep:Ground=(x,z)=>({y:.25*x-.3*z,surface:'road'})
@@ -78,8 +80,7 @@ test('in any position but on the roof the car moves exactly as it would without 
   const drive=(speed:number,input:object)=>(p:Physics)=>{p.reset(0,0,0,0,speed);return {...coast,...input}}
   const fall=(angle:number,axis=Z,height=1.5)=>(p:Physics)=>{drop(p,angle,axis,0,height);return coast}
   const cases:[string,(p:Physics)=>typeof coast,Ground?,Collider[]?][]=[
-    ['on its left side',fall(Math.PI/2)],['on its right side',fall(-Math.PI/2)],
-    ['leaning on a wall',fall(-.95),flat,[wall]],['on its side against a wall',fall(-1.4),flat,[wall]],
+    ['leaning on a wall',fall(-.95),flat,[wall]],['rolling back off a wall',fall(-1.4),flat,[wall]],
     ['standing on its nose',fall(-Math.PI/2,X,2.3)],['dropped tilted',fall(.7)],['dropped on its nose',fall(-.8,X)],
     ['jumping a ramp',drive(28,{throttle:1}),ramp(.15)],['tumbling end over end and landing on its wheels',drive(28,{throttle:1}),ramp(.3)],['kerbs on one side',drive(16,{throttle:.5}),kerbs],
     ['parked on a steep slope',drive(0,{handbrake:true}),steep],['a handbrake turn',drive(24,{steer:1,handbrake:true})],
@@ -92,13 +93,17 @@ test('in any position but on the roof the car moves exactly as it would without 
     for(let i=0;i<12*60;i++){
       a.step(1/60,input);b.step(1/60,input)
       flagged=a.state.overturned?flagged+1/60:0
-      assert.ok(flagged<.2,name+' counts as on the roof')
+      assert.ok(flagged<.2,name+' counts as overturned')
       assert.deepEqual([a.state.x,a.state.y,a.state.z,...a.state.quaternion.toArray()],[b.state.x,b.state.y,b.state.z,...b.state.quaternion.toArray()],name)
     }
   }
 })
-test('a car still sliding, tumbling or written off on its roof is not touched',async t=>{
+test('a car still sliding, tumbling or written off is not touched',async t=>{
   const p=await car(t),{body}=(p as unknown as {contacts:Contacts}).contacts
+  drop(p,Math.PI/2);body.setLinvel({x:0,y:0,z:-22},true)
+  run(p,3,()=>assert.ok(!p.state.overturned&&Math.abs(upright(p))<.1,'still sliding on its side'))
+  run(p,5)
+  assert.ok(p.state.grounded&&upright(p)>.99,'recovers after the slide')
   drop(p,Math.PI,Z,1.5);body.setLinvel({x:0,y:0,z:-22},true)
   let turned=false
   for(let i=0;i<10*60&&!turned;i++){
@@ -115,6 +120,9 @@ test('a car still sliding, tumbling or written off on its roof is not touched',a
   drop(p,Math.PI);p.killEngine()
   run(p,8)
   assert.ok(upright(p)<-.9&&!p.state.overturned)
+  drop(p,Math.PI/2);p.killEngine()
+  run(p,8)
+  assert.ok(Math.abs(upright(p))<.1&&!p.state.overturned)
   // The next car starts afresh.
   drop(p,Math.PI)
   run(p,7)

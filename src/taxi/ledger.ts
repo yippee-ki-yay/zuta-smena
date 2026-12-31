@@ -1,3 +1,4 @@
+import {history,savedGoals,type Achievement} from './achievements'
 import {clamp} from '../geo'
 import type {Impact} from '../physics'
 import {tankLitres,litrePrice,reserveLitres,slateLitres,towPrice} from '../fuel/tank'
@@ -65,6 +66,8 @@ export class ShiftBook{
   onSave?:()=>void
   /** Called with the pay of each completed ride. */
   onEarn?:(amount:number)=>void
+  awards:Achievement[]=[]
+  onProgress?:()=>void
   readonly #kept:boolean
   /** A book that is not `kept` starts empty, and nothing in it is ever written down. */
   constructor(kept=true){
@@ -102,23 +105,25 @@ export class ShiftBook{
     // rides of the shift they hold, at the same rate as a ride earns now.
     this.reputation=Number.isSafeInteger(p.reputation)&&p.reputation>=0?p.reputation:Math.max(0,p.stars-2*p.rides)
     this.at=Number.isFinite(p.at)&&p.at>0?p.at:0
+    this.awards=history(p.awards,savedGoals(this))
     const point=p.checkpoint
     this.checkpoint=point&&[point.rides,point.dinars,point.gross].every(n=>Number.isSafeInteger(n)&&n>=0)?point:undefined
     return true
   }
   /** Everything a save holds, as plain data. */
   snapshot(){
-    const {savedNitro,savedFuel,onSave,onEarn,...data}=this
+    const {savedNitro,savedFuel,onSave,onEarn,onProgress,...data}=this
     return JSON.parse(JSON.stringify(data)) as Record<string,unknown>&{career:number;best:number;reputation:number;at:number;rides:number}
   }
   /** Write the shift down. `keep` marks a moment worth a copy off this device. */
   private save(keep=false){
     this.savedNitro=this.nitro;this.savedFuel=this.fuel
     if(!this.#kept)return
+    if(keep)this.awards=history(this.awards,savedGoals(this))
     this.at=Date.now()
     try{localStorage.setItem(record,JSON.stringify(this.snapshot()))}
     catch{/* Session only */}
-    if(keep)this.onSave?.()
+    if(keep){this.onSave?.();this.onProgress?.()}
   }
   /** Take a copy kept elsewhere, and write it here. */
   adopt(p:unknown){
@@ -307,7 +312,7 @@ export class ShiftBook{
   restart(){
     const {best,career,round,slip}=this
     const reputation=this.totaled?adjust(this.reputation,-wreckPenalty):this.reputation
-    const from=(checkpoint?:Checkpoint)=>this.read({...fresh(),capacity:durability,...checkpoint,best,career,reputation,checkpoint,round,slip})
+    const from=(checkpoint?:Checkpoint)=>this.read({...fresh(),capacity:durability,...checkpoint,best,career,reputation,checkpoint,round,slip,awards:this.awards})
     if(!from(this.checkpoint))from()
     this.save(true)
   }
@@ -343,7 +348,8 @@ export class ShiftBook{
     this.save(true)
     return {goals,result}
   }
-  credit(amount:number,stars:number,stop='',fare=0){
+  credit(amount:number,stars:number,stop='',fare=0,goals:Achievement[]=[]){
+    if(!this.trial)this.awards=history(this.awards,goals)
     this.lastStop=stop
     this.lastFare=Math.max(this.lastFare,fare)
     this.rides++;this.stars+=stars

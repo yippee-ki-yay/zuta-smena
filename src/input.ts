@@ -1,5 +1,7 @@
 import { clamp } from './geo'
 import type { DriveInput, Gear, VehicleState } from './physics'
+import { Wheel } from './driver/wheel'
+import { WheelUSB } from './driver/wheel-hid'
 import { ControllerFeedback } from './driver/rumble'
 
 export type Action='home'|'fix'|'refuel'|'repair'|'station'|'restartShift'|'center'|'accept'|'skip'|'turnLeft'|'turnRight'|'hazard'|'console'|'free'|'restartTap'|'gearbox'|'upshift'|'downshift'|'starter'|'radio'|'power'|'tuneNext'|'tunePrev'|'pause'|'map'|'sound'|'camera'|'portrait'|'time'|'lights'|'fullscreen'|'hud'|'photo'|'cancel'|'shop'|'rakija'|'coffee'|'treat'|'beacon'|'fee'|'newYear'|'bets'
@@ -19,12 +21,30 @@ export const lookSlop=(pointer:string)=>pointer==='mouse'?5:9
 
 // A cross-origin game frame may be able to read the keyboard while the
 // host's permissions policy blocks the Gamepad API entirely.
-function controller() {
-  try { return navigator.getGamepads?.()?.find(p=>p?.mapping==='standard') }
-  catch { return undefined }
+function gamepads() {
+  try { return navigator.getGamepads?.() ?? [] }
+  catch { return [] }
 }
 
 export class Input {
+  readonly wheel=new Wheel()
+  readonly usb=new WheelUSB()
+  private focused=true
+  private controller(pads=gamepads()){
+    if(this.wheel.editing)return
+    return pads.find(p=>p?.mapping==='standard'&&!this.wheel.uses('pad:'+p.id))
+  }
+  private devices(pads:ReturnType<typeof gamepads>){
+    const wheel=this.wheel
+    wheel.devices.clear()
+    if(!wheel.editing&&!wheel.enabled)return
+    for(const p of pads){
+      if(!p||p.connected===false)continue
+      const id='pad:'+p.id
+      if(!wheel.devices.has(id))wheel.devices.set(id,{id,name:p.id,axes:p.axes,buttons:p.buttons})
+    }
+    for(const [id,d] of this.usb.devices)wheel.devices.set(id,d)
+  }
   keys=new Set<string>()
   private touch=new Map<number,string>()
   private fingers=new Set<string>()
@@ -56,8 +76,10 @@ export class Input {
     private release:()=>void,
     private chooseGear:(gear:Gear)=>void,
     private automatic:()=>boolean,
+    private wheelMenu:()=>boolean=()=>false,
   ){
     window.addEventListener('keydown',ev=>{
+      if(ev.code==='F8'&&this.usb.feedback){ev.preventDefault();this.usb.off();return}
       if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&(ev.code==='Enter'||ev.code==='NumpadEnter')){
         ev.preventDefault()
         if(!ev.repeat)this.command('fullscreen')
@@ -86,7 +108,9 @@ export class Input {
       }
     })
     window.addEventListener('keyup',ev=>this.keys.delete(ev.code))
-    window.addEventListener('blur',()=>this.clear())
+    window.addEventListener('blur',()=>{this.focused=false;this.clear()})
+    window.addEventListener('focus',()=>{this.focused=true})
+    window.addEventListener('pagehide',()=>this.usb.off())
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clear()})
     // A browser takes a finger as permission for sound when it lifts, and a mouse when it presses.
     for(const type of ['pointerdown','pointerup','touchend','click'])window.addEventListener(type,()=>this.unlock(),{passive:true,capture:true})
@@ -151,10 +175,10 @@ export class Input {
     }
   }
   /** The controller was used more recently than the keyboard. */
-  get onPad(){return this.padLast&&!!controller()}
+  get onPad(){return this.padLast&&!!this.controller()}
   get clutch(){
     return Number(this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.fingers.has('ShiftLeft'))||
-      controller()?.buttons[4]?.value||0
+      Math.max(this.wheel.clutch,this.controller()?.buttons[4]?.value??0)
   }
   private letGo(){
     const id=this.grabbing
@@ -170,6 +194,8 @@ export class Input {
   clear(){
     this.letGo()
     this.tapHorn=false
+    this.wheel.reset()
+    this.usb.stop()
     this.feedback.reset()
     this.motor=undefined
     this.digitalSteer=true
@@ -180,13 +206,22 @@ export class Input {
     this.release()
     document.querySelectorAll('[data-hold].held').forEach(b=>b.classList.remove('held'))
   }
-  roadFeel(dt:number,s:VehicleState){
-    this.feedback.step(dt,s,this.usingPad&&!this.reduceMotion.matches?this.motor:undefined)
+  roadFeel(dt:number,s:VehicleState,driving=true){
+    const steering=this.wheel.bindings.steer
+    const wheelActive=driving&&this.wheel.enabled&&this.focused&&!this.reduceMotion.matches&&this.active()
+    this.usb.step(wheelActive?steering?.id:undefined,dt,s)
+    this.feedback.step(dt,s,!this.reduceMotion.matches?this.motor:undefined)
   }
   poll(dt:number,consumeDrive=true):DriveInput&{horn:boolean;lookBack:boolean;flash:boolean;nitro:boolean}{
     // A short steering or pedal tap can fall entirely between two frames.
     const k=(...codes:string[])=>+codes.some(code=>this.keys.has(code)||this.fingers.has(code)||this.pending.has(code))
-    const pad=controller()
+    const pads=gamepads()
+    this.devices(pads)
+    const focused=this.focused&&!document.hidden
+    const wheel=this.wheel.poll(this.active()&&focused,a=>{
+      this.unlock();this.padLast=false;this.command(a)
+    },focused&&this.wheelMenu())
+    const pad=this.controller(pads)
     const value=(n:number)=>pad?.buttons[n]?.value??0
     if(pad){
       for(const [i,action] of buttonMap){
@@ -209,29 +244,34 @@ export class Input {
     }else if(this.gamepad.length){this.gamepad.length=0;this.padFlash=this.padBoost=false}
     const keys=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')
     const stick=analogue(pad?.axes[0]??0)
-    const steer=keys+stick
-    if(keys||stick)this.digitalSteer=!!keys
+    const steer=keys||stick?keys+stick:wheel.steer
+    if(keys||stick||wheel.steer)this.digitalSteer=!!keys
     // Even a tap entirely between two rendered frames must sound the horn.
-    const horn=this.tapHorn||!!k('KeyH')||value(10)>.5
+    const horn=wheel.horn||this.tapHorn||!!k('KeyH')||value(10)>.5
     this.tapHorn=false
     const stop=!!k('ShiftLeft','ShiftRight')&&this.automatic()
     const gas=k('KeyW','ArrowUp'),brake=k('KeyS','ArrowDown'),lever=k('Space')
-    const nitro=!!k('KeyN')||this.padBoost,flash=!!k('KeyF')||this.padFlash
-    const lookBack=!!k('KeyB')||value(5)>.5
+    const nitro=wheel.nitro||!!k('KeyN')||this.padBoost,flash=wheel.flash||!!k('KeyF')||this.padFlash
+    const lookBack=wheel.lookBack||!!k('KeyB')||value(5)>.5
     // Above 120 Hz the visible frame may be between physics steps. Keep
     // brief key and touch presses until the running gear can consume them.
     if(consumeDrive)this.pending.clear()
-    if(!pad||keys||gas||brake||stop||lever)this.usingPad=false
+    const usingWheel=!!(wheel.steer||wheel.throttle||wheel.brake||wheel.handbrake)
+    if(usingWheel)this.padLast=false
+    if(!pad||keys||gas||brake||stop||lever||usingWheel)this.usingPad=false
     else if(stick||value(7)>.05||value(6)>.05||value(0)>.5)this.usingPad=this.padLast=true
-    this.motor=this.usingPad?pad?.vibrationActuator:undefined
+    const steering=this.wheel.bindings.steer
+    const wheelPad=usingWheel&&steering?pads.find(p=>p&&'pad:'+p.id===steering.id):undefined
+    this.motor=(this.usingPad?pad:wheelPad)?.vibrationActuator
     return {
-      throttle:Math.max(gas,value(7)),
-      brake:Math.max(brake,value(6),+stop),
+      throttle:Math.max(gas,value(7),wheel.throttle),
+      brake:Math.max(brake,value(6),+stop,wheel.brake),
       brakeOnly:stop,clutch:this.automatic()?0:this.clutch,
+      directSteer:!keys&&!stick&&focused&&this.wheel.enabled&&this.wheel.direct&&!!steering&&this.wheel.devices.has(steering.id),
       digitalSteer:this.digitalSteer,
       digitalPedals:!!brake||stop||!!gas&&!value(6),
       steer:clamp(steer,-1,1),
-      handbrake:!!lever||value(0)>.5,drift:true,
+      handbrake:wheel.handbrake||!!lever||value(0)>.5,drift:true,
       horn,lookBack,flash,nitro
     }
   }

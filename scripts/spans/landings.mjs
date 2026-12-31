@@ -7,18 +7,15 @@
 // grid of public/map/levels.bg on the street's side of the join, and keeps the
 // ground below the deck out of sight. Run it once after each levels.mjs: it
 // starts from the ground as it is.
-import {readFileSync,writeFileSync} from 'node:fs'
-import {gunzipSync,gzipSync} from 'node:zlib'
+import {writeChanges} from './relief.mjs'
 import {loadRoads} from '../roads.mjs'
 import {closestT,d2Seg} from '../../src/geo.ts'
-import {RELIEF_CELL as CELL,RELIEF_STEP as STEP,RELIEF_UNIT as UNIT} from '../../src/spans/levels.ts'
+import {RELIEF_STEP as STEP} from '../../src/spans/levels.ts'
 /** Deck, the streets that carry on from it, and the metres to ease over. */
 const landings=[
   [135266848,[208996964],64],[676383156,[1191365009,135266847],64]
 ]
-const N=CELL/STEP+1,roads=loadRoads(),{land}=roads
-const source=JSON.parse(gunzipSync(readFileSync('public/map/levels.bg')))
-const cells=new Map(source.cells.map(([i,j],k)=>{let last=0;return [i+','+j,{i,j,v:source.data[k].map(d=>last+=d)}]}))
+const roads=loadRoads(),{land}=roads
 /** Metres beside the kerb that move along with the lanes. */
 const FULL=3
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
@@ -91,18 +88,4 @@ for(const [id,from,to] of [[195144034,92,152],[448103775,44,70]]){
 // Drinićka at Žanke Stokić has no bridge near it, but levels.mjs leaves a ridge
 // and a ditch along one side street that run through the junction.
 for(const [x0,z0,x1,z1] of [[-2360,2134,-2340,2162]])for(let i=x0/STEP;i<=x1/STEP;i++)for(let j=z0/STEP;j<=z1/STEP;j++)change.set(i+','+j,[-land.relief.at(i*STEP,j*STEP),0])
-// Each cell holds its own copy of the points on its rim.
-let touched=0
-for(const [key,[d]] of change){
-  if(Math.abs(d)<UNIT)continue
-  const [i,j]=key.split(',').map(Number),n=N-1
-  for(const a of i%n===0?[i/n-1,i/n]:[Math.floor(i/n)])for(const b of j%n===0?[j/n-1,j/n]:[Math.floor(j/n)]){
-    const c=a+','+b
-    if(!cells.has(c))cells.set(c,{i:a,j:b,v:Array(N*N).fill(0)})
-    cells.get(c).v[(j-b*n)*N+i-a*n]+=Math.round(d/UNIT);touched++
-  }
-}
-const all=[...cells.values()]
-source.cells=all.map(c=>[c.i,c.j]);source.data=all.map(c=>{let last=0;return c.v.map(v=>{const d=v-last;last=v;return d})})
-console.log(touched,'grid points,',all.length,'cells')
-if(!process.argv.includes('--dry')){const out=gzipSync(JSON.stringify(source),{level:9});out.fill(0,4,8);writeFileSync('public/map/levels.bg',out)}
+writeChanges(change)

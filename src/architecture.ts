@@ -464,10 +464,10 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
           apartments.push(apartment)
         }
         if(clad&&!gable){
-          noviDetails(trimBatch,s,kits[family],NOVI+family,{land,floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
+          noviDetails(trimBatch,s,kits[family],NOVI+family,{land,plots,floor,story,floors,bays:Math.round(tx*3),start,phase,tint:clad.tint,
             shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[]},random(key))
         }
-        if(own&&!blind)quarterDetails(trimBatch,s,look,{land,floor,story,floors,bays:Math.round(tx*3),start,phase,base:land.at(a.x,a.z),
+        if(own&&!blind)quarterDetails(trimBatch,s,look,{land,plots,floor,story,floors,bays:Math.round(tx*3),start,phase,base:land.at(a.x,a.z),
           shops:!!displays?.length,doors:units?.doors.map(d=>d.at)??[],street:sides![i]===STREET},random(key))
         if(units&&displays){
           for(const bay of displays){

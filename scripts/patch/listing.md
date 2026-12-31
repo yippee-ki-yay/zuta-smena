@@ -8,6 +8,8 @@ It's ten at night in Belgrade and you drive a yellow Yugo 45. Take a fare on the
 
 New here? Try the ten-minute test drive, with every car and part free.
 
+[YouTube channel](https://www.youtube.com/@zutasmenagame) · [zutasmena.com](https://zutasmena.com)
+
 ## Controls
 
 - **W / S**: accelerate / brake and reverse

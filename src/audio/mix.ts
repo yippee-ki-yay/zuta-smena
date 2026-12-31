@@ -280,7 +280,7 @@ export class DriveMix {
     const load = clip(state.engineLoad ?? throttle)
     // Leave a little room for the receiver under acceleration. The motor
     // ramps below smooth the change. Tyre and warning cues are independent.
-    const volume = 0.7 * (1 - .39 * clip(radioLevel*2))
+    const volume = 0.56 * (1 - .39 * clip(radioLevel*2))
     const level = state.stalled?0:(0.18 + 0.147 * Math.sqrt(rev) + 0.20 * load) * (cockpit ? 0.81 : 1) * volume * cab.loud
     smooth(this.intake.frequency, (1450 + 2200 * rev + 1400 * load) * (cockpit ? 0.57 : 1), t)
     smooth(this.fallback.pitch, rpm * cab.pitch / 120, t, 0.031)

@@ -230,9 +230,20 @@ On a phone or tablet the game first says that it plays best on a computer, once 
 
 **W** and **S** build pedal pressure gradually. Keyboard and touch braking include a threshold assist. With a standard gamepad, use the left stick, right and left triggers, D-pad up and down to shift, and the bottom face button for the handbrake. Full trigger pressure can lock the wheels. Supported controllers can vibrate on a shift, skid, bump or impact. Switching to the keyboard or enabling reduced motion turns that feedback off.
 
+**Racing wheels** — Plug in the wheel, start a drive and press **Esc → Wheel**. Press a wheel button to wake the device, then select it. If it does not appear, try **Connect USB** in a desktop browser with [WebHID](https://developer.chrome.com/docs/capabilities/hid). Direct USB access needs a secure page or localhost and permission from the browser. A game embedded on another site may have restricted device access.
+
+1. Center the wheel, take your feet off the pedals and click **Bind** beside Steering. Turn all the way right, then all the way left and return to center.
+2. Bind each pedal separately by pressing it fully and releasing it. For standalone pedals, switch the device selector first. Inverted axes and two pedals on opposite halves of one axis are supported.
+3. Open **Buttons & paddles** to assign shifts, horn, handbrake and other actions. Check the live bars and button lights. Click an assignment to redo it or **×** to clear it.
+4. Adjust dead zone and sensitivity under **Steering & feedback**. The default steering keeps the driving assists. **Direct steering** gives full lock at any speed and leaves countersteering to you. Use **Settings → Manual + clutch** for a clutch pedal.
+
+Bindings save in this browser. Reconnect direct USB devices after reloading. Release the throttle once after resuming or reconnecting. Uncheck **Racing wheel** to disable the bindings.
+
+**Centering force** is experimental and opt-in each session. Bind steering through **Connect USB** on a compatible Logitech G27 or G29 in native mode. The light spring varies with speed and front tyre grip. Press **F8** to switch it off. Reduced motion disables it. Other devices can still use the controller vibration effects if the browser exposes a compatible actuator.
+
 The gearbox starts in automatic. **S** brakes to a stop. Keep holding it for a second, or let go and press it again, to reverse, or press **G** to change mode. Manual mode lifts the throttle for upshifts and matches revs on downshifts. Full clutch mode leaves both to the driver. The Yugo's four ratios and final drive follow [FIA homologation form 5244](https://historicdb.fia.com/sites/default/files/car_attachment/1479135651/homologation_form_number_5244_group_a.pdf#page=8). The [Yugo 45 S specifications](https://www.autoweek.nl/auto/1024/yugo-45-s/) provide engine, turning circle and acceleration targets. The taxi's engine makes a fifth more torque than the stock car. A level run through the gears in the simulator takes about 17.5 seconds from 0 to 100 km/h with the driver alone, against 21.7 for the standard 45, and it tops out near 148 km/h.
 
-If the taxi ends up on its roof, wait a moment. Once it has come to rest it rolls back onto its wheels where it lies, free of charge, with the ride and its clock still running. If it is wedged in and cannot, it is put back on the last street it was driven on.
+If the taxi ends up on its roof or either side, wait a moment. Once it has come to rest it rolls back onto its wheels where it lies, free of charge, with the ride and its clock still running. If it is wedged in and cannot, it is put back on the last street it was driven on.
 
 The 120 Hz model calculates spring and damper forces, weight transfer, wheel rotation and combined tyre slip at each corner. An open differential drives the front wheels. The display interpolates the last two poses for the car, camera and wheels. The car with its driver weighs 775 kg in the simulation. Boarding adds a nominal 70 kg as the rider settles into the seat. The seated pair is modelled as balanced left to right. Tyre curves, suspension, mass distribution and assists are game tuning estimates. Braking distances in the viewer describe this simulation on a flat road.
 
@@ -307,6 +318,20 @@ The renderer filters HDR skies for ambient light and glossy reflections. Night u
 WebGL 2 without a renderable floating-point framebuffer uses the direct rendering path with mapped surfaces, directional and local lighting, and simplified reflections. Temporal filtering, screen-space occlusion, bloom and velocity blur require the HDR path. The game uses one shared rear camera for the three mirror panes.
 
 ## Patch build
+
+Version 0.30.0 adds trolleybus 28 between Studentski trg and Zvezdara, grass near the taxi, and quieter engine audio. There are more benches and trees around Vukov spomenik, new evening lighting at Proleće and improvements to [16 other parks and walks](scripts/park-walks.md), including Tašmajdan, Ušće and the plateau by the Temple of Saint Sava.
+
+Version 0.29.0 smooths road surfaces and lane markings across the map, including Radnička, Brankova and the motorway ramps in Novi Beograd. Closely spaced traffic lights now share a stop point where they control the same crossing. The update adds benches at Terazijska terasa and evening lighting around Knez Mihailova.
+
+Version 0.28.2 gets a taxi stuck on either side back onto its wheels once it comes to rest. The ride and its clock keep running.
+
+Version 0.28.1 gives a faster taxi more room before another driver changes lanes in front of it. Drivers who have already pulled ahead keep moving when the taxi catches up from behind.
+
+Version 0.28.0 adds racing wheel and pedal bindings under **Esc → Wheel**. Traffic follows the kerb past parked cars and leaves more room at busy crossings. Gane tolerates brief taps on the brake and recovers faster when the ride is smooth.
+
+Version 0.27.0 adds [15 Patch achievements](docs/achievements/README.md). Regular shifts record progress, including guest rides. Sign in to claim awards on Patch and open its trophy menu to see them. Test drives do not count. Existing saves get credit for milestones they prove. Passenger challenges unlock when the ride pays.
+
+The active keys, descriptions and uploaded icon IDs for `yippee/zuta-smena` are in `scripts/patch/achievements.json`. Keep keys stable across releases. Patch shares the list across releases and retires omitted keys. The artwork is built separately with Blender using `scripts/achievements/collectibles.py`, then packaged with `node scripts/achievements/package.mjs`.
 
 Version 0.26.2 turns off driving tip and star penalties for braking and steering. Passengers still react to hard stops and sharp turns, and crashes still cost stars.
 
@@ -397,7 +422,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.26.2 npm run build:patch
+PCH_VERSION=0.30.0 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

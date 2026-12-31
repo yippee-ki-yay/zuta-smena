@@ -172,6 +172,10 @@ export const parks:Park[]=[
   park([-1099,-1968,-353,-991],'chestnut 25, linden 25, plane 15, maple 15, pine 8, spruce 7, pagoda 5',[14,20],.3),
   park([635,-100,1042,274],'linden 18, maple 17, chestnut 20, plane 15, pine 8, spruce 7, birch 8, pagoda 7',[9,20],.3),
   park([1006,120,1220,342],'linden 2, maple 2, chestnut 2, plane, pine',[11,17],.3),
+  // Evergreen groups on Dorćol and taller shade at Studentski trg.
+  park([265,-1665,386,-1580],'pine 3, spruce 2, linden 4, maple 3',[9,15],.22),
+  park([-224,-1105,-118,-1004],'chestnut 4, linden 4, maple 2, plane',[11,17],.19),
+  park([1380,475,1575,660],'linden 5, maple 3, chestnut 3, plane 2',[9,15],.22),
   park([425,1379,532,1784],'linden 4, maple 3, chestnut 2, plane 2',[12,18],.4),
   park([192,465,415,686],'plane 2, chestnut 3, linden 3, maple 3',[14,20],.35),
   park([247,-141,452,65],'linden 35, chestnut 25, maple 15, ash 15, spruce 10',[12,20],.3),

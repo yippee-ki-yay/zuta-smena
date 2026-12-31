@@ -137,6 +137,24 @@ export function lantern(f:Frame){
   }
 }
 
+// Lighter path lights for the avenues and woodland walks. Return the
+// centre of the luminous part for the shared ground light atlas.
+export function parkLamp(f:Frame,kind:'iron'|'slim'|'globe'){
+  if(kind==='iron'){lantern(f);return 3.55}
+  const globe=kind==='globe',h=globe?3.65:4.6
+  f.tube([0,-.12,0],[0,h-.15,0],.086,pole,6,.05)
+  f.tube([0,.01,0],[0,.45,0],.126,slate,6,.1)
+  if(globe){
+    f.tube([0,h-.25,0],[0,h-.11,0],.065,slate,6,.155)
+    f.tube([0,h-.11,0],[0,h+.06,0],.155,0xfff6de,7,.217,12)
+    f.tube([0,h+.06,0],[0,h+.2,0],.217,0xfff6de,7,.08,12)
+  }else{
+    f.tube([0,h-.22,0],[0,h,0],.055,0xfff6de,6,.31,12)
+    f.tube([0,h,0],[0,h+.09,0],.34,slate,6,.145)
+  }
+  return h
+}
+
 /** Sheet of zinc round a building site, with whatever was sprayed on it. */
 export function hoarding(f:Frame,seed:number){
   const w=2.46,H=2.1

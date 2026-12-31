@@ -39,6 +39,8 @@ node --import tsx scripts/fleet/deliveries.mjs 20
 
 ## Bus services
 
+Trolleybus 28 uses both mapped directions between Studentski trg and Zvezdara. It shares the bus quota, electric body and last two destination slots. Its roof poles sample the same paired wires that the street tiles draw. On the ramps under Ruzveltova the wires follow the deck height. Run the route and wire tests after changing the street map.
+
 Lines 16, 18, 23, 25, 26, 31, 37, 46, 74, 83, 88, 94 and 95 use both directions of the bus relations in the [map extract](../../public/map/README.txt). The generated [route database](../../src/traffic/bus-routes.json) is © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). Each record contains the route number, abbreviated destination, ordered way IDs (negative for reverse) and platform calls as pairs of way index and metres from the entrance to that way.
 
 Traffic streams around the player. Each bus follows one direction until it leaves the area or runs out of playable road. Depot-only ends are trimmed. Stops are projected from the mapped platforms onto the kerb lane. A stop may be shifted by up to 12 m to clear a crossing or omitted if it cannot fit. The simulation uses a seven-second dwell. It has no live schedule or service diversions. All three models share the same 12 m collision envelope, wheelbase and traffic type 4.

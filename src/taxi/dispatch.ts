@@ -1,3 +1,4 @@
+import {rideGoals} from './achievements'
 import {season} from '../winter/season'
 import {clamp,dist,inside,type Roads,type XZ} from '../geo'
 import {flatOut} from './shortcut'
@@ -208,6 +209,7 @@ export class TaxiShift{
   readonly rides:Navigation
   book=new ShiftBook()
   readonly story=new PassengerStory()
+  offeredRatluk=false
   /** The ride of a rider with a story, up to the next fare. */
   act?:Act
   /** Those the driver has met since the game was opened. */
@@ -611,6 +613,7 @@ export class TaxiShift{
     return this.tipless=true
   }
   private startRide(s:Position,radio:boolean){
+    this.offeredRatluk=false
     this.passes.reset()
     this.tipless=false
     this.smoothness=1
@@ -650,7 +653,7 @@ export class TaxiShift{
     this.tip+=this.story.bonus+this.passes.tips+this.bakshish
     if(this.tipless)this.tip=this.bakshish=0
     const before=this.book.reputation,tier=this.book.tier
-    this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id)
+    this.book.credit(this.charge+this.tip,this.stars,this.fare.drop.id,this.fare.id,rideGoals(this))
     this.standing=this.book.reputation-before
     this.promoted=this.book.tier===tier?'':this.book.tier.name
     this.enter('receipt')

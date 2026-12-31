@@ -3,6 +3,7 @@ import type {Agent,Course} from './traffic'
 import type {Collider,VehicleState} from './physics'
 import {fleetDimensions} from './fleet'
 import {to,type XYZ} from './geo'
+import {insideJunction} from './signals'
 import {courier} from './traffic/kinds'
 import type {Thrown} from './traffic/tumble'
 import type {TramService} from './trams/service'
@@ -86,22 +87,28 @@ function crossPriority(a:Plan,b:Plan){
   if(!('route'in ax)||!ax.route||!('route'in bx)||!bx.route)return
   const minor=ax.route,major=bx.route
   const street=minor.line[minor.current+1].path.seg.road,road=major.line[major.current+1].path.seg.road
-  if(!street.one||street.lanes!==1||street.idx!==2||road.one||road.lanes!==2||road.idx<4)return
-  // Only straight-through vehicles at the same unsignalised four-way
-  // junction. Turns, parallel streets and signal queues use normal sweeps.
+  // At Zeleni venac the left turn crosses both southbound lanes.
+  // Let the through queue clear before a second turn boxes it in.
+  const venac=(street.id===37053189||street.id===1390862989)&&road.id===834023364
+  if(!venac&&(!street.one||street.lanes!==1||street.idx!==2||road.one||road.lanes!==2||road.idx<4))return
+  // Elsewhere only straight-through vehicles at unsignalised crossroads.
   for(let i=Math.max(1,minor.current-1);i+1<minor.line.length;i++){
     const p=minor.line[i],d=p.d-minor.s
     if(d>24)break
-    if(d< -a.where[0].l-road.width*.5||p.path.seg.road!==street||minor.line[i+1].path.seg.road!==street)continue
+    if(d< -a.where[0].l-road.width*.5)continue
+    if(venac?minor.line[i+1].path.seg.road!==road:
+      p.path.seg.road!==street||minor.line[i+1].path.seg.road!==street)continue
     const node=to(p.path)
     if(node.links.length!==4||node.signal&5)continue
     for(let j=Math.max(1,major.current-1);j+1<major.line.length;j++){
       const q=major.line[j],dist=q.d-major.s-b.where[0].l-street.width*.5
       if(dist>2.6*Math.max(2.45,bx.speed))break
       if(dist< -2*b.where[0].l-street.width)continue
-      if(to(q.path)!==node||q.path.seg.road!==road||major.line[j+1].path.seg.road!==road||
+      if(to(q.path)!==node||q.path.seg.road!==road||major.line[j+1].path.seg.road.id!==(venac?196715567:road.id)||
          Math.abs(p.path.seg.dx*q.path.seg.dx+p.path.seg.dz*q.path.seg.dz)>.4)continue
-      const stop=d-a.where[0].l-road.width*.5-.8
+      // Measure to the near edge from the actual lane, before the
+      // left turn’s smoothed vertex on the far side of the centreline.
+      const stop=d-a.where[0].l-road.width*.5-.8-(venac?2.5:0)
       // When normal braking can no longer hold the side-street driver
       // behind the line, let that driver clear the junction first.
       if(stop+1.1<ax.speed*ax.speed/9.7&&dist>-.3){
@@ -180,7 +187,7 @@ function crossing(a:Plan,b:Plan){
 }
 // Following distance alone can leave the next car parked across a
 // junction. Wait on the near side until the queue on our exit moves.
-function keepClear(follower:Plan,lead:Plan){
+function keepClear(follower:Plan,lead:Plan,turning:boolean){
   const a=follower.actor,b=lead.actor
   if(b.speed>3.5||!('route'in a)||!a.route||!('route'in b)||!b.route)return
   const r=a.route,s=b.route
@@ -189,6 +196,7 @@ function keepClear(follower:Plan,lead:Plan){
     if(d>24)break
     const node=to(p.path),exit=r.line[i+1]
     if(node.links.length<3||(p.path.seg.road.bits|exit.path.seg.road.bits)&8)continue
+    if(turning&&!insideJunction(p.path.seg)&&!(p.stop&1))continue
     // On short one-way exits a slowing queue can still be rolling
     // when the follower reaches the stop line. Waiting for a complete
     // stop leaves the follower in the crossing for the whole next phase.
@@ -201,7 +209,18 @@ function keepClear(follower:Plan,lead:Plan){
       let half=0
       for(const link of node.links)if(link!==p.path.seg&&link!==exit.path.seg&&link.road.idx>=2)
         half=Math.max(half,link.road.width*.5)
-      const gap=d-half-follower.where[0].l-.6
+      // A turning car and a through car can share the same exit lane.
+      // Wait at the approach light if we haven't crossed it yet.
+      let gap=d-half-follower.where[0].l-.6
+      for(let k=i;k>r.current;k--){
+        const bar=r.line[k]
+        if(bar.stop&1){
+          const before=bar.d-r.s-bar.clearance-follower.where[0].l-.89
+          if(before> -1)gap=Math.min(gap,before)
+          break
+        }
+        if(!insideJunction(bar.path.seg))break
+      }
       if(half&&gap> -1&&past<half+lead.where[0].l+2*follower.where[0].l+1.25)
         follower.limit=Math.min(follower.limit,Math.sqrt(6.6*Math.max(0,gap)))
       return
@@ -220,9 +239,9 @@ function constrain(a:Plan,b:Plan){
   const parallel=p.s*q.s+p.c*q.c
   const reservedA=!('route'in ax&&ax.route),reservedB=!('route'in bx&&bx.route)
   if(reservedA&&reservedB)return
-  if(!reservedA&&!reservedB&&parallel>.8){
-    if(front>4)keepClear(a,b)
-    else if(other>4)keepClear(b,a)
+  if(!reservedA&&!reservedB){
+    if(front>4)keepClear(a,b,parallel<=.8)
+    if(other>4)keepClear(b,a,parallel<=.8)
   }
   let priority=Math.abs(parallel)<.56&&!reservedA&&!reservedB?crossPriority(a,b)??crossPriority(b,a):undefined
   if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -5&&other> -5)
@@ -234,11 +253,16 @@ function constrain(a:Plan,b:Plan){
     Math.abs(ax.speed-bx.speed)>2.2?ax.speed>bx.speed:ax.id<bx.id))
   const yieldTo=hasPriority?a:b,wait=hasPriority?b:a
   if(wait.goal<=0||wait.rate<.1)return
+  const lead=hasPriority?other:front
   for(let i=1;i<times.length;i++){
     if(!overlap(wait.where[i],yieldTo.where[i],.21+times[i]*.055))continue
+    // The taxi has priority at a crossing, but braking in front of
+    // a faster taxi catching us from behind only closes the gap faster.
+    const taxi=yieldTo.actor,heading=yieldTo.where[0],pose=wait.where[i]
+    if(!('route'in taxi)&&lead< -p.l-q.l&&parallel>.85&&
+      pose.s*heading.s+pose.c*heading.c>.85&&taxi.vx*pose.s-taxi.vz*pose.c>wait.rate)return
     const gap=times[i-1]
     const moving=parallel>.56?Math.max(0,yieldTo.actor.speed*parallel):0
-    const lead=hasPriority?other:front
     const need=p.l+q.l+1+.28*wait.rate
     if(parallel>.68&&lead<need){
       // Side-by-side at a taper. Matching the leader's speed would keep

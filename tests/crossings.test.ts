@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {roads} from './roads'
-import {repeatsLight,vehicleControl} from '../src/signals'
+import {insideJunction,repeatsLight,secondPhase,signalAxis,vehicleControl} from '../src/signals'
 import {crossingsOf,stopLine} from '../src/crossings'
 import {lettered,transitLanes} from '../src/markings'
 import {lanesOf} from '../src/lanes'
@@ -78,4 +78,63 @@ test('Saborna crkva keeps the zebra and one vehicle light per approach to Kralja
   assert.ok(crossings.stop(exit.b,opposite))
   assert.ok(!crossings.stop(exit.b,exit))
   assert.ok(repeatsLight(exit.b,opposite,1)&&!repeatsLight(exit.b,opposite,-1))
+})
+
+test('Resavska has one stop per direction across Kralja Milana, with both zebras intact',()=>{
+  const [,near,link]=roads.byId.get(365056429)!.segments
+  const exit=roads.byId.get(355758660)!.segments[0]
+  const [farLink,far]=roads.byId.get(1152557405)!.segments
+  assert.equal(vehicleControl(near.b,near),1)
+  assert.equal(vehicleControl(near.b,link),0)
+  assert.equal(vehicleControl(link.b,link),2)
+  assert.equal(vehicleControl(exit.b,exit),2)
+  assert.equal(vehicleControl(farLink.b,farLink),0)
+  assert.equal(vehicleControl(farLink.b,far),1)
+  assert.ok(crossings.zebra(link.b)&&crossings.zebra(exit.b))
+  assert.ok(repeatsLight(link.b,link,1)&&repeatsLight(link.b,link,-1))
+  assert.ok(!repeatsLight(near.b,near,1)&&repeatsLight(near.b,near,-1))
+})
+
+test('Karađorđeva keeps one approach light for the two adjacent crossings',()=>{
+  const [,near,between]=roads.byId.get(762895938)!.segments
+  assert.ok(crossings.zebra(near.b)&&crossings.zebra(between.b))
+  assert.ok(crossings.stop(near.b,near)&&!crossings.stop(between.b,between))
+  assert.ok(!repeatsLight(near.b,near,1)&&repeatsLight(between.b,between,1))
+  assert.equal(vehicleControl(between.b,between),2)
+  assert.equal(secondPhase(signalAxis(near.b,near)),secondPhase(signalAxis(between.b,between)))
+})
+
+test('the boulevard has one stop per approach, even across a wide junction or a map seam',()=>{
+  const boulevard=roads.byId.get(23712306)!.segments
+  const south=roads.byId.get(1191408501)!.segments
+  const durmitorska=roads.byId.get(5210062)!.segments
+  const visegradska=roads.byId.get(681230657)!.segments
+  for(const [entry,...inside] of [durmitorska.slice(10,13),[...visegradska,...boulevard.slice(0,2)],
+    boulevard.slice(2,5),[...south,roads.byId.get(1191408502)!.segments[0]]]){
+    assert.ok(vehicleControl(entry.b,entry)&1)
+    assert.ok(!repeatsLight(entry.b,entry,1))
+    for(const s of inside){
+      assert.equal(vehicleControl(s.b,s)&1,0)
+      if(s.b.signal&1)assert.ok(repeatsLight(s.b,s,1))
+    }
+    const exit=inside.at(-1)!
+    assert.ok(crossings.zebra(exit.b))
+    assert.ok(!crossings.stop(exit.b,exit))
+  }
+})
+
+test('a bend or a median link with the same name cannot change phase inside a through crossing',()=>{
+  let count=0
+  for(const n of nodes){
+    if(n.links.length<3)continue
+    for(const s of n.links)for(const q of n.links){
+      if(s===q||!insideJunction(s)||!insideJunction(q)||!s.road.name||s.road.name!==q.road.name)continue
+      if(s.road.one&&s.a===n||q.road.one&&q.b===n)continue
+      const dot=(s.b===n?1:-1)*(q.a===n?1:-1)*(s.dx*q.dx+s.dz*q.dz)
+      if(dot<=.84)continue
+      count++
+      assert.equal(secondPhase(signalAxis(n,s)),secondPhase(signalAxis(n,q)),s.road.name)
+    }
+  }
+  assert.ok(count>50)
 })

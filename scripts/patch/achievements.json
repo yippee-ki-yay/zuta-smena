@@ -1,0 +1,92 @@
+[
+  {
+    "key": "prva-smena",
+    "name": "Prva Smena",
+    "description": "Complete your first paid ride.",
+    "image": "01a2c864-eaf0-714d-a9a7-6f93cbbc4c3d"
+  },
+  {
+    "key": "pet-zvezdica",
+    "name": "Pet Zvezdica",
+    "description": "Earn five stars on a ride.",
+    "image": "01a2c865-f283-715d-a249-929cf498f8e1"
+  },
+  {
+    "key": "sviraj-majstore",
+    "name": "Sviraj, Majstore!",
+    "description": "Honk when a passenger asks you to and finish the ride.",
+    "image": "01a2c866-36ca-746a-9152-6a5b6554fa1a"
+  },
+  {
+    "key": "kod-zike",
+    "name": "Kod Žike",
+    "description": "Buy your first car upgrade at Žika’s shop.",
+    "image": "01a2c865-c675-73f4-95f8-a17d2e914e6b"
+  },
+  {
+    "key": "kasnim-brate",
+    "name": "Kasnim, Brate!",
+    "description": "Finish a Rush fare before time runs out.",
+    "image": "01a2c865-b161-7271-99db-39894cc8dd11"
+  },
+  {
+    "key": "cista-sedista",
+    "name": "Čista Sedišta",
+    "description": "Get Gane to his stop without him getting sick.",
+    "image": "01a2c865-43b2-77ef-9d69-3a2c01bfd7c1"
+  },
+  {
+    "key": "posten-taksista",
+    "name": "Pošten Taksista",
+    "description": "Take Nigel to his destination without adding any fees.",
+    "image": "01a2c866-1f26-75c5-bb52-f49aa3b9ce9b"
+  },
+  {
+    "key": "pobegla-mlada",
+    "name": "Pobegla Mlada",
+    "description": "Get Jovana away from the wedding convoy and finish the ride.",
+    "image": "01a2c866-07a2-7465-8c7f-103136372c2d"
+  },
+  {
+    "key": "ide-gas",
+    "name": "Ide Gas!",
+    "description": "Reach 1,000 viewers on Lana’s stream and finish the ride.",
+    "image": "01a2c865-8648-760e-ac9b-1b3659ad76cc"
+  },
+  {
+    "key": "bice-sve-u-redu",
+    "name": "Biće Sve u Redu",
+    "description": "Get Marija to the hospital after driving smoothly through at least two contractions.",
+    "image": "01a2c865-2d70-75ff-8d92-42bdfb9d4a4b"
+  },
+  {
+    "key": "izvoli-komsija",
+    "name": "Izvoli, Komšija",
+    "description": "Offer a passenger ratluk and finish the ride.",
+    "image": "01a2c865-9b96-7022-848c-ac5e93bc7565"
+  },
+  {
+    "key": "gospodin-covek",
+    "name": "Gospodin Čovek",
+    "description": "Trade your Yugo for another car.",
+    "image": "01a2c865-6e82-7191-87e0-0c153a91f40f"
+  },
+  {
+    "key": "balkan-tuning",
+    "name": "Balkan Tuning",
+    "description": "Fit aftermarket rims, a spoiler and underglow at the same time.",
+    "image": "01a2c865-18b0-7494-98a8-e8f27b444ddb"
+  },
+  {
+    "key": "dobra-kinta",
+    "name": "Dobra Kinta",
+    "description": "Earn 25,000 RSD in career fares and tips.",
+    "image": "01a2c865-58a6-706a-9ef4-82201a74af64"
+  },
+  {
+    "key": "legenda-beograda",
+    "name": "Legenda Beograda",
+    "description": "Reach Legend with 120 reputation points.",
+    "image": "01a2c865-dd4c-70a5-8cfd-aa49d3307911"
+  }
+]

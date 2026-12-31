@@ -28,6 +28,7 @@ import {BetApp} from './betting/app'
 import {minuteText} from './betting/match'
 import {Curbside} from './taxi/curbside'
 import {WreckScene} from './taxi/wreck'
+import {Achievements,type AchievementApi} from './taxi/achievements'
 import {CloudSave,type PatchApi} from './taxi/cloud'
 import {Boards,type BoardApi} from './taxi/boards'
 import {rebuildPrice,type ShiftBook} from './taxi/ledger'
@@ -136,7 +137,7 @@ async function run(){
   let parked=true,horn=false,wetTime=0,lastStreet='',streetTimer=0,rerender=true
   let lastSafe={x:319,z:-186,h:2.33,y:120}
   let warned=false
-  /** Seconds the taxi has been on its roof. */
+  /** Seconds the taxi has been on its roof or side, including recovery. */
   let rolled=0
   /** Out on the old map, past the taxi zone. */
   let abroad=false
@@ -158,9 +159,12 @@ async function run(){
   // Where Patch serves the game, a signed-in player's shift follows them
   // from one device to the next. Everyone else plays from this browser's copy.
   let accountChanged=()=>{}
-  const patch=(window as {patch?:PatchApi&Partial<BoardApi>}).patch
+  const patch=(window as {patch?:PatchApi&Partial<BoardApi & AchievementApi>}).patch
   const cloud=new CloudSave(patch,shift,()=>accountChanged())
   await cloud.connect()
+  const achievements=new Achievements(patch,shift,cloud,()=>prefs.muted?0:1)
+  void achievements.send()
+  window.addEventListener('online',()=>void achievements.send())
   const boards=new Boards(patch,shift,cloud,()=>shiftStatus.refresh())
   const atlas=new CityMap(roads,state,nav,()=>change('drive'),note,taxi,command)
   // What Žika sold the driver: the parts on the car, and what is being drunk.
@@ -256,13 +260,14 @@ async function run(){
     return {title:b.tier.name+' driver · '+standingLine(b.reputation),detail:[b.tier.perk,saved].filter(Boolean).join(' · '),
       keep:state==='guest'?()=>void cloud.signIn():undefined,home:'Start screen'}
   }
-  accountChanged=()=>{void boards.send();shiftStatus.refresh();leaderboard.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
+  accountChanged=()=>{void achievements.send();void boards.send();shiftStatus.refresh();leaderboard.refresh();fitOut();if(menuState!=='shop'&&!first)void handOver();if(menuState==='pause')menu.sync()}
   const canDrive=()=>menuState==='drive'&&!first&&!busy&&!focusLost
   function release(){
     horn=false;audio.horn(false);extras.reset();view.highBeam=view.flashDark=false;taxi.book.flush(true)
   }
   window.addEventListener('pagehide',()=>{shift.flush(true);cloud.flush()})
-  const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto')
+  const input=new Input(canvas,canDrive,command,(dx,dy,mouse)=>view.drag(dx,dy,mouse),on=>{view.held=on},()=>{void audio.unlock().catch(()=>{})},()=>{release();cockpit.letGo()},selectGear,()=>prefs.transmission==='auto',()=>menuState==='pause'||menuState==='map')
+  menu.attachWheel(input)
   const cockpit=new CabinInput(canvas,view,car,radio,canDrive,command)
   function syncSettings(){
     view.pipeline.motionBlur=prefs.motionBlur
@@ -543,7 +548,7 @@ async function run(){
         if(fresh.treat)note(taxi.fare.name+' already has a ratluk')
         else if(taxi.stage!=='riding')note('Ratluk is for a rider in the cab')
         else if(!taxi.book.use('treat'))note('No ratluk left · '+toShop)
-        else{fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
+        else{taxi.offeredRatluk=true;fresh.take('treat');audio.cue('bonus');note(taxi.fare.name+' takes a ratluk · Better chance of a big tip')}
         break
       case 'beacon':
         if(!taxi.book.fitted.includes('beacon')){note(taxi.book.owns('beacon')?'The blue light is in the garage':'Žika sells a blue light · '+toShop);break}
@@ -870,7 +875,7 @@ async function run(){
     forecourt.update(dt,s,palette.night.value,tank.fuel<tank.tankSize*.3||tank.condition<=60)
     const bayNow=forecourt.bay(s)
     if(bayNow!==station){station=bayNow;hud.showHints()}
-    input.roadFeel(dt,s)
+    input.roadFeel(dt,s,!taxi.locked&&!service&&!wreck.playing)
     for(const e of s.impacts){
       if(e.energy>0){
         if(!e.wheel)car.dent(e.localX,e.localZ,e.energy)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {raw,roads} from './roads'
-import {Buckets,TILE,inside,onSeg} from '../src/geo'
+import {Buckets,TILE,d2Seg,inside,onSeg} from '../src/geo'
 import {mappedWalls,streetRows,underLanes} from '../src/mapped-walls'
 import {Builder} from '../src/mesh'
 import {wearPaths} from '../src/motorway/edges'
@@ -53,4 +53,17 @@ test('a taxi stops at the wall above the loop of Brankov most',async()=>{
       assert.ok(u>-556.6,`it went through to ${u.toFixed(1)}, ${v.toFixed(1)}`)
     }
   }finally{car.dispose()}
+})
+
+test('the hedge beside Mihaila Mike Jankovića ends at the kerb',()=>{
+  const [hedge]=raw('map/s/-2_4')[3].filter(([type,,a]:[number,number,number[]])=>type===8&&a[0]===4511&&a[1]===4505)
+  const mesh=new Builder(),rows=streetRows(wearPaths(roads,-2,4),wearPaths(roads,-2,4,true))
+  const walls=mappedWalls([hedge],-1024,2048,roads.land,rows,mesh)
+  assert.equal(walls.length,0)
+  assert.ok(mesh.size>0)
+  for(let i=0;i<mesh.pos.length;i+=3){
+    const x=mesh.pos[i],z=mesh.pos[i+2]
+    for(const s of roads.grid.at(x,z))if(!s.elevated)
+      assert.ok(d2Seg(s,x,z)>(s.road.width/2)**2,`hedge on ${s.road.name} at ${x},${z}`)
+  }
 })

@@ -1,7 +1,7 @@
 import {coordinateSignals} from './signals'
 import {savamala} from './spans/savamala'
 import {underpass} from './spans/underpass'
-import {motorwayCut} from './motorway/cut'
+import {motorwayCut,rampBed} from './motorway/cut'
 import {brankova} from './spans/brankova'
 import {railway} from './rail/ground'
 import {apron} from './apron'
@@ -57,22 +57,24 @@ export async function read<T>(url:string):Promise<T> { return JSON.parse(new Tex
 export class Heights {
   readonly relief?:Relief
   constructor(public data:Uint16Array,readonly levels?:LevelData){
-    if(levels)this.relief=new Relief(levels)
+    if(levels){
+      this.relief=new Relief(levels)
+      this.levels=this.relief.source
+    }
   }
   /** `side` picks one of the two levels at a wall of the railway. */
   at(x:number,z:number,side=0) {
-    return this.relief?this.base(x,z,side)+this.relief.at(x,z):this.base(x,z,side)
-  }
-  private base(x:number,z:number,side:number) {
+    const relief=this.relief?.at(x,z)??0
     const a=clamp((x-XMIN)/GRID,0,W-1.0001),b=clamp((z-ZMIN)/GRID,0,(ZMAX-ZMIN)/GRID-.0001)
     const i=a|0,j=b|0,t=a-i,k=b-j,n=j*W+i,d=this.data
     const y=60+.01*mix(mix(d[n],d[n+1],t),mix(d[n+W],d[n+W+1],t),k)
     if(x>-5700&&x< -2260&&z> -1980&&z<340){
       const cut=motorwayCut(x,z,y)
-      return x>-5270&&x< -3630&&z> -1000&&z<200?railway(x,z,cut,side):cut
+      const ground=x>-5270&&x< -3630&&z> -1000&&z<200?railway(x,z,cut,side):cut
+      return rampBed(x,z,ground+relief)
     }
-    if(x>-811&&x< -505&&z> -668&&z< -443)return brankova(x,z,x< -608?savamala(x,z,y):y)
-    return x>400&&x<710&&z>1890&&z<2205?underpass(x,z,y):y
+    if(x>-811&&x< -505&&z> -668&&z< -443)return brankova(x,z,x< -608?savamala(x,z,y):y)+relief
+    return (x>400&&x<710&&z>1890&&z<2205?underpass(x,z,y):y)+relief
   }
 }
 export type Shape = number[]|number[][]

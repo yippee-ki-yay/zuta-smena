@@ -9,6 +9,7 @@ import { InstanceBounds,uploadInstances } from './render/instance-bounds'
 import { roadShadow } from './fleet-shadow'
 import {loadVehicleSurfaces,shadeVehicle,vehicleLayer} from './driver/surface'
 import {fit} from './device'
+import type {P} from './mesh'
 
 /** Same order as the model and LOD chunks in fleet/vehicles.bin.gz. */
 export const fleetDimensions = dimensions
@@ -17,6 +18,7 @@ export interface FleetCar {
   id: number
   type: number
   busBoard?: number
+  contacts?: [P,P]
   x: number
   y: number
   z: number
@@ -604,6 +606,16 @@ export function vehicleBounds(dim:typeof fleetDimensions[number]){
     .5*Math.hypot(dim.width+.84,dim.height+.32,dim.length+.32))
 }
 
+// Each pole, its spring housing and contact shoe share one revolved mesh.
+// A service has at most one vehicle per direction in the active traffic.
+function trolleyPoles(){
+  const profile=[[.14,0],[.14,.028],[.067,.044],[.067,.17],[.035,.18],[.032,.963],[.064,.97],[.064,1]]
+  const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),6)
+  const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color:0x41474f,roughness:.65}),busRoutes.filter(r=>r.trolley).length*2)
+  mesh.name='Trolleybus poles'
+  mesh.visible=false
+  return mesh
+}
 export class Fleet {
   readonly root = new THREE.Group()
   private readonly lights = { value:0 }
@@ -615,6 +627,11 @@ export class Fleet {
   private readonly temp = new THREE.Object3D()
   private readonly tint = new THREE.Color()
   private readonly rolls = new WeakMap<FleetCar,number>()
+  private readonly poles=trolleyPoles()
+  private readonly pivot=new THREE.Vector3()
+  private readonly axis=new THREE.Vector3()
+  private readonly up=new THREE.Vector3(0,1,0)
+  private readonly rod=new THREE.Object3D()
 
   constructor(models:THREE.BufferGeometry[]) {
     this.root.name='Traffic'
@@ -632,13 +649,14 @@ export class Fleet {
       return new InstanceBounds(mesh,vehicleBounds(fleetDimensions[Math.floor(i/3)]))
     })
     this.contact.name='Traffic contact'
-    this.root.add(...this.batches.map(g=>g.mesh),this.contact)
+    this.root.add(...this.batches.map(g=>g.mesh),this.contact,this.poles)
   }
 
   /** Optional observer selects LOD by distance. Without it, pass nearest cars first. */
   update(cars: FleetCar[], night:boolean, observer?: {x:number,z:number}) {
     this.lights.value=night?1:0
     this.contact.count=0
+    this.poles.count=0
     for(const {mesh} of this.batches)mesh.count=0
     const temp=this.temp
     for(let i=0;i<cars.length;i++){
@@ -649,13 +667,26 @@ export class Fleet {
       const scale=(car.id<-1.99e9?.18:car.type===4?2.4:1)*(lowGraphics.on?.16:1)
       const level=d<484*scale?0:d<4356*scale?1:2
       // All three bodies share the type 4 collision envelope and wheelbase.
-      const model=car.type===4?busModels[Math.abs(car.id)%busModels.length]:car.type
+      const model=car.contacts?18:car.type===4?busModels[Math.abs(car.id)%busModels.length]:car.type
       const mesh=this.batches[model*3+level].mesh
       if(mesh.count>=capacity) continue
       temp.position.set(car.x,car.y,car.z)
       temp.rotation.set(car.pitch,-car.heading,car.roll,'YXZ')
       temp.scale.setScalar(1)
       temp.updateMatrix()
+      if(car.contacts&&d<160**2){
+        for(const [j,shoe] of car.contacts.entries()){
+          this.pivot.set(j?.31:-.31,3.20,0).applyMatrix4(temp.matrix)
+          this.axis.fromArray(shoe).sub(this.pivot)
+          const length=this.axis.length()
+          if(length>9||length<.5||this.poles.count>=this.poles.instanceMatrix.count)continue
+          this.rod.position.copy(this.pivot)
+          this.rod.quaternion.setFromUnitVectors(this.up,this.axis.normalize())
+          this.rod.scale.set(1,length,1)
+          this.rod.updateMatrix()
+          this.poles.setMatrixAt(this.poles.count++,this.rod.matrix)
+        }
+      }
       const slot=mesh.count++
       mesh.setMatrixAt(slot,temp.matrix)
       mesh.userData.motionIds[slot]=car.id
@@ -682,6 +713,11 @@ export class Fleet {
         this.contact.setMatrixAt(this.contact.count++,temp.matrix)
       }
     }
+    this.poles.visible=this.poles.count>0
+    if(this.poles.visible){
+      this.poles.computeBoundingSphere()
+      uploadInstances(this.poles.instanceMatrix,this.poles.count)
+    }
     for(const batch of this.batches){
       batch.update()
       const {mesh}=batch
@@ -702,6 +738,9 @@ export class Fleet {
   }
 
   dispose(){
+    this.poles.geometry.dispose()
+    this.poles.material.dispose()
+    this.poles.dispose()
     for(const {mesh} of this.batches){
       mesh.geometry.dispose()
       mesh.dispose()
