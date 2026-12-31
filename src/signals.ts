@@ -16,8 +16,10 @@ export function vehicleControl(n:RoadNode,s:Segment){
 // Street furniture uses a representative segment for both directions.
 // Check the actual incoming arm when the pole faces the other way.
 export function repeatsLight(n:RoadNode,s:Segment,sign:number){
-  return n.links.some(q=>insideLights.has(q)&&
-    (q.b===n?1:-1)*sign*(q.dx*s.dx+q.dz*s.dz)>.84)
+  return n.links.some(q=>insideLights.has(q)&&(
+    // A decimetre-long link can have a badly quantised bearing.
+    q.length<1&&q.road===s.road&&(q.b===n?1:-1)===sign||
+    (q.b===n?1:-1)*sign*(q.dx*s.dx+q.dz*s.dz)>.84))
 }
 
 const axes=new WeakMap<RoadNode,Map<Segment,number>>()
@@ -84,16 +86,20 @@ function lightPath(n:RoadNode,s:Segment,bars:RoadNode[],reach:number,first=reach
 // otherwise put the second light on the opposite half of the cycle.
 function pairCrossings(n:RoadNode){
   for(const s of n.links){
-    if(s.a!==n||s.road.idx<2||s.length>=14||insideJunction(s))continue
+    if(s.a!==n||s.road.idx<2||s.length>=20||insideJunction(s))continue
     const bars=armSignals(n,s)
     if(!bars.length)continue
     // A single stop bar on a two-way street between closely spaced
     // junctions can belong to the junction at the other end.
-    if(!s.road.one&&bars.some(b=>b.signal!==n.signal)&&
+    const near=Math.hypot(n.x-bars[0].x,n.z-bars[0].z)<=8
+    if(!near&&!s.road.one&&bars.some(b=>b.signal!==n.signal)&&
       [n,...bars].some(b=>b.links.some(q=>q.length<14&&(q.a===b?q.b:q.a).links.length>2)))continue
     const before=n.links[0]===s?n.links[1]:n.links[0]
     if(before.elevated||before.road.bits&8||insideJunction(before)||!through(n,before,s))continue
-    const path=lightPath(n,s,bars,14)
+    // Two separately mapped zebras on one uninterrupted stretch of
+    // pavement (Pariska) have a single stop on each approach.
+    const paired=n.signal===3&&bars.every(b=>b.signal===3)
+    const path=lightPath(n,s,bars,paired?20:14)
     if(!path)continue
     for(const q of path)insideLights.add(q)
     const axis=signalAxis(n,before)
@@ -101,10 +107,44 @@ function pairCrossings(n:RoadNode){
   }
 }
 
+// At a split crossing a zebra, a stop bar and the far half of the
+// divider may each carry a light. Follow the actual connecting lane,
+// never a radius search that can catch an adjacent turn or frontage road.
+function compactCrossing(first:Segment){
+  const n=first.a
+  if(!first.road.idx||n.direction<0)return
+  const path:Segment[]=[]
+  let s=first
+  for(let d=s.length;d<=17;d+=s.length){
+    if(s.elevated||s.road.bits&8)return
+    path.push(s)
+    const end=s.b
+    if(end.signal&1){
+      if(end.direction>0||!(n.signal&2||end.signal&2))return
+      if(secondPhase(signalAxis(n,first))!==secondPhase(signalAxis(end,s)))return
+      // A common one-way cross street on either side identifies the
+      // median. Two different intersections keep independent stops.
+      const side=(node:RoadNode,arm:Segment)=>node.links.filter(q=>q.road!==arm.road&&q.road.idx>=2&&
+        Math.abs(q.dx*arm.dx+q.dz*arm.dz)<.8)
+      const a=side(n,first),b=side(end,s)
+      if(a.length&&b.length&&!a.some(q=>q.road.one&&q.road.name&&b.some(r=>
+        r.road.one&&q.road.name===r.road.name&&q.dx*r.dx+q.dz*r.dz<-.85)))return
+      for(const link of path)insideLights.add(link)
+      return
+    }
+    const rest=end.links.filter(q=>q!==s&&q.road.idx>=2)
+    if(rest.length!==1||rest[0].a!==end||!through(end,s,rest[0]))return
+    s=rest[0]
+  }
+}
+
 export function coordinateSignals(nodes:Iterable<RoadNode>){
-  const crossings:RoadNode[]=[]
+  const crossings:RoadNode[]=[],short:Segment[]=[]
   for(const n of nodes){
-    if(n.links.length===2&&n.signal&1&&!n.direction)crossings.push(n)
+    if(n.signal&1){
+      if(n.links.length===2&&!n.direction)crossings.push(n)
+      for(const s of n.links)if(s.a===n&&s.length<=17)short.push(s)
+    }
     if(n.links.length<3||n.direction)continue
     const arms=n.links.filter(s=>s.road.idx>=2)
     const incoming=arms.filter(s=>!s.road.one||s.b===n)
@@ -114,7 +154,12 @@ export function coordinateSignals(nodes:Iterable<RoadNode>){
     const allPaired=controlled&&incoming.every(s=>bars.get(s)!.length>=2)
     const paths=new Map<Segment,Segment[]>()
     for(const [arm,lights] of bars){
-      const path=lightPath(n,arm,lights,24,arm.road.one?24:18)
+      // The outer zebra can be 25 m from the centre of a boulevard.
+      // Require the matching zebra across the junction before
+      // extending the reach past an independent turning approach.
+      const wide=n.signal&1&&arms.some(q=>q!==arm&&through(n,arm,q)&&
+        bars.get(q)!.some(b=>b.signal===3))
+      const path=wide?lightPath(n,arm,lights,29,27):lightPath(n,arm,lights,24,arm.road.one?24:18)
       if(path)paths.set(arm,path)
     }
     for(const [arm,path] of paths){
@@ -122,11 +167,24 @@ export function coordinateSignals(nodes:Iterable<RoadNode>){
       // matching bars on the same carriageway across this one junction.
       const zebra=bars.get(arm)!.some(b=>b.signal===3)
       const paired=arm.road.name&&arms.some(other=>{
-        if(!paths.has(other)||arm.road.name!==other.road.name||!through(n,arm,other))return false
+        if(!paths.has(other)||arm.road.name!==other.road.name)return false
+        // A two-way approach can continue as a one-way exit (Kneginje Zorke).
+        if(arm.road.one!==other.road.one){
+          const exit=arm.road.one?arm:other,entry=arm.road.one?other:arm
+          return exit.a===n&&exit.length+entry.length<17&&
+            (entry.b===n?1:-1)*(entry.dx*exit.dx+entry.dz*exit.dz)>.95&&
+            zebra&&bars.get(other)!.some(b=>b.signal===3)
+        }
+        if(!through(n,arm,other))return false
         const oppositeZebra=bars.get(other)!.some(b=>b.signal===3)
-        return arm.road.one?zebra||oppositeZebra:controlled&&zebra&&oppositeZebra
+        if(arm.road.one)return zebra||oppositeZebra
+        // Opposing bars across one T junction, or the two zebras of
+        // an intersection with signals on the arms only.
+        return zebra&&oppositeZebra||!n.signal&&(zebra||oppositeZebra)&&
+          arm.length+other.length<24&&secondPhase(arm.angle)===secondPhase(other.angle)
       })
-      if(!paired&&!((n.signal&1||allPaired)&&zebra))continue
+      const centreZebra=n.signal===3&&path.length===1&&arm.length<16
+      if(!paired&&!centreZebra&&!((n.signal&1||allPaired)&&zebra))continue
       for(const q of path)insideLights.add(q)
     }
     if(!controlled&&!paths.size)continue
@@ -154,4 +212,5 @@ export function coordinateSignals(nodes:Iterable<RoadNode>){
     }
   }
   for(const n of crossings)pairCrossings(n)
+  for(const s of short)compactCrossing(s)
 }

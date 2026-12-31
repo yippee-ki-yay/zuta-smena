@@ -138,3 +138,43 @@ test('a bend or a median link with the same name cannot change phase inside a th
   }
   assert.ok(count>50)
 })
+
+test('one signal controls both ends of the same crossing, including the median and very short links',()=>{
+  for(const [id,indices] of [
+    [289778700,[0,1]], // Ruzveltova, three mapped zebra signals
+    [676130927,[0]], // Cvijićeva median
+    [721787582,[2]], // Karađorđeva stop bar and zebra
+    [37370771,[31]], // directed entry on Lazarevački drum
+    [382484300,[4]], // two points a decimetre apart on Durmitorska
+    [26000987,[1,2,3]], // Vojvode Micka Krstića
+    [676333410,[0]],[676333411,[0]], // Džordža Vašingtona
+    [20255458,[1]],[676108753,[0]] // Pariska
+  ] as const){
+    for(const i of indices){
+      const s=roads.byId.get(id)!.segments[i]
+      assert.ok(insideJunction(s),id+'.'+i)
+      assert.equal(vehicleControl(s.b,s)&1,0)
+      assert.equal(vehicleControl(s.a,s)&1,0)
+    }
+  }
+  const [entry,link,exit]=roads.byId.get(382484300)!.segments.slice(3)
+  assert.ok(!repeatsLight(entry.b,entry,1))
+  assert.ok(repeatsLight(link.b,exit,1))
+  assert.ok(vehicleControl(entry.b,entry)&1)
+  const [a,b]=roads.byId.get(289778700)!.segments
+  assert.ok(!repeatsLight(a.a,a,1)&&repeatsLight(a.a,a,-1))
+  assert.ok(repeatsLight(b.b,b,1)&&!repeatsLight(b.b,b,-1))
+})
+
+test('nearby separate junctions and the two branches of a fork retain their own signals',()=>{
+  for(const id of [675487836,675281919]){
+    const link=roads.byId.get(id)!.segments[0]
+    assert.ok(vehicleControl(link.a,link)&1)
+    assert.ok(vehicleControl(link.b,link)&1)
+  }
+  for(const id of [1525295917,480092340]){
+    const s=roads.byId.get(id)!.segments[0]
+    assert.ok(vehicleControl(s.b,s)&1)
+    assert.ok(!repeatsLight(s.b,s,1))
+  }
+})

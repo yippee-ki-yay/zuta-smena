@@ -44,7 +44,7 @@ function bench(m:Builder,x:number,y:number,z:number,a:number){
   for(let k=0;k<4;k++)m.box(...pt(0,.47,(k-1.5)*.133),1.79,.054,.115,0x9b6440,a)
   for(let k=0;k<3;k++)m.box(...pt(0,.604+k*.139,.191),1.79,.115,.055,0x965c3d,a)
 }
-function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,phase:number,side=1){
+function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,phase:number){
   const p=(d:number,h:number,t=0):P=>{const [dx,dz]=right(a,d,t);return[x+dx,y+h,z+dz]}
   const bar=(u:number,v:number,h:number,w:number,h2:number,d:number,c:number)=>m.box(...p(u,h,v),w,h2,d,c,a)
   const axis=secondPhase(phase)?3:0
@@ -62,12 +62,13 @@ function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,phas
   }
   m.tube(p(0,-.17),p(0,large?6.29:4.03),.093,steel,7,.065,0,.58)
   m.tube(p(0,0),p(0,.66),.157,0x75797a,7,.119)
-  light(0,3.27,.86)
+  // A tram can obscure a kerb head on a wide approach. Use just
+  // the upper head there, still on the near side of the junction.
   if(large){
-    m.tube(p(0,6.22),p(-3.6*side,6.22),.097,steel,7,.065)
-    m.tube(p(0,5.37),p(-1.42*side,6.22),.047,steel,6)
-    light(-3.52*side,5.58,1.14)
-  }
+    m.tube(p(0,6.22),p(-3.6,6.22),.097,steel,7,.065)
+    m.tube(p(0,5.37),p(-1.42,6.22),.047,steel,6)
+    light(-3.52,5.58,1.14)
+  }else light(0,3.27,.96)
 }
 function lamp(lamps:Block['lamps'],m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
   const p=(d:number,u:number):P=>[x+Math.cos(a)*d*side,y+u,z+Math.sin(a)*d*side]
@@ -416,7 +417,7 @@ export class StreetLife {
           if(lit){
             if(roads.grid.at(x,z).some(q=>d2Seg(q,x,z)<(q.road.width*.5-.47)**2))continue
             nearbySignals.push({x,z})
-            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2,signalAxis(n,s,a))
+            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=(r.one?2:4),signalAxis(n,s,a))
             pole(x,y,z,4.2,.124)
             if(r.name&&r.idx>=4){
               if(oldCity(x))things.blade(x,y,z,2.5,a-Math.PI/2,r.name)

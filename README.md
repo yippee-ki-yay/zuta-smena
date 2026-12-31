@@ -319,6 +319,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.30.1 keeps a single signal head on the approach side of each crossing and removes repeated stops at closely spaced lights on the same approach. The zebra crossings remain.
+
 Version 0.30.0 adds trolleybus 28 between Studentski trg and Zvezdara, grass near the taxi, and quieter engine audio. There are more benches and trees around Vukov spomenik, new evening lighting at Proleće and improvements to [16 other parks and walks](scripts/park-walks.md), including Tašmajdan, Ušće and the plateau by the Temple of Saint Sava.
 
 Version 0.29.0 smooths road surfaces and lane markings across the map, including Radnička, Brankova and the motorway ramps in Novi Beograd. Closely spaced traffic lights now share a stop point where they control the same crossing. The update adds benches at Terazijska terasa and evening lighting around Knez Mihailova.
@@ -422,7 +424,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.30.0 npm run build:patch
+PCH_VERSION=0.30.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
