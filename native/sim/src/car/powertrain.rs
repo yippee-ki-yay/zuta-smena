@@ -34,6 +34,8 @@ fn efficiency(gear: usize) -> f64 { EFFICIENCY[gear.min(4)] }
 const RPM_FACTOR: f64 = 30.0 / (PI * RADIUS);
 const IDLE: f64 = 880.0;
 const SHIFT_DURATION: f64 = 0.39;
+/// Seconds a brake held to a stop keeps the car there before it selects reverse.
+const REVERSE_PAUSE: f64 = 1.0;
 /// Extra crank torque by gear. Keep the short first gear near the grip
 /// limit and save the full shot for an overtake in the taller ratios.
 /// Each stage is 30% above the first kit this taxi carried.
@@ -98,6 +100,8 @@ pub struct Powertrain {
     easing: f64,
     matching: f64,
     shift_left: f64,
+    /// Seconds left before a held brake selects reverse. Letting the pedal go
+    /// clears it, so a fresh press at a standstill reverses at once.
     reverse_wait: f64,
     accelerator: f64,
     throttle_target: f64,
@@ -172,7 +176,8 @@ impl Powertrain {
         self.stalled_for = 0.0;
         self.rpm = clamp(speed.abs() * self.revs(self.gear), IDLE, 6300.0);
         self.pedal = 0.0; self.throttle_target = 0.0; self.brake = 0.0; self.matching = 0.0;
-        self.shift_left = 0.0; self.reverse_wait = 0.0; self.accelerator = 0.0;
+        self.shift_left = 0.0; self.accelerator = 0.0;
+        self.reverse_wait = REVERSE_PAUSE;
         self.demand = 0.0; self.gain = 0.0;
         self.last_speed = speed.abs();
         self.holding = speed.abs() < 0.1;
@@ -186,7 +191,7 @@ impl Powertrain {
         self.stalled_for = 0.0;
         self.rpm = f64::max(self.rpm, IDLE);
         self.clutch = 0.0;
-        self.matching = 0.0; self.shift_left = 0.0; self.reverse_wait = 0.0; self.accelerator = 0.0;
+        self.matching = 0.0; self.shift_left = 0.0; self.accelerator = 0.0;
         self.pedal = 0.0; self.throttle_target = 0.0;
     }
 
@@ -246,12 +251,14 @@ impl Powertrain {
             self.gain += ((v - self.last_speed) / DT - self.gain) * 0.033;
         }
         self.last_speed = v;
+        // A trigger may rest slightly off zero.
+        if brake < 0.05 { self.reverse_wait = 0.0 }
+        else if !auto || input.brake_only || (speed > 0.35 && self.gear > 0) { self.reverse_wait = REVERSE_PAUSE }
+        else if !input.handbrake { self.reverse_wait = f64::max(0.0, self.reverse_wait - DT) }
         if auto {
             if brake > 0.0 { gas = 0.0 }
-            let reverse = brake > 0.0 && !input.brake_only && !input.handbrake;
-            if reverse && speed > 0.35 { self.reverse_wait = 0.28 }
-            else { self.reverse_wait = if reverse { f64::max(0.0, self.reverse_wait - DT) } else { 0.0 } }
-            if reverse && speed < 0.35 && self.reverse_wait <= 0.0 {
+            let reverse = brake >= 0.05 && self.reverse_wait <= 0.0 && !input.brake_only && !input.handbrake;
+            if reverse && speed < 0.35 {
                 if self.gear > 0 { self.change_direction(-1) }
                 gas = brake;
                 brake = 0.0;

@@ -279,6 +279,8 @@ impl Contacts {
     pub fn angvel(&self) -> Vec3 { from(self.rigid().angvel()) }
     pub fn set_translation(&mut self, p: Vec3) { self.rigid_mut().set_translation(to(p), true) }
     pub fn set_linvel(&mut self, v: Vec3) { self.rigid_mut().set_linvel(to(v), true) }
+    pub fn set_rotation(&mut self, q: Quat) { self.rigid_mut().set_rotation(turn(q), true) }
+    pub fn set_angvel(&mut self, w: Vec3) { self.rigid_mut().set_angvel(to(w), true) }
     pub fn reset_forces(&mut self) {
         let body = self.rigid_mut();
         body.reset_forces(true);

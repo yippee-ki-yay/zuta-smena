@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::rc::Rc;
-use zuta_sim::car::math::hypot;
+use zuta_sim::car::math::{hypot, vec3, Quat, Vec3};
 use zuta_sim::car::powertrain::{DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, HALF_TRACK, MASS, RADIUS};
 use zuta_sim::car::tyre::{Patch, Tyre};
 use zuta_sim::car::*;
@@ -48,8 +48,8 @@ impl Car {
     fn s(&self) -> &VehicleState { &self.p.state }
 }
 
-const COAST: DriveInput = DriveInput { digital_steer: false, digital_pedals: false, clutch: 0.0, throttle: 0.0, brake: 0.0, steer: 0.0,
-    handbrake: false, nitro: false, brake_only: false };
+const COAST: DriveInput = DriveInput { digital_steer: false, direct_steer: false, digital_pedals: false, clutch: 0.0, throttle: 0.0, brake: 0.0, steer: 0.0,
+    handbrake: false, drift: false, nitro: false, brake_only: false };
 const GAS: DriveInput = DriveInput { throttle: 1.0, ..COAST };
 const STOP: DriveInput = DriveInput { brake: 1.0, brake_only: true, ..COAST };
 /// The base inputs of dynamics.test.ts, and the same from a keyboard.
@@ -123,16 +123,46 @@ fn footbrake_pitches_the_body_forward_and_needs_more_distance_off_road() {
 }
 
 #[test]
-fn brake_selects_reverse_only_after_slowing_down_then_throttle_selects_first() {
+fn a_held_brake_pauses_at_a_stop_before_reversing_a_fresh_press_reverses_at_once_then_throttle_selects_first() {
     let mut c = Car::free(level);
     c.reset(0.0, 0.0, 0.0, 0.0, 7.0);
     let brake = DriveInput { brake: 1.0, ..COAST };
     let s = c.run(0.4, brake, 60.0);
     holds!(s.speed, s.gear; s.speed > 0.0 && s.braking && s.gear == 1);
+    let stopping = |c: &mut Car| {
+        c.reset(0.0, 0.0, 0.0, 0.0, 7.0);
+        for _ in 0..180 { if c.s().speed <= 0.1 { break } c.run(1.0 / 60.0, brake, 60.0); }
+        c.run(0.8, brake, 60.0).clone()
+    };
+    let s = stopping(&mut c);
+    close(s.speed, 0.0, 0.01);
+    assert!(s.gear == 1 && s.braking);
+    assert_eq!(c.run(0.3, brake, 60.0).gear, -1);
+    assert_eq!(stopping(&mut c).gear, 1);
+    c.run(0.1, COAST, 60.0);
+    assert_eq!(c.run(0.1, brake, 60.0).gear, -1);
+    // Held for the driver, as during boarding, the pause starts over afterwards.
+    c.reset(0.0, 0.0, 0.0, 0.0, 0.0);
+    c.run(3.0, STOP, 60.0);
+    assert_eq!(c.run(0.8, brake, 60.0).gear, 1);
     let s = c.run(2.0, brake, 60.0);
     holds!(s.speed, s.gear; s.speed < -1.0 && s.gear == -1 && !s.braking);
     let s = c.run(2.0, GAS, 60.0);
     holds!(s.speed, s.gear; s.speed > 0.8 && s.gear == 1);
+}
+
+#[test]
+fn easing_a_trigger_off_within_the_pause_never_selects_reverse() {
+    let mut c = Car::free(level);
+    c.reset(0.0, 0.0, 0.0, 0.0, 7.0);
+    c.run(1.4, DriveInput { brake: 1.0, ..COAST }, 60.0);
+    close(c.s().speed, 0.0, 0.05);
+    let mut brake = 1.0;
+    while brake > 0.0 {
+        assert_eq!(c.run(1.0 / 60.0, DriveInput { brake, ..COAST }, 60.0).gear, 1);
+        brake -= 0.03;
+    }
+    close(c.run(1.0, COAST, 60.0).speed, 0.0, 0.01);
 }
 
 #[test]
@@ -475,7 +505,7 @@ fn within(x: f64, target: f64, delta: f64) { assert!((x - target).abs() <= delta
 #[test]
 fn the_tread_solve_conserves_angular_impulse_and_shares_grip_between_axes() {
     let mut wheel = Tyre::default();
-    let patch = |vx, vy, load| Patch { front: true, vx, vy, grip: 0.92, load, rest: 2100.0, resistance: 0.0, brake: 0.0, handbrake: false, digital: false };
+    let patch = |vx, vy, load| Patch { front: true, vx, vy, grip: 0.92, load, rest: 2100.0, resistance: 0.0, brake: 0.0, lever: 0.0, digital: false };
     for v in [-19.0, -0.3, 0.0, 0.3, 19.0] { for load in [0.0, 160.0, 2100.0, 8500.0] { for side in [-3.0, 0.0, 0.4] {
         for force in [-4600.0, -780.0, 0.0, 600.0, 4400.0] {
             wheel.reset(v);
@@ -508,7 +538,7 @@ fn a_stationary_brake_holds_in_both_directions_and_never_drives_a_wheel_backward
         wheel.reset(v);
         let mut last = 14.0;
         for _ in 0..60 {
-            wheel.prepare(Patch { front: false, vx: v, vy: 0.0, grip: 0.92, load: 1500.0, rest: 1500.0, resistance: 0.014, brake: 0.0, handbrake: true, digital: false });
+            wheel.prepare(Patch { front: false, vx: v, vy: 0.0, grip: 0.92, load: 1500.0, rest: 1500.0, resistance: 0.014, brake: 0.0, lever: 1.0, digital: false });
             wheel.finish(0.0);
             holds!(wheel.tread, last; wheel.tread * direction >= 0.0 && wheel.tread * direction <= last);
             last = wheel.tread.abs();
@@ -700,6 +730,36 @@ fn the_handbrake_locks_the_rear_pair_and_opposite_lock_and_throttle_can_catch_th
     holds!(released, caught; released > caught + 18.0);
     let long = slide(-0.6, 0.7).heading * DEG;
     holds!(long; long > 120.0);
+}
+
+#[test]
+fn a_held_handbrake_drifts_at_the_angle_steered_instead_of_spinning_and_releases_into_line() {
+    let mut c = Car::free(level);
+    let lever = DriveInput { handbrake: true, drift: true, ..KEYS };
+    for kmh in [40.0, 60.0, 90.0] { for throttle in [0.0, 1.0] { for side in [1.0, -1.0] {
+        c.kmh(kmh);
+        c.run(0.25, DriveInput { steer: side, throttle, ..KEYS }, 120.0);
+        let (mut least, mut most) = (90.0f64, 0.0f64);
+        for i in 0..180 {
+            let slide = -side * beta(c.run(DT, DriveInput { steer: side, throttle, ..lever }, 120.0));
+            most = most.max(slide);
+            if i > 72 { least = least.min(slide) }
+        }
+        holds!(kmh, throttle, side, least, most; least > 14.0 && most < 42.0);
+        let s = c.s();
+        holds!(kmh, throttle, side, s.heading, s.skids; s.heading * side * DEG > 35.0 && s.skids[2] > 0.8 && s.skids[3] > 0.8);
+        let s = c.run(1.5, DriveInput { throttle: 1.0, ..KEYS }, 120.0);
+        holds!(kmh, throttle, side, beta(s), s.yaw_rate; beta(s).abs() < 2.0 && s.yaw_rate.abs() < 0.05);
+    } } }
+    // Without steering the lever still locks the rear axle and stops the car in line.
+    c.kmh(60.0);
+    let s = c.run(0.6, lever, 120.0);
+    holds!(s.wheel_speeds, s.heading; s.wheel_speeds[2] < 0.05 && s.wheel_speeds[3] < 0.05 && s.heading.abs() < 0.01);
+    // The footbrake on top leaves the lever to the player, who can spin it around.
+    c.kmh(50.0);
+    c.run(0.25, DriveInput { steer: 1.0, ..KEYS }, 120.0);
+    let s = c.run(1.5, DriveInput { steer: 1.0, brake: 1.0, ..lever }, 120.0);
+    holds!(s.heading; s.heading * DEG > 70.0);
 }
 
 #[test]
@@ -930,4 +990,76 @@ fn every_car_fits_on_the_road_and_settles_level() {
         seen.insert(format!("{chassis:?}"));
     }
     assert_eq!(seen.len(), 8);
+}
+
+// righting.test.ts
+
+fn drop(c: &mut Car, angle: f64, axis: Vec3, velocity: Vec3) {
+    c.reset(0.0, 0.0, 0.0, 0.0, 0.0);
+    c.p.toss(1.5, Quat::from_axis_angle(axis, angle), velocity, Vec3::ZERO);
+}
+fn upright(s: &VehicleState) -> f64 { Vec3::UP.rotate(s.quaternion).y }
+const X: Vec3 = vec3(1.0, 0.0, 0.0);
+const Z: Vec3 = vec3(0.0, 0.0, 1.0);
+
+#[test]
+fn a_taxi_on_its_roof_or_either_side_lies_still_then_rolls_back_onto_its_wheels_where_it_is() {
+    let mut c = Car::free(level);
+    for (angle, axis) in [(PI / 2.0, Z), (-PI / 2.0, Z), (PI, Z), (PI - 0.4, Z), (PI + 0.4, Z), (PI, X), (2.6, X)] {
+        drop(&mut c, angle, axis, Vec3::ZERO);
+        let s = c.run(1.4, COAST, 60.0);
+        let up = upright(s);
+        holds!(angle, axis, up; if angle.abs() == PI / 2.0 { up.abs() < 0.1 } else { up < -0.5 });
+        let (x, z) = (s.x, s.z);
+        let (mut low, mut high, mut hurt, mut flagged) = (f64::INFINITY, 0.0f64, 0.0, false);
+        for _ in 0..300 {
+            let s = c.step(1.0 / 60.0, &COAST);
+            flagged |= s.overturned;
+            low = low.min(s.y);
+            high = high.max(s.y);
+            hurt += s.impacts.iter().map(|i| i.energy).sum::<f64>();
+        }
+        let s = c.s();
+        holds!(angle, axis, upright(s); flagged && !s.overturned && s.grounded && upright(s) > 0.99);
+        holds!(angle, axis, s.x, s.z; hypot(s.x - x, s.z - z) < 3.0);
+        holds!(angle, axis, s.y, low, high; s.y.abs() < 0.05 && low > -0.12 && high < 2.2);
+        assert_eq!(hurt, 0.0, "{angle} takes no damage");
+        let s = c.run(3.0, GAS, 60.0);
+        holds!(angle, axis, s.speed; s.speed > 4.0);
+    }
+}
+
+#[test]
+fn every_car_in_the_yard_gets_back_on_its_wheels() {
+    let mut c = Car::free(level);
+    for id in CARS {
+        c.p.fit(&chassis_of(shape_of(id)));
+        for angle in [PI, PI / 2.0, -PI / 2.0] {
+            drop(&mut c, angle, Z, Vec3::ZERO);
+            let s = c.run(7.0, COAST, 60.0);
+            holds!(id, angle, upright(s), s.y; !s.overturned && upright(s) > 0.99 && s.y.abs() < 0.05);
+        }
+    }
+}
+
+#[test]
+fn a_car_still_sliding_or_written_off_is_not_touched() {
+    let mut c = Car::free(level);
+    drop(&mut c, PI / 2.0, Z, vec3(0.0, 0.0, -22.0));
+    for _ in 0..180 {
+        let s = c.step(1.0 / 60.0, &COAST);
+        holds!(upright(s); !s.overturned && upright(s).abs() < 0.1);
+    }
+    let s = c.run(5.0, COAST, 60.0);
+    holds!(upright(s); s.grounded && upright(s) > 0.99);
+    for (angle, low, high) in [(PI, -1.1, -0.9), (PI / 2.0, -0.1, 0.1)] {
+        drop(&mut c, angle, Z, Vec3::ZERO);
+        c.p.kill_engine();
+        let s = c.run(8.0, COAST, 60.0);
+        holds!(angle, upright(s); upright(s) > low && upright(s) < high && !s.overturned);
+    }
+    // The next car starts afresh.
+    drop(&mut c, PI, Z, Vec3::ZERO);
+    let s = c.run(7.0, COAST, 60.0);
+    holds!(upright(s); upright(s) > 0.99);
 }

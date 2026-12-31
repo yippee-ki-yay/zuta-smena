@@ -6,17 +6,20 @@
 pub fn exp(x: f64) -> f64 { libm::exp(x) }
 pub fn sin(x: f64) -> f64 { libm::sin(x) }
 pub fn cos(x: f64) -> f64 { libm::cos(x) }
+pub fn acos(x: f64) -> f64 { libm::acos(x) }
 pub fn atan(x: f64) -> f64 { libm::atan(x) }
 pub fn atan2(y: f64, x: f64) -> f64 { libm::atan2(y, x) }
 pub fn pow(x: f64, y: f64) -> f64 { libm::pow(x, y) }
 
 /// Math.hypot as V8 computes it: scaled by the largest, with a Kahan sum.
-pub fn hypot(a: f64, b: f64) -> f64 {
-    let (a, b) = (a.abs(), b.abs());
-    let max = if b > a { b } else { a };
+pub fn hypot(a: f64, b: f64) -> f64 { hypot_of([a, b]) }
+pub fn hypot3(a: f64, b: f64, c: f64) -> f64 { hypot_of([a, b, c]) }
+fn hypot_of<const N: usize>(list: [f64; N]) -> f64 {
+    let list = list.map(f64::abs);
+    let max = list.into_iter().fold(0.0, |max, v| if v > max { v } else { max });
     if max == 0.0 { return 0.0 }
     let (mut sum, mut compensation) = (0.0, 0.0);
-    for v in [a, b] {
+    for v in list {
         let n = v / max;
         let summand = n * n - compensation;
         let preliminary = sum + summand;

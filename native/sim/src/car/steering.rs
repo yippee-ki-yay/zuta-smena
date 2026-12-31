@@ -1,3 +1,4 @@
+use super::drift::Drift;
 use super::math::{atan2, clamp, exp, hypot, pow, sign, unit};
 use super::powertrain::{DT, FRONT_WEIGHT, HALF_BASE};
 use super::types::DriveInput;
@@ -50,7 +51,7 @@ impl Steering {
     /// Something knocked the front wheels aside, by this many radians to the right.
     pub fn kick(&mut self, angle: f64) { self.push = clamp(self.push + angle, -0.06, 0.06); }
 
-    pub fn step(&mut self, input: &DriveInput, forward: f64, side: f64, yaw: f64) {
+    pub fn step(&mut self, input: &DriveInput, forward: f64, side: f64, yaw: f64, drift: &Drift) {
         // The driver works against the wheel as it was before a knock.
         self.angle -= self.jolt;
         let speed = forward.abs();
@@ -83,19 +84,22 @@ impl Steering {
         let catch_up = 0.275 * f64::max(0.0, yaw * sign_);
         let trail = sign(caster) * f64::min(caster.abs(), f64::max(0.0, sliding.abs() - catch_up));
         let following = slipping * if command * sliding > 0.0 { 1.0 } else { 0.83 * (1.0 - shaped.abs()) };
-        let target = clamp(shaped * lock + trail * following, -stop, stop);
+        let mut target = clamp(shaped * lock + trail * following, -stop, stop);
+        if drift.hold != 0.0 { target += (clamp(caster + drift.bite, -stop, stop) - target) * drift.hold }
         let unwind = target * self.angle <= 0.0 || target.abs() < self.angle.abs();
         // Keys have no travel of their own, so the driver's hands move faster
         // for them than they follow a stick that is already being eased over.
         let keys = input.digital_steer;
-        let rate = f64::max(
+        let rate = f64::max(f64::max(
             if unwind { f64::max(0.96, lock * if keys { 7.5 } else { 5.7 }) }
             else { f64::max(if keys { 0.9 } else { 0.51 }, f64::min(lock * if keys { 5.6 } else { 3.65 }, 1.92)) },
-            slipping * 2.4,
+            slipping * 2.4),
+            drift.hold * 4.0,
         ) * self.gain;
         let response = if keys { 30.0 } else if unwind { 19.0 } else { 16.5 };
         self.angle += clamp((target - self.angle) * (1.0 - exp(-DT * response)), -rate * DT, rate * DT);
         if target == 0.0 && self.angle.abs() < 1e-6 { self.angle = 0.0 }
+        if input.direct_steer { self.angle = command * stop }
         // A knock arrives over a few hundredths of a second and is held off again
         // in about a fifth.
         self.push *= exp(-DT * 9.0);

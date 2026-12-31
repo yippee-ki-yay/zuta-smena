@@ -2,9 +2,11 @@
 //! src/physics.ts. The game computes springs, tyres, anti-roll, brakes and
 //! drag itself at 120 Hz. Rapier integrates the body and solves collisions.
 pub mod contacts;
+pub mod drift;
 pub mod math;
 pub mod pose;
 pub mod powertrain;
+pub mod righting;
 pub mod shape;
 pub mod steering;
 pub mod types;
@@ -47,6 +49,16 @@ impl Physics {
     /// A visual sample only. Never feed this back to the simulation.
     pub fn render_state(&self) -> VehicleState { self.car.display.sample(&self.state, self.remaining / DT) }
 
+    /// Lift the car by this much, turned about its middle, and let it go at a
+    /// speed. The tests of the web game reach into the solver for this.
+    #[doc(hidden)]
+    pub fn toss(&mut self, height: f64, rotation: math::Quat, velocity: math::Vec3, omega: math::Vec3) {
+        self.contacts.set_translation(math::vec3(0.0, height, 0.0));
+        self.contacts.set_rotation(rotation);
+        self.contacts.set_linvel(velocity);
+        self.contacts.set_angvel(omega);
+    }
+
     /// Model one 70 kg passenger. The animation supplies the supported fraction.
     pub fn set_passenger(&mut self, seated: f64) {
         let load = unit(seated);
@@ -79,6 +91,7 @@ impl Physics {
     }
     pub fn kill_engine(&mut self) {
         self.car.power.kill();
+        self.car.righting.end();
         self.read();
     }
     /// Stop the engine, as an empty tank does.

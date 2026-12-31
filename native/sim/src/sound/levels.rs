@@ -183,7 +183,7 @@ impl Ear {
         let rev = unit((rpm - 880.) / 5100.);
         // Not the pedal: this one knows the cut at a gear change.
         let load = unit(s.engine_load);
-        let level = if s.stalled { 0. } else { (0.18 + 0.147 * f64::sqrt(rev) + 0.2 * load) * if cabin { 0.81 } else { 1. } * 0.7 };
+        let level = if s.stalled { 0. } else { (0.18 + 0.147 * f64::sqrt(rev) + 0.2 * load) * if cabin { 0.81 } else { 1. } * 0.56 };
         desk.goal.intake_hz = (1450. + 2200. * rev + 1400. * load) * if cabin { 0.57 } else { 1. };
         // Playing faster keeps the firing order whole. Only the two
         // recordings next to this speed are heard.
