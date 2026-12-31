@@ -1,9 +1,11 @@
 //! The car against golden/car.json.gz, which golden/car.mts recorded from the
 //! web game, and the driving tests of the web game (tests/physics.test.ts,
-//! dynamics.test.ts, dynamics-contacts.test.ts and physics-pose.test.ts).
+//! dynamics.test.ts, dynamics-contacts.test.ts, physics-pose.test.ts and
+//! righting.test.ts).
 use serde_json::Value;
 use std::io::Read;
 use std::sync::LazyLock;
+use zuta_sim::car::math::{vec3, Quat, Vec3};
 use zuta_sim::car::*;
 use zuta_sim::*;
 
@@ -98,8 +100,8 @@ fn setup(v: &Value) -> Setup {
 fn drive_input(v: &Value) -> DriveInput {
     let on = |k: &str| v[k].as_bool().unwrap_or(false);
     DriveInput {
-        digital_steer: on("digitalSteer"), digital_pedals: on("digitalPedals"), clutch: num(&v["clutch"]), throttle: num(&v["throttle"]),
-        brake: num(&v["brake"]), steer: num(&v["steer"]), handbrake: on("handbrake"), nitro: on("nitro"), brake_only: on("brakeOnly"),
+        digital_steer: on("digitalSteer"), digital_pedals: on("digitalPedals"), direct_steer: on("directSteer"), clutch: num(&v["clutch"]), throttle: num(&v["throttle"]),
+        brake: num(&v["brake"]), steer: num(&v["steer"]), handbrake: on("handbrake"), drift: on("drift"), nitro: on("nitro"), brake_only: on("brakeOnly"),
     }
 }
 
@@ -108,6 +110,7 @@ fn columns(s: &VehicleState) -> Vec<f64> {
     let mut row = vec![
         s.x, s.y, s.z, s.heading, s.vx, s.vy, s.vz, s.speed, s.side_speed, s.yaw_rate, s.rpm, s.gear as f64, s.clutch,
         s.stalled as u8 as f64, s.boost, s.steer, s.brake, s.roll, s.longitudinal_g, s.lateral_g, s.engine_load, s.slip, s.grounded as u8 as f64,
+        s.overturned as u8 as f64,
     ];
     for list in [s.travel, s.wheel_load, s.wheel_speeds, s.slip_ratios, s.slip_angles, s.skids] { row.extend(list) }
     row
@@ -157,6 +160,11 @@ fn repeat(s: &'static Value) -> Run {
                 "cut" => p.cut(),
                 "kill" => p.kill_engine(),
                 "passenger" => p.set_passenger(a),
+                // Turned about an axis, this high above the road, at a speed to the south.
+                what @ ("roll" | "pitch") => {
+                    let axis = if what == "roll" { vec3(0.0, 0.0, 1.0) } else { vec3(1.0, 0.0, 0.0) };
+                    p.toss(b, Quat::from_axis_angle(axis, a), vec3(0.0, 0.0, num(&events[e][4])), Vec3::ZERO);
+                }
                 other => panic!("no event called {other}"),
             }
             e += 1;
@@ -192,7 +200,7 @@ fn names() -> Vec<String> {
     let mut all = vec!["frame".to_string()];
     for (i, c) in GOLDEN["columns"].as_array().unwrap().iter().enumerate() {
         let c = c.as_str().unwrap();
-        if i < 23 { all.push(c.into()) } else { all.extend((0..4).map(|w| format!("{c}{w}"))) }
+        if i < 24 { all.push(c.into()) } else { all.extend((0..4).map(|w| format!("{c}{w}"))) }
     }
     all
 }
@@ -277,9 +285,9 @@ fn a_single_tyre_computes_the_same_forces() {
         let (v, load, side, force) = (t[0], t[1], t[2], t[3]);
         let mut w = tyre::Tyre::default();
         w.reset(v);
-        for i in 0..4 {
+        for i in 0..6 {
             w.prepare(tyre::Patch { front: load < 1000.0, vx: v, vy: side, grip: 0.92 - 0.1 * i as f64, load, rest: 2100.0, resistance: 0.014,
-                brake: if i == 2 { 900.0 } else { 0.0 }, handbrake: i == 3, digital: v > 1.0 });
+                brake: if i == 2 { 900.0 } else { 0.0 }, lever: [0.0, 0.0, 0.0, 1.0, 0.08, 0.02][i], digital: v > 1.0 });
             w.finish(force);
             for (k, a) in [w.tread, w.fx, w.fy, w.slip_ratio, w.skid].into_iter().enumerate() {
                 let b = t[4 + i * 5 + k];

@@ -13,6 +13,8 @@ pub type Gear = i32;
 pub struct DriveInput {
     /// Keys and touch buttons can only request zero or full input.
     pub digital_steer: bool,
+    /// Calibrated physical wheel driving the rack without speed or slide assistance.
+    pub direct_steer: bool,
     pub digital_pedals: bool,
     /// Clutch pedal travel, 0 up to 1 fully depressed.
     pub clutch: f64,
@@ -20,6 +22,8 @@ pub struct DriveInput {
     pub brake: f64,
     pub steer: f64,
     pub handbrake: bool,
+    /// Hold a handbrake slide at an angle set by the steering instead of locking the rear wheels.
+    pub drift: bool,
     /// Request nitrous while accelerating in a forward gear.
     pub nitro: bool,
     /// Prevent the brake pedal from selecting reverse after coming to a stop.
@@ -150,6 +154,8 @@ pub struct VehicleState {
     pub slip: f64,
     pub skids: [f64; 4],
     pub grounded: bool,
+    /// Lying on its roof or side, or being rolled back onto its wheels.
+    pub overturned: bool,
     pub surface: Surface,
     /// Vehicle-right velocity in m/s and clockwise yaw rate in rad/s.
     pub side_speed: f64,
@@ -174,7 +180,7 @@ impl Default for VehicleState {
             wheel_speeds: [0.0; 4], wheel_roll: [0.0; 4], wheel_load: [0.0; 4],
             slip_ratios: [0.0; 4], slip_angles: [0.0; 4], wheel_surfaces: [Surface::Road; 4],
             wheel_grip: [1.0; 4], roll: 0.0, steer: 0.0, braking: false, brake: 0.0, slip: 0.0,
-            skids: [0.0; 4], grounded: true, surface: Surface::Road, side_speed: 0.0, yaw_rate: 0.0,
+            skids: [0.0; 4], grounded: true, overturned: false, surface: Surface::Road, side_speed: 0.0, yaw_rate: 0.0,
             longitudinal_g: 0.0, lateral_g: 0.0, engine_load: 0.0, pothole: None, impacts: Vec::new(),
         }
     }

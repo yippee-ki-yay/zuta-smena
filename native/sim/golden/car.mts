@@ -5,9 +5,11 @@
 // The grounds are the same few formulas in both languages.
 import { writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { Quaternion, Vector3 } from 'three'
 import { createPhysics, type Collider, type DriveInput, type Ground, type Setup, type Transmission } from '../../../src/physics'
 import { chassisOf, measure, cab, perch, rear, shapeOf, top } from '../../../src/cars/shape'
 import { stock } from '../../../src/physics/types'
+import type { Contacts } from '../../../src/physics/contacts'
 import { Tyre } from '../../../src/physics/tyre'
 
 const hole = { size: 0.8, depth: 0.07, long: 0.9 }
@@ -57,7 +59,7 @@ interface Scenario {
   /** Inputs, each from a time onwards. */
   drive: [number, Partial<DriveInput>][]
   /** Something done to the car before a step at a time. */
-  events?: [number, string, number?, number?][]
+  events?: [number, string, number?, number?, number?][]
   /** Frames between two rows. */
   every?: number
 }
@@ -102,6 +104,30 @@ for (const car of three) {
   add({ name: `pothole ${car}`, car, setup, ground: 'hole', seconds: 3, every: 3, start: [0, 0, 0, 0, 14], drive: [[0, { throttle: 0.3 }]] })
 }
 for (const car of three) add({ name: `roll over ${car}`, car, setup: setups[car], ground: 'bank', seconds: 6, every: 6, start: [0, 0, 0, 0, 21], drive: [[0, {}], [3, { throttle: 0.5, steer: 0.5 }]] })
+// The handbrake held in a corner, which the game's own driver keeps from spinning.
+for (const car of three) for (const kmh of [15, 40, 60, 90]) for (const by of ['keys', 'stick']) for (const throttle of [0, 1]) {
+  const steer = (by === 'keys' ? 1 : 0.45) * (throttle ? -1 : 1), input = { throttle, steer, ...(by === 'keys' ? keys : {}) }
+  add({ name: `drift ${kmh} by ${by}${throttle ? ' with gas' : ''} ${car}`, car, setup: setups[car], seconds: 6, every: 6, start: [0, 0, 0, 0, kmh / 3.6],
+    drive: [[0, input], [0.25, { ...input, handbrake: true, drift: true }], [2.5, { ...input, steer: 0, throttle: 1 }], [4, { ...input, steer: 0, handbrake: true, drift: true }]] })
+}
+const lever = { handbrake: true, drift: true }
+add({ name: 'drift from side to side', seconds: 9, every: 6, start: [0, 0, 0, 0, 25],
+  drive: [[0, gas], [0.4, { ...gas, ...lever, steer: 0.7 }], [1.8, { ...gas, ...lever, steer: -0.7 }], [3.2, { ...gas, ...lever, steer: 0.15 }], [4.4, { ...gas, ...lever, steer: 1 }], [5.6, gas]] })
+add({ name: 'drift in the wet', ground: 'wet', seconds: 6, every: 6, start: [0, 0, 0, 0, 17], drive: [[0, { ...keys, steer: 1 }], [0.3, { ...keys, ...lever, steer: 1 }], [3, { ...gas, ...keys }]] })
+add({ name: 'spin with both brakes', seconds: 5, every: 6, start: [0, 0, 0, 0, 14],
+  drive: [[0, { ...keys, steer: 1 }], [0.25, { ...keys, ...lever, steer: 1, brake: 1 }], [1.5, { ...keys, ...lever, steer: 1, brake: 0.04 }], [2, { ...keys, ...lever, steer: 1 }]] })
+// A brake held to a stop, let go for a moment, with the handbrake, and resting slightly off zero.
+for (const car of three) add({ name: `pause before reverse ${car}`, car, setup: setups[car], seconds: 16, every: 6, start: [0, 0, 0, 0, 7],
+  drive: [[0, { brake: 1, ...keys }], [4, { ...gas, ...keys }], [6.5, { brake: 1 }], [8, {}], [8.1, { brake: 1 }], [9, gas], [11, { ...stop }], [13, { brake: 1, handbrake: true }], [13.5, { brake: 0.5 }], [15, { brake: 0.03 }], [15.3, { brake: 0.06 }]] })
+add({ name: 'pause before reverse in manual', mode: 'manual', seconds: 8, every: 6, start: [0, 0, 0, 0, 5], drive: [[0, { brake: 1 }], [5, gas]], events: [[3.5, 'shift', -1]] })
+add({ name: 'steering wheel', seconds: 16, start: [0, 0, 0, 0, 12], drive: slalom(0.4, { directSteer: true }) })
+// Let go just above the road on a side, on the roof or on the nose, and left there to be set back on its wheels.
+const lying: [string, string, number][] = [['right side', 'roll', -Math.PI / 2], ['left side', 'roll', Math.PI / 2], ['roof', 'roll', Math.PI], ['edge of the roof', 'roll', Math.PI - 0.4], ['roof end over end', 'pitch', 2.6], ['nose', 'pitch', -Math.PI / 2]]
+for (const car of three) for (const [on, turn, angle] of lying)
+  add({ name: `lying on its ${on} ${car}`, car, setup: setups[car], seconds: 11, every: 6, drive: [[0, {}], [8, gas]], events: [[0, turn, angle, 1.5]] })
+add({ name: 'lying on a hill', ground: 'slope', seconds: 9, every: 6, start: [0, 80, 0, 0, 0], drive: [[0, {}]], events: [[0, 'roll', Math.PI, 1.5]] })
+add({ name: 'sliding on its side', seconds: 11, every: 6, drive: [[0, {}]], events: [[0, 'roll', Math.PI / 2, 1.5, -22]] })
+add({ name: 'lying as a wreck', seconds: 6, every: 6, drive: [[0, {}]], events: [[0, 'roll', Math.PI / 2, 1.5], [2, 'kill']] })
 add({ name: 'split brake', ground: 'split', seconds: 6, start: [0, 0, 0, 0, 17], drive: [[0, { ...stop, ...keys }], [4, gas]] })
 add({ name: 'passenger', passenger: 1, seconds: 20, drive: slalom(0.8) })
 add({ name: 'passenger getting in', seconds: 4, every: 6, drive: [[0, stop], [2, gas]],
@@ -160,6 +186,9 @@ for (const [i, bearing] of [0.35, 0.9, Math.PI / 2, 2.1, 2.8].entries()) for (co
   add({ name: `crash wall at bearing ${bearing.toFixed(2)} ${car}`, car, setup: setups[car], seconds: 3, every: 3, drive: [[0, {}]],
     start: [0, 0, 0, 0.1 * i, 11 + 4 * i], objects: [wall(1, -90 * c + 9 * Math.sin(0.1 * i), -90 * k - 9, 90 * c + 9 * Math.sin(0.1 * i), 90 * k - 9)] })
 }
+for (const [i, xs] of [[1.1], [-1.1], [1.4, -1.4]].entries()) for (const angle of [Math.PI / 2, -Math.PI / 2, Math.PI - 0.3])
+  add({ name: `crash lying beside ${['a wall', 'the other wall', 'two walls'][i]} ${angle.toFixed(2)}`, seconds: 9, every: 6, drive: [[0, {}]],
+    objects: xs.map((x, k) => wall(k + 1, x, -20, x, 20, 0.2)), events: [[0, 'roll', angle, 1.5]] })
 add({ name: 'crash after a push', seconds: 8, every: 3, drive: [[0, gas], [6, { brake: 1 }]], objects: straight })
 add({ name: 'crash off the ramp', ground: 'jump', seconds: 5, every: 3, drive: [[0, gas]], start: [0, 0, 0, 0, 22], objects: [wall(8, -20, -44, 20, -44)] })
 add({ name: 'crash bend', seconds: 8, every: 3, drive: [[0, { throttle: 0.7 }]], start: [2, 0, 0, 0, 18],
@@ -167,7 +196,7 @@ add({ name: 'crash bend', seconds: 8, every: 3, drive: [[0, { throttle: 0.7 }]],
     const [x1, z1] = at(i), [x2, z2] = at(i + 1); return wall(i, x1, z1, x2, z2) }) })
 
 const columns = ['x', 'y', 'z', 'heading', 'vx', 'vy', 'vz', 'speed', 'sideSpeed', 'yawRate', 'rpm', 'gear', 'clutch', 'stalled', 'boost', 'steer', 'brake',
-  'roll', 'longitudinalG', 'lateralG', 'engineLoad', 'slip', 'grounded', 'travel', 'wheelLoad', 'wheelSpeeds', 'slipRatios', 'slipAngles', 'skids'] as const
+  'roll', 'longitudinalG', 'lateralG', 'engineLoad', 'slip', 'grounded', 'overturned', 'travel', 'wheelLoad', 'wheelSpeeds', 'slipRatios', 'slipAngles', 'skids'] as const
 const coast = { throttle: 0, brake: 0, steer: 0, handbrake: false }
 const out = []
 for (const s of scenarios) {
@@ -191,12 +220,19 @@ for (const s of scenarios) {
   for (let i = 1; i <= frames; i++) {
     const t = (i - 1) / hz
     for (; e < (s.events?.length ?? 0) && s.events![e][0] <= t + 1e-9; e++) {
-      const [, what, a = 0, b = 0] = s.events![e]
+      const [, what, a = 0, b = 0, c = 0] = s.events![e]
       if (what === 'shift') replies.push(p.shift(a as 1, b))
       else if (what === 'start') replies.push(p.start(a))
       else if (what === 'cut') p.cut()
       else if (what === 'kill') p.killEngine()
       else if (what === 'passenger') p.setPassenger(a)
+      else if (what === 'roll' || what === 'pitch') {
+        // Turned about an axis, this high above the road, at a speed to the south.
+        const { body } = (p as unknown as { contacts: Contacts }).contacts
+        body.setTranslation({ x: 0, y: b, z: 0 }, true)
+        body.setRotation(new Quaternion().setFromAxisAngle(what === 'roll' ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0), a), true)
+        body.setLinvel({ x: 0, y: 0, z: c }, true)
+      }
     }
     while (d + 1 < s.drive.length && s.drive[d + 1][0] <= t + 1e-9) d++
     p.step(1 / hz, { ...coast, ...s.drive[d][1] }, bottle)
@@ -226,8 +262,8 @@ for (const v of [-19, -0.3, 0, 0.3, 19]) for (const load of [0, 160, 2100, 8500]
   const w = new Tyre()
   w.reset(v)
   const got: number[] = []
-  for (let i = 0; i < 4; i++) {
-    w.prepare(load < 1000, v, side, 0.92 - 0.1 * i, load, 2100, 0.014, i === 2 ? 900 : 0, i === 3, v > 1)
+  for (let i = 0; i < 6; i++) {
+    w.prepare(load < 1000, v, side, 0.92 - 0.1 * i, load, 2100, 0.014, i === 2 ? 900 : 0, [0, 0, 0, 1, 0.08, 0.02][i], v > 1)
     w.finish(force)
     got.push(w.tread, w.fx, w.fy, w.slipRatio, w.skid)
   }

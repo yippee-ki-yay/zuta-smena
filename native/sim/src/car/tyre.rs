@@ -48,7 +48,8 @@ pub struct Patch {
     pub rest: f64,
     pub resistance: f64,
     pub brake: f64,
-    pub handbrake: bool,
+    /// Travel of the handbrake lever, 0 to 1.
+    pub lever: f64,
     pub digital: bool,
 }
 
@@ -61,7 +62,7 @@ impl Tyre {
     }
 
     pub fn prepare(&mut self, p: Patch) {
-        let Patch { front, vx, vy, grip, load, rest, resistance, brake, handbrake, digital } = p;
+        let Patch { front, vx, vy, grip, load, rest, resistance, brake, lever, digital } = p;
         self.vx = vx;
         self.reference = f64::max(2.4, vx.abs());
         // Slip stiffness changes less than the peak force does in the rain.
@@ -82,7 +83,7 @@ impl Tyre {
         self.lateral = -self.relax / (if front { 0.172 } else { 0.129 } * shape);
         self.pressure = brake;
         // Lever travel and cable tension take time to build at the drums.
-        self.cable = unit(self.cable + DT * if handbrake { 7.0 } else { -14.0 });
+        self.cable += clamp(lever - self.cable, -14.0 * DT, 7.0 * DT);
         if self.cable != 0.0 {
             self.pressure = f64::max(self.pressure, 2250.0 * self.cable * self.cable);
         } else if digital && brake > 0.0 && speed > 1.7 {

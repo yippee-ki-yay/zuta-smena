@@ -7,7 +7,7 @@ World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 ## What is ported
 
 - `roads`: the road graph with its lanes, kerbs, bridges, tunnels, railway and motorway cuts; the terrain; what lies under a point; potholes; tram rails as something a wheel can catch.
-- `car`: the car at 120 steps a second, with engine, gearbox, clutch, tyres, suspension, crashes (Rapier) and tuning parts, and the outlines of the eight cars.
+- `car`: the car at 120 steps a second, with engine, gearbox, clutch, tyres, suspension, drifts on the handbrake, crashes (Rapier), rolling back onto its wheels and tuning parts, and the outlines of the eight cars.
 - `sound`: engine, road, tyres, brakes, suspension, crashes, city hum, rain and wipers, mixed to 48 kHz stereo.
 - `traffic`: other cars, buses, bicycles and scooters with their lanes, tempers, right of way, crashes and parking. The caller supplies the city through the trait `Town`.
 - `navigation`: the way to a stop, and what the driver is told on the road.
@@ -56,7 +56,7 @@ cargo test --release --target-dir ../target/sim speed -- --ignored --nocapture -
 
 The tests repeat what the TypeScript did and compare. Its answers are in `golden/*.json.gz`:
 
-- `car`: the car alone on made-up ground, with crashes.
+- `car`: the car alone on made-up ground, with drifts, crashes and falls on its side or roof.
 - `ground`: thousands of questions to the real map.
 - `sound`: how loud and how high everything is, over five drives.
 - `drive`: four drives through the real streets, over Brankov most and through Terazijski tunel among them.

@@ -262,6 +262,8 @@ fn wants(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, args: &Args, now: 
         brake: k(&[KeyS, ArrowDown]),
         steer: k(&[KeyD, ArrowRight]) - k(&[KeyA, ArrowLeft]),
         handbrake: keys.pressed(Space),
+        // Held in a corner it keeps the slide at an angle instead of spinning the car.
+        drift: true,
         nitro: keys.pressed(ShiftLeft),
         ..default()
     };

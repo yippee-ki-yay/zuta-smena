@@ -1,7 +1,9 @@
 use super::contacts::Contacts;
+use super::drift::Drift;
 use super::math::{atan2, clamp, cos, sign, sin, unit, vec3, Quat, Vec3};
 use super::pose::DisplayPose;
 use super::powertrain::{Powertrain, DT, FRONT_WEIGHT, GRAVITY, HALF_BASE, HALF_TRACK, MASS, RADIUS};
+use super::righting::Righting;
 use super::steering::{lock_for, steering_lock, Steering};
 use super::types::{Chassis, DriveInput, Impact, Jolt, Setup, VehicleState};
 use super::tyre::{Patch, Tyre};
@@ -63,7 +65,9 @@ impl Wheel {
 pub struct RunningGear {
     pub power: Powertrain,
     pub display: DisplayPose,
+    pub righting: Righting,
     steering: Steering,
+    drift: Drift,
     wheels: [Wheel; 4],
     forward: Vec3,
     right: Vec3,
@@ -83,7 +87,8 @@ pub struct RunningGear {
 impl Default for RunningGear {
     fn default() -> Self {
         RunningGear {
-            power: Powertrain::default(), display: DisplayPose::default(), steering: Steering::default(),
+            power: Powertrain::default(), display: DisplayPose::default(), righting: Righting::default(),
+            steering: Steering::default(), drift: Drift::default(),
             wheels: [0, 1, 2, 3].map(Wheel::new), forward: Vec3::ZERO, right: Vec3::ZERO, up: Vec3::ZERO,
             normal: Vec3::ZERO, centre: Vec3::ZERO, position: Vec3::ZERO, rotation: Quat::IDENTITY,
             velocity: Vec3::ZERO, omega: Vec3::ZERO, setup: Setup::STOCK, air_time: 0.0, height: 0.0,
@@ -107,6 +112,7 @@ impl RunningGear {
             w.z = if w.front { -half_base } else { half_base };
         }
         self.steering.base = 2.0 * half_base;
+        self.righting.chassis = *chassis;
         self.steering.reach = lock_for(2.0 * half_base);
     }
 
@@ -169,6 +175,8 @@ impl RunningGear {
         self.power.reset(speed);
         self.display.reset();
         self.steering.reset();
+        self.drift.reset();
+        self.righting.reset();
         self.air_time = 0.0;
         self.position = Vec3::ZERO;
         self.rotation = Quat::from_axis_angle(Vec3::UP, -heading);
@@ -186,6 +194,7 @@ impl RunningGear {
         state.roll = 0.0;
         state.slip = 0.0;
         state.grounded = self.height.abs() < TRAVEL;
+        state.overturned = false;
         state.braking = false;
         state.brake = 0.0;
         state.longitudinal_g = 0.0;
@@ -230,7 +239,8 @@ impl RunningGear {
         let speed = velocity.dot(forward);
         let side = velocity.dot(right);
         self.potholes(speed, state, contacts);
-        self.steering.step(input, speed, side, -omega.dot(self.up));
+        self.drift.step(input, speed, side);
+        self.steering.step(input, speed, side, -omega.dot(self.up), &self.drift);
         self.power.step(input, speed, side);
         contacts.reset_forces();
         state.grounded = false;
@@ -269,7 +279,7 @@ impl RunningGear {
             let park = if self.power.holding { w.normal_force * (0.02 + 0.42 * w.speed.abs()) } else { 0.0 };
             w.tyre.prepare(Patch {
                 front: w.front, vx: w.speed, vy: w.lateral, grip: w.grip, load: w.normal_force, rest: w.load,
-                resistance: w.rolling, brake: f64::max(request, park), handbrake: input.handbrake && !w.front,
+                resistance: w.rolling, brake: f64::max(request, park), lever: if w.front { 0.0 } else { self.drift.lever },
                 digital: self.power.digital_brake,
             });
         }
@@ -308,7 +318,16 @@ impl RunningGear {
         // when carrying a fare. Acceleration follows the actual gross weight.
         state.longitudinal_g = (longitudinal - drag * speed) / (contacts.mass() * GRAVITY);
         state.lateral_g = (lateral - drag * side) / (contacts.mass() * GRAVITY);
+        let righting = self.righting.step(contacts, self.centre, self.height, self.normal, self.up, right, forward);
+        let before = state.impacts.len();
         contacts.advance(position, rotation, velocity, omega, &mut state.impacts);
+        state.overturned = self.righting.overturned;
+        if righting {
+            // Being set back on its wheels is no crash, whatever it brushes on the way.
+            for hit in &mut state.impacts[before..] { hit.energy = 0.0 }
+            self.air_time = 0.0;
+            return used;
+        }
         let descent = -velocity.dot(self.normal);
         if self.air_time > 0.08 && descent > 3.5 && (state.grounded || contacts.linvel().y - velocity.y > 2.3) {
             // Hard tyre-first landings and roof contacts both have an impact sound.
