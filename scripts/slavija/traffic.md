@@ -90,7 +90,7 @@ HZ=20 DENSITY=1.5 node --import tsx scripts/slavija/drive.mjs 0 3 5 10 12 18 21 
 
 The reference build completed the 11 standard traffic runs and all 84 extended departures with zero reported contacts and zero seconds of qualifying queue time. Add `CHECK=1` to each command to fail the sweep if a hit occurs or a run accumulates at least five seconds of qualifying queue time. Completion times ranged from 33.4 to 64.8 seconds after release. The 80-second driving limit, traffic timing, input model and pilot path are unchanged.
 
-Since drivers started waiting for room beyond a crossing, 81 of the 84 extended departures finish, still without contacts. In the wet 1.5× sweep the departures after 0, 2 and 4 seconds end behind trams on the bend into Nemanjina. A tram stops when a section would swing within 2 cm of a car, and there the car is itself waiting for the tram. Version 0.30.1 has the same standoff at other frame rates and densities, such as `HZ=50 DENSITY=1.5 WET=1 WISH=7` with a 5-second delay.
+The last section of a tram swings out on a bend long after the cab has passed. Drivers beside a tram therefore stop short of everything the rest of it still has to sweep, because a tram halts rather than touch a car, and each would then wait for the other. A driver who had already queued on the bend before the tram came can still be caught this way. The taxi is not covered: a tram brushes past it if it stands too close to the rails.
 
 ## Beogradska tram clearance
 

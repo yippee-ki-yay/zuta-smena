@@ -73,6 +73,11 @@ function following(a:Moving,b:Moving,v:number,giveWay:boolean){
   return Math.min(v,Math.sqrt(other*other+Math.max(0,gap-safe)*(giveWay?5.95:4.51)))
 }
 
+// Where the sections stand with the leading cab at every half metre of track.
+// The corner of a tail can swing out and back again within a metre or two.
+// Rails don't move, so a pose worked out once serves every tram of that type.
+const poses=new WeakMap<Circuit,Partial<Record<Type,Map<number,Float32Array>>>>()
+
 export class Tram {
   sections:Section[]=[]
   length:number
@@ -285,9 +290,52 @@ export class Tram {
     }
     return false
   }
+  private scratch?:Section[]
+  private poseAt(step:number){
+    let types=poses.get(this.circuit)
+    if(!types)poses.set(this.circuit,types={})
+    const known=types[this.type]??=new Map<number,Float32Array>()
+    let pose=known.get(step)
+    if(!pose){
+      const sections=this.scratch??=this.sections.map(p=>({...p}))
+      this.pose(step*.5,sections)
+      known.set(step,pose=Float32Array.from(sections.flatMap(b=>[b.x,b.z,b.heading])))
+    }
+    return pose
+  }
+  /** How far a driver beside the tram can go, up to `range`, before standing where
+   * a later section still has to swing on its way round the bend. The tram would
+   * have to stop for that driver, who is waiting for the tram to pass. */
+  sweepRoom(a:Agent,range:number){
+    const [lead]=this.sections,tail=this.sections[this.sections.length-1],own=lengthOf(a)*.5
+    if(!a.route||Math.abs(a.y-this.nose.y)>2.6||!this.sections.some(b=>spacing(a,b)<range+own+6)||
+       Math.abs(Math.sin(lead.heading-tail.heading))<.03&&Math.abs(Math.sin(lead.heading-this.nose.heading))<.03)return Infinity
+    const swept:{x:number;z:number;y:number;heading:number;width:number;length:number}[]=this.sections.filter(b=>spacing(a,b)<range+own+b.length*.5+1.5)
+    // Each section only counts as far as the leading cab has come, plus a few
+    // metres. Beyond that the approaching tram has its own rules for traffic.
+    for(let i=0,behind=4;i<this.sections.length;i++){
+      const {width,length}=this.sections[i]
+      behind+=length
+      for(let q=0;q<=behind*2;q++){
+        const pose=this.poseAt(Math.ceil(this.d*2)+q),x=pose[i*3],z=pose[i*3+1]
+        if((x-a.x)**2+(z-a.z)**2<(range+own+length*.5+1.5)**2)swept.push({x,z,y:a.y,heading:pose[i*3+2],width,length})
+      }
+    }
+    const span=a.type===4?3.7:1.9
+    for(let d=0;d<=range&&swept.length;d+=.5){
+      const f=a.route.target(d+span),r=a.route.target(d-span),m=a.route.target(d)
+      const q={type:a.type,x:m.x*.52+(r.x+f.x)*.24,z:m.z*.52+(r.z+f.z)*.24,y:m.y,heading:heading(r,f)}
+      // Whoever is standing in it already only gets out by driving on.
+      if(swept.some(b=>(q.x-b.x)**2+(q.z-b.z)**2<(own+b.length*.5+2.5)**2&&separation(q,b)<.2))return d?Math.max(0,d-.6):Infinity
+    }
+    return Infinity
+  }
   crossing(a:Agent,v:number){
     if(!a.route||Math.abs(a.y-this.nose.y)>3.7||spacing(this.nose,a)>56)return v
     if(this.swingBlocked(a))return 0
+    const room=this.sweepRoom(a,Math.min(16,2.5+a.speed*a.speed/7))
+    if(room<.1)return 0
+    v=Math.min(v,Math.sqrt(5.2*room))
     // A saloon or the tail can be across a side street long after the
     // leading cab has cleared it. Use the car's own planned turn here.
     const braking=Math.min(31,5+a.speed*a.speed/8.6)
@@ -565,7 +613,7 @@ export class TramService {
       target=following(a,b,target,true)
     }
     if(target>.03)for(const t of this.vehicles)target=t.crossing(a,target)
-    if(target<.25&&wanted>target&&(a.stuck>1.35||this.easing.has(a))&&this.canEase(a)&&!this.vehicles.some(t=>t.swingBlocked(a))){
+    if(target<.25&&wanted>target&&(a.stuck>1.35||this.easing.has(a))&&this.canEase(a)&&!this.vehicles.some(t=>t.swingBlocked(a)||t.sweepRoom(a,1.5)<.8)){
       this.easing.add(a)
       return Math.min(wanted,1.55)
     }

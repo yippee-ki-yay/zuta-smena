@@ -10,7 +10,7 @@ import {type Agent,Course,Traffic,refillConflict} from '../src/traffic'
 import {reserveJunctions,type RailPath} from '../src/traffic/junction-space'
 import {flow,singleFile,type Flow} from '../src/traffic/single-file'
 import {TramNetwork} from '../src/trams/network'
-import {TramService} from '../src/trams/service'
+import {Tram,TramService} from '../src/trams/service'
 import {separation} from '../src/yielding'
 import {raw,roads} from './roads'
 
@@ -563,6 +563,40 @@ test('drivers already inside a crossing leave it in the order they arrived',()=>
     assert.ok(slowest[1-earlier]<.5,'the later driver gives way')
     for(const c of cars)assert.ok(c.route!.s>c.route!.line[2].d+45,'both clear the crossing')
   }
+})
+
+test('a driver beside a tram on a bend leaves room for its tail',()=>{
+  // Leaving Trg Slavija the last section swings out long after the cab has
+  // passed. A driver waiting there for the tram must not be what stops it.
+  let tested=0
+  for(const [loop,start] of [[0,13522],[2,16613],[5,3568]])for(const kind of ['tatra','urbos'] as const)
+    for(const [type,before] of [[0,14],[13,14],[0,24],[4,24]])for(const segment of [0,4]){
+      const route=new Course(roads,roads.byId.get(1268420077)!.segments[segment],.05,false,0,random(0),type===4,type)
+      let d=0
+      while(Math.hypot(route.target(d).x-490.6,route.target(d).z-871.9)>2.5)assert.ok(++d<120)
+      route.s+=d-before
+      const car=driver(route,1,type,5),trams=new TramService(network),tram=new Tram(1,kind,network.loops[loop],start)
+      const gap=()=>Math.min(...tram.sections.map(b=>separation(b,car)))
+      if(gap()<.5)continue
+      tested++
+      tram.speed=5
+      trams.vehicles=[tram]
+      trams.sections=[...tram.sections]
+      const t=scene(),taxi=observer(car.x+30,car.z),name=`${kind} on loop ${loop}, vehicle ${type} from ${before} m`
+      t.city.trams=Object.assign(trams,{containsRail:network.near.bind(network)}) as unknown as City['trams']
+      t.density=0
+      t.cars=[car]
+      trams.density=0
+      const from=route.s
+      for(let i=0;i<20*30;i++){
+        t.update(.05,taxi)
+        trams.update(.05,taxi,t.cars,t.clock)
+        assert.ok(gap()>0,name+' touch')
+        assert.ok(tram.stalledTime<8,name+' wait for each other')
+      }
+      assert.ok(route.s>from+before+15,name+' is still waiting')
+    }
+  assert.ok(tested>=30,`only ${tested} started clear of each other`)
 })
 
 // The taxi waits 45 m before each crossing, first in the outside lane and
