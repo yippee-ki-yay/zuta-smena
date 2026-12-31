@@ -1,0 +1,7 @@
+{
+  "name": "zuta-bake",
+  "private": true,
+  "type": "module",
+  "description": "Turns the game map into files the native app loads",
+  "dependencies": {"@napi-rs/canvas": "^0.1.80"}
+}
