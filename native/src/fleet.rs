@@ -48,7 +48,14 @@ pub struct ShowFleet;
 
 /// Vehicles drawn at most. Of more, the nearest.
 pub const CAPACITY: usize = 336;
-const KINDS: usize = 17;
+const KINDS: usize = 19;
+/// The bodies of a bus. All share one size and wheelbase.
+const BUSES: [usize; 3] = [BUS, 17, 18];
+/// One trolleybus in each direction, with two poles.
+const POLES: usize = 4;
+fn body(car: &FleetCar) -> usize {
+    if car.contacts.is_some() { 18 } else if car.kind == BUS { BUSES[car.id.unsigned_abs() as usize % 3] } else { car.kind }
+}
 
 /// Mirrors `Weather` in `fleet_types.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
@@ -68,11 +75,12 @@ struct Car {
     place: [f32; 4],
     turn: [f32; 4],
     length: f32,
-    pad: [f32; 3],
+    board: f32,
+    pad: [f32; 2],
 }
 const NOBODY: Car = Car {
     spin: [1., 0., 1., 0.], paint: [0.; 4], lamp: [-1., 0., 0., -1.], place: [0.; 4],
-    turn: [0., 0., 0., 1.], length: 0., pad: [0.; 3],
+    turn: [0., 0., 0., 1.], length: 0., board: 0., pad: [0.; 2],
 };
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -188,8 +196,8 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Fleet>()
         .init_resource::<StreetClock>()
         .add_plugins((MaterialPlugin::<Paint>::default(), MaterialPlugin::<Pools>::default()))
-        .add_systems(Startup, setup)
-        .add_systems(Update, (parade.before(ShowFleet), (show, weather, signals).in_set(ShowFleet), pose.after(crate::drive::watch).before(ShowFleet), wind.before(ShowFleet)));
+        .add_systems(Startup, (setup, raise))
+        .add_systems(Update, (parade.before(ShowFleet), (show, poles, weather, signals).in_set(ShowFleet), pose.after(crate::drive::watch).before(ShowFleet), wind.before(ShowFleet)));
 }
 
 /// The models, 18 bytes a corner: see `readModels` in src/fleet.ts.
@@ -321,6 +329,52 @@ fn setup(
     commands.insert_resource(Garage { kinds, slots, by_id: HashMap::new(), data, cars, paint, pools });
 }
 
+/// A pole on the roof of a trolleybus.
+#[derive(Component)]
+struct Pole(usize);
+/// Each pole, its spring housing and contact shoe share one revolved mesh, a metre long.
+fn raise(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut paints: ResMut<Assets<StandardMaterial>>) {
+    let outline = [(0.14, 0.), (0.14, 0.028), (0.067, 0.044), (0.067, 0.17), (0.035, 0.18), (0.032, 0.963), (0.064, 0.97), (0.064, 1.)].map(|(r, y)| Vec2::new(r, y));
+    let mut shape = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let (mut points, mut normals) = (vec![], vec![]);
+    let at = |p: Vec2, k: usize| { let (s, c) = (k as f32 * std::f32::consts::TAU / 6.).sin_cos(); Vec3::new(p.x * c, p.y, p.x * s) };
+    for w in outline.windows(2) {
+        for k in 0..6 {
+            let [a, b, c, d] = [at(w[0], k), at(w[1], k), at(w[1], k + 1), at(w[0], k + 1)];
+            let n = (b - a).cross(d - a).normalize();
+            points.extend([a, b, c, a, c, d]);
+            normals.extend([n; 6]);
+        }
+    }
+    shape.insert_attribute(Mesh::ATTRIBUTE_POSITION, points);
+    shape.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    let (shape, paint) = (meshes.add(shape), paints.add(StandardMaterial { base_color: Color::srgb_u8(0x41, 0x47, 0x4f), perceptual_roughness: 0.65, ..default() }));
+    for i in 0..POLES {
+        commands.spawn((Pole(i), Mesh3d(shape.clone()), MeshMaterial3d(paint.clone()), Visibility::Hidden));
+    }
+}
+/// From the pivots on the roof to where the shoes touch the wires.
+fn poles(fleet: Res<Fleet>, eye: Single<&GlobalTransform, With<Eye>>, mut drawn: Query<(&Pole, &mut Transform, &mut Visibility), Without<Eye>>) {
+    let at = eye.translation();
+    let rods: Vec<Transform> = fleet.cars.iter().filter_map(|c| Some((c, c.contacts?))).flat_map(|(car, shoes)| {
+        let spot = Vec3::new(car.x as f32, car.y as f32, car.z as f32);
+        let turn = Quat::from_euler(EulerRot::YXZ, -car.heading as f32, car.pitch as f32, car.roll as f32);
+        [(-0.31, shoes[0]), (0.31, shoes[1])].into_iter().filter_map(move |(x, shoe)| {
+            let pivot = spot + turn * Vec3::new(x, 3.2, 0.);
+            let axis = Vec3::from_array(shoe.map(|v| v as f32)) - pivot;
+            let length = axis.length();
+            (spot.distance_squared(at) < 160. * 160. && (0.5..=9.).contains(&length)).then(|| Transform {
+                translation: pivot, rotation: Quat::from_rotation_arc(Vec3::Y, axis / length), scale: Vec3::new(1., length, 1.),
+            })
+        })
+    }).collect();
+    for (pole, mut place, mut shown) in &mut drawn {
+        let rod = rods.get(pole.0);
+        if let Some(rod) = rod { *place = *rod }
+        shown.set_if_neq(if rod.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
 /// Does traffic drive with its lamps on?
 fn lamps_on(mood: &Mood) -> bool {
     mood.night > 0.3 || mood.rain > 0.3
@@ -437,8 +491,9 @@ fn show(
         let Ok((mut place, mut shown, mut shape, mut weight)) = drawn.get_mut(slot.entity) else { continue };
         let new = *shown == Visibility::Hidden;
         let level = level(car, *d2, (!new).then_some(slot.level));
-        if new || slot.kind != car.kind || slot.level != level {
-            let (mesh, triangles) = &garage.kinds[car.kind].levels[level];
+        let kind = body(car);
+        if new || slot.kind != kind || slot.level != level {
+            let (mesh, triangles) = &garage.kinds[kind].levels[level];
             shape.0 = mesh.clone();
             weight.1 = *triangles;
             // Far cars have no shadow of their own, the patch below has to do.
@@ -446,7 +501,7 @@ fn show(
                 let mut e = commands.entity(slot.entity);
                 if level == 2 { e.insert(NotShadowCaster); } else { e.remove::<NotShadowCaster>(); }
             }
-            (slot.kind, slot.level) = (car.kind, level);
+            (slot.kind, slot.level) = (kind, level);
         }
         shown.set_if_neq(Visibility::Inherited);
         let spot = Vec3::new(car.x as f32, car.y as f32, car.z as f32);
@@ -470,13 +525,14 @@ fn show(
         };
         let now = Car {
             spin: [cos, sin, before[0], before[1]],
-            paint: [r, g, b, garage.kinds[car.kind].eyes],
+            paint: [r, g, b, garage.kinds[kind].eyes],
             lamp: [lamps, plate, if car.blinking { car.indicator as f32 } else { 0. }, patch],
             place: [spot.x, spot.y, spot.z, size.width as f32],
             // A leaning bicycle keeps both patches on the road.
             turn: turn(if courier(car.kind) { 0. } else { car.roll }).to_array(),
             length: size.length as f32,
-            pad: [0.; 3],
+            board: car.bus_board.unwrap_or(0) as f32,
+            pad: [0.; 2],
         };
         if *was != now {
             garage.data[s] = now;

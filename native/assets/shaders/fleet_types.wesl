@@ -19,7 +19,8 @@ struct Car {
     place: vec4<f32>,
     turn: vec4<f32>,
     length: f32,
-    pad_a: f32,
+    /// The line on the displays of a bus.
+    board: f32,
     pad_b: f32,
     pad_c: f32,
 }

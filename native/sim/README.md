@@ -9,7 +9,7 @@ World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 - `roads`: the road graph with its lanes, kerbs, bridges, tunnels, railway and motorway cuts; the terrain; what lies under a point; potholes; tram rails as something a wheel can catch.
 - `car`: the car at 120 steps a second, with engine, gearbox, clutch, tyres, suspension, drifts on the handbrake, crashes (Rapier), rolling back onto its wheels and tuning parts, and the outlines of the eight cars.
 - `sound`: engine, road, tyres, brakes, suspension, crashes, city hum, rain and wipers, mixed to 48 kHz stereo.
-- `traffic`: other cars, buses, bicycles and scooters with their lanes, tempers, right of way, crashes and parking. The caller supplies the city through the trait `Town`.
+- `traffic`: other cars, bicycles and scooters, and the buses and trolleybuses of 14 lines with their stops and wires; lanes, narrow streets, tempers, right of way, crashes and parking. The caller supplies the city through the trait `Town`.
 - `navigation`: the way to a stop, and what the driver is told on the road.
 - `people`: walkers with their routes, crossings, gestures and leaps, and the couriers' riders. `look` dresses them, `tumble` throws those who are hit.
 

@@ -62,6 +62,8 @@ fn vertex(packed: Vertex) -> Between {
     let beam = select(lamps, 2.6, state > 1.5);
     let id = car.lamp.y;
     let variant = modulo(id, 4.0);
+    // Eight displays in a row. The one at the back shows only the number.
+    let display = vec2(256.0 * modulo(car.board, 8.0), 320.0 + 32.0 * floor(car.board / 8.0));
     let uv = vec2(v.uv.x, 1.0 - v.uv.y);
 
     var color = linear(v.color.rgb);
@@ -95,10 +97,10 @@ fn vertex(packed: Vertex) -> Between {
             place = panel(vec4(modulo(id, 16.0) * 128.0, row * 32.0, 128.0, 32.0), uv);
             rough = 0.356; metal = 0.054; glow = 0.18 * lamps;
         }
-        case 8u: { place = panel(vec4(512.0, 384.0, 256.0, 64.0), uv); glow = 0.77 * lamps; }
-        case 9u: { place = panel(vec4(512.0 * variant, 320.0, 512.0, 64.0), uv); glow = 0.88; }
-        case 10u: { place = panel(vec4(128.0 * variant, 384.0, 128.0, 64.0), uv); glow = 0.88; }
-        case 11u: { place = panel(vec4(1024.0 + 240.0 * variant, 384.0, 238.0, 64.0), uv); }
+        case 8u: { place = panel(vec4(1792.0, 416.0, 256.0, 32.0), uv); glow = 0.77 * lamps; }
+        case 9u: { place = panel(vec4(display, 256.0, 32.0), uv); glow = 0.88; }
+        case 10u: { place = panel(vec4(display, 48.0, 32.0), uv); glow = 0.88; }
+        case 11u: { place = panel(vec4(1024.0 + 160.0 * variant, 416.0, 158.0, 32.0), uv); }
         case 12u: { glow = 0.55 * lamps; }
         case 13u: { rough = 0.183; metal = 0.036; glow = select(0.5 + 1.9 * lamps, 0.0, state < 0.0); }
         case 14u: { place = panel(vec4(256.0, 448.0, 128.0, 128.0), uv); }
