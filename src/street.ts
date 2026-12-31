@@ -17,6 +17,8 @@ import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
 import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
 import {lampPlaces} from './city-trees/lamps'
+import {rural} from './gray/village'
+import {pole as wirePole,wired,wires} from './gray/poles'
 import {Breakables,type Car,type Fixture,type Part} from './breakables'
 import {enamel} from './city-surfaces'
 import {gapTo,noviProps} from './novi/props'
@@ -376,7 +378,11 @@ export class StreetLife {
         // Short fixtures mounted to the girders light these lanes.
         if(brankoRoof({x,y,z},2))continue
         const u=rand()
-        if(east)things.lamp(x,y,z,s.angle,side,h,r,u)
+        if(rural(s)&&wired(s)){
+          wirePole(m,x,y,z,s.angle,side,r.id,([x,y,z],warm,reach)=>lamps.push({x,y,z,warm,reach}))
+          wires(m,roads,s,d,side,[x,y,z],(x,z)=>inside(x,z)?open(x,z,.32):![...roads.grid.at(x,z)].some(q=>d2Seg(q,x,z)<(q.road.width*.5+.32)**2))
+        }
+        else if(east)things.lamp(x,y,z,s.angle,side,h,r,u)
         else lamp(lamps,m,x,y,z,s.angle,side,h)
         pole(x,y,z,h,.128)
         const heading=side===-1?s.angle+Math.PI:s.angle

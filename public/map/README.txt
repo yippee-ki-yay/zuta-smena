@@ -37,6 +37,20 @@ Estimated heights, names associated with nearby facades, road widths,
 connectivity adjustments, approximate lane profiles and visual details serve
 gameplay. It is a simulation. Do not use these routes for real driving.
 
+Beyond the taxi zone
+
+Houses with an id from 1000000000000, some shop names, and the power lines,
+tanks and masts come from Overture Maps, release 2026-12-16.0. Its buildings
+combine OpenStreetMap with Microsoft ML Buildings and are available under the
+ODbL. Its places are available under CDLA-Permissive-2.0 and come from Meta,
+Microsoft, AllThePlaces and others, those of Foursquare under Apache-2.0. Some shop names there come from an
+OpenStreetMap extract of November 2024 in the Daylight Map Distribution.
+We filtered them, estimated floors, doors and façades, and moved names to the
+nearest wall.
+https://docs.overturemaps.org/attribution/
+https://github.com/microsoft/GlobalMLBuildingFootprints
+https://cdla.dev/permissive-2-0/
+
 Street entrances and addresses
 
 In each building record, optional index 10 contains the local edge number,

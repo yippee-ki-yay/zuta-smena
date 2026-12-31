@@ -1,5 +1,6 @@
 import {clamp,d2Seg,onSeg,random,type Road,type Roads,type Segment} from '../geo'
-import {PIT,VERGE,common,streets,type Row} from './streets'
+import {PIT,VERGE,common,country,streets,type Row} from './streets'
+import {rural} from '../gray/village'
 import {pick} from './species'
 import {KERB_GRASS,kerbGrass} from '../novi/verges'
 
@@ -30,6 +31,16 @@ function assumed(road:Road):Row[]{
   drawn.set(road.name,list)
   return list
 }
+const lanes=new Map<number,Row[]>()
+/** In a village some streets have a few low trees in the grass by the kerb. */
+function sparse(road:Road):Row[]{
+  const known=lanes.get(road.id)
+  if(known)return known
+  const rng=random(hash(road.name)),kind=pick(country,rng()),list:Row[]=
+    rng()<(road.idx>=4?.55:.4)?[{kinds:[[kind,1]],h:road.idx>=4?[6,10]:[4,7],gap:9+rng()*5,holes:.35+rng()*.3,grass:true,side:rng()<.45?undefined:rng()<.5?'se':'nw'}]:[]
+  lanes.set(road.id,list)
+  return list
+}
 /** Streets that can have rows at all: no lanes, motorways, slip roads, tunnels or circles. */
 export const lined=(s:Segment)=>!s.elevated&&!s.road.tunnel&&!(s.road.bits&8)&&s.road.idx>=2&&s.road.idx<10&&s.road.idx!==7&&s.road.idx!==9&&!!s.road.name
 
@@ -55,7 +66,7 @@ function across(roads:Roads,s:Segment,side:number){
 }
 /** The rows on one side of a segment. `between` is the width of the strip to the other carriageway. */
 export function rowsAt(roads:Roads,s:Segment,side:number):{rows:Row[];between:number}{
-  const between=twin(roads,s,side),list=streets[s.road.name]??assumed(s.road)
+  const between=twin(roads,s,side),list=streets[s.road.name]??(rural(s)?sparse(s.road):assumed(s.road))
   if(!list.length)return {rows:list,between}
   const p=onSeg(s,.5),nx=-s.dz*side,nz=s.dx*side
   let front=false

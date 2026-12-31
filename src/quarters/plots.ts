@@ -31,6 +31,8 @@ export class Plots {
       this.roads.insert([x,z,u-x,v-z,half],x,z,u,v,half+24)
     }
   }
+  /** Driveways laid so far, from a gate to the house: ax, az, bx, bz, width. */
+  readonly drives:number[][]=[]
   add(id:number,ring:XZ[]){
     const xs=ring.map(p=>p.x),zs=ring.map(p=>p.z)
     const h={id,ring,x1:Math.min(...xs),x2:Math.max(...xs),z1:Math.min(...zs),z2:Math.max(...zs)}

@@ -1,4 +1,5 @@
 import {inRing} from '../geo'
+import {inside} from '../area'
 
 // The neighbourhoods east of the Sava and what stands in them. A share is
 // the weight of a family among houses of that height, read from street
@@ -79,10 +80,15 @@ export const quarters:Quarter[]=[
   {name:'vozdovac',soot:1,ring:[475,3001,1266,3001,1266,2450,1700,2700,2000,2100,1700,1950,3000,2000,5200,1000,5200,5700,475,5700],bright:true,
     mix:[[2,{F15:60,F13:30,F14:10}],[4,{F9:60,F15:25,F4:15}],[6,{F9:45,F12:30,F4:25}],[9,{F4:40,F12:35,F9:25}]]}
 ]
+/** Everything outside the taxi zone: family houses behind fences, and a few blocks in the centres. */
+const selo:Quarter={name:'selo',soot:1,ring:[],bright:true,
+  mix:[[1,{F15:45,F13:35,F14:20}],[2,{F15:72,F14:18,F13:10}],[4,{F15:50,F9:35,F4:15}],[6,{F9:45,F4:55}],[9,{F4:60,F5:40}]]}
+/** The surveyed neighbourhood here, also where it reaches past the taxi zone. */
+export const surveyed=(x:number,z:number)=>quarters.find(q=>inRing(x,z,q.ring))
 export function quarterAt(x:number,z:number){
   // The towers and quays of Beograd na vodi are a project of their own.
   if(x> -1400&&x< -300&&z>0&&z<1200&&z< -x*1.35-170)return
-  return quarters.find(q=>inRing(x,z,q.ring))
+  return surveyed(x,z)??(inside(x,z)?undefined:selo)
 }
 export function shares(q:Quarter,floors:number):Shares{
   return q.mix.find(([n])=>floors<=n)?.[1]??F6

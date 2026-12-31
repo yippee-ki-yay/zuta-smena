@@ -12,6 +12,7 @@ import type {Collider} from '../physics'
 import {lampPlaces} from './lamps'
 import {chance,lined,offset,rowsAt,stretch} from './rows'
 import {pick,plain,type Kind} from './species'
+import {yards} from '../gray/yards'
 import {PIT,WIDE,meadow,parks,singles,walks,wood,type Park,type Row} from './streets'
 
 // Plants a tile east of the Sava: the trees of the survey first, then the rows
@@ -167,6 +168,10 @@ export function plantCity(block:Block,roads:Roads,tram?:City['trams']){
     }
   }
 
+  yards(block,{lawnAround,free},(x,z,kind,h,seed)=>{
+    if(kind==='bush')list.push({x,z,y:roads.land.at(x,z)+CURB-.05,h,w:h*1.5,novi:BUSH,turn:chance(seed,4,1)*6.283,hue:[.95,1,.88],bed:'none'})
+    else add(x,z,kind==='walnut'?'oak':kind,h,seed,{bed:false})
+  })
   // Avenues of the parks.
   for(const walk of walks)for(const shift of walk.rows){
     let along=walk.gap/2

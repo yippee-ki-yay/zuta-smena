@@ -23,6 +23,7 @@ import { Builder, UP, type P } from './mesh'
 import {onFoot} from './motorway/cut'
 import {airfieldRim} from './airport/edges'
 import {airside} from './airport/field'
+import {village,works} from './gray/village'
 import {ROW,edgeStrip,fastEdges,shoulders,type FastEdge} from './motorway/edges'
 import { CURB,TILE, SEA, type RawSurface,type RawBuilding, type Shape, rings, Heights, clamp, mix, decode, random, type XZ } from './geo'
 
@@ -71,7 +72,7 @@ function roadWear(ctx:OffscreenCanvasRenderingContext2D,paths:Float32Array){
 }
 
 // RGB control map (paving, contact occlusion, water/wear), generated once per block.
-function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,heights:Heights,wear?:Float32Array,fast:FastEdge[]=[],streets?:Float32Array,verges?:Float32Array){
+function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings:RawBuilding[],props:TerrainProps,res:number,heights:Heights,wear?:Float32Array,fast:FastEdge[]=[],streets?:Float32Array,verges?:Float32Array,drives:number[][]=[]){
   const q=new OffscreenCanvas(res,res),ctx=q.getContext('2d',{willReadFrequently:true})!
   const scale=res/TILE
   ctx.scale(scale,scale)
@@ -124,13 +125,18 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
     // yards round the houses are paved there, and the rest is rough ground.
     if(k===5&&!between){
       ctx.save();ctx.lineJoin='round';ctx.strokeStyle=novi?ASPHALT:'#fff700'
-      for(const b of buildings){
-        if(b[4]&8)continue
-        path(ctx,b[5]);ctx.lineWidth=novi?14:19;ctx.stroke()
-      }
+      const garden=(b:RawBuilding)=>{const r=rings(b[5])[0];return b[1]<4&&!b[7]&&!works(b[3])&&village(ox+r[0]*.1,oz+r[1]*.1)}
+      // A mown garden round the houses of a village, before any paving.
+      const green=buildings.map(garden)
+      ctx.strokeStyle=LAWN;ctx.lineWidth=30
+      buildings.forEach((b,i)=>{if(green[i]){path(ctx,b[5]);ctx.stroke()}})
+      ctx.strokeStyle=novi?ASPHALT:'#fff700'
+      buildings.forEach((b,i)=>{
+        if(b[4]&8)return
+        path(ctx,b[5]);ctx.lineWidth=green[i]?2.6:novi?14:19;ctx.stroke()
+      })
       // A footway wide enough for a kiosk or a shelter, and more at the stops.
-      ctx.lineWidth=13
-      for(const edge of edges){path(ctx,edge,false);ctx.stroke()}
+      for(const edge of edges){ctx.lineWidth=village(ox+edge[0]*.1,oz+edge[1]*.1)?4.4:13;path(ctx,edge,false);ctx.stroke()}
       ctx.fillStyle=ctx.strokeStyle
       for(const [type,u,v] of data[4])if(type===3){ctx.beginPath();ctx.arc(u*.1,v*.1,9,0,7);ctx.fill()}
       ctx.restore()
@@ -173,6 +179,8 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   worn(ctx,ox,oz)
   shoulders(ctx,fast,ASPHALT)
   wellPaving(ctx,ox,oz)
+  ctx.strokeStyle='#fff900'
+  for(const [ax,az,bx,bz,w] of drives){ctx.beginPath();ctx.moveTo(ax-ox,az-oz);ctx.lineTo(bx-ox,bz-oz);ctx.lineWidth=w;ctx.stroke()}
   // Restore pavements next to the kerb; footpaths are independent of the carriageway cut-outs.
   for(const edge of edges){
     path(ctx,edge,false)
@@ -474,12 +482,12 @@ function curbs(a:number[],ox:number,oz:number,heights:Heights,street:Builder) {
     }
   }
 }
-export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array,foot?:Float32Array){
+export function terrain(ox:number,oz:number,heights:Heights,data:RawSurface,buildings:RawBuilding[],wear?:Float32Array,streets?:Float32Array,verges?:Float32Array,foot?:Float32Array,drives:number[][]=[]){
   const props:TerrainProps={trees:[],street:[],walks:[]}
   const lakes=data[2].filter(([type])=>type===4).map(([,shape])=>shape)
   const {edges:kerbs,fast}=fastEdges(bankCurbs(data[1],lakes),wear),edges=airfieldRim(kerbs,fast,ox,oz)
   markVerge(fast)
-  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges)
+  const {mask,samples}=makeMask(ox,oz,data,edges,buildings,props,1024,heights,wear,fast,streets,verges,drives)
   sides.clear()
   const m=new Builder(),street=new Builder()
   const cut=new Map<number,Shape[]>()
