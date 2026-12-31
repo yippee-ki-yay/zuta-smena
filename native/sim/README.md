@@ -10,9 +10,10 @@ World metres, x east, y up, z south. Heading 0 faces -z and grows clockwise.
 - `car`: the car at 120 steps a second, with engine, gearbox, clutch, tyres, suspension, crashes (Rapier) and tuning parts, and the outlines of the eight cars.
 - `sound`: engine, road, tyres, brakes, suspension, crashes, city hum, rain and wipers, mixed to 48 kHz stereo.
 - `traffic`: other cars, buses, bicycles and scooters with their lanes, tempers, right of way, crashes and parking. The caller supplies the city through the trait `Town`.
+- `navigation`: the way to a stop, and what the driver is told on the road.
 - `people`: walkers with their routes, crossings, gestures and leaps, and the couriers' riders. `look` dresses them, `tumble` throws those who are hit.
 
-Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, trams in traffic, visits to shops, spilled takeaways, the holes between the decks by Ada (`spans/pockets.ts`), `navigation.ts`, weather and New Year, taxi work; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
+Not ported: anything that only builds meshes or paint (road markings, bridge and railway models), tram circuits and stops, trams in traffic, visits to shops, spilled takeaways, the holes between the decks by Ada (`spans/pockets.ts`), weather and New Year, taxi work; indicators, horn, doors, voices and radio. The caller supplies the obstacles through the trait `Nearby`.
 
 ## Use
 
@@ -63,6 +64,7 @@ The tests repeat what the TypeScript did and compare. Its answers are in `golden
 - `traffic`: whole streets of traffic, with a taxi that behaves and one that does not.
 - `people`: crowds, a taxi on the pavement among them.
 - `look`: faces and clothes.
+- `navigation`: routes between stops, and drives that stray from them.
 
 After a change in `src/`, the map or the rails, make them again from the root of the repository. The tests then show what the port still has to follow:
 
@@ -75,6 +77,7 @@ node --import tsx native/sim/golden/course.mts
 node --import tsx native/sim/golden/traffic.mts
 node --import tsx native/sim/golden/people.mts
 node --import tsx native/sim/golden/look.mts
+node --import tsx native/sim/golden/navigation.mts
 ```
 
 `data/` holds copies of tables from `src/`. A test fails when they are out of date. `src/cars/anchors.json` is read from its place when building.

@@ -6,6 +6,7 @@ pub mod figure;
 pub mod fleet;
 pub mod gap;
 pub mod look;
+pub mod navigation;
 pub mod people;
 pub mod roads;
 pub mod signals;
