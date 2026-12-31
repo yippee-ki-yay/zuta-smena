@@ -116,7 +116,7 @@ fn main() {
     }
     let mut mood = sky::Mood::named(&args.time);
     mood.rain = args.rain;
-    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin));
+    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin, mirror::plugin));
     app.insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
@@ -127,7 +127,7 @@ fn main() {
             Update,
             (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::rest_sky, sky::light_street, hud::write).chain(),
         )
-        .add_systems(Update, (shot::take, city::let_go, probe::probe.before(drive::drive), mirror::repair, screen::fit))
+        .add_systems(Update, (shot::take, city::let_go, probe::probe.before(drive::drive), screen::fit))
         .run();
 }
 

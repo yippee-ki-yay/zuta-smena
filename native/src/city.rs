@@ -93,6 +93,8 @@ struct Part {
     #[serde(default)]
     shadow: bool,
     lod: Option<u32>,
+    /// Metres beyond which the browser game hides it.
+    reach: Option<f32>,
     species: Option<usize>,
     instances: Option<Vec<f32>>,
 }
@@ -552,6 +554,12 @@ pub fn load(
                 };
                 if !part.shadow {
                     e.insert(NotShadowCaster);
+                }
+                // The browser game measures to the edge of a 512 m tile, this to
+                // the middle of a block of 48 m, so it looks further.
+                if let Some(reach) = part.reach {
+                    let far = reach * 1.6;
+                    e.insert(VisibilityRange { start_margin: 0. ..0., end_margin: far..far + 12., use_aabb: true });
                 }
                 if file.site && near {
                     // The whole site swaps to its far model at once.

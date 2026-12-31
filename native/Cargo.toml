@@ -11,6 +11,7 @@ bevy = { version = "0.20.1", features = [
     "area_light_luts", "bluenoise_texture",
     # Ray-traced light, for trying out.
     "bevy_solari",
+    "dfg_lut",
 ] }
 # Kept so the engine keeps the features it was compiled with.
 rapier3d = "0.36.1"

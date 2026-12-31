@@ -150,11 +150,14 @@ for(const [tx,tz] of wanted){
   const f=file(),y0=Math.round(roads.land.at(x,z)),signs=(block.materials as any[]).find(m=>m.userData.signs)?.userData.signs,mask=(block.materials as any[]).find(m=>m.userData.mask)?.userData.mask
   if(signs)writeFileSync(join(out,'tiles',key+'.signs.png'),signs.toBuffer('image/png'))
   if(mask)writeFileSync(join(out,'tiles',key+'.mask.png'),mask.toBuffer('image/png'))
+  // How far away the browser game still shows a piece, in metres.
+  const detail=step.value.root,within=(c:any,o:any):boolean=>!!c&&(c===o||within(c.parent,o))
+  const reach=(c:any)=>within(c,detail)?265:block.ornaments.includes(c)?310:within(c,block.pavement.fine)?360:within(c,block.pavement.rails)?560:undefined
   const add=(o:any)=>o.traverse((c:any)=>{
     if(!c.isMesh||c.userData.motionRoot)return
     const m=Array.isArray(c.material)?c.material[0]:c.material
     // Signs and ground masks belong to one tile, so their materials do too.
-    put(f,c,ox,y0,oz,material(m,m.userData.role==='building'||m.userData.role==='ground'?key:''),{shadow:c.castShadow})
+    put(f,c,ox,y0,oz,material(m,m.userData.role==='building'||m.userData.role==='ground'?key:''),{shadow:c.castShadow,reach:reach(c)})
   })
   add(block.root)
   if(!step.value.root.parent)add(step.value.root)
