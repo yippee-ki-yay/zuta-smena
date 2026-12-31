@@ -35,6 +35,7 @@ import { vozdovacSites } from './landmarks/vozdovac.sites'
 import { medakovicSites } from './landmarks/medakovic.sites'
 import { royalSites } from './landmarks/royal.sites'
 import { airportSites } from './landmarks/airport.sites'
+import { graySites } from './landmarks/gray.sites'
 import { bulevarSites } from './landmarks/bulevar.sites'
 import { eastSites } from './landmarks/terazije-east.sites'
 import { savskiSites } from './landmarks/savski.sites'
@@ -124,6 +125,7 @@ export const landmarks: Landmark[] = [
   ...bulevarSites,
   ...royalSites,
   ...airportSites,
+  ...graySites,
   // Entries are paired with a baked local mesh and original OSM way/negative relation ids.
   site("parliament", "Dom Narodne skupštine", 467.95, -187.21, 226, [-15463164,859211556,859211557,1230652916,1230652917,1230652918,1230652919,1232169866,1232206956]),
   site("posta", "Glavna pošta", 583.16, -71.66, 205, [-8889429]),

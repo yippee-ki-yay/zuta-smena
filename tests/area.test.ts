@@ -6,9 +6,13 @@ import {inside,onSeg,tileKey,inRing,type RawSurface,GRID,TILE,W,XMIN,XMAX,ZMIN,Z
 import {hasTile,clearance,grid,cityGrid,boundary,onMap} from '../src/area'
 import {zoneExit} from '../src/zone'
 import {landmarks} from '../src/landmarks'
+import {graySites} from '../src/landmarks/gray.sites'
 import {drives,PlaceBook} from '../src/places'
 import {stops} from '../src/taxi/stops'
 import {routeBetween} from '../src/navigation'
+
+// Those of the old map may stand near its rim. tests/gray-sites.test.ts looks after them.
+const city=landmarks.filter(p=>!graySites.some(g=>g.id===p.id))
 
 test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
   const manifest=JSON.parse(readFileSync('public/map/coverage.json','utf8'))
@@ -29,7 +33,7 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
     if(hasTile(i,j))files.push(tileKey(i,j)+'.bg')
   assert.equal(files.length,manifest.tilePairs)
   for(const q of ['b','s'])assert.deepEqual(readdirSync('public/map/'+q).filter(f=>f.endsWith('.bg')).sort(),files.sort())
-  for(const p of [...boundary,...stops,...landmarks])for(let i=0;i<48;i++){
+  for(const p of [...boundary,...stops,...city])for(let i=0;i<48;i++){
     const a=i*Math.PI/24
     assert.ok(hasTile(Math.floor((p.x+566*Math.sin(a))/512),Math.floor((p.z+566*Math.cos(a))/512)))
   }
@@ -39,7 +43,7 @@ test('the elevation grid, the taxi zone and the streaming manifest agree',()=>{
 test('scenic starts stay in the taxi zone and the city comes first in the search',()=>{
   const book=new PlaceBook(roads),center={x:792,z:204}
   for(const p of drives)assert.ok(inside(p.x,p.z,25),JSON.stringify(p))
-  for(const p of landmarks)if(!p.id.startsWith('airport-'))assert.ok(inside(p.x,p.z,25),p.id)
+  for(const p of city)if(!p.id.startsWith('airport-'))assert.ok(inside(p.x,p.z,25),p.id)
   for(const [q,expected] of [['Нови Београд','Novi Beograd'],['Dorcol','Dorćol'],['Баново брдо','Banovo brdo'],
       ['Karaburma','Karaburma'],['Вождовац','Voždovac'],['vracar','Vračar'],['Trg republike','Trg republike'],
       ['Звездара','Zvezdara'],['Мали Мокри Луг','Mali Mokri Lug'],['Миријево','Mirijevo'],

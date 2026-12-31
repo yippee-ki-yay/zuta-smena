@@ -14,7 +14,8 @@ Maps separately on request and gets its viewing coordinates from the game.
 The new districts use public architectural and shop references including
 KartaView, Panoramax, Wikimedia Commons and the shops' own publications.
 The address-by-address source notes are in scripts/landmarks in the project.
-Panoramax references include BrackoNe, Branko Kokanovic and Robot8A.
+Panoramax references include BrackoNe, Branko Kokanovic, Robot8A and
+borovac.
 https://panoramax.fr/
 https://creativecommons.org/licenses/by-sa/4.0/
 https://kartaview.org/

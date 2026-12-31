@@ -8,6 +8,8 @@ export const airportSites:ReturnType<typeof site>[]=[
   site('airport-c-zapad','Izlazi C, zapad · Aerodrom',-13606,-1378,460,[]),
   site('airport-a','Izlazi A · Aerodrom',-13376,-878,460,[638715057]),
   site('airport-toranj','Kontrolni toranj · Aerodrom',-13562,-1063,520,[1125801002]),
+  site('airport-garaza','Garaža · Aerodrom',-13544,-952,420,[257265045]),
+  site('airport-kontrola','Kontrola letenja · Aerodrom',-13630,-1045,460,[257264841]),
   site('airport-muzej','Muzej vazduhoplovstva',-13802,-1006,460,[23926095]),
   site('airport-hangar','JAT Tehnika · Aerodrom',-12954,-444,460,[271997639]),
   site('airport-hangar-2','Hangar 2 · Aerodrom',-12728,-303,460,[258412204]),
