@@ -1,7 +1,7 @@
 //! Every line said in the cab, and where taxis stop. data/taxi.json is written
 //! by golden/taxi.mts from the web game's tables.
 use serde::Deserialize;
-use std::{collections::HashMap, sync::LazyLock};
+use std::{collections::HashMap, sync::{LazyLock, OnceLock}};
 
 /// The name of something said or heard in the cab, which is also the name of its recording.
 pub type Line = &'static str;
@@ -44,8 +44,12 @@ static SCRIPT: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
     }
     all
 });
-pub fn stops() -> &'static [TaxiStop] { &TABLES.stops }
-pub fn stop(id: &str) -> Option<&'static TaxiStop> { stops().iter().find(|s| s.id == id) }
+static OPEN: OnceLock<Vec<TaxiStop>> = OnceLock::new();
+/// Take calls only to and from these stops, while the rest of the city is not there. Works once.
+pub fn open_only(open: impl Fn(&TaxiStop) -> bool) { let _ = OPEN.set(TABLES.stops.iter().filter(|s| open(s)).cloned().collect()); }
+/// Every stop that riders call from.
+pub fn stops() -> &'static [TaxiStop] { OPEN.get().unwrap_or(&TABLES.stops) }
+pub fn stop(id: &str) -> Option<&'static TaxiStop> { TABLES.stops.iter().find(|s| s.id == id) }
 pub fn caption(line: &str) -> Option<&'static str> { SCRIPT.get(line).map(|l| l[0].as_str()) }
 /// The script's own copy of a name that was put together.
 pub fn known(line: &str) -> Line { SCRIPT.get_key_value(line).unwrap_or_else(|| panic!("nobody says {line}")).0 }

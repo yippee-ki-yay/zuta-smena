@@ -7,8 +7,11 @@ mod crowd;
 mod drive;
 mod fleet;
 mod hud;
+mod ink;
+mod markers;
 mod material;
 mod mirror;
+mod passenger;
 mod probe;
 mod rain;
 mod screen;
@@ -16,6 +19,7 @@ mod shot;
 mod sky;
 mod sound;
 mod street;
+mod work;
 
 use bevy::{
     pbr::DefaultOpaqueRendererMethod, prelude::*, window::PresentMode,
@@ -48,12 +52,12 @@ pub struct Args {
     /// Time what each part of the picture costs, then quit.
     pub probe: Option<String>,
 }
-impl Args {
-    fn read() -> Self {
-        let mut a = Self {
+impl Default for Args {
+    fn default() -> Self {
+        Self {
             shot: None,
             size: UVec2::new(1920, 1200),
-            at: Vec3::new(792.042, 204.236, -50.163),
+            at: Self::START,
             back: 5.95,
             time: "dusk".into(),
             rain: 1.,
@@ -64,7 +68,14 @@ impl Args {
             orbit: 0.,
             without: String::new(),
             probe: None,
-        };
+        }
+    }
+}
+impl Args {
+    /// Mila's kerb, where every new shift begins.
+    pub const START: Vec3 = Vec3::new(792.042, 204.236, -50.163);
+    fn read() -> Self {
+        let mut a = Self::default();
         let mut words = std::env::args().skip(1);
         while let Some(word) = words.next() {
             let value = words.next().unwrap_or_default();
@@ -124,11 +135,13 @@ fn main() {
         .insert_resource(mood)
         .init_resource::<city::Lights>()
         .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin))
-        .add_systems(Startup, (clusters, city::load, drive::load, sky::setup, start, hud::setup).chain())
+        .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,
-            (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::rest_sky, sky::light_street, hud::write).chain(),
+            (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::rest_sky, sky::light_street, hud::write, hud::phone).chain(),
         )
+        .add_systems(Update, markers::update.after(drive::watch).after(crowd::CrowdSet::Fill))
+        .add_systems(Last, work::close)
         .add_systems(Update, (shot::take, city::let_go, probe::probe.before(drive::drive), screen::fit))
         .run();
 }

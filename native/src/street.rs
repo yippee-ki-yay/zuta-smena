@@ -4,11 +4,13 @@ use crate::{
     Args,
     crowd::{Crowd, CrowdSet},
     drive::{Taxi, Town, drive},
+    passenger,
+    work::{self, Work},
     fleet::{Fleet, ShowFleet, StreetClock},
     sky::Mood,
 };
 use bevy::prelude::*;
-use zuta_sim::{gap::Pedestrian, people::{PEOPLE, People}, traffic::{Signals, Traffic, car_id}};
+use zuta_sim::{gap::Pedestrian, people::{PEOPLE, People}, traffic::{Reply, Signals, Traffic, car_id}};
 
 #[derive(Resource)]
 pub struct Street {
@@ -20,6 +22,8 @@ pub struct Street {
     pub fresh: bool,
     /// It has not moved since, and nobody honks at it yet.
     settled: bool,
+    /// How a car answered the horn.
+    pub reply: Option<Reply>,
 }
 
 pub fn plugin(app: &mut App) {
@@ -32,8 +36,9 @@ pub fn plugin(app: &mut App) {
     if without.contains("people") {
         people.density = 0.;
     }
-    app.insert_resource(Street { traffic, people, afoot: vec![], fresh: true, settled: true })
-        .add_systems(Update, live.after(drive).in_set(CrowdSet::Fill).before(ShowFleet));
+    app.insert_resource(Street { traffic, people, afoot: vec![], fresh: true, settled: true, reply: None })
+        .init_resource::<passenger::Fare>()
+        .add_systems(Update, (live, work::work, passenger::live).chain().after(drive).in_set(CrowdSet::Fill).before(ShowFleet));
 }
 
 fn live(
@@ -41,12 +46,13 @@ fn live(
     town: Res<Town>,
     taxi: Res<Taxi>,
     mood: Res<Mood>,
+    work: Res<Work>,
     street: ResMut<Street>,
     mut fleet: ResMut<Fleet>,
     mut crowd: ResMut<Crowd>,
     mut clock: ResMut<StreetClock>,
 ) {
-    let Street { traffic, people, afoot, fresh, settled } = street.into_inner();
+    let Street { traffic, people, afoot, fresh, settled, reply } = street.into_inner();
     let (roads, walls, s, dt) = (&town.roads, &town.walls, &taxi.state, time.delta_secs_f64());
     if std::mem::take(fresh) {
         traffic.reset(roads, walls, s);
@@ -59,14 +65,14 @@ fn live(
     }
     traffic.impacts(&s.impacts);
     people.impacts(&s.impacts);
-    *settled &= s.speed.abs() <= 2.;
+    *settled = work.shift.locked() || *settled && s.speed.abs() <= 2.;
     afoot.clear();
     people.crossing_users(afoot);
-    // The native taxi has no horn, headlight flash or blue light yet.
-    traffic.update(dt, roads, walls, s, afoot, Signals { waiting: *settled, ..default() });
+    // The native taxi has no headlight flash or blue light yet.
+    *reply = traffic.update(dt, roads, walls, s, afoot, Signals { horn: work.horn, waiting: *settled, ..default() });
     people.glances.clear();
     people.glances.extend(traffic.cars().iter().enumerate().map(|(i, a)| (a.id, traffic.glance(i))).filter(|g| g.1 != 0.));
-    people.update(dt, roads, walls, s, traffic.cars(), traffic.clock, false, false);
+    people.update(dt, roads, walls, s, traffic.cars(), traffic.clock, work.horn, false);
 
     clock.0 = traffic.clock;
     if std::env::var_os("ZS_FLEET").is_none() {

@@ -53,6 +53,7 @@ cat > "$into/CREDITS.txt" <<'TEXT'
 Map data (c) OpenStreetMap contributors, Open Database License 1.0
 https://www.openstreetmap.org/copyright
 Sounds: see baked/public/audio/credits.txt
+Fonts: Barlow Condensed and Manrope, SIL Open Font License 1.1, see assets/fonts
 Built with Bevy and Rapier.
 TEXT
 if [ "$system" != Darwin ]; then

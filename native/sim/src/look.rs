@@ -104,7 +104,7 @@ fn weighted<T: Copy>(list: &[(T, f64)], mut roll: f64) -> T {
 }
 
 /// `Color.setHex` of three.js, constants included.
-fn linear(hex: u32) -> [f64; 3] {
+pub fn linear(hex: u32) -> [f64; 3] {
     [16, 8, 0].map(|k| {
         let c = (hex >> k & 255) as f64 / 255.;
         if c < 0.04045 { c * 0.0773993808 } else { (c * 0.9478672986 + 0.0521327014).powf(2.4) }

@@ -546,11 +546,18 @@ fn show(
 }
 
 /// For close pictures: `ZS_EYE=x,y,z,x,y,z` holds the camera at the first point,
-/// so many metres above the ground, and looks at the second.
-fn pose(town: Res<Town>, mut eye: Single<&mut Transform, With<Eye>>) {
+/// so many metres above the ground, and looks at the second. `ZS_EYE=car,...`
+/// counts from the taxi: right, up and back.
+fn pose(town: Res<Town>, taxi: Res<crate::drive::Taxi>, mut eye: Single<&mut Transform, With<Eye>>) {
     let Ok(words) = std::env::var("ZS_EYE") else { return };
     let n: Vec<f32> = words.split(',').filter_map(|w| w.parse().ok()).collect();
     let [x, y, z, a, b, c] = n[..] else { return };
+    if words.starts_with("car") {
+        let s = &taxi.state;
+        let body = Transform::from_xyz(s.x as f32, s.y as f32, s.z as f32).with_rotation(crate::drive::facing(s));
+        **eye = Transform::from_translation(body * Vec3::new(x, y, z)).looking_at(body * Vec3::new(a, b, c), Vec3::Y);
+        return;
+    }
     let above = |x: f32, y: f32, z: f32| Vec3::new(x, town.roads.land.at(x as f64, z as f64) as f32 + y, z);
     **eye = Transform::from_translation(above(x, y, z)).looking_at(above(a, b, c), Vec3::Y);
 }

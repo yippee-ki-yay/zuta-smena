@@ -26,10 +26,11 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use pose::{BONES, Pose, euler, holding, pose, smooth};
+use pose::{Pose, holding, pose, smooth};
+pub use pose::{BONES, Bones, CHEST, HEAD, HIPS, L_BICEP, L_THIGH, R_BICEP, R_THIGH, euler};
 use serde::Deserialize;
 use std::collections::VecDeque;
-use zuta_sim::{figure::Figure, look::{FABRICS, Fabric}};
+use zuta_sim::{figure::{Figure, Look}, look::{FABRICS, Fabric}};
 
 /// Everyone in the streets. Whoever simulates them writes this each frame.
 #[derive(Resource, Default)]
@@ -39,6 +40,17 @@ pub struct Crowd {
     pub clock: f64,
     /// 0 dry clothes, 1 soaked.
     pub wet: f64,
+    /// The taxi's own fare, who comes before everyone else.
+    pub rider: Option<Rider>,
+}
+/// Someone posed by hand, in a frame that may be that of a car.
+pub struct Rider {
+    pub id: u64,
+    pub look: std::sync::Arc<Look>,
+    pub at: Transform,
+    pub bones: Bones,
+    /// 0 silent, 1 talking.
+    pub talking: f32,
 }
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CrowdSet { Fill, Draw }
@@ -309,10 +321,10 @@ fn draw(
     let (couriers, walkers): (Vec<_>, Vec<_>) = crowd.figures.iter().partition(|a| a.delivery.is_some());
     let shown: Vec<_> = couriers.into_iter()
         .chain(walkers.into_iter().filter(|a| away(a) < REACH))
-        .take(CAPACITY)
+        .take(CAPACITY - crowd.rider.is_some() as usize)
         .collect();
     // Whoever has gone gives their place away first.
-    let known: bevy::platform::collections::HashSet<u64> = shown.iter().map(|a| a.id).collect();
+    let known: bevy::platform::collections::HashSet<u64> = shown.iter().map(|a| a.id).chain(crowd.rider.iter().map(|r| r.id)).collect();
     stage.seats.retain(|id, seat| {
         let stays = known.contains(id);
         if !stays { stage.free.push_back(seat.slot) }
@@ -320,16 +332,22 @@ fn draw(
     });
     let mut taken = [false; CAPACITY];
 
-    for a in shown {
+    // The fare is posed already and stands in their own frame.
+    let own = crowd.rider.as_ref().map(|r| (r.id, &*r.look, Pose { bones: r.bones, ..default() }, r.at, None));
+    let rest = shown.into_iter().map(|a| {
+        let how = pose(a, crowd.clock);
+        (a.id, &*a.look, how, stand(a, &how), Some(a))
+    });
+    for (id, look, how, place, a) in own.into_iter().chain(rest) {
         // Two with one number would share a body: the first has it.
-        let fresh = !stage.seats.contains_key(&a.id);
+        let fresh = !stage.seats.contains_key(&id);
         if fresh {
             let Some(slot) = stage.free.pop_front() else { continue };
-            stage.seats.insert(a.id, Seat { slot, frame: 0, bones: [[0.; 4]; JOINTS] });
+            stage.seats.insert(id, Seat { slot, frame: 0, bones: [[0.; 4]; JOINTS] });
         }
-        let seat = stage.seats.get_mut(&a.id).unwrap();
+        let seat = stage.seats.get_mut(&id).unwrap();
         if seat.frame == now { continue }
-        let (d, look, how) = (away(a), &*a.look, pose(a, crowd.clock));
+        let d = Vec2::new(place.translation.x - eye.x, place.translation.z - eye.z).length();
 
         // ---- the row of the buffer ----
         let row = PEOPLE + seat.slot * ROW;
@@ -345,7 +363,7 @@ fn draw(
         (seat.bones, seat.frame) = (bones, now);
         let wardrobe = &mut data[row + JOINTS * 2..row + ROW];
         for (to, from) in wardrobe.iter_mut().zip(look.colors.chunks_exact(4)) { to.copy_from_slice(from) }
-        if a.delivery.is_none() {
+        if let Some(a) = a.filter(|a| a.delivery.is_none()) {
             let h = holding(a);
             wardrobe[Fabric::Act as usize] = [h.speech, h.right, h.left, h.screen];
             wardrobe[Fabric::Phone as usize][3] = h.phone as u8 as f32;
@@ -353,8 +371,9 @@ fn draw(
             wardrobe[Fabric::Cup as usize][3] = h.cup as u8 as f32;
         }
 
+        if let Some(r) = crowd.rider.as_ref().filter(|r| r.id == id) { wardrobe[Fabric::Act as usize] = [r.talking, 0.3, 0.3, 0.] }
+
         // ---- the body ----
-        let place = stand(a, &how);
         let slot = seat.slot;
         taken[slot] = true;
         let level = if d < NEAR { 0 } else if d < FAR { 1 } else { 2 };
@@ -377,6 +396,7 @@ fn draw(
             }
         }
 
+        let Some(a) = a else { continue };
         if a.delivery.is_some() {
             dress(&mut commands, stage, &mut parts, a, &how, place, d);
         } else if d < 98. && a.fall.is_none() && a.dodge.is_none() {

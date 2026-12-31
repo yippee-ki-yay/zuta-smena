@@ -140,7 +140,8 @@ pub fn make_fare(roads: &Roads, s: Position, id: i64, avoid: Option<&TaxiStop>, 
         if key < score { (score, pickup) = (key, Some(q)) }
     }
     let pickup = pickup?;
-    let role = cast_for(id, trip);
+    // A rider with a story has to have somewhere to go. On the whole map everyone does.
+    let role = cast_for(id, trip).filter(|r| r.drops.is_empty() || stops().iter().any(|p| r.drops.contains(&p.id) && avoid.is_none_or(|a| a.id != p.id) && between(p, pickup) > 360.));
     let (urgent, relaxed) = (role.is_none() && rush_order(id), role.is_none() && no_hurry(id));
     let (from, detour) = (position(roads, pickup), role.is_none() && has_detour(trip));
     // Fare two uses a real shared approach through Terazije. The detour branches

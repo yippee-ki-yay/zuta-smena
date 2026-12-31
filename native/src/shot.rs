@@ -10,6 +10,7 @@ use bevy::{
         render_resource::{PollType, TextureFormat},
         renderer::{RenderDevice, RenderQueue},
     },
+    ui::IsDefaultUiCamera,
     window::ExitCondition,
     winit::WinitPlugin,
 };
@@ -81,7 +82,7 @@ pub fn aim(camera: &mut EntityCommands, args: &Args, images: &mut Assets<Image>)
         TextureFormat::Rgba8UnormSrgb,
         None,
     ));
-    camera.insert(RenderTarget::Image(film.clone().into()));
+    camera.insert((RenderTarget::Image(film.clone().into()), IsDefaultUiCamera));
     camera.commands().insert_resource(Film(film));
 }
 

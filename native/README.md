@@ -6,8 +6,9 @@ The taxi game as a native app for macOS, Windows and Linux: Rust,
 An early build. You can drive the Yugo through the middle of Belgrade by day,
 evening, dusk and night, wet or dry, with the web game's engine, tyre, road and
 rain sounds. Cars, buses, couriers and people move as they do there and mind the
-lights, the zebras and the taxi. They are silent, and there are no trams, no horn
-and no fares yet.
+lights, the zebras and the taxi. Riders call, get in, talk, pay and tip as on the
+web, and every third ride saves the shift on this computer. Cars, people and
+voices are silent, and there are no trams, pumps, shop or map yet.
 
 ## Run it
 
@@ -43,13 +44,25 @@ after every push that touches `native/`, and keeps the packed games for a week.
 | W A S D or arrows | drive |
 | Space | handbrake |
 | Shift | nitrous |
+| Enter / Backspace | accept or next fare / skip or cancel |
+| H / K / 9 | horn / radio / Nigel's extra fee (all without sound) |
+| F | repair, standing still |
 | C | cabin or chase camera |
 | B | look back |
 | R | back onto the nearest street |
 | T / Y | time of day / rain |
 | Drag | look around |
 
-A gamepad works too: triggers for the pedals, left stick to steer.
+A gamepad works too: triggers for the pedals, left stick to steer, Y to accept,
+B to skip, a press on the left stick for the horn.
+
+The shift is saved in `~/Library/Application Support/Zuta Smena` on a Mac,
+`%APPDATA%\Zuta Smena` on Windows and `~/.local/share/zuta-smena` on Linux. Pictures
+and starts with `--at` leave it alone.
+
+Until there are pumps and Žika's shop, no fuel is burnt, every ride refills the
+nitrous and the mechanic comes to the taxi. Until the whole city is here, calls
+come only from the streets that are.
 
 ## How it is put together
 
@@ -61,9 +74,16 @@ A gamepad works too: triggers for the pedals, left stick to steer.
 - `src/` loads the city, lights it and moves the camera. `street.rs` hands the
   taxi, the traffic and the people to each other every frame, `fleet.rs` draws up
   to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
+- `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
+  the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
+  drives a few fares from call to receipt and back from a wreck.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings
+
+`ZS_WORK=pickup`, `boarding:1.3`, `riding:6`, `receipt` or `wrecked` with `--shot`
+plays the first fare up to there, `ZS_CAST=nigel` with another rider, and
+`ZS_EYE=car,3.6,1.7,-1.8,0.9,0.8,0.4` puts the camera beside the taxi.
 
 ```bash
 cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1

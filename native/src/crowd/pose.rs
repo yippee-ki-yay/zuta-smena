@@ -17,8 +17,8 @@ pub const L_THIGH: usize = 3;
 pub const L_FOOT: usize = 5;
 pub const R_THIGH: usize = 6;
 pub const R_FOOT: usize = 8;
-const L_BICEP: usize = 9;
-const R_BICEP: usize = 11;
+pub const L_BICEP: usize = 9;
+pub const R_BICEP: usize = 11;
 
 /// Heights of the joints.
 const HIP: f32 = 0.938;

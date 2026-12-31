@@ -1,6 +1,6 @@
 //! Driving: input, the car's physics on the real roads, its moving parts,
 //! its lights, and the camera behind it.
-use crate::{Args, car::Bit, city::baked, sky::{Eye, Mood}, street::Street};
+use crate::{Args, car::Bit, city::baked, passenger::Fare, sky::{Eye, Mood}, street::Street, work::Work};
 use bevy::prelude::*;
 use serde::Deserialize;
 use std::{collections::HashMap, f32::consts::PI, sync::Arc};
@@ -135,17 +135,23 @@ impl Nearby for InTheWay<'_> {
 pub struct Town {
     pub roads: Roads,
     pub walls: Walls,
+    /// The squares of 512 m that have houses.
+    pub tiles: std::collections::HashSet<(i32, i32)>,
 }
 #[derive(Resource)]
 pub struct Taxi {
-    physics: Physics,
+    pub physics: Physics,
     pub state: VehicleState,
     /// What the driver asks for, eased for the keyboard.
     input: DriveInput,
-    /// Seconds of nitrous left in the bottle.
-    pub nitro: f64,
 }
-const BOTTLE: f64 = 6.;
+impl Taxi {
+    /// Stand it exactly here.
+    pub fn put(&mut self, town: &Town, x: f64, y: f64, z: f64, heading: f64) {
+        self.physics.reset(x, y, z, heading, 0., &TaxiGround(&town.roads));
+        self.state = self.physics.render_state();
+    }
+}
 
 #[derive(Resource, Default)]
 pub struct View {
@@ -158,6 +164,10 @@ pub struct View {
     pitch: f32,
     zoom: f32,
     ready: bool,
+}
+impl View {
+    /// Straight behind the car, wherever it now is.
+    pub fn again(&self) -> View { View { cabin: self.cabin, zoom: 1., ..default() } }
 }
 #[derive(Component)]
 pub struct Yugo;
@@ -198,6 +208,7 @@ pub fn load(mut commands: Commands, args: Res<Args>) {
     if walls.walks.is_empty() {
         warn!("No footways: run tools/bake-walks.mts");
     }
+    let tiles = covers.keys().copied().collect();
     walls.covers = Arc::new(covers);
     let covers = walls.covers.clone();
     roads.cover = Some(Box::new(move |x, z| {
@@ -213,8 +224,8 @@ pub fn load(mut commands: Commands, args: Res<Args>) {
     physics.reset(x, y, z, heading, 0., &TaxiGround(&roads));
     info!("{} roads, {} obstacles, the taxi stands at {y:.2} m", roads.roads.len(), walls.all.len());
     let state = physics.render_state();
-    commands.insert_resource(Taxi { physics, state, input: DriveInput { digital_steer: true, ..default() }, nitro: BOTTLE });
-    commands.insert_resource(Town { roads, walls });
+    commands.insert_resource(Taxi { physics, state, input: DriveInput { digital_steer: true, ..default() } });
+    commands.insert_resource(Town { roads, walls, tiles });
     commands.insert_resource(View { cabin: args.back == 0., zoom: 1., orbit: Vec2::new(args.orbit.to_radians(), 0.), ..default() });
 }
 
@@ -304,23 +315,37 @@ pub fn drive(
     taxi: ResMut<Taxi>,
     mut street: ResMut<Street>,
     mut view: ResMut<View>,
+    mut work: ResMut<Work>,
+    fare: Res<Fare>,
     mut root: Single<&mut Transform, With<Yugo>>,
 ) {
     let (taxi, town) = (taxi.into_inner(), town.into_inner());
     town.roads.wet = mood.rain as f64;
     taxi.input = wants(&keys, &pads, &args, time.elapsed_secs(), taxi.input.digital_steer);
-    if keys.just_pressed(KeyCode::KeyR) {
+    work.horn = keys.pressed(KeyCode::KeyH) || pads.iter().any(|p| p.pressed(GamepadButton::LeftThumb));
+    if work.shift.wrecked() || work.shift.locked() {
+        // Nobody drives off while the rider is at the door.
+        taxi.input = DriveInput { brake: if work.shift.wrecked() { 0.4 } else { 1. }, clutch: 1., brake_only: true, ..taxi.input.clone() };
+        (taxi.input.throttle, taxi.input.steer, taxi.input.handbrake, taxi.input.nitro) = (0., 0., false, false);
+    } else if work.shift.walkout {
+        // The rider wants out. The taxi comes to a stop, and the wheel stays with the player.
+        (taxi.input.throttle, taxi.input.brake, taxi.input.clutch) = (0., taxi.input.brake.max(0.55), 1.);
+        (taxi.input.brake_only, taxi.input.nitro) = (true, false);
+    }
+    taxi.physics.set_passenger(fare.weight());
+    if keys.just_pressed(KeyCode::KeyR) && !work.shift.locked() && !work.shift.wrecked() {
         // Back onto the nearest street, facing the way the car pointed.
         let s = &taxi.state;
         if let Some(p) = town.roads.place(s.x, s.z, Some(s.heading), false, Some(s.y)) {
             taxi.physics.reset(p.x, p.y, p.z, p.heading, 0., &TaxiGround(&town.roads));
-            taxi.nitro = BOTTLE;
             street.fresh = true;
-            *view = View { cabin: view.cabin, zoom: 1., ..default() };
+            *view = view.again();
+            let at = zuta_sim::navigation::Position { x: p.x, y: p.y, z: p.z, heading: p.heading };
+            work.shift.relocated(&town.roads, at);
         }
     }
-    taxi.physics.step(time.delta_secs_f64(), &taxi.input, taxi.nitro, &TaxiGround(&town.roads), &InTheWay(&town.walls, &street));
-    taxi.nitro = (taxi.nitro - taxi.physics.nitro_used).max(0.);
+    taxi.physics.step(time.delta_secs_f64(), &taxi.input, work.shift.book.nitro, &TaxiGround(&town.roads), &InTheWay(&town.walls, &street));
+    if taxi.physics.nitro_used > 0. { work.shift.book.spend_nitro(taxi.physics.nitro_used) } else { work.shift.book.flush(false) }
     taxi.state = taxi.physics.render_state();
     for hit in &taxi.state.impacts {
         if let Some(id) = hit.id.filter(|_| hit.vx != 0. || hit.vz != 0.) {
@@ -332,10 +357,10 @@ pub fn drive(
     }
     let s = &taxi.state;
     root.translation = Vec3::new(s.x as f32, s.y as f32, s.z as f32);
-    root.rotation = turn(s);
+    root.rotation = facing(s);
 }
 
-fn turn(s: &VehicleState) -> Quat {
+pub fn facing(s: &VehicleState) -> Quat {
     let q = &s.quaternion;
     Quat::from_xyzw(q.x as f32, q.y as f32, q.z as f32, q.w as f32).normalize()
 }
@@ -348,18 +373,20 @@ const BASE: f32 = 2.15;
 pub fn animate(
     taxi: Res<Taxi>,
     mood: Res<Mood>,
+    work: Res<Work>,
+    fare: Res<Fare>,
     mut bits: Query<(&Bit, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
     mut looks: ResMut<Assets<StandardMaterial>>,
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
     mut tails: Query<&mut SpotLight, (With<TailGlow>, Without<Beam>)>,
-    mut last: Local<Option<(bool, bool, bool)>>,
+    mut last: Local<Option<(bool, bool, bool, bool)>>,
 ) {
     let s = &taxi.state;
     let lit = mood.night > 0.3 || mood.rain > 0.3;
     let bend = (s.steer as f32).tan();
     let wheel = -4. * s.steer as f32 - 0.39 * (18. * s.steer as f32).tanh();
     let column = Quat::from_axis_angle(Vec3::new(0., 0.488f32.sin(), 0.488f32.cos()), wheel);
-    let state = (lit, s.braking, s.gear < 0);
+    let state = (lit, s.braking, s.gear < 0, work.shift.free());
     let relight = last.replace(state) != Some(state);
     for (bit, mut place, look) in &mut bits {
         if let Some(i) = WHEELS.iter().position(|w| *w == bit.name) {
@@ -377,6 +404,10 @@ pub fn animate(
             continue;
         }
         match bit.name.as_str() {
+            name if name.starts_with("Door") => {
+                let open = Quat::from_rotation_y(1.04 * fare.door);
+                if place.rotation != open { place.rotation = open }
+            }
             "Steering" | "HornPad" => place.rotation = column,
             "Speed" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.speed.abs() as f32 * 3.6 / 160.).min(1.)),
             "Tach" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.rpm as f32 / 7000.).min(1.)),
@@ -386,7 +417,7 @@ pub fn animate(
                     "Headlamps" => Some(([1., 0.79, 0.44], if lit { 9. } else { 0.02 })),
                     "Reverse" => Some(([1., 0.91, 0.79], if s.gear < 0 { 3. } else { 0. })),
                     "Dials" => Some(([1., 0.47, 0.15], if lit { 0.5 } else { 0.05 })),
-                    "TaxiLamp" => Some(([1., 0.86, 0.55], if lit { 0.8 } else { 0. })),
+                    "TaxiLamp" => Some(([1., 0.86, 0.55], if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 })),
                     _ => None,
                 };
                 if let (Some((c, k)), Some(mut m)) = (glow, looks.get_mut(&look.0)) {
@@ -452,7 +483,7 @@ pub fn watch(
     }
     let back = keys.pressed(KeyCode::KeyB);
     let car = Vec3::new(s.x as f32, s.y as f32, s.z as f32);
-    let body = turn(s);
+    let body = facing(s);
     let quick = (s.speed.abs() as f32 / 45.).min(1.);
     if view.cabin {
         view.orbit = view.orbit.clamp(Vec2::new(-1.84, -0.53), Vec2::new(1.84, 1.09));
