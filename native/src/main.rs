@@ -1,6 +1,7 @@
 //! Žuta Smena for the desktop: macOS, Windows and Linux.
 // No console window beside the game on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod air;
 mod car;
 mod city;
 mod crowd;
@@ -51,6 +52,7 @@ pub struct Args {
     pub without: String,
     /// Time what each part of the picture costs, then quit.
     pub probe: Option<String>,
+    pub quality: sky::Quality,
 }
 impl Default for Args {
     fn default() -> Self {
@@ -68,6 +70,7 @@ impl Default for Args {
             orbit: 0.,
             without: String::new(),
             probe: None,
+            quality: sky::Quality::High,
         }
     }
 }
@@ -93,6 +96,7 @@ impl Args {
                 "--gas" => a.gas = list()[0],
                 "--orbit" => a.orbit = list()[0],
                 "--without" => a.without = value,
+                "--quality" => a.quality = sky::Quality::named(&value),
                 "--probe" => a.probe = Some(value),
                 other => eprintln!("Unknown switch {other}"),
             }
@@ -129,6 +133,7 @@ fn main() {
     }
     let mut mood = sky::Mood::named(&args.time);
     mood.rain = args.rain;
+    app.insert_resource(args.quality).add_plugins(air::AirPlugin);
     app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin, mirror::plugin));
     app.insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(ClearColor(Color::BLACK))
@@ -138,7 +143,7 @@ fn main() {
         .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,
-            (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::rest_sky, sky::light_street, hud::write, hud::phone).chain(),
+            (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::refine, sky::rest_sky, sky::light_street, hud::write, hud::phone).chain(),
         )
         .add_systems(Update, markers::update.after(drive::watch).after(crowd::CrowdSet::Fill))
         .add_systems(Last, work::close)

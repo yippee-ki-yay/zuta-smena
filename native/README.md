@@ -51,6 +51,7 @@ after every push that touches `native/`, and keeps the packed games for a week.
 | B | look back |
 | R | back onto the nearest street |
 | T / Y | time of day / rain |
+| G | graphics: light, high or ultra |
 | Drag | look around |
 
 A gamepad works too: triggers for the pedals, left stick to steer, Y to accept,
@@ -77,6 +78,8 @@ come only from the streets that are.
 - `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
   the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
   drives a few fares from call to receipt and back from a wreck.
+- `air.rs` adds clouds, sun shafts, haze round the lamps and the grading of each
+  time of day; `sky.rs` has the sun, the lamps and the quality levels.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings
@@ -92,8 +95,9 @@ cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1
 `--at x,z,degrees` sets the place, `--back 0` sits in the cabin, `--gas 4` drives
 off for four seconds first, `--orbit` turns the camera round the car, `--window 1`
 uses a real window, `--frames` sets the length of the run and `--without
-ssr,ssao,contact,sky,bloom,cars,people` leaves out effects, traffic or people. The log gives milliseconds a
-frame. `--scale 0.5` to `1` sets how finely the street is drawn in the window.
+ssr,ssao,contact,sky,bloom,cars,people` leaves out effects (also `air`, `blur`), traffic or people. The log gives milliseconds a
+frame. `--quality light`, `high` or `ultra` sets the shadows, reflections, clouds
+and haze. `--scale 0.5` to `1` sets how finely the street is drawn in the window.
 
 For close looks, `ZS_EYE=x,y,z,x,y,z` holds the camera at one point, facing another.
 `ZS_FLEET=row` lines up every vehicle and `ZS_CROWD=row` a dozen people instead of
@@ -104,7 +108,8 @@ one off at a time. Give parts by name to time only those, see `src/probe.rs`.
 
 `tools/cost.py --size 1920,1200 --time night --rain 1` gives the true cost of a
 frame from macOS's own totals, and the memory. On a MacBook Air with an M5 that
-is about 12 ms by day, 16 to 18 at dusk or at night in the rain, and 2.5 GB. Cars
+was about 12 ms by day, 16 to 18 at dusk or at night in the rain, and 2.5 GB, before
+the clouds, the haze and the motion blur came (`--probe air,blur`). Cars
 and people are about 1 ms of it. Measure on a cool, idle Mac: a warm or busy one
 takes a third longer.
 

@@ -6,7 +6,7 @@ use bevy::{
     core_pipeline::prepass::DepthPrepass,
     light::AtmosphereEnvironmentMapLight,
     pbr::{ContactShadows, ScreenSpaceAmbientOcclusion, ScreenSpaceReflections},
-    post_process::bloom::Bloom,
+    post_process::{bloom::Bloom, motion_blur::MotionBlur},
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, time::Instant};
 
 /// `--probe all`, or a few of these separated by commas. `night` and
 /// `headlight shadows` can be named too.
-const ALL: &str = "ssr,ssao,contact,sky,bloom,shadows,lights,beyond 300 m,\
+const ALL: &str = "ssr,ssao,contact,sky,bloom,air,blur,shadows,lights,beyond 300 m,\
     ROLE_BUILDING,ROLE_STREET,ROLE_GROUND,landmark,plain,tree";
 /// Frames to settle, then frames to time.
 const REST: usize = 14;
@@ -99,7 +99,7 @@ pub fn probe(
     let (off, name) = (step % 2 == 1, part(step));
     info!("step {step}: {middle:.2} ms, next {}", if off { name } else { "everything on" });
     let mut camera = commands.entity(eye.0);
-    let effect = ["ssr", "ssao", "contact", "sky", "bloom"].contains(&name);
+    let effect = ["ssr", "ssao", "contact", "sky", "bloom", "air", "blur"].contains(&name);
     if !off && effect {
         camera.insert(sky::camera(&mood));
         // Sets the new camera's fog and exposure.
@@ -112,6 +112,8 @@ pub fn probe(
             "contact" => drop(camera.remove::<ContactShadows>()),
             "sky" => drop(camera.remove::<AtmosphereEnvironmentMapLight>()),
             "bloom" => drop(camera.remove::<Bloom>()),
+            "air" => drop(camera.remove::<crate::air::Outdoors>()),
+            "blur" => drop(camera.remove::<MotionBlur>()),
             _ => {}
         }
         camera.insert(DepthPrepass);

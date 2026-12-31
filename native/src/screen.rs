@@ -1,7 +1,7 @@
 //! The street is drawn smaller than the window and scaled up. A Retina window
 //! has more pixels than the eye needs in motion, and every light, reflection
 //! and shadow is paid for by the pixel.
-use crate::Args;
+use crate::{Args, sky::Quality};
 use bevy::{
     anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
     camera::{RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
@@ -19,7 +19,7 @@ fn size(window: &Window, scale: f32) -> UVec2 {
 }
 
 pub fn open(camera: &mut EntityCommands, args: &Args, window: &Window, images: &mut Assets<Image>) {
-    let s = size(window, args.scale);
+    let s = size(window, args.quality.scale(args.scale));
     let mut film = Image::new_target_texture(s.x, s.y, TextureFormat::Rgba8UnormSrgb, None);
     film.sampler = ImageSampler::linear();
     let film = images.add(film);
@@ -40,15 +40,17 @@ pub fn open(camera: &mut EntityCommands, args: &Args, window: &Window, images: &
     commands.insert_resource(Screen(film));
 }
 
-/// Follow the window when it is resized or moves to another display.
+/// Follow the quality, and the window when it is resized or moves to another display.
 pub fn fit(
     args: Res<Args>,
-    window: Query<&Window, Changed<Window>>,
+    quality: Res<Quality>,
+    window: Query<Ref<Window>>,
     screen: Option<Res<Screen>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let (Some(screen), Ok(window)) = (screen, window.single()) else { return };
-    let s = size(window, args.scale);
+    if !window.is_changed() && !quality.is_changed() { return }
+    let s = size(&window, quality.scale(args.scale));
     if images.get(&screen.0).is_some_and(|i| i.size() != s)
         && let Some(mut image) = images.get_mut(&screen.0)
     {

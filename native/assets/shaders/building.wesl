@@ -134,7 +134,7 @@ fn window_light(s: ptr<function, Surface>, style: f32, glazing: f32, paint: vec3
     let warm = vec3<f32>(1.0, 0.54, 0.248);
     let cool = vec3<f32>(0.62, 0.806, 1.0);
     let tint = mix(warm, cool, smoothstep(0.51, 0.97, room.y + select(0.0, 0.24, office)));
-    return tint * lit * opening * light * (0.55 + 0.45 * room.z);
+    return tint * lit * opening * light * (0.55 + 0.45 * room.z) * 2.3;
 }
 
 /// Shop windows. The case stays dark at its edges, the lamps, lettering and

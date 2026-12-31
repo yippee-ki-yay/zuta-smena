@@ -70,6 +70,8 @@ pub fn aim(camera: &mut EntityCommands, args: &Args, images: &mut Assets<Image>)
             "contact" => drop(camera.remove::<bevy::pbr::ContactShadows>()),
             "sky" => drop(camera.remove::<bevy::light::AtmosphereEnvironmentMapLight>()),
             "bloom" => drop(camera.remove::<bevy::post_process::bloom::Bloom>()),
+            "air" => drop(camera.remove::<crate::air::Outdoors>()),
+            "blur" => drop(camera.remove::<bevy::post_process::motion_blur::MotionBlur>()),
             _ => {}
         }
     }

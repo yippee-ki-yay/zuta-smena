@@ -12,6 +12,8 @@ bevy = { version = "0.20.1", features = [
     # Ray-traced light, for trying out.
     "bevy_solari",
     "dfg_lut",
+    # Names of systems: `air.rs` finds the one that draws the sky by it.
+    "debug",
 ] }
 # Kept so the engine keeps the features it was compiled with.
 rapier3d = "0.36.1"

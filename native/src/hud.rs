@@ -302,7 +302,7 @@ pub fn write(
         let gear = match s.gear { -1 => "R".into(), 0 => "N".into(), g => g.to_string() };
         let words = if speed { format!("{:.0} km/h  {gear}", s.speed.abs() * 3.6) }
             else if state { format!("Car {}%  ·  Nitro {:.0} s", b.condition(), b.nitro.ceil()) }
-            else { format!("{:.0} fps\nWASD drive  Space handbrake  Shift nitro  H horn  C cabin  B look back\nF repair  K radio  T time of day  Y rain  R back to the street  drag to look", 1. / mean.max(1e-4)) };
+            else { format!("{:.0} fps\nWASD drive  Space handbrake  Shift nitro  H horn  C cabin  B look back\nF repair  K radio  T time of day  Y rain  G graphics  R back to the street  drag to look", 1. / mean.max(1e-4)) };
         if t.0 != words { t.0 = words }
     }
 }

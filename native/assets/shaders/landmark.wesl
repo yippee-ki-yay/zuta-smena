@@ -234,9 +234,11 @@ fn floodlight(p: Site, base: vec3<f32>) -> vec3<f32> {
         tone = mix(vec3(1.0, 0.86, 0.596), vec3(0.63, 0.92, 1.0), smoothstep(35.0, 61.0, y));
     } else if scheme == 1.0 || scheme == 7.0 {
         let t = abs(fract(side / 5.07) - 0.5);
-        let beam = exp(-t * t * max(3.0, 30.0 - y * 1.45));
-        lamp = (0.21 + beam * 0.865) * (0.19 + 0.8 * horizontal) / (1.0 + max(0.0, y - 4.0) * 0.09);
-        lamp += 0.24 * down + 0.087;
+        // Narrower and dimmer aloft than in the GLSL: separate cones on a dark
+        // wall, where the web game washes the whole house.
+        let beam = exp(-t * t * max(11.0, 64.0 - y * 3.4));
+        lamp = (0.05 + beam * 0.95) * (0.19 + 0.8 * horizontal) / (1.0 + max(0.0, y - 4.0) * 0.17);
+        lamp += 0.2 * down / (1.0 + max(0.0, y - 4.0) * 0.12) + 0.02;
     } else {
         lamp = 0.047 + 0.375 * (1.0 - smoothstep(2.0, 7.0, y));
     }
@@ -375,7 +377,7 @@ fn shade_landmark(s: ptr<function, Surface>) {
         let pool = p.basin > 0.5 && p.normal.y > 0.95 && p.local.y < 2.7;
         dress_glass(s, p, pool);
         let base = (*s).color;
-        if night > 0.01 && !pool { (*s).emissive += lit_rooms(p, base) * night; }
+        if night > 0.01 && !pool { (*s).emissive += lit_rooms(p, base) * night * 3.6; }
         if pool && p.basin > 1.5 { (*s).emissive += night * base * vec3(0.5, 0.62, 0.72); }
         return;
     }
@@ -407,6 +409,25 @@ fn shade_tree(s: ptr<function, Surface>) {
 
     let rain = settings.rain;
     (*s).color *= leaf.rgb;
+    if bark < 0.5 {
+        // Every spray leans its own way out of the smooth crown.
+        var n = (*s).normal;
+        n = normalize(n + plane * sign(dot(plane, n) + 1e-6) * 0.75);
+        // Leaves let the sun through. A spray lit from behind takes its light
+        // from there, so what shades the sun shades this too.
+        let sun = settings.sun;
+        let toward = dot(n, sun);
+        if toward < 0.0 && sun.y > 0.0 {
+            n = normalize(n - sun * toward * 1.7);
+            (*s).color *= mix(vec3(1.0), vec3(1.5, 1.22, 0.42), saturate(-toward * 1.6));
+        }
+        (*s).normal = n;
+        // Less like lettuce: duller, with darker gaps between the leaves.
+        let grey = dot((*s).color, vec3(0.21, 0.72, 0.07));
+        (*s).color = mix(vec3(grey) * vec3(1.05, 1.0, 0.82), (*s).color, 0.72);
+        let tone = dot(leaf.rgb, vec3(0.21, 0.72, 0.07));
+        (*s).color *= 0.55 + 0.75 * smoothstep(0.02, 0.22, tone);
+    }
     (*s).color *= 1.0 - rain * mix(0.1, 0.28, bark);
     (*s).rough = 0.8 * (1.0 - rain * 0.3);
     (*s).metal = 0.0;

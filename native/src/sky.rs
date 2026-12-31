@@ -1,11 +1,11 @@
 //! Time of day, weather, and every light in the street.
-use crate::{city::Lights, material::CityMaterial};
+use crate::{air::{self, Air, Outdoors}, city::Lights, material::CityMaterial};
 use bevy::{
     anti_alias::taa::TemporalAntiAliasing,
     camera::Exposure,
     core_pipeline::tonemapping::Tonemapping,
     light::{
-        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder,
+        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
         GeneratedEnvironmentMapLight, ShadowFilteringMethod,
         atmosphere::ScatteringMedium, light_consts::lux,
     },
@@ -13,7 +13,7 @@ use bevy::{
         AtmosphereSettings, ContactShadows, ScreenSpaceAmbientOcclusion,
         ScreenSpaceAmbientOcclusionQualityLevel, ScreenSpaceReflections,
     },
-    post_process::bloom::Bloom,
+    post_process::{bloom::Bloom, effect_stack::Vignette, motion_blur::MotionBlur},
     prelude::*,
 };
 
@@ -34,11 +34,33 @@ impl Mood {
     pub fn named(name: &str) -> Self {
         let (sun, azimuth, night, ev) = match name {
             "day" => (38., 215., 0., 13.4),
-            "evening" => (5., 285., 0.45, 10.6),
+            "evening" => (13., 296., 0.45, 11.3),
             "night" => (-16., 290., 1., 2.6),
             _ => (-6.2, 290., 1., 4.9),
         };
         Self { sun, azimuth, night, ev, rain: 0. }
+    }
+}
+
+/// How much the picture may cost. G steps through them,
+/// `--quality` names the first.
+#[derive(Resource, Clone, Copy, PartialEq, Debug)]
+pub enum Quality {
+    Light,
+    High,
+    Ultra,
+}
+impl Quality {
+    pub fn named(name: &str) -> Self {
+        match name {
+            "light" => Self::Light,
+            "ultra" => Self::Ultra,
+            _ => Self::High,
+        }
+    }
+    /// How finely the street is drawn, `--scale` being the middle.
+    pub fn scale(self, middle: f32) -> f32 {
+        (middle * [0.84, 1., 1.3][self as usize]).min(1.)
     }
 }
 
@@ -72,7 +94,10 @@ pub fn camera(mood: &Mood) -> impl Bundle {
             TemporalAntiAliasing::default(),
             Exposure { ev100: mood.ev },
             Tonemapping::TonyMcMapface,
-            Bloom { intensity: 0.16, ..Bloom::NATURAL },
+            Bloom { intensity: 0.18, ..Bloom::NATURAL },
+            MotionBlur { shutter_angle: 0.3, samples: 2 },
+            Vignette { intensity: 0.32, radius: 0.85, smoothness: 1.6, ..default() },
+            Outdoors,
         ),
         (
             // The history of past frames smooths the few samples.
@@ -98,7 +123,8 @@ pub fn camera(mood: &Mood) -> impl Bundle {
                 aerial_view_lut_max_distance: 6000.,
                 ..default()
             },
-            AtmosphereEnvironmentMapLight { size: UVec2::splat(64), ..default() },
+            // Houses hide a good part of the sky from the street.
+            AtmosphereEnvironmentMapLight { size: UVec2::splat(64), intensity: 0.76, ..default() },
             DistanceFog::default(),
         ),
     )
@@ -113,14 +139,7 @@ pub fn setup(mut commands: Commands, mut mediums: ResMut<Assets<ScatteringMedium
             contact_shadows_enabled: true,
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            num_cascades: 3,
-            minimum_distance: 0.3,
-            maximum_distance: 160.,
-            first_cascade_far_bound: 12.,
-            overlap_proportion: 0.15,
-        }
-        .build(),
+        cascades(false),
         Transform::default(),
     ));
     for _ in 0..LAMPS {
@@ -145,6 +164,41 @@ pub fn setup(mut commands: Commands, mut mediums: ResMut<Assets<ScatteringMedium
             Visibility::Hidden,
         ));
     }
+}
+
+pub fn refine(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut quality: ResMut<Quality>,
+    mut work: ResMut<crate::work::Work>,
+    mut maps: ResMut<DirectionalLightShadowMap>,
+    mut eyes: Query<(&mut ScreenSpaceAmbientOcclusion, &mut ScreenSpaceReflections, &mut MotionBlur), With<Eye>>,
+    mut sun: Query<&mut CascadeShadowConfig, With<Sun>>,
+) {
+    if keys.just_pressed(KeyCode::KeyG) {
+        *quality = [Quality::High, Quality::Ultra, Quality::Light][*quality as usize];
+        work.say(format!("{:?} graphics", *quality), 1.6);
+    }
+    if !quality.is_changed() { return }
+    let ultra = *quality == Quality::Ultra;
+    maps.size = if ultra { 4096 } else { 2048 };
+    for mut c in &mut sun { *c = cascades(ultra) }
+    for (mut shade, mut mirror, mut blur) in &mut eyes {
+        use ScreenSpaceAmbientOcclusionQualityLevel::{High, Low, Medium};
+        let level = *quality as usize;
+        shade.quality_level = [Low, Medium, High][level];
+        mirror.linear_steps = [8, 10, 18][level];
+        blur.samples = [0, 2, 4][level];
+    }
+}
+fn cascades(ultra: bool) -> CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        num_cascades: if ultra { 4 } else { 3 },
+        minimum_distance: 0.3,
+        maximum_distance: if ultra { 320. } else { 160. },
+        first_cascade_far_bound: 12.,
+        overlap_proportion: 0.15,
+    }
+    .build()
 }
 
 /// T steps through the day, Y turns the rain on and off.
@@ -176,8 +230,11 @@ pub fn follow_mood(
     sun.1.shadow_maps_enabled = mood.sun > 0.;
     sun.1.contact_shadows_enabled = mood.sun > 0.;
     sun.1.illuminance = lux::RAW_SUNLIGHT * (1. - 0.55 * mood.rain);
+    // The air of the engine is clean. Dust over a city makes low sun gold.
+    let gold = (1. - (mood.sun - 5.).abs() / 20.).max(0.) * (mood.sun > 0.) as u8 as f32;
+    sun.1.color = Color::linear_rgb(1., 1. - 0.36 * gold, 1. - 0.7 * gold);
     // Haze over a lit city: the sky never gets fully dark above Belgrade.
-    ambient.color = Color::srgb(0.62, 0.68, 0.86);
+    ambient.color = Color::srgb(0.5, 0.63, 0.98);
     ambient.brightness = 1.1 * mood.night;
     for (mut exposure, mut fog) in &mut eyes {
         exposure.ev100 = mood.ev;
@@ -196,6 +253,7 @@ pub fn follow_mood(
         let settings = &mut m.settings;
         settings.rain = mood.rain;
         settings.night = mood.night;
+        settings.sun = to_sun;
     }
 }
 
@@ -249,13 +307,16 @@ pub fn light_street(
     eye: Single<&GlobalTransform, With<Eye>>,
     mut lamps: Query<(&mut SpotLight, &mut Transform, &mut Visibility), (With<StreetLamp>, Without<ShopGlow>)>,
     mut shops: Query<(&mut RectLight, &mut Transform, &mut Visibility), (With<ShopGlow>, Without<StreetLamp>)>,
-    mut last: Local<Option<(Vec3, f32)>>,
+    mut air: ResMut<Air>,
+    mut last: Local<Option<Vec3>>,
 ) {
     let at = eye.translation();
-    if last.is_some_and(|(p, n)| p.distance_squared(at) < 4. && n == mood.night) {
+    if last.is_some_and(|p| p.distance_squared(at) < 4.) && !mood.is_changed() {
         return;
     }
-    *last = Some((at, mood.night));
+    *last = Some(at);
+    let haze = air::haze(&mood);
+    let mut glowing = 0;
     let nearest = |points: &mut Vec<(f32, usize)>, n: usize| {
         points.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         points.truncate(n);
@@ -274,12 +335,20 @@ pub fn light_street(
         };
         let lamp = &lights.lamps[i];
         let fade = ((edge - d) / (edge * 0.2)).clamp(0., 1.) * mood.night;
-        light.intensity = 62_000. * fade * (lamp.reach / 20.).powi(2);
+        light.intensity = 95_000. * fade * (lamp.reach / 20.).powi(2);
         light.range = lamp.reach * 1.55;
         light.color = if lamp.warm { Color::srgb_u8(255, 178, 102) } else { Color::srgb_u8(255, 232, 200) };
         place.translation = lamp.at - Vec3::Y * 0.12;
+        if glowing < air::LAMPS {
+            // The last ones on the list fade, so that none pops up.
+            let last = ((air::LAMPS - glowing) as f32 / 6.).min(1.);
+            let c = light.color.to_linear().to_vec3() * light.intensity / (4. * std::f32::consts::PI) * haze * last;
+            (air.lamps[glowing * 2], air.lamps[glowing * 2 + 1]) = (place.translation.extend(light.range), c.extend(0.));
+            glowing += 1;
+        }
         shown.set_if_neq(Visibility::Inherited);
     }
+    air.count.x = glowing as f32;
     let mut close: Vec<_> = (lights.windows.iter().enumerate())
         .map(|(i, w)| (w.at.distance(at), i))
         .filter(|(d, _)| *d < WINDOW_RANGE)

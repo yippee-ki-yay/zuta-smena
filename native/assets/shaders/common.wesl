@@ -17,6 +17,8 @@ struct Settings {
     bare: f32,
     /// Seconds by which the traffic lights are ahead of the engine's time.
     clock: f32,
+    /// Unit vector toward the sun.
+    sun: vec3<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;

@@ -48,6 +48,13 @@ fn lane_paving(p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, wet: f32, time: f32, 
     let stone = mix(a, b * vec3(0.304, 0.317, 0.322), fraction);
     var value = (0.916 + 0.195 * age) * (1.0 - 0.26 * polish) * (1.0 - 0.68 * repair.r);
     var water = 0.0;
+    // Stones of the size of a fingertip, as far as they can be told apart.
+    let close = 1.0 - smoothstep(0.0015, 0.016, pixel_foot(dx, dy));
+    if close > 0.0 {
+        let chips = scan(SCAN_CRACKED, p * 1.63, dx * 1.63, dy * 1.63).r;
+        value *= mix(1.0, 0.42 + 2.75 * chips, 0.62 * close);
+        slope += finish_at(11, p * 1.63, dx * 1.63, dy * 1.63).xy * 0.95 * close * (1.0 - repair.r);
+    }
     if wet > 0.01 {
         // Water first settles in depressions. Tires displace it on the driven
         // line, leaving a streak of glossy tar between the deeper reflections.
@@ -67,7 +74,7 @@ fn lane_paving(p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, wet: f32, time: f32, 
     }
     // The older streets east of the Sava have bleached to a warmer grey.
     let bleached = smoothstep(-1450.0, -1150.0, p.x) * (1.0 - wet);
-    let color = stone * mix(vec3(1.18, 1.21, 1.26), vec3(1.78, 1.68, 1.6), bleached) * value;
+    let color = stone * mix(vec3(1.27, 1.25, 1.22), vec3(1.78, 1.68, 1.6), bleached) * value;
     return Paving(color, slope, grit, water);
 }
 
@@ -166,7 +173,7 @@ fn rain_rings(p: vec2<f32>, foot: f32) -> vec2<f32> {
     // The crest of a ring is about 2.5 cm wide, so wide pixels would flicker.
     let fade = 1.0 - smoothstep(0.012, 0.03, foot);
     if settings.rain <= 0.01 || fade <= 0.0 { return vec2(0.0); }
-    let grid = 0.35;
+    let grid = 0.31;
     let period = 0.7;
     let width = 0.034 + 0.4 * foot / grid;
     var sum = vec2(0.0);
@@ -183,8 +190,10 @@ fn rain_rings(p: vec2<f32>, foot: f32) -> vec2<f32> {
         if seed.z > settings.rain { continue; }
         let away = q - cell - 0.32 - 0.36 * seed.xy;
         let reach = length(away);
-        let w = (reach - 0.03 - 0.27 * age) / width;
-        sum += away / max(reach, 0.001) * (w * exp(-w * w) * (1.0 - age) * (1.0 - age) * 0.034 / width);
+        // Most drops are small and leave a small, faint ring.
+        let heavy = seed.z * seed.z / max(settings.rain * settings.rain, 0.01);
+        let w = (reach - 0.02 - (0.1 + 0.18 * heavy) * age) / width;
+        sum += away / max(reach, 0.001) * (w * exp(-w * w) * (1.0 - age) * (1.0 - age) * (0.35 + 0.65 * heavy) * 0.034 / width);
     }
     return sum * fade * 0.8;
 }
