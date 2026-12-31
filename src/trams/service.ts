@@ -1,4 +1,5 @@
 import {cab} from '../cars/shape'
+import type {RailPath,Track} from '../traffic/junction-space'
 import {separation} from '../yielding'
 import {dist,heading,clamp,random,onSeg,laneOffset,type XYZ,type Road} from '../geo'
 import {fleetDimensions} from '../fleet'
@@ -147,6 +148,21 @@ export class Tram {
     this.service=rail.service(d)
     const p=this.circuit.at(this.d)
     Object.assign(this.nose,this.sections[0],p,{length:0,heading:heading(this.circuit.at(this.d-1.5),this.circuit.at(this.d+2.5))})
+  }
+  rail():RailPath{
+    const {x,y,z}=this.nose,{length,width,speed}=this
+    let made:Track|undefined
+    return {x,y,z,length,width,speed,stuck:this.stalledTime,track:()=>{
+      if(made)return made
+      // One that is standing, at a stop or a light, only takes up its own length.
+      const n=Math.ceil((length+(speed>.3?40:0))/2)+1
+      made={x:new Float32Array(n),z:new Float32Array(n),n}
+      for(let i=0;i<n;i++){
+        const p=this.circuit.at(this.d-length+i*2)
+        made.x[i]=p.x;made.z[i]=p.z
+      }
+      return made
+    }}
   }
   blocked(a:Moving,margin=.3){
     return this.sections.some(b=>spacing(a,b)<16&&overlap(b,a,margin)&&overlap(a,b,margin))
@@ -431,6 +447,8 @@ export class TramService {
   private first=true
   private laneConflicts=new WeakMap<Road,Map<number,boolean>>()
   constructor(public network:TramNetwork){}
+  /** Where each tram stands and is about to go, for drivers about to enter a crossing. */
+  paths(){return this.vehicles.map(t=>t.rail())}
   clear(){
     this.vehicles.length=0;this.sections.length=0
   }

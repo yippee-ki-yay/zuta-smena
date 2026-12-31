@@ -1,4 +1,5 @@
 import {BusTrip,busNetwork,poleContacts} from './traffic/buses'
+import {mustClear,reserveJunctions} from './traffic/junction-space'
 import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
 import {insideJunction,signalAxis,vehicleControl} from './signals'
 import {cab} from './cars/shape'
@@ -197,11 +198,23 @@ function laneStop(node:RoadNode,seg:Segment,offset:number){
   return limit
 }
 interface Waypoint extends XZ { d:number; y:number; path:Travel; lane:number; stop:number; clearance:number; bearing:number; sharpness:number
+  /** Room between a light and the crossing before it. */
+  storage?:number
   /** Bends between the last point and this one, by how far along they are. */
   knees?:[u:number,x:number,z:number][] }
 export class Course {
   line:Waypoint[]=[]
   blocked?:Waypoint
+  /** The light to wait at until there is room beyond the crossing. */
+  held?:Waypoint
+  /** Where the nose waits after passing a light too late to cross. */
+  holdAt?:number
+  /** When the nose crossed the stop line. Infinity outside a crossing. */
+  entered=Infinity
+  /** Since when cross traffic has kept this driver at a green light. */
+  refused=Infinity
+  /** Where the first lane of that crossing's cross traffic begins. */
+  edge=Infinity
   early?:Waypoint
   // Both the visual pose and the collision forecasts sample the same
   // continuous curve between the old lane and the new route.
@@ -617,6 +630,7 @@ export class Course {
     if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
     const half=length(car.type)*.5
     if(this.trip)wanted=Math.min(wanted,this.trip.limit(this.s))
+    if(this.holdAt!==undefined)wanted=Math.min(wanted,Math.sqrt(6.8*Math.max(0,this.holdAt-this.s-half-.2)))
     if(this.waiting)wanted=Math.min(wanted,Math.sqrt(6.6*Math.max(0,this.remaining-half-this.waitGap)))
     for(let j=this.current;j<this.line.length;j++){
       const q=this.line[j],d=q.d-this.s
@@ -629,6 +643,7 @@ export class Course {
         wanted=Math.min(wanted,Math.sqrt(target+4.7*Math.max(0,d-5.6)))
       }
       if(q.stop&1){
+        if(q!==this.blocked&&mustClear(this,j,length(car.type)))continue
         const axis=signalAxis(to(q.path),q.path.seg)
         const phase=lightPhase(clock,axis)
         const stopAt=d-half-q.clearance-.34
@@ -636,7 +651,7 @@ export class Course {
         // still be showing when the nose reaches the line.
         const late=phase==='amber'&&stopAt>car.speed*1.45&&!(car.driver?.bold&&car.speed>6&&
           stopAt<car.speed*2.05&&lightPhase(clock+stopAt/car.speed+.2,axis)==='amber')
-        if((q===this.blocked||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
+        if((q===this.blocked||q===this.held||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
           const gap=this.queueGap(j,half,stopAt)
           wanted=Math.min(wanted,Math.sqrt(6.8*Math.max(0,gap)))
         }
@@ -1061,6 +1076,7 @@ export class Traffic {
   private compute(s:VehicleState,people:readonly Pedestrian[]=[]){
     // Forecasting and queue restarts must agree on which signal is blocked.
     clearTerazije(this.cars)
+    reserveJunctions(this.cars,this.clock,this.city.trams?.paths?.())
     for(const a of this.cars){
       if(!a.route)continue
       a.route.retryTurn()

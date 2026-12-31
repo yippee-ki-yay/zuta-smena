@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import type {City} from '../src/city'
-import type {Fleet} from '../src/fleet'
+import {fleetDimensions,type Fleet} from '../src/fleet'
 import {d2Seg,onSeg,random} from '../src/geo'
 import {lightPhase} from '../src/pavement'
 import {signalAxis} from '../src/signals'
 import type {VehicleState} from '../src/physics'
 import {type Agent,Course,Traffic,refillConflict} from '../src/traffic'
+import {reserveJunctions,type RailPath} from '../src/traffic/junction-space'
 import {flow,singleFile,type Flow} from '../src/traffic/single-file'
+import {TramNetwork} from '../src/trams/network'
+import {TramService} from '../src/trams/service'
 import {separation} from '../src/yielding'
-import {roads} from './roads'
+import {raw,roads} from './roads'
 
 const scene=()=>new Traffic(roads,{update(){}} as unknown as Fleet,{cover:()=>undefined} as unknown as City)
 const observer=(x:number,z:number)=>({x,z,y:roads.land.at(x,z)+40,speed:0,vx:0,vz:0,heading:0} as VehicleState)
@@ -434,3 +437,167 @@ test('both lanes of Karađorđeva wait at the first red and leave together on gr
   for(let i=0;i<140;i++)t.update(.05,taxi)
   for(const car of cars)assert.ok(car.route!.s>car.route!.line[2].d+5)
 })
+
+// Straight across Milentija Popovića on Bulevar Mihajla Pupina.
+const across=(id:number,type:number,distance=8,speed=0)=>approach([id,type,675478314,3,false,1,0,2],distance,speed).car
+// A driver on the same lane, stopped with the rear bumper this far past the light.
+function stopped(id:number,rear:number,type=2){
+  const car=across(id,type,8),r=car.route!
+  r.s=r.line[2].d+rear+fleetDimensions[type].length/2
+  r.place(car,0)
+  car.stuck=5
+  return car
+}
+// The least room beyond the light with which a driver is let through on green.
+function roomNeeded(type:number,...others:Agent[]){
+  for(let rear=35;rear<90;rear+=.25){
+    const car=across(1,type,fleetDimensions[type].length/2+4)
+    reserveJunctions([car,stopped(2,rear),...others],20)
+    if(!car.route!.held)return rear
+  }
+  return Infinity
+}
+
+test('drivers wait at the light until their whole vehicle fits beyond the crossing',()=>{
+  const car=roomNeeded(2),bus=roomNeeded(4)
+  assert.ok(car>40&&car<60,`car needs ${car} m`)
+  const longer=fleetDimensions[4].length-fleetDimensions[2].length
+  assert.ok(Math.abs(bus-car-longer)<1,`a bus needs ${bus-car} m more`)
+  // Someone already crossing takes the place at the back of the queue first.
+  const incoming=across(3,2,-6,5)
+  const shared=roomNeeded(2,incoming)
+  assert.ok(shared-car>fleetDimensions[2].length,`${shared-car} m more behind an incoming car`)
+})
+
+test('a full exit on the boulevard holds a car and a bus at green, then lets them go',()=>{
+  for(const type of [2,4]){
+    const car=across(1,type,fleetDimensions[type].length/2+9,4),lead=stopped(2,34),r=car.route!,at=lead.route!.s
+    const t=scene(),taxi=observer(car.x,car.z),line=r.line[2]
+    t.density=0
+    t.clock=16.2
+    t.cars=[car,lead]
+    for(let i=0;i<20*7;i++){
+      Object.assign(lead,{speed:0,target:0,vx:0,vz:0})
+      lead.route!.s=at
+      lead.route!.place(lead,0)
+      t.update(.05,taxi)
+      assert.ok(r.s+fleetDimensions[type].length/2<line.d,'crossed the light with no room to leave')
+    }
+    assert.equal(lightPhase(t.clock,signalAxis(roads.nodes.get(line.path.seg.b.key)??line.path.seg.b,line.path.seg)),'green')
+    t.cars=[car]
+    for(let i=0;i<20*12;i++)t.update(.05,taxi)
+    assert.ok(r.s>line.d+40,'still blocked after the exit cleared')
+  }
+})
+
+test('nobody enters the path of a tram that is about to cross',()=>{
+  const car=across(1,2,6),r=car.route!,bar=r.line[2].path.seg
+  const middle=r.target(30),side={x:-bar.dz,z:bar.dx}
+  const tram=(speed:number,behind:number):RailPath=>{
+    const at=(d:number)=>({x:middle.x+side.x*(d-behind),z:middle.z+side.z*(d-behind)}),n=speed?36:16
+    return {...at(0),y:middle.y,length:30,width:2.4,speed,stuck:0,track:()=>({
+      x:Float32Array.from({length:n},(_,i)=>at(i*2-30).x),z:Float32Array.from({length:n},(_,i)=>at(i*2-30).z),n})}
+  }
+  reserveJunctions([car],20,[tram(6,18)])
+  assert.ok(r.held===r.line[2],'held for the tram')
+  reserveJunctions([car],20,[tram(0,18)])
+  assert.ok(!r.held,'a tram standing short of the crossing holds nobody')
+})
+
+test('opposing left turns on Bulevar Mihajla Pupina clear without interlocking',()=>{
+  for(const hz of [20,30])for(const gap of [0,2,5]){
+    const cars=[0,1].flatMap(i=>[
+      approach([i*2+1,2,675478314,3,false,3,0,2],8+i*9,0).car,
+      approach([i*2+2,2,675302536,0,false,2,0,2],8+gap+i*9,0).car])
+    const t=scene(),taxi=observer(-2001,-529),done=new Set<number>()
+    t.density=0
+    t.clock=14
+    t.cars=cars
+    for(let i=0;i<hz*50&&done.size<4;i++){
+      t.update(1/hz,taxi)
+      for(const [k,a] of cars.entries()){
+        if(a.route!.s>a.route!.line[2].d+55)done.add(a.id)
+        for(const b of cars.slice(0,k))assert.ok(separation(a,b)>0)
+      }
+    }
+    assert.equal(done.size,4,`${done.size} of 4 cleared at ${hz} Hz with ${gap} m offset`)
+  }
+})
+
+test('a bus turning beside a car for the same exit does not pin it',()=>{
+  // Rolling up to a fresh green from Milentija Popovića, the car catches
+  // the bus as its tail swings into the next lane.
+  for(const type of [2,6])for(const distance of [16.5,19.5,21,22.5,24]){
+    const turn=(id:number,kind:number,lane:number,before:number)=>{
+      const route=new Course(roads,roads.byId.get(1337559058)!.segments[0],.05,false,lane,random(0),kind===4,kind)
+      route.s=route.line[2].d-before
+      return driver(route,id,kind,6)
+    }
+    const bus=turn(1,4,0,10),car=turn(2,type,1,distance)
+    const t=scene(),taxi=observer(bus.x,bus.z)
+    t.density=0
+    t.clock=31
+    t.cars=[bus,car]
+    for(let i=0;i<20*17;i++){
+      t.update(.05,taxi)
+      assert.ok(separation(bus,car)>0)
+    }
+    for(const c of t.cars)assert.ok(c.route!.s>c.route!.line[2].d+22,`${c===bus?'bus':'car'} is pinned after ${distance} m`)
+  }
+})
+
+test('drivers already inside a crossing leave it in the order they arrived',()=>{
+  for(const [ahead,behind] of [[18,30],[33,15]])for(const earlier of [0,1]){
+    const cars=[approach([1,2,675478314,3,false,3,0,2],-ahead,4).car,approach([2,2,675302536,0,false,2,0,2],-behind,4).car]
+    cars.forEach((c,i)=>c.route!.entered=i===earlier?1:2)
+    const t=scene(),taxi=observer(-2001,-529),slowest=[9,9]
+    t.density=0
+    t.clock=5
+    t.cars=cars
+    for(let i=0;i<20*14;i++){
+      t.update(.05,taxi)
+      assert.ok(separation(cars[0],cars[1])>0)
+      cars.forEach((c,k)=>slowest[k]=Math.min(slowest[k],c.speed))
+    }
+    assert.ok(slowest[earlier]>2.5,'the first to arrive keeps moving')
+    assert.ok(slowest[1-earlier]<.5,'the later driver gives way')
+    for(const c of cars)assert.ok(c.route!.s>c.route!.line[2].d+45,'both clear the crossing')
+  }
+})
+
+// The taxi waits 45 m before each crossing, first in the outside lane and
+// then against the kerb. Both have left different traffic jammed.
+const crossings:[name:string,x:number,z:number,lane:number[],roadside:number[]][]=[
+  ['Bulevar Mihajla Pupina and Milentija Popovića',-2001,-529,[-2046.1,-537.4,1.999],[-2047.3,-534.7,1.999]],
+  ['Požeška and Kirovljeva',-3308,3110,[-3331.5,3146.8,.553],[-3329,3148.3,.553]],
+  ['Beogradska and Bulevar kralja Aleksandra',916,323,[891.8,361,.741],[894,363,.741]]
+]
+const network=new TramNetwork(roads,raw('trams/network'))
+for(const [name,x,z,lane,roadside] of crossings)for(const [start,[tx,tz,heading]] of Object.entries({lane,roadside}))
+  test(`${name} stays clear with the taxi in the ${start==='lane'?'outside lane':'roadside bay'}`,()=>{
+    const taxi={...observer(tx,tz),y:roads.land.at(tx,tz),heading}
+    const trams=new TramService(network),t=scene()
+    t.city.trams=Object.assign(trams,{containsRail:network.near.bind(network)}) as unknown as City['trams']
+    t.city.obstacles=()=>[]
+    t.density=1.5
+    t.reset(taxi)
+    trams.reset(taxi,t.cars,1.5)
+    const seen=new Map<number,{x:number;z:number;since:number}>()
+    for(let i=1;i<=20*32*3;i++){
+      const before=t.cars
+      t.update(.05,taxi)
+      trams.update(.05,taxi,t.cars,t.clock)
+      if(t.cars!==before)for(const c of before)if(c.route&&c.stuck>27&&!t.cars.includes(c))
+        assert.ok(Math.hypot(c.x-x,c.z-z)>24||c.route.entered===Infinity,'a blocked car was removed from the crossing')
+      for(const [k,a] of t.cars.entries()){
+        if(!a.route)continue
+        const p=seen.get(a.id)
+        if(!p||Math.hypot(a.x-p.x,a.z-p.z)>6)seen.set(a.id,{x:a.x,z:a.z,since:t.clock})
+        // Standing anywhere between the light and the far side of the crossing.
+        else if(a.route.entered<Infinity)assert.ok(t.clock-Math.max(p.since,a.route.entered)<=32,
+          `${a.id} blocked the crossing for a whole cycle at ${a.x.toFixed()},${a.z.toFixed()}`)
+        if(i%4===0)for(const b of t.cars.slice(0,k))
+          if(b.route&&Math.abs(a.y-b.y)<2.4&&Math.abs(a.x-b.x)<16&&Math.abs(a.z-b.z)<16)assert.ok(separation(a,b)>=0)
+      }
+    }
+  })

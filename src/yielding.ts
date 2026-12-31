@@ -146,8 +146,9 @@ function sharedJunction(r:Course,s:Course){
       if(e>23)break
       if(e< -7||to(p.path)!==to(q.path)||s.line[j+1].path.seg.road.bits&8)continue
       // Same-lane queues follow normally. Adjacent lanes can still
-      // cross each other when they take different exits.
-      if(p.path.seg===q.path.seg&&(p.lane===q.lane||r.line[i+1].path.seg===s.line[j+1].path.seg))continue
+      // cross each other when they take different exits, and the tail of
+      // a bus swings into the next lane on the way to the same one.
+      if(p.path.seg===q.path.seg&&(p.lane===q.lane||!r.bus&&!s.bus&&r.line[i+1].path.seg===s.line[j+1].path.seg))continue
       return true
     }
   }
@@ -179,8 +180,19 @@ function crossing(a:Plan,b:Plan){
     const margin=da-x.speed*x.speed/20-(db-y.speed*y.speed/20)
     first=margin===0?x.id<y.id:margin<0
   }else if(left<1.5||right<1.5)first=left<right
+  // Whoever is inside already clears the crossing before anyone else
+  // comes in, and drivers inside together leave in the order they arrived.
+  else if(x.route.entered!==y.route.entered)first=x.route.entered<y.route.entered
   else first=Math.abs(da-db)>1?da<db:x.id<y.id
   const wait=first?b:a,gap=first?db:da,driver=first?y:x
+  // Priority is no use to a driver who can't take it, perhaps because of a
+  // tram that is itself waiting for the other one. With a clear way past the
+  // standing vehicle, let the check for a free path below decide.
+  const winner=first?x:y,path=first?v:u,standing=(first?u:v)[0]
+  if(winner.stuck>3&&winner.speed<.1&&driver.stuck>3&&!path.some(p=>overlap(p,standing,.26))){
+    wait.goal=0
+    return first?a:b
+  }
   wait.limit=Math.min(wait.limit,Math.sqrt(6.6*Math.max(0,gap-1.5)))
   if(gap<=brakingDistance(driver.speed)+1.2)driver.urgentBrake=true
   return first?a:b
@@ -243,8 +255,10 @@ function constrain(a:Plan,b:Plan){
     if(front>4)keepClear(a,b,parallel<=.8)
     if(other>4)keepClear(b,a,parallel<=.8)
   }
+  // The tail of a turning bus can catch a car well behind its middle.
+  const reach=Math.max(p.l,q.l)>3.5?p.l+q.l+1:5
   let priority=Math.abs(parallel)<.56&&!reservedA&&!reservedB?crossPriority(a,b)??crossPriority(b,a):undefined
-  if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -5&&other> -5)
+  if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -reach&&other> -reach)
     priority=crossing(a,b)
   const hasPriority=priority?priority===a:reservedA||(!reservedB&&(
     parallel>.75?(Math.abs(front-other)>1?front<other:ax.id<bx.id):

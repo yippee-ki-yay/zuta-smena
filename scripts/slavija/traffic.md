@@ -8,6 +8,7 @@ CHECK=1 node --import tsx scripts/slavija/traffic.mjs 90 1
 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 120 1.5
 MULTI=1 CHECK=1 node --import tsx scripts/slavija/traffic.mjs 150 1.5
 node --import tsx scripts/slavija/gridlock.mjs
+node --import tsx scripts/slavija/crossings.mjs
 node --import tsx scripts/trams/validate.mjs
 ```
 
@@ -49,6 +50,29 @@ node --import tsx --test tests/traffic-gridlock.test.ts
 node --import tsx scripts/slavija/map-gridlock.mjs 42 84 132 162 186 294 116 117 133 301
 ```
 
+## Signalled crossings
+
+This survey runs the 24 locations above and three signalled crossings at 1× and 1.5× traffic, with trams, for five 32-second light cycles. At Bulevar Mihajla Pupina × Milentija Popovića, Požeška × Kirovljeva and Beogradska × Bulevar kralja Aleksandra it uses three starting positions: an observer overhead, the taxi in the outside lane 45 m before the crossing, and the taxi against the kerb at the same place. Keep both taxi positions, because each leaves different traffic to clear.
+
+```sh
+node --import tsx scripts/slavija/crossings.mjs
+CROSSINGS=1 TRACE=1 node --import tsx scripts/slavija/crossings.mjs
+```
+
+Each run prints one JSON line. For parallel runs set `SHARD=i/n` once per process. `CROSSINGS=1` runs only the three crossings, `CYCLES` and `DENSITY` override the defaults, and `TRACE=1` lists every flagged driver with the position, road and start time.
+
+| Field | Meaning |
+| --- | --- |
+| longest | Longest time in seconds that a driver took to move six metres |
+| longestInside | The same, counted from when the driver passed the light and while still on the crossing |
+| waits | Drivers who waited over one light cycle, to be reviewed individually |
+| behindTaxi | Drivers left out of `waits` because the stationary taxi is ahead in their lane |
+| removed | Drivers removed after 27 seconds at a standstill out of the player's sight |
+
+A long wait before the light can be an ordinary queue. `longestInside` above 32 means that a driver blocked cross traffic for a full cycle. The script fails if any vehicles overlap.
+
+Drivers enter on green only when their whole vehicle fits beyond the crossing, counting everyone already on the way to the same lane. They also wait for anyone whose path they would cross. Traffic is chaotic, so compare several starting positions a few metres apart before attributing a difference to a change in the rules.
+
 ## Drive
 
 The pilot steers the Yugo along the mission line with the live manual gearbox, tyre simulation, road elevations, rail traffic and collision solver. It observes nearby vehicle bodies and estimates their changing headings from successive frames. It can use only steering, pedals and gear changes. Every run must win within 80 seconds after release of the brake.
@@ -65,6 +89,8 @@ HZ=20 DENSITY=1.5 node --import tsx scripts/slavija/drive.mjs 0 3 5 10 12 18 21 
 ```
 
 The reference build completed the 11 standard traffic runs and all 84 extended departures with zero reported contacts and zero seconds of qualifying queue time. Add `CHECK=1` to each command to fail the sweep if a hit occurs or a run accumulates at least five seconds of qualifying queue time. Completion times ranged from 33.4 to 64.8 seconds after release. The 80-second driving limit, traffic timing, input model and pilot path are unchanged.
+
+Since drivers started waiting for room beyond a crossing, 81 of the 84 extended departures finish, still without contacts. In the wet 1.5× sweep the departures after 0, 2 and 4 seconds end behind trams on the bend into Nemanjina. A tram stops when a section would swing within 2 cm of a car, and there the car is itself waiting for the tram. Version 0.30.1 has the same standoff at other frame rates and densities, such as `HZ=50 DENSITY=1.5 WET=1 WISH=7` with a 5-second delay.
 
 ## Beogradska tram clearance
 
