@@ -399,8 +399,10 @@ fn setup(
         Weight("people", 0),
     )).id());
     let star = host();
-    let hosts = (0..CLOSEST).map(|_| host()).collect();
-    // The same for the ghost's.
+    let hosts: Vec<_> = (0..CLOSEST).map(|_| host()).collect();
+    // Those of the street are left out of views they are not in, as the mirrors'.
+    let around = || (Aabb { center: Vec3A::new(0., 0.95, 0.), half_extents: Vec3A::new(1., 1.2, 1.2) }, NoAutoAabb);
+    for e in hosts.iter().flatten() { commands.entity(*e).remove::<NoFrustumCulling>().insert(around()); }
     let ghost = looks[1].clone();
     let mut pool = |stand_in: bool| (0..CAPACITY).map(|slot| {
         let mut e = commands.spawn((
@@ -410,8 +412,7 @@ fn setup(
             Transform::default(),
             Visibility::Hidden,
             // A full stride, arms flung out and the lean over a handlebar.
-            Aabb { center: Vec3A::new(0., 0.95, 0.), half_extents: Vec3A::new(1., 1.2, 1.2) },
-            NoAutoAabb,
+            around(),
         ));
         if stand_in { e.insert((RenderLayers::layer(STAND_INS), NotShadowReceiver)) }
             else { e.insert((NotShadowCaster, Weight("people", 0))) };
@@ -485,7 +486,7 @@ fn draw(
     let stage = &mut *stage;
     stage.frame += 1;
     let now = stage.frame;
-    let eye = eye.translation;
+    let (eye, ahead) = (eye.translation, *eye.forward());
     let mut data = vec![[0f32; 4]; TOTAL];
     // The glint in an eye is as bright as the sky it comes from.
     data[0] = [crowd.wet as f32, if mood.ev < 4. { 0.2 } else { 1. - 0.55 * mood.night }, (now % 64) as f32, mood.night];
@@ -514,7 +515,9 @@ fn draw(
     // Who is close enough for a fine body, and who keeps theirs a little longer.
     let room = match *quality { Quality::Light => 2, Quality::High => 6, Quality::Ultra => CLOSEST };
     let has = |g: &[Guest; CLOSEST], id: u64| g.iter().any(|g| g.id == id);
-    let mut nearest: Vec<_> = shown.iter().map(|a| (away(a) - if has(&stage.guests, a.id) { 1.5 } else { 0. }, a.id)).filter(|(d, _)| *d < NEAR).collect();
+    // Those behind are seen in the mirrors alone, where the simpler body will do.
+    let before = |a: &Figure| Vec3::new(a.x as f32 - eye.x, 0., a.z as f32 - eye.z).dot(ahead) > -1.;
+    let mut nearest: Vec<_> = shown.iter().filter(|a| before(a)).map(|a| (away(a) - if has(&stage.guests, a.id) { 1.5 } else { 0. }, a.id)).filter(|(d, _)| *d < NEAR).collect();
     nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
     nearest.truncate(room);
     let (step, mut dressing) = (time.delta_secs() / TURN, 1);

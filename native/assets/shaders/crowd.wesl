@@ -356,10 +356,13 @@ fn comb(at: vec3<f32>, n: vec3<f32>, cut: u32) -> vec2<f32> {
 /// Above zero where a razor leaves the beard: all of it, round the mouth, or
 /// over the lip alone.
 fn shaved(at: vec3<f32>, kind: f32) -> f32 {
-    if kind < 1.5 { return 1.0; }
+    // Under the nose it follows the lip.
+    let u = abs(at.x);
+    let top = (1.5845 - 7.0 * u * u - at.y) / 0.004 + 12.0 * ramp(0.026, 0.036, u);
+    if kind < 1.5 { return top; }
     let round = (1.0 - length(vec2(at.x / 0.033, (at.y - 1.548) / 0.040))) * 2.2;
-    if kind < 2.5 { return round; }
-    return min(round + 0.4, (at.y - 1.5685) / 0.005);
+    if kind < 2.5 { return min(round, top); }
+    return min(min(round + 0.4, top), (at.y - 1.5685) / 0.005);
 }
 struct Mane { color: vec3<f32>, tilt: vec2<f32>, strand: f32 }
 /// Hair seen from some way off: strands, a soft ring of light, white hairs.

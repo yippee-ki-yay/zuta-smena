@@ -149,7 +149,7 @@ function hats(mesh:Mesh,female:boolean,f:Field){
   const up:Field=p=>{
     const e=smin(ball(p,[0,1.667,.03],[.106,.116,.13]),smin(ball(p,[0,1.575,.014],[.1,.1,.112]),ball(p,[0,1.468,.014],[.115,.045,.105]),.05),.05)
     const shell=abs(e+.005)-.0055+.0022*sin(p[1]*48+abs(p[0])*40)*ramp(-.06,0,p[2])
-    const gap=ball(p,[0,1.617,-.165],[.081,.117,.113])
+    const gap=ball(p,[0,1.615,-.2],[.096,.134,.19])
     return smax(shell,-gap,.01)
   }
   solid(mesh,{f:up,lo:[-.14,1.42,-.14],hi:[.14,1.82,.17],cell:.0058,part:HOOD_UP,rig:p=>[HEAD,CHEST,ramp(1.60,1.48,p[1])]})

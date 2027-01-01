@@ -150,7 +150,7 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
     let child = teen as u8 as f32;
     w[FACE] = [way(20) - 0.7 * child, way(21) + if female { -0.25 } else { 0.1 }, way(22) - 0.6 * child, way(23) + 0.5 * child].map(|v| v * k);
     w[FACE + 1] = [way(24), way(25) + 0.5 * child, way(26) + if female { 0.3 } else { -0.2 }, way(27) * 0.8 + if female || teen { -0.4 } else { 0.4 * w[at(F::Build)][0] }].map(|v| v * k);
-    const TONES: [u32; 6] = [0x4a2c1e, 0x565b3c, 0x42596a, 0x5b3a26, 0x3c2419, 0x54666e];
+    const TONES: [u32; 6] = [0x4a2c1e, 0x52523c, 0x42596a, 0x5b3a26, 0x3c2419, 0x54666e];
     w[IRIS] = dye(TONES[(seed.abs() * 0.618_034).fract().mul_add(6., 0.) as usize % 6], 1.);
     w[IRIS][3] = 0.;
 
