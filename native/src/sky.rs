@@ -216,12 +216,13 @@ pub fn choose(keys: Res<ButtonInput<KeyCode>>, mut mood: ResMut<Mood>, mut step:
 /// Apply a changed mood to the sun, the camera and the city's materials.
 pub fn follow_mood(
     mood: Res<Mood>,
+    quality: Res<Quality>,
     mut sun: Single<(&mut Transform, &mut DirectionalLight), With<Sun>>,
     mut eyes: Query<(&mut Exposure, &mut DistanceFog), With<Eye>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut city: ResMut<Assets<CityMaterial>>,
 ) {
-    if !mood.is_changed() {
+    if !mood.is_changed() && !quality.is_changed() {
         return;
     }
     let (up, round) = (mood.sun.to_radians(), mood.azimuth.to_radians());
@@ -253,6 +254,7 @@ pub fn follow_mood(
         let settings = &mut m.settings;
         settings.rain = mood.rain;
         settings.night = mood.night;
+        settings.plain = (*quality == Quality::Light) as u8 as f32;
         settings.sun = to_sun;
     }
 }

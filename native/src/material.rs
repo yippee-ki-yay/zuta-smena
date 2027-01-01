@@ -48,6 +48,8 @@ pub struct Settings {
     pub bare: f32,
     /// Seconds by which the traffic lights are ahead of the engine's time.
     pub clock: f32,
+    /// 1 at the light quality level: fewer pictures for a wall.
+    pub plain: f32,
     /// Unit vector toward the sun.
     pub sun: Vec3,
 }

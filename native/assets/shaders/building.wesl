@@ -565,6 +565,8 @@ fn shade_building(s: ptr<function, Surface>) {
             painted(s, w, r);
             sheet = vec3<f32>(0.0, 0.0, (*s).rough);
         } else {
+            // Steps and sills would show the whole sky.
+            if (*s).normal.y > 0.7 { (*s).shine = 0.4; }
             aged(s, 0.5, 1.0, 0.012, &patina, &sheet);
         }
     }

@@ -190,7 +190,9 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     // Letters, handles and thin strips gather no runs and lose no plaster.
     let size = min(r.sides.x + r.sides.y, r.ends.x + r.ends.y);
     let big = smoothstep(0.3, 0.7, size);
-    let broad = sheet(WEATHER, w, vec2(0.029, 0.033), vec2(0.37, 0.11));
+    let plain = settings.plain > 0.5;
+    var broad = vec4(0.5, 0.45, 0.55, 0.0);
+    if !plain { broad = sheet(WEATHER, w, vec2(0.029, 0.033), vec2(0.37, 0.11)); }
     // From over the roofs only the large stains are left.
     var here = vec4(0.5, 0.44, 0.5, 0.05);
     if w.px < 0.25 { here = mix(sheet(WEATHER, w, vec2(0.137), vec2(0.0)), here, smoothstep(0.15, 0.25, w.px)); }
@@ -215,7 +217,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     color *= 1.0 - clamp(soot, 0.0, 0.7) * vec3(0.62, 0.66, 0.7);
     // Steps and ledges: dirt in the middle of the stone, rubbed clean at its edge.
     let rubbed = 1.0 - smoothstep(0.02, 0.09, r.near);
-    color *= 1.0 - level * (0.16 + 0.42 * here.r * (1.0 - 0.6 * rubbed)) * (0.4 + 0.6 * age);
+    color *= 1.0 - level * (0.26 + 0.55 * here.r * (1.0 - 0.6 * rubbed) - 0.12 * rubbed) * (0.45 + 0.6 * age);
     color *= 1.0 - under * 0.16 * smoothstep(0.5, 0.9, here.b) * age;
 
     // Damp climbs out of the ground and leaves a pale line of salt.
@@ -234,7 +236,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
         let near = 1.0 - smoothstep(0.01, 0.03, w.px);
         lean = (skin.rg * 255.0 - 128.0) / 127.0 * (0.9 + 0.7 * age) * near;
         grain = (skin.b - 0.515) * near;
-        if w.px < 0.005 {
+        if w.px < 0.005 && !plain {
             // The same grain once more, finer and turned, for a nose at the wall.
             let close = 1.0 - smoothstep(0.0022, 0.005, w.px);
             let turned = mat2x2(1.64, 1.12, -1.12, 1.64);
@@ -253,7 +255,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     let hold = 1.21 - 0.25 * age - 0.16 * foot * smoothstep(0.4, 0.8, broad.b) - 0.3 * corner * smoothstep(0.45, 0.8, here.b);
     let loss = here.b * 0.93 + 0.07 * broad.r + grain * 0.12;
     // Dark pieces are stone, paint or the back of a shop, not plaster.
-    let loose = w.coat * upright * smoothstep(0.45, 0.9, size) * (1.0 - white) * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
+    let loose = w.coat * upright * smoothstep(0.7, 1.1, size) * (1.0 - white) * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
     bare = loose * smoothstep(hold, hold + 0.006 + w.px * 0.6, loss);
     if bare > 0.0 {
         let b = bricks(w.at, w.px);
@@ -424,8 +426,8 @@ fn lantern(s: ptr<function, Surface>, r: Rim, px: f32) -> f32 {
         let facing = max(dot(n, normalize(view.world_position - (*s).world)), 0.0);
         return 0.3 + 1.05 * facing * facing;
     }
-    // A lid on top.
-    if n.y > 0.7 { return 0.0; }
+    // A lid on top, and the metal round a flat one.
+    if n.y > 0.7 || (*s).dry { return 0.0; }
     let size = vec2(r.sides.x + r.sides.y, r.ends.x + r.ends.y);
     let small = min(size.x, size.y);
     let bar = clamp(small * 0.1, 0.008, 0.022);

@@ -15,7 +15,7 @@ pub const WOOD: u8 = 2;
 pub const LAMP: u8 = 1;
 pub const DISC: u8 = 2;
 pub const BULB: u8 = 3;
-/// Under a canopy or a balcony: no rain, no runs of soot.
+/// Under a canopy or a balcony: no rain, no runs of soot. Of a lamp, its case.
 pub const DRY: u8 = 4;
 /// The room behind a shop window, or the wall a row of them is set in.
 pub const INSIDE: u8 = 8;
@@ -572,6 +572,8 @@ fn lamps(p: &Piece) -> Vec<Mark> {
             }
             continue;
         }
+        // Corners of the faces that are no lamp, the largest of them, and the largest that is.
+        let (mut rest, mut plain, mut lit) = (vec![], 0f32, 0f32);
         for side in sides {
             let n = Vec3::from(side[0].0.map(f32::from)).normalize_or_zero();
             let x = if n.y.abs() > 0.7 { widest(side.iter().map(|s| p.point(s.1) - middle), n) } else { Vec3::new(n.z, 0., -n.x).normalize_or_zero() };
@@ -581,6 +583,10 @@ fn lamps(p: &Piece) -> Vec<Mark> {
             let hi = side.iter().map(|s| flat(s.1)).fold(Vec2::MIN, Vec2::max);
             let size = hi - lo;
             let (small, large) = (size.min_element(), size.max_element());
+            let skip = rest.len();
+            let most = plain;
+            rest.extend(side.iter().map(|s| s.1));
+            plain = plain.max(small * large);
             if small < 0.05 || large > 0.65 || large > small * 2.6 {
                 continue;
             }
@@ -590,15 +596,30 @@ fn lamps(p: &Piece) -> Vec<Mark> {
             if past(x * (size.x / 2. + 0.012)) || past(-x * (size.x / 2. + 0.012)) || past(y * (size.y / 2. + 0.012)) || past(-y * (size.y / 2. + 0.012)) {
                 continue;
             }
-            // A disc fills less of its frame than a rectangle does.
-            let corner = side.iter().map(|s| ((flat(s.1) - lo) / size - 0.5).abs().element_sum()).fold(0., f32::max);
-            let made = if corner > 0.97 { LAMP } else { DISC };
-            if made == LAMP && small < 0.09 {
+            // Every corner has to fit: pieces of round letters are neither.
+            let mut spots: Vec<Vec2> = vec![];
+            for v in side {
+                let q = (flat(v.1) - lo) / size - 0.5;
+                if spots.iter().all(|o| o.distance(q) > 0.02) {
+                    spots.push(q);
+                }
+            }
+            let square = spots.iter().all(|q| q.abs().min_element() > 0.47);
+            let round = spots.iter().filter(|q| q.length() > 0.1).count() >= 6
+                && spots.iter().all(|q| q.length() < 0.1 || (0.44..0.6).contains(&q.length()));
+            if !round && !(square && small >= 0.09) {
                 continue;
             }
+            let made = if square { LAMP } else { DISC };
+            rest.truncate(skip);
+            plain = most;
+            lit = lit.max(small * large);
             for s in side {
                 out[s.1 as usize] = Mark { at: ((flat(s.1) - lo) / size).to_array(), made };
             }
+        }
+        if lit > plain {
+            rest.into_iter().for_each(|v| out[v as usize].made = LAMP | DRY);
         }
     }
     out
