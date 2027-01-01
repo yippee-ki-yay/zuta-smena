@@ -285,6 +285,9 @@ function makeMask(ox:number,oz:number,data:RawSurface,edges:number[][],buildings
   }
   if(wear?.length)roadWear(ctx,wear)
   assemblyPad(ctx,areas,ox,oz,path)
+  // The footways of the lanes beside a ramp reach across it and have just
+  // filled in the opening. Nothing may be painted after this.
+  portals(ox,oz,ctx)
   return {mask:q.transferToImageBitmap(),samples}
 }
 function addWater(ox:number,oz:number,heights:Heights,water:Shape[],street:Builder){
