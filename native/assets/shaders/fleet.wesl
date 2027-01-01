@@ -343,7 +343,7 @@ fn fragment(in: Between) -> FragmentOutput {
         let axes = mat3x3(world[0].xyz, world[1].xyz, world[2].xyz);
         let r = reflect(-v, n);
         rises = max(smoothstep(0.1, 0.3, r.y), smoothstep(0.55, 0.85, n.y));
-        mirrored = street(in.local, r * axes, dot(in.world_position.xyz, axes[2]), 0.0025 * far);
+        mirrored = street(in.local, r * axes, in.local.z - car.gone, 0.0025 * far);
     }
     if painted {
         // Lacquer over metallic paint. Near by, the paint mirrors what is on the
@@ -356,7 +356,7 @@ fn fragment(in: Between) -> FragmentOutput {
         // The colours of the street on top: sky, houses, lamps passing by.
         let axes = get_world_from_local(in.ids.z);
         let turn = mat3x3(axes[0].xyz, axes[1].xyz, axes[2].xyz);
-        let seen = around(weather.sheen, reflect(-v, n) * turn, dot(in.world_position.xyz, turn[2]), 0.02 + 0.0025 * far);
+        let seen = around(weather.sheen, reflect(-v, n) * turn, in.local.z - car.gone, 0.02 + 0.0025 * far);
         pbr.material.emissive += vec4(seen * lacquer(dot(n, v)) * (1.0 - smoothstep(60.0, 140.0, far)), 0.0);
         rough = mix(rough, 0.6, max(rises, smoothstep(26.0, 44.0, far)));
     } else if glass {

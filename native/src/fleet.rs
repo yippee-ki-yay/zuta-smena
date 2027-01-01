@@ -78,11 +78,12 @@ struct Car {
     turn: [f32; 4],
     length: f32,
     board: f32,
-    pad: [f32; 2],
+    gone: f32,
+    pad: f32,
 }
 const NOBODY: Car = Car {
     spin: [1., 0., 1., 0.], paint: [0.; 4], lamp: [-1., 0., 0., -1.], place: [0.; 4],
-    turn: [0., 0., 0., 1.], length: 0., board: 0., pad: [0.; 2],
+    turn: [0., 0., 0., 1.], length: 0., board: 0., gone: 0., pad: 0.,
 };
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -423,6 +424,15 @@ fn level(car: &FleetCar, d2: f64, was: Option<usize>) -> usize {
     if edge(484., 0) { 0 } else if edge(4356., 1) { 1 } else { 2 }
 }
 
+/// Metres that a vehicle has driven, for the street that its paint mirrors: a
+/// place in the world would race past while it turns. Each starts somewhere
+/// else, so that no two in a row mirror the same houses. They start over after
+/// 2574 m like the taxi's in `trim.rs`, at least 1287 m after it came.
+fn gone(car: &FleetCar) -> f32 {
+    let start = (car.id.rem_euclid(1287) * 397 % 1287) as f64;
+    (start + car.spin * DIMENSIONS[car.kind].radius).rem_euclid(2574.) as f32
+}
+
 fn linear(hex: u32) -> [f32; 3] {
     let c = Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8).to_linear();
     [c.red, c.green, c.blue]
@@ -534,7 +544,8 @@ fn show(
             turn: turn(if courier(car.kind) { 0. } else { car.roll }).to_array(),
             length: size.length as f32,
             board: car.bus_board.unwrap_or(0) as f32,
-            pad: [0.; 2],
+            gone: gone(car),
+            pad: 0.,
         };
         if *was != now {
             garage.data[s] = now;
@@ -577,7 +588,8 @@ const COATS: [u32; 10] =
 
 /// Cars to look at before there is any traffic. `ZS_FLEET=row` lines up every
 /// kind on Terazije at 792,204, `ZS_FLEET=street` puts 230 on the streets around.
-/// `ZS_FLEET_DRIVE=1` lets the latter roll along at 8 m/s.
+/// `ZS_FLEET_DRIVE=1` lets the latter roll along at 8 m/s, `ZS_FLEET_TURN=0.75`
+/// turns each in the row by so many degrees.
 fn parade(
     time: Res<Time>,
     args: Res<crate::Args>,
@@ -607,13 +619,14 @@ fn parade(
         if what == "row" {
             // Two files, one on each side of the taxi's path.
             let mut ahead = [7.5, 7.5];
+            let more = std::env::var("ZS_FLEET_TURN").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.).to_radians();
             for kind in 0..KINDS {
                 let side = (ahead[1] < ahead[0]) as usize;
                 let half = DIMENSIONS[kind].length / 2.;
                 let (along, across) = (ahead[side] + half, side as f64 * 3.6 - 7.);
                 ahead[side] += 2. * half + 1.6;
                 let (x, z) = (x + h.sin() * along + h.cos() * across, z - h.cos() * along + h.sin() * across);
-                add(kind, x, z, roads.land.at(x, z), h + if side == 1 { 0. } else { std::f64::consts::PI });
+                add(kind, x, z, roads.land.at(x, z), h + more + if side == 1 { 0. } else { std::f64::consts::PI });
             }
             for (i, car) in fleet.cars.iter_mut().enumerate() {
                 car.parked = matches!(i, 2 | 9);
@@ -667,5 +680,29 @@ fn parade(
             car.z -= car.heading.cos() * car.speed * dt;
             car.y = roads.ground(car.x, car.z, car.y).y;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_street_in_the_paint_moves_with_the_wheels_alone() {
+        let car = |id: i64, spin: f64, heading: f64| FleetCar { id, spin, heading, ..default() };
+        // Turning on the spot, or standing elsewhere, changes nothing.
+        assert_eq!(gone(&car(7, 3., 0.)), gone(&FleetCar { x: 900., z: -400., ..car(7, 3., 0.013) }));
+        let radius = DIMENSIONS[0].radius;
+        assert!((gone(&car(7, 3. + 2. / radius, 0.)) - gone(&car(7, 3., 0.)) - 2.).abs() < 1e-3);
+        for id in -3000..3000 {
+            let fresh = gone(&car(id, 0., 0.));
+            assert!((0. ..1287.).contains(&fresh));
+            // Neighbours do not mirror the same house.
+            assert!((fresh - gone(&car(id + 1, 0., 0.))).abs() > 18. || (id + 1).rem_euclid(1287) == 0, "{id}");
+        }
+        // It starts over as the taxi's does.
+        let far = (2580. - gone(&car(7, 0., 0.)) as f64) / radius;
+        assert!((gone(&car(7, far, 0.)) - 6.).abs() < 1e-2);
+        // The ids of parked cars run far below nought.
+        assert!((0. ..1287.).contains(&gone(&car(i64::MIN + 5, 0., 0.))));
     }
 }

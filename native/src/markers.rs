@@ -1,7 +1,7 @@
 //! Where to stop and which way to go, on the road itself: the box at the kerb
 //! with a pin above it, and arrows along the lane. From src/taxi/marker.ts.
 use crate::{city::Weight, drive::{Taxi, Town}, ink::{INK, MINT, SUN, Sheet}, sky::Eye, work::Work};
-use bevy::{asset::RenderAssetUsages, camera::visibility::NoFrustumCulling, light::{NotShadowCaster, NotShadowReceiver}, mesh::PrimitiveTopology, prelude::*};
+use bevy::{asset::RenderAssetUsages, camera::visibility::{NoFrustumCulling, RenderLayers}, light::{NotShadowCaster, NotShadowReceiver}, mesh::PrimitiveTopology, prelude::*};
 use std::f64::consts::PI;
 use zuta_sim::{navigation::Route, roads::{Roads, closest_t, lane_offset}, taxi::TaxiStop};
 
@@ -40,7 +40,7 @@ fn paint(alpha: f32) -> StandardMaterial {
 }
 pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut looks: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let mut decal = |mesh: Mesh, look: StandardMaterial| commands.spawn((
-        Mesh3d(meshes.add(mesh)), MeshMaterial3d(looks.add(look)), Transform::default(), Visibility::Hidden, NoFrustumCulling, NotShadowCaster, NotShadowReceiver, Weight("markers", 0),
+        Mesh3d(meshes.add(mesh)), MeshMaterial3d(looks.add(look)), Transform::default(), Visibility::Hidden, NoFrustumCulling, NotShadowCaster, NotShadowReceiver, Weight("markers", 0), RenderLayers::layer(crate::rearview::AHEAD),
     )).id();
     let nothing = || flat(vec![[0.; 3]; 3]);
     let (border, fill, arrows) = (decal(nothing(), paint(0.9)), decal(nothing(), paint(0.19)), decal(nothing(), paint(0.65)));

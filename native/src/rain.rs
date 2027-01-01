@@ -2,7 +2,7 @@
 use crate::sky::{Eye, Mood};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
+    camera::visibility::{NoFrustumCulling, RenderLayers},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
@@ -102,6 +102,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut looks: Re
         NoFrustumCulling,
         NotShadowCaster,
         NotShadowReceiver,
+        RenderLayers::layer(crate::rearview::AHEAD),
         Visibility::Hidden,
     ));
 }
