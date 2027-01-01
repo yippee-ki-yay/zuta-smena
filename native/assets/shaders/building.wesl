@@ -308,7 +308,7 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
         var rough = sheet.z;
         weathered(s, w, r, cover, &paint, &rough);
         sheet.z = rough;
-        if storey - 64.0 * block < 0.5 { sprayed(s, w, r, 0.03 + 0.14 * age, 0.24, 1.25, &paint, cover); }
+        if storey - 64.0 * block < 0.5 { sprayed(s, w, r, 0.02 + 0.1 * age, 0.24, 1.25, &paint, cover); }
     }
     return Facade(paint, sheet, glazing);
 }

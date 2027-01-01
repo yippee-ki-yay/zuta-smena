@@ -180,7 +180,8 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     let drip = 1.0 - smoothstep(0.0, 1.5, r.ends.y);
     let tail = 1.0 - smoothstep(0.02, 0.24 + 0.9 * here.g, r.ends.y);
     // Shops wipe their white boards, and low bands gather less.
-    let wiped = (1.0 - 0.65 * smoothstep(0.4, 0.65, dot(*paint, vec3(0.3, 0.6, 0.1)))) * smoothstep(0.3, 1.5, size);
+    let white = smoothstep(0.4, 0.65, dot(*paint, vec3(0.3, 0.6, 0.1)));
+    let wiped = (1.0 - 0.65 * white) * smoothstep(0.3, 1.5, size);
     let soot = upright * age * wiped * (0.26 * run * smoothstep(0.3, 0.85, broad.b) + 0.5 * run * drip + 0.24 * tail);
     color *= 1.0 - clamp(soot, 0.0, 0.7) * vec3(0.62, 0.66, 0.7);
     color *= 1.0 - level * (0.12 + 0.3 * here.r) * (0.4 + 0.6 * age);
@@ -210,7 +211,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
             lean += transpose(turned) * ((fine.rg * 255.0 - 128.0) / 127.0) * 0.34 * close;
             grain += (fine.b - 0.515) * 0.55 * close;
         }
-        let crack = skin.a * near * upright * smoothstep(0.5, 0.72, 0.5 * broad.g + 0.5 * here.r + 0.2 * age - 0.12);
+        let crack = skin.a * near * upright * big * (1.0 - 0.7 * white) * smoothstep(0.5, 0.72, 0.5 * broad.g + 0.5 * here.r + 0.2 * age - 0.12);
         color *= 1.0 - 0.55 * crack * (0.3 + 0.7 * age);
     }
     color *= 1.0 + grain * 0.75;
@@ -221,7 +222,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     let hold = 1.21 - 0.25 * age - 0.16 * foot * smoothstep(0.4, 0.8, broad.b) - 0.3 * corner * smoothstep(0.45, 0.8, here.b);
     let loss = here.b * 0.93 + 0.07 * broad.r + grain * 0.12;
     // Dark pieces are stone, paint or the back of a shop, not plaster.
-    let loose = upright * big * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
+    let loose = upright * smoothstep(0.45, 0.9, size) * (1.0 - white) * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
     bare = loose * smoothstep(hold, hold + 0.006 + w.px * 0.6, loss);
     if bare > 0.0 {
         let b = bricks(w.at, w.px);
@@ -330,7 +331,7 @@ fn board_marked(s: ptr<function, Surface>, w: Wall) {
     let panel = w.at / vec2(1.16, 1.2);
     let edge = (0.5 - abs(fract(panel) - 0.5)) * vec2(1.16, 1.2);
     (*s).color *= 1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.009 + w.px, min(edge.x, edge.y))) * (1.0 - smoothstep(0.01, 0.03, w.px));
-    let hole = length((fract(panel + 0.5) - 0.5 - vec2(0.0)) * vec2(1.16, 1.2) - vec2(0.29 * sign(fract(panel.x + 0.5) - 0.5), 0.0));
+    let hole = length((fract(panel + 0.5) - 0.5) * vec2(1.16, 1.2) - vec2(0.29 * sign(fract(panel.x + 0.5) - 0.5), 0.0));
     (*s).color *= 1.0 - 0.6 * (1.0 - smoothstep(0.011, 0.014 + w.px, hole)) * (1.0 - smoothstep(0.006, 0.016, w.px));
     bend(s, w.across * (dice.y - 0.5) * 0.06 * seen + w.across * sign(c) * smoothstep(0.44, 0.5, abs(c)) * 0.2 * close);
 }
@@ -338,14 +339,15 @@ fn board_marked(s: ptr<function, Surface>, w: Wall) {
 /// Spray paint. A tag is at most 1.7 m wide and stands clear of the edges. No
 /// two beside each other are alike, and every third one was rolled over.
 fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, share: f32, foot: f32, size: f32, paint: ptr<function, vec3<f32>>, cover: f32) {
-    if w.high > 2.6 || w.high < 0.2 || abs((*s).normal.y) > 0.3 { return; }
+    if w.high > 2.6 || w.high < 0.2 || w.up.y < 0.5 { return; }
     // Nobody sprays a shop's coloured boards.
     let most = max((*paint).r, max((*paint).g, (*paint).b));
     if min((*paint).r, min((*paint).g, (*paint).b)) < 0.3 * most || most < 0.05 { return; }
     let pitch = 3.4;
-    let n = (*s).normal;
+    // The surface may be tilted by its grain already, the wall is not.
+    let n = vec3(-w.across.z, 0.0, w.across.x);
     let slot = floor(w.at.x / pitch);
-    let wall = floor(w.at.x / 57.0) + floor(n.x * 7.0) * 3.0 + floor(n.z * 7.0) * 11.0;
+    let wall = floor(w.at.x / 57.0) + floor(n.x * 7.0) * 3.0 + floor(n.z * 7.0) * 11.0 + floor(dot(n.xz, (*s).world.xz) / 4.0 + 0.37);
     let dice = room_seed(vec2(slot, wall));
     if dice.x > share { return; }
     let wide = size * (0.68 + 0.32 * dice.y);

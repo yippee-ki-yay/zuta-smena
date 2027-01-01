@@ -292,7 +292,7 @@ fn dress_wall(s: ptr<function, Surface>, p: Site, tint: vec3<f32>) {
         round_off(s, w, r, select(0.014, 0.01, kind != 0.0));
         var color = (*s).color;
         weathered(s, coat, r, 1.0, &color, &rough);
-        if kind == 0.0 || kind == 9.0 { sprayed(s, w, r, 0.05 + 0.2 * p.age, 0.75, 1.7, &color, 1.0); }
+        if kind == 0.0 { sprayed(s, w, r, (0.02 + 0.09 * p.age) * step(0.2, p.age), 0.75, 1.7, &color, 1.0); }
         (*s).color = color;
         (*s).rough = rough;
         return;
