@@ -62,3 +62,20 @@ The new road to the airport is still being built. On 31 December 2026 OpenStreet
 - **Left out:** the widening of Vojvođanska and Surčinska towards Novi Beograd, which has no lanes mapped yet.
 
 To go back to the road as it was, restore `public/map` and `src/gray/power.json` from before the pass.
+
+## Airport road and flight checks
+
+For the three Autoput za Zagreb tiles with missing asphalt, rebuild the carriageways and kerbs from the shipped road graph. This preserves the land, paths and points of interest. It is intended for these non-tram tiles before any hand-cut kerb changes.
+
+```bash
+.venv/bin/python scripts/tiles.py --roads-only -14,-5 -13,-5 -12,-5
+```
+
+With the dev server running, drive the Yugo from the normal shift start to the upper departures lane in free drive. The automated driver uses the game physics and streamed static obstacles. Moving traffic and pedestrians are excluded. The trace goes to `artifacts/airport/drive.json`.
+
+```bash
+node scripts/airport/drive.mjs http://127.0.0.1:5173/
+node --import tsx --test tests/airport.test.ts tests/kerbs.test.ts tests/flights.test.ts
+```
+
+The airliners follow a fictional schedule with a new arrival every 92 seconds. They approach over the airport access road, land on 12R and taxi via D6, A and B for departure on 12L. The path tests check the wheel positions against the paved airfield and the spacing at the runway crossing. The aircraft are scenery and have no traffic or fare logic.

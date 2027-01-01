@@ -319,6 +319,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.32.1 adds airliners landing, taxiing and taking off at Nikola Tesla Airport. The airport pin now leads to the upper departures lane. The motorway has fresh asphalt where the road was missing, and the outside lane opens gradually after the airport underpass. The new areas remain open for free driving only. Taxi rides still use the original 112 stops.
+
 Version 0.32.0 opens Aerodrom Nikola Tesla, the airport boulevard and Surčin for free driving. Press **M** and select **Aerodrom Nikola Tesla** to navigate to departures. Search also accepts **Airport**, **BEG** and **Аеродром**. Taxi rides stay inside the original yellow line and use the same 112 stops.
 
 Version 0.31.1 lets the taxi out when a tram has stopped right beside it. After five seconds the tram backs up just far enough to open the way ahead, waits for the taxi to leave and carries on. It stays put if anyone is behind it.
@@ -436,7 +438,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.32.0 npm run build:patch
+PCH_VERSION=0.32.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

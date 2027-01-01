@@ -1,3 +1,4 @@
+import {AirTraffic} from './airport/traffic'
 import {lowGraphics} from './render/low'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -118,6 +119,7 @@ export class View {
   private pendingImpact=0
   intro=true
   private sky:Atmosphere
+  private flights=new AirTraffic()
   private timer=0
   private zoom=1
   private focal=new T.Vector3()
@@ -497,6 +499,7 @@ export class View {
     }
     this.pipeline.surfaces.beamHigh.value=Number(this.highBeam)
     this.pipeline.surfaces.beamUp.value.set(0,1,0).applyQuaternion(s.quaternion)
+    this.flights.update(this.scene,cam.position,city.roads.land,this.timer)
     this.palette.lamps.update(s,city,this.renderer.domElement.height)
     this.pipeline.prepare(this.scene,car.root,dt)
     this.palette.mirror.update(this.renderer,this.scene,cam,city.roads,s,this.quality,

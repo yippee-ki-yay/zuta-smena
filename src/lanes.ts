@@ -305,6 +305,12 @@ export class Lanes {
         edge=onRight?-W.width/2:W.width/2-r.width
       }
       const by=Array.from({length:r.lanes+1},(_,k)=>edge+k*W.width/W.lanes-base(r,k)),need=by[0]
+      // At a motorway fork the new outside lane opens from the edge of
+      // the incoming carriageway. Extending it at full width puts it on grass.
+      if(!W.one&&r.idx>=10){
+        const incoming=flip?W.lanes-W.forward:W.forward
+        for(let i=incoming+1;i<=r.lanes;i++)by[i]=edge+incoming*W.width/W.lanes-base(r,i)
+      }
       const k=flip?-1:1,rx=-w.dz*k,rz=w.dx*k
       let length=0
       for(let d=2;d<=60&&d<r.length;d+=2){

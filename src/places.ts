@@ -96,7 +96,7 @@ export const drives=[
   ...streetStarts.values(),
 ]
 // Navigate to the public departures lane, not the centre of the terminal.
-export const airport=pick('Aerodrom Nikola Tesla','Departures · Surčin',-13385,-1080,-.20)
+export const airport=pick('Aerodrom Nikola Tesla','Departures · Surčin',-13366.1,-1120.8,-.574)
 const surcin=pick('Surčin','Vojvođanska',-15004,2110,1.33)
 export const mapDestinations=[airport,...drives,surcin]
 

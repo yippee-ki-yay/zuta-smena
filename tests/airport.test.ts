@@ -15,8 +15,6 @@ import {wired} from '../src/gray/poles'
 import power from '../src/gray/power.json'
 import type {RawBuilding,Road} from '../src/geo'
 
-const DEPARTURES={x:-13385,z:-1080}
-
 test('the airport lies on the old map, with every tile it needs',()=>{
   for(const s of airportSites){
     assert.ok(!inside(s.x,s.z,0),s.id)
@@ -46,13 +44,14 @@ test('airport searches lead to the departures lane and western destinations stay
     assert.equal(routeBetween(roads,center,{...place,fare:true}),null)
     const route=routeBetween(roads,center,place)
     assert.ok(route&&route.end.distance<10,place.title)
+    if(place===airport)assert.ok(route.end.seg.elevated,'departures is on the upper deck')
     assert.ok(routeBetween(roads,car,{...center,title:'Terazije',detail:''}))
   }
 })
 
 test('a route leads from Terazije to the terminal and back',()=>{
-  const city=roads.place(792,204)!,airport=roads.place(DEPARTURES.x,DEPARTURES.z)!
-  for(const [from,to] of [[city,airport],[airport,city]]){
+  const city=roads.place(792,204)!,terminal=roads.place(airport.x,airport.z,airport.heading)!
+  for(const [from,to] of [[city,terminal],[terminal,city]]){
     const r=routeBetween(roads,from,{...to,title:'',detail:''} as never)
     assert.ok(r,'no route')
     const end=r!.points.at(-1)!
@@ -82,7 +81,7 @@ test('the airfield is level enough to drive, and level with the grass beside it'
 })
 
 test('no house stands on a runway or taxiway, and the middle of it is airside',()=>{
-  assert.ok(airside(-11000,-200)&&!airside(DEPARTURES.x,DEPARTURES.z))
+  assert.ok(airside(-11000,-200)&&!airside(airport.x,airport.z))
   // The hangars stand on the paving of the aprons, clear of the lines.
   const lines=[...runways.map(r=>({line:[r.a,r.b],half:r.width/2})),...taxiways.map(t=>({line:t.line,half:8}))]
   const onLine=(x:number,z:number)=>lines.some(({line,half})=>line.some((b,i)=>{

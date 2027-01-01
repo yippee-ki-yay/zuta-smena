@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {raw,roads} from './roads'
-import {CURB,d2Line,d2Seg,decode,inRing,random,rings,TILE,type RawSurface} from '../src/geo'
+import {CURB,closestT,d2Line,d2Seg,decode,inRing,random,rings,TILE,type RawSurface} from '../src/geo'
 import {kerbAt,widened} from '../src/kerbs'
 import {lanesOf} from '../src/lanes'
+import {routeBetween} from '../src/navigation'
+import {airport} from '../src/places'
+import {shiftStart} from '../src/taxi/dispatch'
 import {Course} from '../src/traffic'
 
 const lanes=lanesOf(roads),tiles=new Map<string,RawSurface>()
@@ -113,6 +116,26 @@ test('both wheel tracks stay on the new Savamala asphalt across the tile seam an
       const {x,z}=lanes.at(r,d,sign*r.width/4+tyre)
       assert.ok(asphalt(x,z),`kerb across ${r.name} at ${x},${z}`)
       assert.equal(roads.ground(x,z,roads.land.at(x,z)).surface,'road')
+    }
+  }
+})
+
+test('all open lanes to departures have road under both wheels and visible asphalt',()=>{
+  const start=roads.place(shiftStart.x,shiftStart.z,shiftStart.h)!
+  const route=routeBetween(roads,start,airport)!
+  for(const leg of route.legs){
+    const s=leg.seg,r=s.road,split=r.lanes-r.forward
+    if(s.elevated||r.tunnel)continue
+    const from=closestT(s,leg.start.x,leg.start.z)*s.length
+    for(let t=0;t<leg.distance;t+=.5){
+      const u=from+(leg.rev?-t:t),d=s.along+u
+      for(let j=leg.rev?0:split;j<(leg.rev?split:r.lanes);j++){
+        if(lanes.offset(r,j+1,d)-lanes.offset(r,j,d)<2.25)continue
+        for(const side of [-.73,.73]){
+          const {x,z}=lanes.on(s,u,lanes.lane(r,j,d)+side),y=roads.land.at(x,z)
+          assert.ok(asphalt(x,z)&&roads.ground(x,z,y).y<y+.07,`road ${r.id} lane ${j} at ${x},${z}`)
+        }
+      }
     }
   }
 })

@@ -25,9 +25,8 @@ def lines(shape):
         if shape.length>.06:yield shape
     elif hasattr(shape,'geoms'):
         for p in shape.geoms:yield from lines(p)
-def gather():
-    global roads,paths,polys,extras,trees
-    roads=Index();paths=Index();polys=Index();extras=Index()
+def carriageways():
+    roads=Index()
     names,raw,flags=load(PUBLIC/'roads.bg')
     print('rasterizing intersections',flush=True)
     for i,idx,bits,lanes,width,fw,limit,n,coords,deck,turns in raw:
@@ -50,6 +49,11 @@ def gather():
         g=Polygon(pts)
         assert g.is_valid
         roads.push(g)
+    return roads
+
+def gather():
+    global roads,paths,polys,extras,trees
+    roads=carriageways();paths=Index();polys=Index();extras=Index()
     for i,p,t in source('ways'):
         k=t.get('highway');rail=t.get('railway')
         if t.get('tunnel') or t.get('area')=='yes' or num(t.get('layer'))<0 or t.get('bridge') or len(p)<2:continue
@@ -102,7 +106,7 @@ def gather():
         if typ:extras.push(Point(x,z),(typ,name(t)[:25] if typ in (3,8,9) else int(num(t.get('height'),0))))
     for q in (roads,paths,polys,extras):q.finish()
     print('indices ready, roads/paths/areas/extras',*[len(q.geoms) for q in (roads,paths,polys,extras)],flush=True)
-def compile(tile):
+def compile(tile,roads_only=False):
     tx,tz=tile
     ox=tx*TILE;oz=tz*TILE
     bounds=cell(tx,tz);pad=cell(tx,tz,8)
@@ -125,6 +129,13 @@ def compile(tile):
             for idx,g in zip(touched,parts):
                 if g.area>1023.99:continue
                 cover.append([int(idx),*[brief(b,ox,oz) for b in pieces(g) if b.area>.12]])
+    if roads_only:
+        # Keep the surveyed land, paths and street furniture on non-tram tiles.
+        path=PUBLIC/f's/{tx}_{tz}.bg'
+        data=load(path)
+        assert not any(k==4 for k,w,line in data[3]), 'Tram tiles need the full source'
+        save([cover,edges,*data[2:]],path)
+        return len(cover)
     for g,typ in polys.query(pad):
         for a in pieces(g.intersection(pad)):land.append([typ,brief(a,ox,oz)])
     for g,(k,w) in paths.query(pad):
@@ -136,6 +147,12 @@ def compile(tile):
     return sum(map(len,data))
 if __name__=='__main__':
     start=time.time()
+    if sys.argv[1:2]==['--roads-only']:
+        roads=carriageways()
+        roads.finish()
+        for key in sys.argv[2:]:
+            print(key,compile(tuple(map(int,key.split(','))),roads_only=True),'road cells')
+        sys.exit()
     gather()
     (PUBLIC/'s').mkdir(exist_ok=True)
     tiles=sorted([(x,z) for x in range(X0//TILE,X1//TILE) for z in range(Z0//TILE,Z1//TILE)],key=lambda a:math.hypot(a[0]-.3,a[1]+.7))
