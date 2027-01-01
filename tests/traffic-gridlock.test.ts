@@ -740,6 +740,67 @@ test('a tram stops for a taxi left too close to the rails and goes on once it dr
   }
 })
 
+// Recorded on Trg Slavija, where the taxi pulled up against a tram on the bend.
+const pinned:[loop:number,d:number,x:number,z:number,heading:number][]=[
+  [0,13473.52,467.459,821.464,-2.3325],[2,16564.55,467.32,821.67,-2.3544],[2,16562.42,466.364,822.461,-2.2796]
+]
+function beforeTaxi([loop,d,x,z,heading]:typeof pinned[number],kind:'tatra'|'urbos'='tatra'){
+  const trams=new TramService(network),tram=new Tram(1,kind,network.loops[loop],d),t=scene()
+  t.density=trams.density=0
+  t.city.trams=Object.assign(trams,{containsRail:network.near.bind(network)}) as unknown as City['trams']
+  trams.vehicles=[tram];trams.sections=[...tram.sections]
+  const taxi={...observer(x,z),y:tram.sections[0].y,heading}
+  const gap=(ahead=0)=>Math.min(...tram.sections.map(b=>separation(b,{...taxi,x:x+Math.sin(heading)*ahead,z:z-Math.cos(heading)*ahead})))
+  const run=(seconds:number,each=()=>{},people:Parameters<Traffic['update']>[3]=[])=>{
+    for(let i=0;i<seconds*20;i++){
+      t.update(.05,taxi,undefined,people)
+      trams.update(.05,taxi,t.cars,t.clock)
+      each()
+    }
+  }
+  return {tram,taxi,gap,run}
+}
+
+test('a tram backs up once to let out a taxi it has pinned, then goes on',()=>{
+  for(const spot of pinned){
+    const name=`loop ${spot[0]} at ${spot[1]}`,{tram,taxi,gap,run}=beforeTaxi(spot),from=tram.d
+    let opened=false,least=from,closest=Infinity
+    run(25,()=>{least=Math.min(least,tram.d);closest=Math.min(closest,gap());opened||=[0,1,2,3].every(d=>gap(d)>.45)})
+    assert.ok(opened,`${name}: the way out never opened`)
+    assert.ok(from-least<6.1,`${name}: backed up ${from-least} m`)
+    assert.ok(closest>-.02,`${name}: touched the taxi`)
+    // A taxi that stays put doesn't make it shuffle back and forth.
+    run(5)
+    const at=tram.d
+    run(15)
+    assert.ok(Math.abs(tram.d-at)<.1,`${name}: kept moving beside a parked taxi`)
+    // Not so far that the stalled tram is taken off the street.
+    Object.assign(taxi,{x:taxi.x+50,z:taxi.z+50})
+    run(30)
+    assert.ok(tram.d>from+10,`${name}: did not go on`)
+  }
+})
+
+test('a tram goes on past a taxi beside its tail when that gives the taxi room',()=>{
+  // The gap closes by a few millimetres before the last section swings away.
+  const {tram,gap,run}=beforeTaxi([5,15619.7316,467.2185,821.7199,-2.33719],'urbos'),from=tram.d
+  let closest=Infinity
+  assert.ok(gap()<.018)
+  run(10,()=>{closest=Math.min(closest,gap())})
+  assert.ok(closest>0,'touched the taxi')
+  assert.ok(tram.d>from+5,'did not go on')
+})
+
+test('a tram does not back up for a taxi towards someone behind it',()=>{
+  for(const spot of pinned){
+    const {tram,run}=beforeTaxi(spot),from=tram.d
+    const behind={...tram.circuit.at(tram.d-tram.length-1),heading:0,pace:0,crossing:false}
+    let least=from
+    run(30,()=>{least=Math.min(least,tram.d)},[behind])
+    assert.ok(from-least<.05,`backed up ${from-least} m`)
+  }
+})
+
 test('a wedged tram backs up a little, unless someone is behind it',()=>{
   for(const kind of ['tatra','urbos'] as const){
     const far=observer(1e4,1e4),ease=(people:{x:number;y:number;z:number}[],cars:Agent[])=>{

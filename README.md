@@ -317,6 +317,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.31.1 lets the taxi out when a tram has stopped right beside it. After five seconds the tram backs up just far enough to open the way ahead, waits for the taxi to leave and carries on. It stays put if anyone is behind it.
+
 Version 0.31.0 opens Zemun, Zvezdara, Mali Mokri Lug, Kaluđerica, Rakovica and more of southern Belgrade for free driving. It also updates Ada Ciganlija, Banovo brdo and Dedinje. Use **M** to search for a destination. Rides stay inside the original yellow line and use the same 112 stops.
 
 Version 0.30.4 keeps traffic moving through busy crossings. Drivers wait at the light until their whole vehicle fits beyond the crossing, and those already inside clear it first. Cars, buses and trams that block each other now creep out or back up to let the others through. Trams take turns where their tracks cross, join or bend close together, and stop for a taxi standing too close to the rails. [Signalled crossings](scripts/slavija/traffic.md#signalled-crossings) has the checks.
@@ -430,7 +432,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.31.0 npm run build:patch
+PCH_VERSION=0.31.1 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```
