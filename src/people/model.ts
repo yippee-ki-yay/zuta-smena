@@ -25,14 +25,14 @@ export const enum TopStyle {Plain, Blazer, Open, Buttoned}
 export const enum LegStyle {Plain, Denim, Track}
 export const enum Finish {Knit, Puffer, Leather, Wool}
 export const enum Weave {Band=1, Breton, Check}
-type Skin = [Bone, Bone, number]
-type SkinFn = number|((y:number, x:number, z:number)=>Skin)
-type Profile = [y:number, width:number, depth:number, x?:number, z?:number, ao?:number]
-type Sculptor=(x:number,y:number,z:number,angle:number,i:number)=>[number,number,number,number?]
+export type Skin = [Bone, Bone, number]
+export type SkinFn = number|((y:number, x:number, z:number)=>Skin)
+export type Profile = [y:number, width:number, depth:number, x?:number, z?:number, ao?:number]
+export type Sculptor=(x:number,y:number,z:number,angle:number,i:number)=>[number,number,number,number?]
 const PI=Math.PI
 const blend=(a:Bone,b:Bone,start:number,end:number)=>(y:number):Skin=>[a,b,clamp((y-start)/(end-start))]
 
-class Body {
+export class Body {
   vertices:number[]=[]
   rig:number[]=[]
   shade:number[]=[]
@@ -100,7 +100,7 @@ class Body {
   }
 }
 
-function face(g:Body,female:boolean){
+export function face(g:Body,female:boolean){
   const H=Bone.Head,C=Bone.Chest
   const neck=blend(C,H,1.48,1.565)
   const scale=female?.93:1
@@ -182,7 +182,7 @@ function face(g:Body,female:boolean){
   g.oval(.094,1.783,0,.025,.025,.025,Fabric.Bobble,H,6)
 }
 
-function leg(g:Body,s:number,female:boolean){
+export function leg(g:Body,s:number,female:boolean){
   const a=s<0?Bone.LThigh:Bone.RThigh,k=a+1,f=a+2
   const skin=(y:number):Skin=>y>.78?[a,Bone.Hips,clamp((y-.83)*6.8)]:y>.29?[k,a,clamp((y-.442)*7.8)]:[f,k,clamp((y-.05)*12)]
   const hip=female?.088:.082, x=s*hip
@@ -218,7 +218,7 @@ function leg(g:Body,s:number,female:boolean){
   }
 }
 
-function arm(g:Body,s:number,female:boolean){
+export function arm(g:Body,s:number,female:boolean){
   const A=s<0?Bone.LBicep:Bone.RBicep,B=A+1
   const skin=(y:number):Skin=>y>1.29?[A,Bone.Chest,clamp((y-1.385)*5.5)]:[B,A,clamp((y-1.078)*9.8)]
   const armWidth=female?.80:.93
@@ -267,7 +267,7 @@ function arm(g:Body,s:number,female:boolean){
 
 /** Clothes sit lower at the throat than at the nape. */
 const neckline=(y:number,a:number)=>.034*Math.max(0,Math.cos(a))**2*clamp((y-1.43)/.05)
-function torso(g:Body,female:boolean){
+export function torso(g:Body,female:boolean){
   const C=Bone.Chest,H=Bone.Hips,skin=blend(H,C,.985,1.294)
   if(!g.far)g.loft(female?[[.842,.132,.086,0,.012,.67],[.916,.166,.115,0,.011,.76],[.99,.146,.107,0,.005],[1.04,.134,.099,0,.003]]:
     [[.842,.133,.084,0,.012,.67],[.916,.163,.113,0,.009,.76],[.99,.151,.112,0,.003],[1.04,.146,.107,0,.003]],Fabric.Trousers,H,16)

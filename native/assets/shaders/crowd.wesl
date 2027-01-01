@@ -2,8 +2,8 @@
 // bones here. From src/people/ensemble.ts and surfaces.ts.
 import super::crowd_data::{
     crowd, wardrobe, ramp, PEOPLE, ROW, PAST, SKIN, NOSE, LIPS, HAIR, TOP, TROUSERS, ZIP, SLEEVE, HOODIE, BACKPACK, BUCKLE,
-    SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, MOUTH, TIE, BUILD,
-    SHAPE, STYLE, ACT,
+    OWN, SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, MOUTH, TIE, BUILD,
+    SHAPE, STYLE, ACT, EYES, WHITES,
 };
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
@@ -257,9 +257,46 @@ fn vertex(v: Vertex) -> Varyings {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var cloths: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var cloth_sampler: sampler;
 
+/// Folds of cloth in the standing pose: which way they slope, and how much
+/// lighter or darker they are. `flex` tells how far elbow, knee and hip are
+/// bent, which gathers the cloth there. `pixel` is metres to a pixel.
+fn crease(p: vec3<f32>, garb: u32, flex: vec3<f32>) -> f32 {
+    let u = abs(p.x);
+    let side = sign(p.x);
+    let drift = 1.7 * sin(p.y * 23.0 + p.z * 31.0 + side * 2.0) + 1.1 * sin(u * 47.0 - p.y * 11.0);
+    if garb == TROUSERS || garb == CUFF {
+        let knee = (p.y - 0.5) / 0.085;
+        let hip = (p.y - 0.865) / 0.075;
+        let hem = (p.y - 0.14) / 0.06;
+        return 0.0036 * exp(-knee * knee) * (0.3 + flex.y) * sin(p.y * 165.0 + drift + p.z * 34.0)
+            + 0.0044 * exp(-hip * hip) * (0.2 + flex.z) * sin(p.y * 118.0 - u * 74.0 + drift)
+            + 0.0022 * exp(-hem * hem) * sin(p.y * 190.0 + drift)
+            + 0.0009 * sin(p.y * 61.0 + p.z * 43.0 + drift);
+    }
+    if u > 0.17 || garb == SLEEVE {
+        let elbow = (p.y - 1.115) / 0.075;
+        let wrist = (p.y - 0.92) / 0.05;
+        return 0.0036 * exp(-elbow * elbow) * (0.3 + flex.x) * sin(p.y * 172.0 - p.z * 46.0 + drift)
+            + 0.0022 * exp(-wrist * wrist) * sin(p.y * 205.0 + p.z * 30.0 + drift)
+            + 0.0011 * sin(p.y * 74.0 + p.z * 52.0 + drift);
+    }
+    let waist = (p.y - 1.03) / 0.11;
+    let pit = vec2(u - 0.145, p.y - 1.325) / vec2(0.05, 0.075);
+    return 0.0038 * exp(-waist * waist) * (0.25 + flex.z) * sin(p.y * 112.0 + 1.6 * drift + p.x * 9.0)
+        + 0.0024 * exp(-dot(pit, pit)) * sin(p.y * 55.0 + u * 70.0 + drift)
+        + 0.0008 * sin(p.y * 52.0 - p.x * 31.0 + drift);
+}
+fn folds(p: vec3<f32>, garb: u32, flex: vec3<f32>, pixel: f32) -> vec4<f32> {
+    let seen = 1.0 - smoothstep(0.003, 0.009, pixel);
+    if seen <= 0.0 { return vec4(0.0); }
+    let h = crease(p, garb, flex);
+    let e = 0.0008;
+    let g = vec3(crease(p + vec3(e, 0.0, 0.0), garb, flex), crease(p + vec3(0.0, e, 0.0), garb, flex), crease(p + vec3(0.0, 0.0, e), garb, flex)) - h;
+    return vec4(g / e, h * 42.0) * seen;
+}
+
 /// Openings, seams and weaves are painted where they lie on the garment at
 /// rest. They stay attached as it moves and add no geometry.
-@if(DEFERRED_PREPASS)
 fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>, wide: vec3<f32>, style_in: vec4<f32>) -> vec3<f32> {
     var cloth = start;
     let style = style_in;
@@ -340,6 +377,62 @@ fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>
     return cloth;
 }
 
+struct Live { color: vec3<f32>, rough: f32, glint: f32 }
+/// What a face and hands have besides their shape, for people a few steps away:
+/// lids, iris, the line between the lips, warm cheeks, nails.
+fn features(start: vec3<f32>, rough: f32, garb: u32, at: vec3<f32>, n: vec3<f32>, pixel: f32, close: f32) -> Live {
+    var color = start;
+    var out = Live(start, rough, 0.0);
+    let u = abs(at.x);
+    let eye = vec2(u - 0.031, at.y - 1.638);
+    let front = step(at.z, -0.05);
+    if garb == WHITES {
+        // In the shade of the lid, and red in the corners.
+        color = vec3(0.45, 0.41, 0.38) * mix(0.42, 1.0, ramp(0.0045, 0.0005, eye.y));
+        color *= mix(vec3(1.0), vec3(0.85, 0.5, 0.45), ramp(0.008, 0.0135, abs(eye.x)));
+        out.rough = 0.16;
+    } else if garb == EYES {
+        let r = length(eye);
+        color *= 0.55 + 1.5 * ramp(0.0036, 0.0022, r) * (0.75 + 0.25 * sin(atan2(eye.y, eye.x) * 17.0));
+        color *= 1.0 - 0.9 * ramp(0.0021, 0.0016, r);
+        color *= mix(0.5, 1.0, ramp(0.004, 0.0, eye.y));
+        out.rough = 0.12;
+        out.glint = 0.55 * close * ramp(0.0011 + 0.5 * pixel, 0.0004, length(at.xy - vec2(sign(at.x) * 0.031 - 0.0014, 1.6398)));
+    } else if garb == LIPS && at.y < 1.58 {
+        let line = (at.y - 1.566 - 5.0 * u * u) / 0.0011;
+        color = mix(color, color.ggg * vec3(1.9, 0.95, 0.85), 0.25);
+        color *= (1.0 - 0.6 * exp(-line * line)) * (0.9 + 0.1 * sin(at.x * 2600.0) * ramp(0.0012, 0.0004, pixel));
+        out.rough = 0.36;
+    } else if at.y > 1.5 && at.z < 0.03 {
+        // Thin skin round the eyes, the fold of the lid, blood in nose and ears.
+        let socket = eye * vec2(44.0, 62.0);
+        color *= mix(vec3(1.0), vec3(0.80, 0.66, 0.64), 0.8 * front * exp(-dot(socket, socket)));
+        let fold = (eye.y - 0.0105 + 14.0 * eye.x * eye.x) / 0.0011;
+        color *= 1.0 - 0.35 * front * exp(-fold * fold) * ramp(0.019, 0.013, abs(eye.x));
+        let tip = vec2(u, at.y - 1.6) * vec2(60.0, 60.0);
+        color *= mix(vec3(1.0), vec3(1.07, 0.84, 0.8), 0.75 * step(at.z, -0.1) * exp(-dot(tip, tip)) + 0.7 * step(0.071, u) * step(at.z, 0.02) * ramp(1.645, 1.63, at.y) * step(1.57, at.y));
+        // Shade under nose, lower lip and jaw.
+        let under = vec2(u, at.y - 1.5525) * vec2(55.0, 190.0);
+        color *= 1.0 - 0.28 * front * exp(-dot(under, under));
+        color *= 1.0 - 0.45 * step(at.z, -0.098) * ramp(-0.35, -0.8, n.y);
+        out.rough -= 0.07 * front * ramp(0.03, 0.0, u) * ramp(1.58, 1.6, at.y);
+    } else if at.y < 0.86 && u > 0.15 {
+        // Warm knuckles, shade between the fingers, nails on the tips.
+        let finger = abs(fract((at.z + 0.1045) / 0.019) - 0.5) * 2.0;
+        let low = ramp(0.775, 0.755, at.y);
+        color *= 1.0 - 0.4 * low * ramp(0.72, 1.0, finger) * step(-0.105, at.z);
+        let joint = vec2(at.y - 0.768, at.y - 0.735) / vec2(0.009, 0.007);
+        let back = ramp(0.1, 0.6, n.x * sign(at.x));
+        color *= mix(vec3(1.0), vec3(1.06, 0.82, 0.78), back * (exp(-joint.x * joint.x) + 0.7 * exp(-joint.y * joint.y)) * 0.8);
+        let nail = back * ramp(0.717, 0.7145, at.y) * ramp(0.62, 0.5, finger);
+        color = mix(color, color * vec3(1.15, 1.05, 1.02) + 0.05, nail);
+        out.rough = mix(rough, 0.3, nail);
+    }
+    out.color = mix(start, color, close);
+    out.rough = mix(rough, out.rough, close);
+    return out;
+}
+
 @if(DEFERRED_PREPASS)
 @fragment
 fn fragment(in: Varyings) -> FragmentOutput {
@@ -380,16 +473,25 @@ fn fragment(in: Varyings) -> FragmentOutput {
         let cheek = (vec2(abs(at.x), at.y) - vec2(0.046, 1.598)) * vec2(38.0, 45.0);
         color *= 1.0 + vec3(0.095, -0.085, -0.049) * exp(-dot(cheek, cheek));
     }
+    var rough = in.finish.y;
+    var glint = 0.0;
+    let pixel = 0.5 * (length(world_dx) + length(world_dy));
+    let close = 1.0 - smoothstep(0.0016, 0.0045, pixel);
+    if close > 0.0 && (layer == 0 || garb == EYES || garb == WHITES || garb == LIPS) { let live = features(color, rough, garb, at, in.rest_normal, pixel, close); color = live.color; rough = live.rough; glint = live.glint; }
     let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair);
     color *= 1.0 - 0.21 * damp;
-    let rough = clamp(in.finish.y + 0.26 * ink.x - 0.13 * damp, 0.09, 1.0);
+    rough = clamp(rough + 0.26 * ink.x - 0.13 * damp, 0.09, 1.0);
 
     // Threads and pores tilt the surface the way they run on it.
     var n = normalize(in.normal);
+    var gathered = vec4(0.0);
+    // Folds show on people a few steps away.
+    if garb == TOP || garb == SLEEVE || garb == TROUSERS { gathered = folds(at, garb, vec3(0.5, 0.45, 0.25), pixel); }
+    color *= 1.0 + gathered.w;
     let gx = (mx.rg * 2.0 - 1.0) * w.x;
     let gy = (my.rg * 2.0 - 1.0) * w.y;
     let gz = (mz.rg * 2.0 - 1.0) * w.z;
-    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w;
+    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w - 0.8 * gathered.xyz;
     let a = cross(world_dy, n);
     let b = cross(n, world_dx);
     let det = dot(world_dx, a);
@@ -417,7 +519,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     pbr.material.base_color = vec4(max(color, vec3(0.0)), 1.0);
     // A phone lights its own screen and, faintly, the face above it.
     let glow = in.color.a;
-    pbr.material.emissive = vec4(max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * vec3(0.055, 0.075, 0.105) * max(-glow, 0.0), 0.0);
+    pbr.material.emissive = vec4(vec3(glint) * mix(0.15, 1.0, saturate(crowd[OWN + 14u].y)) + max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * vec3(0.055, 0.075, 0.105) * max(-glow, 0.0), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;
     // Skin and cloth mirror less than the usual 4 percent.
