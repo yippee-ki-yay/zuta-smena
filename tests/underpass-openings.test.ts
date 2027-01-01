@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import mouths from '../src/spans/mouths.json'
 import {groundPaths} from '../src/city-things/streets'
 import {wearPaths} from '../src/motorway/edges'
-import {TILE,type RawBuilding,type RawSurface} from '../src/geo'
+import {asphaltAt} from '../src/ground-grid'
+import {Buckets,mix,onMap,onSeg,TILE,type RawBuilding,type RawSurface} from '../src/geo'
 import {terrain} from '../src/terrain'
 import {raw,roads} from './roads'
 
@@ -39,7 +40,7 @@ test('no footway is painted over the open ramps of the Ruzveltova underpass',()=
     terrain(ox,oz,roads.land,raw('map/s/3_0') as RawSurface,raw('map/b/3_0') as RawBuilding[],
       wearPaths(roads,3,0),groundPaths(roads,ox,oz))
     const ramps=mouths.filter(([x,z])=>x>1680&&x<1760&&z>110&&z<240)
-    assert.equal(ramps.length,3)
+    assert.ok(ramps.length>=3)
     for(const [x,z,u,v] of ramps){
       const px=(x+u)/2-ox,pz=(z+v)/2-oz
       const over=log.filter(s=>{
@@ -55,4 +56,30 @@ test('no footway is painted over the open ramps of the Ruzveltova underpass',()=
       assert.equal(last?.style,OPEN,`filled in at ${(px+ox).toFixed()},${(pz+oz).toFixed()}`)
     }
   }finally{globalThis.OffscreenCanvas=canvas}
+})
+
+test('the ground never covers a ramp, a shallow tunnel or a deck anywhere on the map',()=>{
+  const rows=new Buckets<number[]>(32)
+  for(const m of mouths)rows.insert(m,m[0],m[1],m[2],m[3],m[4]+1)
+  // As the worker paints them, .28 m past both ends.
+  const open=(x:number,z:number)=>rows.at(x,z).some(([a,b,u,v,w])=>{
+    const l=Math.hypot(u-a,v-b),dx=(u-a)/l,dz=(v-b)/l,t=(x-a)*dx+(z-b)*dz
+    return t>-.3&&t<l+.3&&Math.abs((z-b)*dx-(x-a)*dz)<w+.01
+  })
+  const covered=new Map<string,string>()
+  let samples=0
+  for(const r of roads.roads)for(const s of r.segments){
+    if(!s.elevated)continue
+    // Ground above the ceiling of a tunnel is where it belongs.
+    const top=r.tunnel?(r.id===23672605?5.23:r.idx>=10?5.47:4.41):6,n=Math.ceil(s.length)
+    for(let i=0;i<=n;i++)for(const k of [-.95,0,.95]){
+      const p=onSeg(s,i/n,k*r.width/2)
+      if(!onMap(p.x,p.z))continue
+      samples++
+      const over=asphaltAt(roads.land,p.x,p.z)-mix(s.ya,s.yb,i/n)
+      if(over>.15&&over<top&&!open(p.x,p.z))covered.set(`${r.id} ${r.name}`,`${over.toFixed(2)} m at ${p.x.toFixed()},${p.z.toFixed()}`)
+    }
+  }
+  assert.ok(samples>50000,`${samples} samples`)
+  assert.deepEqual([...covered],[],'run scripts/spans/portals.mjs after a change to the roads or the terrain')
 })

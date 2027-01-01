@@ -319,6 +319,8 @@ WebGL 2 without a renderable floating-point framebuffer uses the direct renderin
 
 ## Patch build
 
+Version 0.30.3 gives 90 bridges on the wider map new heights, so no car drives into the concrete of a bridge above it. Ground no longer covers the lanes on ramps and bridges, streets run level onto their bridges, and four yard lanes keep clear of the ramps beside them. [One set of levels](scripts/spans/README.md#one-set-of-levels) has the details.
+
 Version 0.30.2 clears the ground that covered the ramps of the underpass between Cvijićeva and Dimitrija Tucovića. Openings for ramps are now painted last, so no footway can fill them in.
 
 Version 0.30.1 keeps a single signal head on the approach side of each crossing and removes repeated stops at closely spaced lights on the same approach. The zebra crossings remain.
@@ -426,7 +428,7 @@ Version 0.8.1 adds recessed entrances, raised signs and detailed window frames. 
 The Patch edition includes the Narodna, Turbo and Rap stations, three original cassette tracks and local audio files. Its build step verifies compression against the original Yugo, traffic models, skies and elevation grid before writing the manifest. The local build also has optional live Serbian radio presets that contact their broadcasters only when selected.
 
 ```sh
-PCH_VERSION=0.30.2 npm run build:patch
+PCH_VERSION=0.30.3 npm run build:patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 validate artifacts/patch
 npx --yes --ignore-scripts @patchgg/cli@2.10.0 check artifacts/patch --models --seconds 10
 ```

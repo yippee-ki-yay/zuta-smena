@@ -2,7 +2,10 @@
 // around them, and write public/map/levels.bg. See scripts/spans/README.md.
 //
 //   node --import tsx scripts/spans/levels.mjs
+//   node --import tsx scripts/spans/levels.mjs --outer
 //
+// --outer solves only the groups of bridges on the old map that leave a street
+// below without room for a car, and adds them to the levels that are there.
 // The 16 m height map averages the levels of an interchange, and each deck was
 // first graded on its own. Here all decks and nearby streets share unknown
 // heights, tied by four rules: carriageways that join or lie side by side meet
@@ -22,8 +25,10 @@ import {carve,settled,grounded,plateau} from './relief.mjs'
 const bg=name=>gunzipSync(readFileSync('public/map/'+name))
 const json=name=>JSON.parse(bg(name+'.bg').toString('utf8'))
 const [tramWays]=JSON.parse(gunzipSync(readFileSync('public/trams/network.bg')))
+const OUTER=process.argv.includes('--outer'),solved=OUTER?json('levels'):null
 // Loaded without levels.bg, so a rebuild never starts from its own result.
-const roads=new Roads(new Heights(new Uint16Array(bg('terrain.bin').buffer)),json('roads'),json('outline'),json('turns'))
+// The bridges of the old map come on top of it.
+const roads=new Roads(new Heights(new Uint16Array(bg('terrain.bin').buffer),solved??undefined),json('roads'),json('outline'),json('turns'))
 const land=roads.land
 
 const SLAB=1.09,HEADROOM=4.36,REACH=95,STATION=8
@@ -48,9 +53,44 @@ const unknown=(x,z,y,deck)=>{vars.push({x,z,deck,base:land.at(x,z)});X0.push(y);
 const deckCells=new Set()
 const cell=(x,z)=>Math.floor(x/16)*65536+Math.floor(z/16)
 const decks=[]
-for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&(inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)||improved((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2))){
+const cramped=OUTER?outer():null
+for(const r of roads.roads)for(const s of r.segments)if(s.elevated&&!buried(s)&&(OUTER?cramped.has(s):inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,-220)||improved((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2))){
   decks.push(s)
   for(let d=0;d<=s.length;d+=8){const p=onSeg(s,d/s.length);deckCells.add(cell(p.x,p.z))}
+}
+/** Bridges of the old map over a street with less than a car's height to
+ * spare, and decks that overlap at two heights, with every other deck that
+ * joins them or stands close by. */
+function outer(){
+  const free=s=>s.elevated&&!buried(s)&&!solved.decks[s.road.id],found=new Set(),todo=[]
+  const add=s=>{if(free(s)&&!found.has(s)){found.add(s);todo.push(s)}}
+  for(const r of roads.roads)for(const s of r.segments){
+    if(!free(s))continue
+    let joined
+    for(const q of roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+8)){
+      if(q.road===r||buried(q))continue
+      const n=Math.ceil(q.length),over=cross(s,q)&&Math.abs(s.dx*q.dz-s.dz*q.dx)>.1
+      for(let i=0;i<=n;i++){
+        const p=onSeg(q,i/n),t=closestT(s,p.x,p.z)
+        if(t<=0||t>=1||d2Seg(s,p.x,p.z,t)>(r.width/2+(q.elevated?q.road.width/2-.3:0))**2)continue
+        const room=mix(s.ya,s.yb,t)-roads.height(q,i/n)
+        if(q.elevated&&!over){if(Math.abs(room)>.25&&Math.abs(room)<3.1){add(s);add(q)};continue}
+        // The slab takes a metre of the room.
+        if(room<(over?-1:.35)||room>(over?4.2:3.1))continue
+        // The streets that a bridge lands on lie below its ends as well.
+        joined??=around(s,60)
+        if(!joined.has(q.a)&&!joined.has(q.b)){add(s);break}
+      }
+    }
+  }
+  const seeds=found.size
+  while(todo.length){
+    const s=todo.pop()
+    for(const n of [s.a,s.b])n.links.forEach(add)
+    for(const q of roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+REACH))add(q)
+  }
+  console.log('cramped',seeds,'pieces, solving',found.size,'on',new Set([...found].map(s=>s.road.id)).size,'bridges')
+  return found
 }
 const close=(x,z)=>{
   const n=Math.ceil(REACH/16)
@@ -157,8 +197,8 @@ function around(s,max=170){
   }
   return d
 }
-const touches=(s,q)=>s.a===q.a||s.a===q.b||s.b===q.a||s.b===q.b
-const cross=(s,q)=>{
+function touches(s,q){return s.a===q.a||s.a===q.b||s.b===q.a||s.b===q.b}
+function cross(s,q){
   const D=s.dx*q.dz-s.dz*q.dx
   if(Math.abs(D)<.02||touches(s,q))return false
   const ex=q.a.x-s.a.x,ez=q.a.z-s.a.z,t=(ex*q.dz-ez*q.dx)/D,u=(ex*s.dz-ez*s.dx)/D
@@ -169,6 +209,16 @@ for(const s of decks)for(const q of roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b
   if(q.road!==s.road&&!q.road.tunnel&&cross(s,q))crossing.add(s.road.id+' '+q.road.id).add(q.road.id+' '+s.road.id)
 
 for(const [a,list] of late)for(const b of list)crossing.add(a+' '+b).add(b+' '+a)
+// A junction right below a bridge has arms that end there without crossing it.
+if(OUTER)for(const s of decks){
+  let joined
+  for(const q of roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+8)){
+    if(q.elevated||buried(q)||tier(q)>=tier(s)||Math.abs(s.dx*q.dz-s.dz*q.dx)<.3)continue
+    const under=[q.a,q.b].some(n=>{const t=closestT(s,n.x,n.z);return t>0&&t<1&&d2Seg(s,n.x,n.z,t)<((s.road.width+q.road.width)/2)**2})
+    joined??=around(s,60)
+    if(under&&!joined.has(q.a)&&!joined.has(q.b))crossing.add(s.road.id+' '+q.road.id).add(q.road.id+' '+s.road.id)
+  }
+}
 
 const counts={merge:0,apart:0,beside:0,rail:0}
 const ordered=new Map()
@@ -250,7 +300,7 @@ for(const line of rails)for(let i=1;i<line.length;i++){
 // Tram viaducts and the track that leads up to them, point by point as the
 // game lays them.
 const trams=[],track=new Map()
-{
+if(!OUTER){
   const ways=tramWays.filter(([id])=>!ada.has(id)).map(([id,,raw])=>({id,points:buildPath(roads,id,raw),up:viaduct.has(id)}))
   const key=p=>Math.round(p.x*20)+','+Math.round(p.z*20),run=new Map()
   for(const w of ways)if(w.up)for(const p of w.points)run.set(key(p),0)
@@ -426,6 +476,21 @@ const streets=pieces.filter(p=>!p.s.elevated).map(p=>{
 const relief=carve(roads,decks,streets,rails)
 const rides={}
 for(const w of trams)rides[w.id]=w.v.map((v,i)=>vars[v].fixed&&!w.up?0:Math.round(h[v]*100))
-const out=gzipSync(JSON.stringify({decks:heights,trams:rides,...relief}),{level:9})
-writeFileSync('public/map/levels.bg',out)
+let result={decks:heights,trams:rides,...relief}
+if(OUTER){
+  // The new ground is a change to what is there, point by point.
+  const sum=row=>{let v=0;return row.map(d=>v+=d)},at=new Map(solved.cells.map(([i,j],k)=>[i+','+j,k]))
+  const cells=[...solved.cells],data=[...solved.data]
+  relief.cells.forEach(([i,j],n)=>{
+    const k=at.get(i+','+j)
+    if(k===undefined){cells.push([i,j]);data.push(relief.data[n]);return}
+    const a=sum(solved.data[k]),b=sum(relief.data[n])
+    let last=0
+    data[k]=a.map((v,m)=>{const y=v+b[m],d=y-last;last=y;return d})
+  })
+  result={...solved,decks:{...solved.decks,...heights},cells,data}
+}
+const out=gzipSync(JSON.stringify(result),{level:9})
+out.fill(0,4,8)
+if(!process.argv.includes('--dry'))writeFileSync('public/map/levels.bg',out)
 console.log('levels.bg',(out.length/1024).toFixed(0),'KB,',relief.cells.length,'cells')

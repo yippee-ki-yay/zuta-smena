@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
-import {Buckets,closestT,d2Seg,inside,laneOffset,onSeg,type Segment} from '../src/geo'
+import {Buckets,closestT,d2Seg,inside,laneOffset,mix,onMap,onSeg,type RoadNode,type Segment} from '../src/geo'
 import {improved} from '../src/area'
 import {cuts} from '../src/spans/profiles'
 import {level} from '../src/spans/decks'
@@ -24,7 +24,7 @@ test('every bridge meets the next deck or street without a step',()=>{
 test('no lane is cut by the side of another deck or by the ground',()=>{
   // Service lanes that the map draws into the side of a ramp, and the open
   // cuts beside the tunnels, which have their own walls.
-  const known=new Set([732611222,1093960041,33063309,448103775])
+  const known=new Set([1093960041,33063309,448103775])
   let samples=0
   const clash=new Map<string,string>()
   for(const s of decks)for(let d=0;d<=s.length;d+=1.5)for(const o of [-.45,0,.45]){
@@ -42,6 +42,54 @@ test('no lane is cut by the side of another deck or by the ground',()=>{
   }
   assert.ok(samples>50000)
   assert.deepEqual([...clash.values()],[])
+})
+
+test('no street on the whole map runs into the slab of a bridge above it',()=>{
+  // Below the wheels' reach a car is lifted onto the deck, above that its roof
+  // is in the concrete. Streets that fork off a bridge nearby belong to it.
+  const joined=(s:Segment,q:Segment)=>{
+    const seen=new Map<RoadNode,number>([[s.a,0],[s.b,0]]),todo=[s.a,s.b]
+    while(todo.length){
+      const n=todo.pop()!
+      for(const e of n.links){
+        const m=e.a===n?e.b:e.a,d=seen.get(n)!+e.length
+        if(d<60&&d<(seen.get(m)??1e9)){seen.set(m,d);todo.push(m)}
+      }
+    }
+    return seen.has(q.a)||seen.has(q.b)
+  }
+  const low=new Map<string,string>()
+  let under=0
+  for(const r of roads.roads)for(const s of r.segments){
+    if(r.tunnel||cuts.has(s))continue
+    const n=Math.ceil(s.length)
+    for(let i=0;i<=n;i++)for(const k of [-.45,-.2,0,.2,.45]){
+      const p=onSeg(s,i/n,k*r.width)
+      if(!onMap(p.x,p.z))continue
+      for(const q of roads.grid.at(p.x,p.z)){
+        if(q.road===r||!q.elevated||q.road.tunnel||cuts.has(q))continue
+        const t=closestT(q,p.x,p.z)
+        if(t<=0||t>=1||d2Seg(q,p.x,p.z,t)>(q.road.width/2)**2)continue
+        const room=mix(q.ya,q.yb,t)-(s.elevated?roads.height(s,i/n):land.at(p.x,p.z))
+        if(room>=3.1)under++
+        if(room>.2&&room<3.1&&!joined(s,q))low.set(r.id+' '+q.road.id,`${room.toFixed(2)} m under ${q.road.id} on ${spot(s,p.x,p.z)}`)
+      }
+    }
+  }
+  // A short overpass may also lie flat on the street it should cross.
+  for(const r of roads.roads)for(const s of r.segments){
+    if(!s.elevated||r.tunnel||cuts.has(s))continue
+    for(const q of roads.grid.within((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2,s.length/2+4)){
+      const turn=s.dx*q.dz-s.dz*q.dx
+      if(q.road===r||q.road.tunnel||cuts.has(q)||Math.abs(turn)<.1)continue
+      const x=q.a.x-s.a.x,z=q.a.z-s.a.z,d=(x*q.dz-z*q.dx)/turn,e=(x*s.dz-z*s.dx)/turn
+      if(d<0||d>s.length||e<0||e>q.length)continue
+      const p=onSeg(s,d/s.length),room=roads.height(s,d/s.length)-roads.height(q,e/q.length)
+      if(onMap(p.x,p.z)&&Math.abs(room)<4&&!joined(s,q))low.set(r.id+' x '+q.road.id,`${r.id} crosses ${q.road.id} with ${room.toFixed(2)} m at ${p.x.toFixed()},${p.z.toFixed()}`)
+    }
+  }
+  assert.ok(under>10000,`${under} samples`)
+  assert.deepEqual([...low.values()],[])
 })
 
 interface Wall {id:string;x1:number;z1:number;x2:number;z2:number;y:number;height:number;thickness:number}

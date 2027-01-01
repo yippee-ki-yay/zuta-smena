@@ -9,6 +9,8 @@ import {legible} from '../src/markings'
 import {frame} from '../src/spans/sections'
 import {cuts} from '../src/spans/profiles'
 import {level} from '../src/spans/decks'
+import {asphaltAt} from '../src/ground-grid'
+import {onMap} from '../src/geo'
 
 const root=process.env.MAP_S??'public/map/s'
 // The map ends a street under the bridge that carries it on, with a kerb round
@@ -38,6 +40,26 @@ test('no kerb of the ground stands in the lanes at the end of a bridge',()=>{
   }
   assert.ok(points>100_000,`${points} points`)
   assert.deepEqual(bad.slice(0,8),[],`${bad.length} m of kerb in the lanes`)
+})
+test('no street stands above the slab of the bridge it runs onto',()=>{
+  // The lanes of the next street start right at this one.
+  const known=new Set([383419823])
+  // Lower than a kerb is left at the corners of a few junctions.
+  const ledges:string[]=[]
+  let joins=0
+  for(const r of roads.roads)for(const s of r.segments){
+    if(!s.elevated||r.tunnel||cuts.has(s))continue
+    for(const [n,y] of [[s.a,s.ya],[s.b,s.yb]] as const){
+      if(!n.links.some(q=>!q.elevated&&!q.road.tunnel)||!onMap(n.x,n.z))continue
+      joins++
+      for(const o of [-.95,-.5,0,.5,.95]){
+        const x=n.x-s.dz*o*r.width/2,z=n.z+s.dx*o*r.width/2,step=asphaltAt(roads.land,x,z)-y
+        if(step>.15&&!known.has(r.id))ledges.push(`${r.id} ${r.name} ${step.toFixed(2)} m at ${x.toFixed()},${z.toFixed()}`)
+      }
+    }
+  }
+  assert.ok(joins>500,`${joins} joins`)
+  assert.deepEqual(ledges,[])
 })
 test('the bus lane onto Brankov most opens along the kerb',()=>{
   const r=roads.byId.get(205987189)!,lanes=lanesOf(roads)
