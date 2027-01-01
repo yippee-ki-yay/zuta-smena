@@ -97,6 +97,8 @@ pub struct Grip {
     pub glance: f32, pub window: f32,
     /// He knocks the ash off in this very picture.
     pub shed: bool,
+    /// How he draws and how he blows out, 0 to 1.
+    pub lungs: [f32; 2],
 }
 
 #[derive(Component)]
@@ -350,6 +352,7 @@ fn live(
         // Small corrections stay visible, full lock stays within reach.
         wheel: -4. * steer - 0.39 * (18. * steer).tanh(),
         horn: work.horn, handbrake: taxi.handbrake(), braking: s.braking, shifting: s.shifting, cabin: view.cabin, high: switches.high(),
+        busy: work.shift.locked() || work.shift.wrecked() || s.stalled || !s.impacts.is_empty(),
     };
     if m.fresh { m.posed = rehearse(&mut m.man, &mut m.plume, &mut switches, ask.cabin) }
     if let Some(posed) = m.posed { ask = posed }
@@ -359,7 +362,7 @@ fn live(
     }
     let figure = m.man.update(&ask, &mut switches.gear);
     let look = m.man.smoking.glance(ask.speed);
-    *grip = Grip { column: m.man.column, horn: m.man.horn(), lever: m.man.lever, handbrake: m.man.handbrake, volume: m.man.volume, glance: look, window: m.man.smoking.window, shed: m.man.smoking.shed };
+    *grip = Grip { column: m.man.column, horn: m.man.horn(), lever: m.man.lever, handbrake: m.man.handbrake, volume: m.man.volume, glance: look, window: m.man.smoking.window, shed: m.man.smoking.shed, lungs: [m.man.smoking.inhale(), m.man.smoking.breath()] };
 
     // The body gives way to the car: out of a bend, back under power.
     m.clock += dt;
@@ -436,6 +439,21 @@ fn moment(d: &mut [[f32; 4]], f: &Figure, lean: Vec3, breath: f32, sway: Quat, n
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn he_smokes_only_when_nobody_needs_him() {
+        let (mut man, mut e) = (Driver::new(hands().grips), crate::switches::Switchgear::default());
+        let mut wait = |man: &mut Driver, busy, seconds: f32| {
+            for _ in 0..(seconds * 60.) as usize { man.update(&Asked { dt: 1. / 60., gear: 1, cabin: true, busy, ..default() }, &mut e); }
+            (man.smoking.inhale() + man.smoking.breath() + man.smoking.flick(), man.smoking.window, man.smoking.glance(0.))
+        };
+        // A rider is getting in, for longer than he would otherwise wait.
+        assert_eq!(wait(&mut man, true, 20.), (0., 0., 0.));
+        // Then one wants to pay while he has his hand out of the window.
+        let (at_it, window, glance) = wait(&mut man, false, 0.85 + 3.);
+        assert!(at_it > 1. && window == 1. && glance > 0.9, "{at_it} {window} {glance}");
+        assert_eq!(wait(&mut man, true, 1.5), (0., 0., 0.));
+    }
 
     /// The same half minute as `tools/golden-driver.mts`.
     #[test]

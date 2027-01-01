@@ -19,7 +19,7 @@ use zuta_sim::{
     roads::profiles::{branko_roof, is_in_tunnel},
     sound::{
         bank::Bank,
-        levels::Ear,
+        levels::{Ear, breathe},
         mixer::{Desk, FRAMES, Mixer},
     },
 };
@@ -116,4 +116,5 @@ fn listen(
     let mut desk = desk.lock().unwrap();
     ear.listen(time.delta_secs_f64(), s, view.cabin, rain, &mut desk);
     clicks.listen(&switches, grip.shed, view.cabin, &mut desk);
+    breathe(grip.lungs[0] as f64, grip.lungs[1] as f64, view.cabin, &mut desk);
 }

@@ -188,7 +188,8 @@ pub fn press(
     }
     if s.lights == Some(Switches::wanted(&mood)) { s.lights = None }
     if !s.gear.operating() { s.gear.dip = s.lit(&mood) }
-    s.pull(time.delta_secs(), keys.pressed(KeyCode::KeyE) || pads.iter().any(|p| p.pressed(GamepadButton::DPadUp)));
+    let pull = keys.pressed(KeyCode::KeyE) || pads.iter().any(|p| p.pressed(GamepadButton::DPadUp));
+    s.pull(time.delta_secs(), pull && !*lost);
 }
 
 /// What the indicators throw on the street at night. They cast no shadows, so

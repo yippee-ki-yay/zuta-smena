@@ -32,8 +32,8 @@ pub struct Voice {
 
 /// Sounds that never stop, only fade.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Bed { Idle, Low, Mid, High, Road, Rattle, Wind, Scrub, Pads, FrontSkid, RearSkid, Shoe1, Shoe2, City, Drops, Wash, Wiper }
-pub const BEDS: usize = 17;
+pub enum Bed { Idle, Low, Mid, High, Road, Rattle, Wind, Scrub, Pads, FrontSkid, RearSkid, Shoe1, Shoe2, City, Drops, Wash, Wiper, Breath }
+pub const BEDS: usize = 18;
 
 pub struct Track {
     pub reel: Reel,
@@ -93,6 +93,10 @@ pub const TRACKS: [Track; BEDS] = [
     Track {
         first: Voice { rate: 0.32, hz: 620., ..FIRST }, lag: Voice { level: 0.058, rate: 0.089, hz: 0.073, ..LAG },
         ..noise(Bus::Mix, Kind::Band, 620., 1.26, 0.42)
+    },
+    Track {
+        panned: true, first: Voice { rate: 0.86, hz: 970., pan: -0.17, ..FIRST }, lag: Voice { level: 0.049, hz: 0.088, ..LAG },
+        ..noise(Bus::Mix, Kind::Band, 970., 0.84, 1.61)
     },
 ];
 

@@ -300,6 +300,8 @@ pub struct Asked {
     pub shifting: bool,
     /// The main beam is pulled.
     pub high: bool,
+    /// No time for a smoke: a rider at the door or paying, a wreck, a knock, a dead engine.
+    pub busy: bool,
     pub cabin: bool,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -382,7 +384,7 @@ impl Driver {
         let delta = angle - self.column;
         self.column = angle;
         self.brake_hold = if s.handbrake { 0.31 } else { (self.brake_hold - dt).max(0.) };
-        let urgent = s.horn || e.operating() || s.handbrake || s.shifting || s.gear < 0 || self.now.is_some() || self.brake > 0.001
+        let urgent = s.horn || e.operating() || s.handbrake || s.shifting || s.busy || s.gear < 0 || self.now.is_some() || self.brake > 0.001
             || (s.braking && s.speed.abs() > 1.) || delta.abs() > dt * 1.4;
         let busy = self.push > 0.001 || self.held > 0. || self.next.is_some() || angle.abs() > 0.31;
         self.smoking.update(dt, s.speed, s.steer, urgent, busy);

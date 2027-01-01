@@ -194,16 +194,18 @@ fn stretch(p: vec3<f32>) -> Spot {
     return best;
 }
 @if(CLOUD)
-const STEPS: i32 = 11;
-@if(CLOUD)
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4<f32> {
     let dir = normalize(in.cab - in.eye);
     let across = axes(in.instance) * dir;
     // From where to where is there smoke? A ball round each stretch of the
     // breath tells. Most rays through the box meet none and end here.
+    // `low` and `high` hold all of it and change smoothly from ray to ray, so
+    // that the steps between them show no seam.
     var start = 99.0;
     var end = 0.0;
+    var low = 99.0;
+    var high = 0.0;
     var was = told(8u + POINTS);
     var thick = told(9u + POINTS).x;
     for (var k = 1u; k < KNOTS; k++) {
@@ -213,27 +215,41 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
         let wide = distance(was.xyz, now.xyz) * 0.5 + 1.25 * max(was.w, now.w);
         let along = dot(to, dir);
         let miss = wide * wide - dot(to, to) + along * along;
-        if miss > 0.0 && max(thick, here) > 0.0005 {
-            let half_way = sqrt(miss);
-            start = min(start, along - half_way);
-            end = max(end, along + half_way);
+        if max(thick, here) > 0.0005 {
+            low = min(low, along - wide);
+            high = max(high, along + wide);
+            if miss > 0.0 {
+                let half_way = sqrt(miss);
+                start = min(start, along - half_way);
+                end = max(end, along + half_way);
+            }
         }
         was = now;
         thick = here;
     }
     start = max(start, 0.09);
-    end = min(end, wall(in.clip.xy, across));
+    let solid = wall(in.clip.xy, across);
+    end = min(end, solid);
     if end <= start { return vec4(0.0); }
     // Another start each frame. The antialiasing averages them.
     let turn = in.clip.xy + 5.588238 * f32(globals.frame_count % 64u);
-    let jitter = fract(52.9829189 * fract(dot(turn, vec2(0.06711056, 0.00583715))));
+    // On the move it follows the street behind the smoke, and less must do.
+    let noise = fract(52.9829189 * fract(dot(turn, vec2(0.06711056, 0.00583715))));
+    let jitter = 0.5 + (noise - 0.5) * mix(1.0, 0.4, told(1u).x);
+    // Without the sun there is no edge of light to find.
+    let steps = select(8, 12, told(2u).r > 0.0);
+    // The lamps of the street, which shine in from everywhere.
+    let lamps = 1.25 + 2.4 * told(1u).y;
     let clock = told(1u).w;
-    let stride = (end - start) / f32(STEPS);
+    low = max(low, 0.09);
+    let stride = (high - low) / f32(steps);
     let strong = mix(150.0, 72.0, told(0u).w);
     var sum = vec3(0.0);
     var left = 1.0;
-    for (var i = 0; i < STEPS; i++) {
-        let t = start + (f32(i) + jitter) * stride;
+    for (var i = i32((start - low) / stride); i < steps; i++) {
+        let t = low + (f32(i) + jitter) * stride;
+        let room = saturate((solid - t) / stride + 0.5);
+        if t > end + stride || room <= 0.0 { break; }
         let p = in.eye + dir * t;
         let s = stretch(p);
         if s.near > 1.25 || s.thick < 0.0005 { continue; }
@@ -255,13 +271,13 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
         // Right under the eye the jet itself would be a blot. From the seat it
         // is seen once it has opened.
         let opened = mix(1.0, 0.04 + 0.96 * smoothstep(0.03, 0.62, s.age), told(0u).w);
-        let d = s.thick * body * wisps * strong * opened * smoothstep(0.1, 0.27, t);
+        let d = s.thick * body * wisps * strong * opened * smoothstep(0.1, 0.27, t) * room;
         if d <= 0.0 { continue; }
         let gone = exp(-d * stride);
         let world = view.world_position + across * t;
         // Its top is open to the light, its inside is not.
         let open = clamp(0.8 + 0.3 * s.off.y + 0.9 * soft, 0.4, 1.35);
-        let light = (light_at(p) * 1.25 + sun_at(world, across)) * open;
+        let light = (light_at(p) * lamps + sun_at(world, across)) * open;
         sum += light * left * (1.0 - gone);
         left *= gone;
         if left < 0.03 { break; }

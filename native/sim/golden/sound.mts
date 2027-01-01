@@ -82,11 +82,12 @@ async function listen(){
   const reel=new Map([[mix.hiss,'Hiss'],[mix.knock,'Knock'],[mix.metal,'Metal'],[mix.cabin.click,'Click'],[mix.cabin.drops.level.node.from[0].buffer,'Shower'],[skid,'Skid'],[mix.glass,'Glass']])
   const c=mix.cabin,tone=(n:any)=>({level:n.level,rate:n.pitch})
   // In the order of Bed in mixer.rs.
-  const beds:{level:Param;rate:Param;hz?:Param;pan?:Param}[]=[...mix.motor,mix.road,mix.rattle,mix.wind,mix.scrub,mix.pads,frontSkid,rearSkid,...mix.shoes.map(tone),mix.city,c.drops,c.wash,c.windshield]
+  const beds:{level:Param;rate:Param;hz?:Param;pan?:Param}[]=[...mix.motor,mix.road,mix.rattle,mix.wind,mix.scrub,mix.pads,frontSkid,rearSkid,...mix.shoes.map(tone),mix.city,c.drops,c.wash,c.windshield,{...c.breath,pan:c.breath.level.node.to.to.pan}]
   // Its own filter, and not one shared by a whole bus.
   for(const b of beds){const f=b.level.node.to;if(f.filter&&f!==mix.intake&&f!==mix.exterior)b.hz=f.frequency}
   const values=(b:any)=>['level','rate','hz','pan'].map(k=>b[k]?.value??0)
   const wiper:any=Object.assign(Object.create(RainGlass.prototype),{blades:[],deposits:[],cycle:0,previous:5,time:0,level:0})
+  let count=0
   const still={switches:{lit:false,highBeam:false,reach:0,brake:0,start:0},arms:{tuningKnob:false,honking:false,smoking:{inhale:0,breath:0,shed:false}}}
   return {
     beds,values,reel,mix,
@@ -96,6 +97,9 @@ async function listen(){
       const before=ctx.sources.length
       mix.update(dt,s,0,cabin,[])
       wiper.update(dt,rain,false,Math.abs(s.speed),cabin)
+      // He breathes smoke all the way.
+      const lungs=Math.sin(count++/90)
+      still.arms.smoking.inhale=Math.max(0,lungs);still.arms.smoking.breath=Math.max(0,-lungs)
       c.update({...still,wiperPosition:wiper.phase},s.x,s.z,s.heading,s.speed,rain,cabin)
       return ctx.sources.splice(before).map(n=>[reels.indexOf(reel.get(n.buffer)!),n.to.gain.value,n.playbackRate.value,n.to.to.pan.value,n.at-ctx.currentTime])
     },

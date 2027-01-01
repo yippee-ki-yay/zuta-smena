@@ -238,7 +238,8 @@ impl Plume {
         let shown = self.strength * self.fade;
         let falling = if self.falling() { self.clock - self.snapped } else { -1. };
         out[0] = sort.extend(cabin as u32 as f32).to_array();
-        out[1] = [0., 0., 0., self.clock];
+        // How much he moves past the street, and the night.
+        out[1] = [(self.wind * 12.).min(1.), mood.night, 0., self.clock];
         out[2] = sun.extend(dash).to_array();
         out[3] = self.ash.extend(self.draft).to_array();
         out[4] = [falling, self.snapped % 64., heat, self.window];
