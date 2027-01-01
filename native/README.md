@@ -109,11 +109,15 @@ off for four seconds first, `--orbit` turns the camera round the car, `--window 
 uses a real window, `--frames` sets the length of the run and `--without
 ssr,ssao,contact,sky,bloom,cars,people` leaves out effects (also `air`, `blur`), traffic or people. The log gives milliseconds a
 frame. `--quality light`, `high` or `ultra` sets the shadows, reflections, clouds
-and haze. `--scale 0.5` to `1` sets how finely the street is drawn in the window.
+and haze. `--without mirror` leaves out the camera behind the taxi's mirrors, which then
+show a made-up street as they do with `--quality light`. `--probe mirrors` times it drawn
+every frame; in play it draws every third, or second with `ultra`. `--scale 0.5` to `1`
+sets how finely the street is drawn in the window.
 
 For close looks, `ZS_EYE=x,y,z,x,y,z` holds the camera at one point, facing another.
 `ZS_FLEET=row` lines up every vehicle and `ZS_CROWD=row` a dozen people instead of
-the moving ones. `RUST_LOG=zuta_smena_native=debug` lists whom the taxi hits.
+the moving ones, `ZS_FLEET_TURN=0.75` turns each vehicle of the row by so many degrees.
+`RUST_LOG=zuta_smena_native=debug` lists whom the taxi hits.
 
 `--shot x --probe all` times what each part of the picture costs, by switching
 one off at a time. Give parts by name to time only those, see `src/probe.rs`.
