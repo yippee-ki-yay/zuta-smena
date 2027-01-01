@@ -4,7 +4,6 @@ use crate::city::baked;
 use crate::trim::{self, Blade, Cloth, Trim};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     material::OpaqueRendererMethod,
@@ -75,9 +74,7 @@ pub fn spawn(
         let v = || floats.chunks_exact(12);
         let part = piece.name.as_str();
         let blade = Blade::of(part, &floats);
-        // The wipers are bent anew in every frame that they move.
-        let keep = if blade.is_some() { RenderAssetUsages::default() } else { RenderAssetUsages::RENDER_WORLD };
-        let mesh = Mesh::new(PrimitiveTopology::TriangleList, keep)
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(
                 Mesh::ATTRIBUTE_POSITION,
                 v().map(|f| [f[0], f[1], f[2]]).collect::<Vec<_>>(),
@@ -133,7 +130,7 @@ pub fn spawn(
         } else {
             bit.insert(MeshMaterial3d(materials.add(look)));
         }
-        if let Some(blade) = blade { bit.insert((blade, NoFrustumCulling)); }
+        if let Some(blade) = blade { bit.insert(blade); }
         if piece.transparent || INSIDE.contains(&part) {
             bit.insert(NotShadowCaster);
         }

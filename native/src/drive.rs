@@ -388,7 +388,7 @@ pub fn animate(
     let wheel = -4. * s.steer as f32 - 0.39 * (18. * s.steer as f32).tanh();
     let column = Quat::from_axis_angle(Vec3::new(0., 0.488f32.sin(), 0.488f32.cos()), wheel);
     let state = (lit, s.braking, s.gear < 0, work.shift.free());
-    let relight = last.replace(state) != Some(state);
+    let relight = last.replace(state) != Some(state) || mood.is_changed();
     let sign = if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 };
     let figures = [(s.speed.abs() * 3.6).round() as i32, s.gear as i32, taxi.input.handbrake as i32, (4. - s.speed.abs() * 1.4).clamp(0., 4.) as i32];
     let changed = shown.replace(figures) != Some(figures);

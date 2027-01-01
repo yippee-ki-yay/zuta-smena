@@ -155,19 +155,29 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             at = vec2(p.x, dot(p.yz, up));
             if !bought { age = wiped(p - vec3(-0.17, 0.91, 1.62), 1.0, up, vec4(0.093, 0.55, 2.18, 0.088)); }
         }
-        var drop = beads(at, 71.0, age, pixel);
-        var small = beads(at + 1.7, 138.0, age, pixel);
+        // Seen from the street they are larger, or they would be one pixel
+        // each, a scatter of white dots.
+        let size = select(44.0, 71.0, from_inside);
+        var drop = beads(at, size, age, pixel);
+        var small = beads(at + 1.7, size * 1.94, age, pixel);
         small = vec4(small.xy, small.zw * 0.41);
         if small.z > drop.z { drop = small; }
         let run = runnels(at, age, wind, pixel);
         if run.z > drop.z { drop = run; }
-        let close = 1.0 - smoothstep(0.0025, 0.006, pixel);
+        let close = 1.0 - select(smoothstep(0.0016, 0.0046, pixel), smoothstep(0.0025, 0.006, pixel), from_inside);
         if drop.z > 0.01 {
             // A drop is a lens: it holds the street upside down.
             let across = select(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), side);
             let upward = normalize(cross(across, out)) * sign(cross(across, out).y);
-            let bent = normalize(-eye + (across * drop.x + upward * drop.y) * -1.1 * select(-1.0, 1.0, from_inside));
-            let seen = avenue(sheen, select(reflect(-eye, normalize(n + across * drop.x + upward * drop.y)), bent, from_inside), along, 0.15);
+            let bent = normalize(-eye + (across * drop.x + upward * drop.y) * -1.1);
+            var seen = vec3(0.0);
+            if from_inside { seen = avenue(sheen, bent, along, 0.15); } else {
+                // From outside it holds the dark cabin, a dark rim, and light
+                // that gathers at its foot and glints at its top.
+                let foot = smoothstep(0.1, -0.9, drop.y) * (1.0 - drop.w);
+                let glint = smoothstep(0.35, 0.05, length(drop.xy - vec2(0.3, 0.5)));
+                seen = sheen.low.rgb * (0.02 + 0.16 * foot + 0.55 * glint);
+            }
             let a = min(0.8, drop.z * 0.62 + 0.25 * drop.w) * wet * close;
             color = mix(color, seen * 0.8 * a + color * (1.0 - a), step(0.0, a));
             cover = 1.0 - (1.0 - cover) * (1.0 - a * 0.9);

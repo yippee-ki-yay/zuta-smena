@@ -82,5 +82,20 @@ fn avenue(sheen: Sheen, r: vec3<f32>, along: f32, blur: f32) -> vec3<f32> {
     let roofs = 0.06 + 0.13 * drift(vec2(atan2(r.x, abs(r.z)) * 16.0 + 40.0 * step(0.0, r.z), 2.0));
     let end = smoothstep(0.80, 0.97, abs(r.z)) * (1.0 - smoothstep(roofs - 0.01 - blur, roofs + 0.01 + blur, r.y)) * smoothstep(-0.03, 0.01, r.y);
     seen = mix(seen, sheen.low.rgb * 0.13 + sheen.wall.rgb * (0.3 + 0.5 * roofs / 0.19), end * 0.85);
-    return mix(seen, leaf * (0.6 + 0.8 * drift(p * 1.7 + 5.0)), there * 0.85);
+    seen = mix(seen, leaf * (0.6 + 0.8 * drift(p * 1.7 + 5.0)), there * 0.85);
+    if r.y > 0.08 {
+        // Branches reach over the lane from both sides, with the sky between
+        // them: what one sees in a bonnet.
+        let over = r.xz * 8.0 / r.y;
+        let q = vec2(over.x, over.y + along) * 0.42;
+        let reach = abs(over.x) + 3.2 * (drift(q * 0.8) - 0.5) + 1.0 * (drift(q * 2.3) - 0.5);
+        let wide = 0.5 + blur * length(over) * 1.5;
+        seen = mix(seen, leaf * 0.8, smoothstep(3.0 - wide, 3.0 + wide, reach) * 0.85 * (1.0 - smoothstep(18.0, 40.0, length(over))));
+    } else if r.y < 0.0 {
+        // Pavement beyond the kerb, lighter than the road.
+        let out = 0.8 * abs(r.x) / max(-r.y, 0.01);
+        let soft = 0.05 + blur * out * 2.0;
+        seen = mix(seen, seen * 1.6 + sheen.wall.rgb * 0.45 * (1.0 - sheen.high.w), smoothstep(4.0 - soft, 4.0 + soft, out) * (1.0 - smoothstep(9.0, 12.0, out)));
+    }
+    return seen;
 }

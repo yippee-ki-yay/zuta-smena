@@ -140,22 +140,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         color *= 1.0 + (hollow - 0.5) * min(0.33, grade.z * 1.8);
     }
     var bead = 0.0;
-    if soaked > 0.01 && near > 0.0 && kind != WHEEL {
-        // Drops stand on paint and trim.
+    if soaked > 0.01 && near > 0.0 && kind != WHEEL && kind != MIRROR {
+        // Drops stand on paint and trim. On the mirrors they would hide the
+        // little that is to be seen.
         var round = vec3(0.0);
         bead = coat(7, 5.38, here, dx, dy, w, &round).y * soaked * near;
-        slope += round * 0.30 * soaked * near;
+        slope += round * 0.34 * soaked * near;
     }
 
     switch kind {
         case LACQUER: {
             let grey = dot(color, vec3(0.21, 0.72, 0.07));
             color = max(mix(vec3(grey), color, 1.16), vec3(0.0));
+            // The model paints the foot of the doors black, a shadow that the
+            // engine casts as well. Only yellow is taken back: print is print.
+            let yellow = smoothstep(0.15, 0.3, color.r) * smoothstep(0.5, 0.1, color.b / max(color.r, 0.01));
+            color *= mix(1.0, 0.8 / clamp(color.r, 0.35, 0.8), yellow * (1.0 - smoothstep(0.35, 0.55, p.y)) * smoothstep(0.66, 0.70, abs(p.x)));
             // Road dust on the sills, washed off by rain.
             let sill = (1.0 - smoothstep(0.225, 0.58, p.y)) * smoothstep(0.49, 0.70, abs(p.x));
             let arch = (1.0 - smoothstep(0.30, 0.40, length(vec2(abs(p.z) - 1.08, p.y - 0.28)))) * smoothstep(0.49, 0.70, abs(p.x));
-            let dust = max(sill, 0.7 * arch) * (0.10 + 0.34 * drift(vec2(p.z * 9.0, p.y * 14.0)) * hollow * 1.6) * (1.0 - 0.69 * rain);
-            color = mix(color, vec3(0.105, 0.081, 0.057), dust);
+            let dust = max(sill, 0.7 * arch) * (0.16 + 0.62 * drift(vec2(p.z * 9.0, p.y * 14.0)) * hollow) * (1.0 - 0.69 * rain);
+            color = mix(color, vec3(0.27, 0.215, 0.15), dust);
             // Flakes of mica sparkle one by one from close by.
             let flake = 1.0 - smoothstep(0.0005, 0.0015, fine);
             if flake > 0.0 {
@@ -171,6 +176,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
             // is ours, so the engine's own is kept low.
             coated = (1.0 - dust) * (1.0 - inside);
             reflectance = 0.25;
+            // Red and green at their brightest bleach to cream in the picture,
+            // soonest in the low sun of the evening.
+            let shaded = color * mix(vec3(1.0), vec3(0.80, 0.74, 0.3), yellow);
+            color = shaded * (1.0 - 0.46 * yellow * (1.0 - rain) * max(0.0, 1.0 - 4.0 * abs(night - 0.45)));
+            // A blue sky on yellow paint comes out khaki. The eye takes the
+            // blue away, so half of that light is given back without it.
+            pbr.diffuse_occlusion *= 1.0 - 0.7 * yellow;
+            let sky = dot(sheen.low.rgb, vec3(0.3, 0.6, 0.1));
+            glow += yellow * (1.0 - inside) * shaded * vec3(1.0, 0.88, 0.4) * sky * (0.35 + 0.30 * rain) * (0.62 + 0.38 * flat_normal.y) * pbr.diffuse_occlusion;
         }
         case CHROME, MIRROR: { rough = 0.6; reflectance = 0.2; coated = 1.0; }
         case RUBBER: {
@@ -367,11 +381,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     var mirrored = vec3(0.0);
     switch kind {
         case LACQUER: {
-            let share = lacquer(dot(n, eye)) * coated;
+            // Water makes the coat smoother and mirror more.
+            let share = (lacquer(dot(n, eye)) * 1.15 + 0.035 + 0.075 * soaked) * coated;
             // At a slant it takes on some of the paint, or the bonnet turns beige
             // in front of the driver.
             let hue = color / max(max(color.r, color.g), 0.05);
-            mirrored = avenue(sheen, r, along, 0.032) * share * mix(vec3(1.0), hue, 0.55 * (1.0 - smoothstep(0.1, 0.6, dot(n, eye))));
+            // Along the bonnet the far end of the street would lie in it as
+            // a few odd hard shapes. There it mirrors houses below, sky above.
+            let slant = 1.0 - smoothstep(0.10, 0.32, dot(n, eye));
+            let plain = mix(sheen.wall.rgb * 0.8 + sheen.low.rgb * 0.08, sheen.low.rgb * 0.75, smoothstep(0.02, 0.55, r.y));
+            mirrored = mix(avenue(sheen, r, along, mix(0.022, 0.025, soaked)), plain, slant) * share * mix(vec3(1.0), hue, 0.92 - 0.24 * smoothstep(0.1, 0.6, dot(n, eye)));
             color *= 1.0 - share;
         }
         case CHROME: {
@@ -447,7 +466,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     pbr.material.perceptual_roughness = rough;
     pbr.material.reflectance = vec3(reflectance);
     // Four bits hold the strength of the coat. Just enough for the sun in it.
-    pbr.material.clearcoat = 0.14 * coated;
+    // Looking along the bonnet into a low sun, more of it hides the paint.
+    pbr.material.clearcoat = mix(0.14, 0.27 * smoothstep(0.08, 0.45, dot(n, eye)), f32(kind == LACQUER)) * coated;
     pbr.material.clearcoat_perceptual_roughness = clamp(0.07 + 0.3 * abs(vary), 0.067, 0.5);
     pbr.material.emissive = vec4(max(glow + mirrored, vec3(0.0)), 0.0);
     return deferred_output(in, pbr);

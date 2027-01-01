@@ -4,7 +4,6 @@
 use crate::{drive::Taxi, fleet::picture, gloss::Sheen, sky::Mood};
 use bevy::{
     image::ImageAddressMode,
-    mesh::VertexAttributeValues,
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
@@ -94,35 +93,30 @@ fn follow(mood: Res<Mood>, mut trims: ResMut<Assets<Trim>>) {
     for (_, m) in trims.iter_mut() { m.extension.facts.sheen = Sheen::of(&mood) }
 }
 
-/// A wiper arm. Its axle stands on the rake of the pane, and the rubber
-/// follows the bow of the glass. From src/wipers.ts.
+/// A wiper arm. Its axle stands on the rake of the pane, and it leans so that
+/// its tip follows the bow of the glass. From src/wipers.ts, which bends the
+/// rubber as well: a few millimetres, for which the antialiasing would lose
+/// sight of how the arm moves.
 #[derive(Component)]
 pub struct Blade {
-    places: Vec<Vec3>,
-    normals: Vec<Vec3>,
+    tip: Vec3,
     back: bool,
 }
 impl Blade {
     pub fn of(part: &str, floats: &[f32]) -> Option<Self> {
         let back = match part { "Wiper0" | "Wiper1" => false, "Wiper2" => true, _ => return None };
-        let v = |at: usize| floats.chunks_exact(12).map(|f| Vec3::from_slice(&f[at..at + 3])).collect();
-        Some(Self { places: v(0), normals: v(3), back })
+        let far = |a: &Vec3, b: &Vec3| a.length_squared().total_cmp(&b.length_squared());
+        Some(Self { tip: floats.chunks_exact(12).map(Vec3::from_slice).max_by(far)?, back })
     }
-    /// The arm `stroke` of the way across, 0 at rest.
-    fn bend(&self, axle: Vec3, stroke: f32) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
+    /// How the arm is turned `stroke` of the way across, 0 at rest.
+    fn turned(&self, axle: Vec3, stroke: f32) -> Quat {
         let (rise, bow, turn) = if self.back { (0.756f32, 0.041, 2.18) } else { (0.708, 0.061, 1.549) };
         let other = (1. - rise * rise).sqrt();
-        let (up, out, hand) = if self.back { (Vec3::new(0., rise, -other), Vec3::new(0., other, rise), 1.) } else { (Vec3::new(0., rise, other), Vec3::new(0., other, -rise), -1.) };
-        let high = |x: f32, v: f32| -bow * (x / (0.72 - v * 0.16).max(0.54)).powi(2);
-        let angle = stroke * turn;
-        let (s, c) = (angle.sin() * hand, angle.cos());
-        let spin = Quat::from_axis_angle(out, angle);
-        let places = self.places.iter().map(|p| {
-            let v = up.dot(*p);
-            let (u, w) = (p.x * c - v * s, v * c + p.x * s);
-            (spin * *p + out * (high(axle.x + u, w) - high(axle.x + p.x, v))).to_array()
-        });
-        (places.collect(), self.normals.iter().map(|n| (spin * *n).to_array()).collect())
+        let (up, out) = if self.back { (Vec3::new(0., rise, -other), Vec3::new(0., other, rise)) } else { (Vec3::new(0., rise, other), Vec3::new(0., other, -rise)) };
+        let high = |p: Vec3| -bow * ((axle.x + p.x) / (0.72 - up.dot(p) * 0.16).max(0.54)).powi(2);
+        let spin = Quat::from_axis_angle(out, stroke * turn);
+        let there = spin * self.tip;
+        Quat::from_rotation_arc(there.normalize(), (there + out * (high(there) - high(self.tip))).normalize()) * spin
     }
 }
 
@@ -136,9 +130,8 @@ fn sweep(
     time: Res<Time>,
     mood: Res<Mood>,
     taxi: Res<Taxi>,
-    blades: Query<(&Blade, &Mesh3d, &Transform)>,
+    mut blades: Query<(&Blade, &mut Transform)>,
     panes: Query<(&crate::car::Bit, &MeshMaterial3d<Trim>)>,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut trims: ResMut<Assets<Trim>>,
     mut motor: Local<Motor>,
 ) {
@@ -162,16 +155,18 @@ fn sweep(
     }
     if moving || m.cycle > 0. && m.cycle < STROKE {
         let stroke = 0.5 - 0.5 * (std::f32::consts::TAU * (m.cycle / STROKE).min(1.)).cos();
-        for (blade, mesh, at) in &blades {
-            let Some(mut mesh) = meshes.get_mut(&mesh.0) else { continue };
-            let (places, normals) = blade.bend(at.translation, stroke);
-            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, VertexAttributeValues::Float32x3(places));
-            mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, VertexAttributeValues::Float32x3(normals));
-        }
+        for (blade, mut place) in &mut blades { place.rotation = blade.turned(place.translation, stroke) }
     }
+    let wind = ((pace / 23.).min(1.) * 32.).round() / 32.;
     for (bit, look) in &panes {
-        if matches!(bit.name.as_str(), "Glass" | "DoorGlass") && let Some(mut look) = trims.get_mut(&look.0) {
-            look.extension.facts.wipe = Vec4::new(m.cycle, m.last, m.wet, (pace / 23.).min(1.));
+        // No wiper reaches the doors, which seldom need new values.
+        let wipe = match bit.name.as_str() {
+            "Glass" => Vec4::new(m.cycle, m.last, m.wet, wind),
+            "DoorGlass" => Vec4::new(0., 0., (m.wet * 64.).ceil() / 64., wind),
+            _ => continue,
+        };
+        if trims.get(&look.0).is_some_and(|l| l.extension.facts.wipe != wipe) && let Some(mut look) = trims.get_mut(&look.0) {
+            look.extension.facts.wipe = wipe;
         }
     }
 }
@@ -184,10 +179,12 @@ mod tests {
         let floats: Vec<f32> = [[0., 0., 0.], [-0.36, 0.05, 0.05]].iter().flat_map(|p| [p[0], p[1], p[2], 0., 1., 0., 1., 1., 1., 1., 0., 0.]).collect();
         let blade = Blade::of("Wiper0", &floats).unwrap();
         let axle = Vec3::new(-0.22, 0.89, -0.71);
-        let (rest, _) = blade.bend(axle, 0.);
-        assert!((Vec3::from(rest[1]) - Vec3::new(-0.36, 0.05, 0.05)).length() < 1e-5);
-        let (up, _) = blade.bend(axle, 1.);
-        assert!(up[1][1] > 0.15, "the blade stands up the glass: {:?}", up[1]);
+        assert!(blade.turned(axle, 0.).angle_between(Quat::IDENTITY) < 1e-3);
+        let up = blade.turned(axle, 1.) * blade.tip;
+        assert!(up.y > 0.15, "the blade stands up the glass: {up:?}");
+        // The glass is higher in the middle, and the tip with it.
+        let out = Vec3::new(0., (1f32 - 0.708 * 0.708).sqrt(), -0.708);
+        assert!(out.dot(up) > out.dot(blade.tip) + 0.02);
         assert!(Blade::of("Rubber", &floats).is_none());
     }
     #[test]
