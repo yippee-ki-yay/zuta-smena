@@ -160,7 +160,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Switches>().add_systems(Update, (press.before(drive::drive), fit, show.after(drive::animate)));
 }
 
-fn press(
+pub fn press(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<&Gamepad>,
