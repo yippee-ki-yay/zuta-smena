@@ -1,6 +1,6 @@
 //! Driving: input, the car's physics on the real roads, its moving parts,
 //! its lights, and the camera behind it.
-use crate::{Args, car::Bit, city::baked, passenger::Fare, sky::{Eye, Mood}, street::Street, work::Work};
+use crate::{Args, car::Bit, city::baked, passenger::Fare, sky::{Eye, Mood}, street::Street, trim::Trim, work::Work};
 use bevy::prelude::*;
 use serde::Deserialize;
 use std::{collections::HashMap, f32::consts::PI, sync::Arc};
@@ -375,11 +375,12 @@ pub fn animate(
     mood: Res<Mood>,
     work: Res<Work>,
     fare: Res<Fare>,
-    mut bits: Query<(&Bit, &mut Transform, Option<&MeshMaterial3d<StandardMaterial>>)>,
-    mut looks: ResMut<Assets<StandardMaterial>>,
+    mut bits: Query<(&Bit, &mut Transform, Option<&MeshMaterial3d<Trim>>)>,
+    mut looks: ResMut<Assets<Trim>>,
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
     mut tails: Query<&mut SpotLight, (With<TailGlow>, Without<Beam>)>,
     mut last: Local<Option<(bool, bool, bool, bool)>>,
+    mut shown: Local<Option<[i32; 4]>>,
 ) {
     let s = &taxi.state;
     let lit = mood.night > 0.3 || mood.rain > 0.3;
@@ -388,7 +389,20 @@ pub fn animate(
     let column = Quat::from_axis_angle(Vec3::new(0., 0.488f32.sin(), 0.488f32.cos()), wheel);
     let state = (lit, s.braking, s.gear < 0, work.shift.free());
     let relight = last.replace(state) != Some(state);
+    let sign = if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 };
+    let figures = [(s.speed.abs() * 3.6).round() as i32, s.gear as i32, taxi.input.handbrake as i32, (4. - s.speed.abs() * 1.4).clamp(0., 4.) as i32];
+    let changed = shown.replace(figures) != Some(figures);
     for (bit, mut place, look) in &mut bits {
+        // What the display shows, the brake lamp, and wheels that blur as they turn.
+        if changed
+            && matches!(bit.name.as_str(), "Display" | "TachFace" | "WheelFL" | "WheelFR" | "WheelRL" | "WheelRR")
+            && let Some(mut m) = look.and_then(|l| looks.get_mut(&l.0))
+        {
+            let [speed, gear, brake, still] = figures.map(|v| v as f32);
+            let gauge = &mut m.extension.facts.gauge;
+            (gauge.z, gauge.w) = (1. - still / 4., brake);
+            if bit.name == "Display" { (gauge.x, gauge.y) = (speed.min(999.), gear) }
+        }
         if let Some(i) = WHEELS.iter().position(|w| *w == bit.name) {
             let left = i & 1 == 0;
             // The inner wheel follows the smaller circle.
@@ -412,22 +426,29 @@ pub fn animate(
             "Speed" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.speed.abs() as f32 * 3.6 / 160.).min(1.)),
             "Tach" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.rpm as f32 / 7000.).min(1.)),
             name if relight => {
+                // Colours as they appear in the picture.
                 let glow = match name {
                     "Stop" => Some(([1., 0.005, 0.001], if s.braking { 5. } else if lit { 1.1 } else { 0.01 })),
                     "Headlamps" => Some(([1., 0.79, 0.44], if lit { 9. } else { 0.02 })),
                     "Reverse" => Some(([1., 0.91, 0.79], if s.gear < 0 { 3. } else { 0. })),
                     "Dials" => Some(([1., 0.47, 0.15], if lit { 0.5 } else { 0.05 })),
-                    "TaxiLamp" => Some(([1., 0.86, 0.55], if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 })),
+                    "SpeedFace" | "TachFace" => Some(([1.; 3], if lit { 0.5 } else { 0.62 })),
+                    "Display" => Some(([1.; 3], if lit { 0.7 } else { 0.95 })),
+                    "TaxiLamp" => Some(([1., 0.86, 0.55], sign)),
                     _ => None,
                 };
                 if let (Some((c, k)), Some(mut m)) = (glow, look.and_then(|l| looks.get_mut(&l.0))) {
-                    m.emissive = LinearRgba::rgb(c[0] * k, c[1] * k, c[2] * k);
+                    let own = &mut m.extension.facts.glow;
+                    *own = Vec4::new(c[0] * k, c[1] * k, c[2] * k, own.w);
                 }
             }
             _ => {}
         }
     }
     if relight {
+        // What the lamps throw on the car itself.
+        let spill = Vec4::new(sign, if s.braking { 1. } else if lit { 0.3 } else { 0. }, lit as u32 as f32, if lit { 0.3 + 0.7 * mood.night } else { 0. });
+        for (_, m) in looks.iter_mut() { m.extension.facts.spill = spill }
         for mut beam in &mut beams {
             beam.intensity = if lit { 260_000. } else { 0. };
             beam.shadow_maps_enabled = lit;

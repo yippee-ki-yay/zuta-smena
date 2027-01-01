@@ -71,6 +71,32 @@ array('repairs',[(await raw('textures/asphalt_surface.webp',1024,true)).data],10
 const {MeshoptDecoder}=await import('three/examples/jsm/libs/meshopt_decoder.module.js');await MeshoptDecoder.ready
 const {GLTFLoader}=await import('three/examples/jsm/loaders/GLTFLoader.js')
 const T=await import('three')
+{
+  // Dials and display as the web game draws them, for cars/ in trim.wesl: both
+  // faces dark and lit, then strips of the display with every digit three times
+  // and every gear, and last the writing on the tyres.
+  const {Instruments}=await import('../../src/driver/instruments.ts')
+  const root=new T.Group(),board=new Instruments(root),art=root.children.map((c:any)=>c.material.emissiveMap.image)
+  const look=(kph:number,gear:number,lights:boolean)=>board.update({speed:kph/3.6,gear,lights,night:true,transmission:'auto',rpm:900} as any)
+  const sheet=(from?:any)=>{const c=(globalThis as any).document.createElement('canvas');c.width=c.height=512;if(from)c.getContext('2d').drawImage(from,0,0,512,512);return c}
+  const layers:any[]=[]
+  for(const face of [0,1])for(const lights of [false,true]){look(0,1,lights);layers.push(sheet(art[face]))}
+  for(let k=0;k<3;k++)layers.push(sheet())
+  for(let row=0;row<11;row++){
+    // A hundred shows the two noughts, nothing at all the empty places.
+    look(row===0?100:row===10?0:row*111,Math.min(row,6)-1,true)
+    layers[4+(row>>2)].getContext('2d').drawImage(art[2],0,(row&3)*128,512,128)
+  }
+  const c=layers[6].getContext('2d')
+  c.fillStyle='#000';c.fillRect(0,384,512,128);c.fillStyle='#fff';c.textBaseline='middle'
+  c.font='bold 50px Arial,sans-serif';c.fillText('BALKAN',14,416,190)
+  c.font='bold 25px Arial,sans-serif';c.fillText('RADIAL',222,404,92);c.fillText('TUBELESS',222,430,92)
+  c.font='bold 36px Arial,sans-serif';c.fillText('145 SR 13',334,416,164)
+  const bytes=layers.map(l=>{const d=l.getContext('2d').getImageData(0,0,512,512).data;return new Uint8Array(d.buffer,d.byteOffset,d.length)})
+  array('../cars/dials',bytes,512,true)
+  if(process.argv.includes('--look'))for(const [i,l] of layers.entries())writeFileSync(process.argv.at(-1)!+i+'.png',l.toBuffer('image/png'))
+  array('../cars/grain',[(await raw('yugo/trim.webp')).data],512,false)
+}
 // The web game's shader paints the driver. Here his colours go into the
 // vertices, which are dense enough: skin from the picture, then glasses,
 // metal, and the towel with its two stripes.

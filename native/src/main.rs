@@ -22,6 +22,7 @@ mod shot;
 mod sky;
 mod sound;
 mod street;
+mod trim;
 mod work;
 
 use bevy::{
@@ -141,7 +142,7 @@ fn main() {
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
         .init_resource::<city::Lights>()
-        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, gloss::plugin))
+        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin))
         .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,
@@ -167,10 +168,11 @@ fn start(
     window: Query<&Window>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut paints: ResMut<Assets<gloss::Lacquer>>,
+    mut trims: ResMut<Assets<trim::Trim>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let yugo = car::spawn(&mut commands, &mut meshes, &mut materials, &mut paints, "yugo");
+    let cloth = trim::Cloth::load(&mut images);
+    let yugo = car::spawn(&mut commands, &mut meshes, &mut materials, &mut trims, &cloth, "yugo");
     commands.entity(yugo).insert(drive::Yugo);
     drive::lights(&mut commands, yugo);
     let mut camera = commands.spawn((sky::camera(&mood), Transform::default()));

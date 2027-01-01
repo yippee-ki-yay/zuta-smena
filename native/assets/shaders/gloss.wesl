@@ -39,7 +39,8 @@ fn around(sheen: Sheen, r: vec3<f32>, along: f32, blur: f32) -> vec3<f32> {
     let height = 13.0 + 11.0 * chance(vec2(plot, 3.0));
     let soft = 0.5 + blur * t;
     let open = max(smoothstep(height - soft, height + soft, high), smoothstep(70.0, 190.0, abs(r.z) * t));
-    let sharp = 1.0 - smoothstep(0.4, 1.8, soft);
+    // On a bent panel rows of panes look like a grid, so only mirrors show them.
+    let sharp = (1.0 - smoothstep(0.4, 1.8, soft)) * (1.0 - smoothstep(0.012, 0.03, blur));
     let room = vec2(floor(on / 3.1), floor(high / 3.3) + plot);
     let pane = smoothstep(0.38, 0.46, fract(on / 3.1)) * smoothstep(0.34, 0.42, fract(high / 3.3));
     var house = sheen.wall.rgb * (0.75 + 0.5 * chance(vec2(plot, 9.0)));
@@ -63,6 +64,23 @@ fn around(sheen: Sheen, r: vec3<f32>, along: f32, blur: f32) -> vec3<f32> {
 }
 /// The share that a coat of lacquer mirrors.
 fn lacquer(facing: f32) -> f32 {
-    // More than real lacquer: the eye expects it of a clean car.
-    return 0.065 + 0.8 * pow(1.0 - saturate(facing), 4.0);
+    // A little more than real lacquer straight on: the eye expects it of a
+    // clean car. Less at a slant, where a pale sky would wash out the paint.
+    return 0.055 + 0.42 * pow(1.0 - saturate(facing), 5.0);
+}
+/// The same street with the trees along the kerb, for the taxi itself.
+fn avenue(sheen: Sheen, r: vec3<f32>, along: f32, blur: f32) -> vec3<f32> {
+    var seen = around(sheen, r, along, blur);
+    // Crowns from 3 to 9 m up, 7.5 m from the lane.
+    let t = 7.5 / max(abs(r.x), 0.02);
+    let p = vec2((along + r.z * t) / 3.4 + 31.0 * step(0.0, r.x), (0.8 + r.y * t) / 3.0);
+    let soft = 0.12 + blur * t;
+    let crown = drift(p) * 0.6 + drift(p * 2.3) * 0.4 - 0.16 * abs(p.y - 1.9);
+    let there = smoothstep(0.34 - soft, 0.34 + soft, crown) * smoothstep(0.7, 1.1, p.y) * (1.0 - smoothstep(2.6, 3.4, p.y)) * (1.0 - smoothstep(40.0, 90.0, t));
+    let leaf = mix(sheen.wall.rgb * vec3(0.42, 0.5, 0.26), sheen.low.rgb * vec3(0.16, 0.2, 0.08), 0.5);
+    // Far down the street houses, trees and haze close the view.
+    let roofs = 0.06 + 0.13 * drift(vec2(atan2(r.x, abs(r.z)) * 16.0 + 40.0 * step(0.0, r.z), 2.0));
+    let end = smoothstep(0.80, 0.97, abs(r.z)) * (1.0 - smoothstep(roofs - 0.01 - blur, roofs + 0.01 + blur, r.y)) * smoothstep(-0.03, 0.01, r.y);
+    seen = mix(seen, sheen.low.rgb * 0.13 + sheen.wall.rgb * (0.3 + 0.5 * roofs / 0.19), end * 0.85);
+    return mix(seen, leaf * (0.6 + 0.8 * drift(p * 1.7 + 5.0)), there * 0.85);
 }

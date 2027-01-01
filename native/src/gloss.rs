@@ -1,11 +1,6 @@
 //! What the paint of cars mirrors, see `gloss.wesl`.
 use crate::sky::Mood;
-use bevy::{
-    pbr::{ExtendedMaterial, MaterialExtension},
-    prelude::*,
-    render::render_resource::{AsBindGroup, ShaderType},
-    shader::ShaderRef,
-};
+use bevy::{prelude::*, render::render_resource::ShaderType};
 
 /// Mirrors `Sheen` in `gloss.wesl`. Colours are as they appear in the picture.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
@@ -23,8 +18,9 @@ impl Sheen {
         } else {
             (v(0.24, 0.42, 0.8), v(1.15, 1.2, 1.25), v(0.3, 0.27, 0.23), Vec3::ZERO)
         };
-        // Rain clouds are one grey sheet.
-        let grey = |c: Vec3| c.lerp(Vec3::splat(c.dot(v(0.21, 0.72, 0.07))) * 0.7, 0.7 * mood.rain);
+        // Rain clouds are one grey sheet, and darker than a clear sky by day.
+        let dull = if deep { 1. } else { 1. - 0.5 * mood.rain };
+        let grey = |c: Vec3| c.lerp(Vec3::splat(c.dot(v(0.21, 0.72, 0.07))) * 0.7, 0.7 * mood.rain) * dull;
         let high = high.lerp(low * 0.5, 0.6 * mood.rain);
         Self {
             high: grey(high).extend(mood.night),
@@ -33,22 +29,4 @@ impl Sheen {
             lamp: lamp.extend(0.),
         }
     }
-}
-
-#[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
-pub struct Gloss {
-    #[uniform(100)]
-    pub sheen: Sheen,
-}
-impl MaterialExtension for Gloss {
-    fn deferred_fragment_shader() -> ShaderRef { "shaders/lacquer.wesl".into() }
-}
-pub type Lacquer = ExtendedMaterial<StandardMaterial, Gloss>;
-
-pub fn plugin(app: &mut App) {
-    app.add_plugins(MaterialPlugin::<Lacquer>::default()).add_systems(Update, follow.after(crate::sky::follow_mood));
-}
-fn follow(mood: Res<Mood>, mut paints: ResMut<Assets<Lacquer>>) {
-    if !mood.is_changed() { return }
-    for (_, m) in paints.iter_mut() { m.extension.sheen = Sheen::of(&mood) }
 }

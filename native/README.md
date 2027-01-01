@@ -82,6 +82,9 @@ come only from the streets that are.
   time of day; `sky.rs` has the sun, the lamps and the quality levels.
 - `grove.rs` breaks the leaf sprays of nearby trees into small ones, and `gloss.rs`
   gives car paint a street to mirror.
+- `trim.rs` is the one material of the taxi, from paint to seat cloth, and moves
+  its wipers. `car.rs` puts the car together, with dials that `bake-art.mts cars`
+  draws with the web game's own code.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings

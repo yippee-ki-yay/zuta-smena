@@ -248,8 +248,9 @@ fn models(meshes: &mut Assets<Mesh>) -> Vec<Kind> {
 }
 
 /// A picture with its mips, written by `bake-fleet.mts`.
-fn picture(name: &str, mode: ImageAddressMode, anisotropy_clamp: u16) -> Image {
-    let bytes = std::fs::read(baked().join("fleet").join(name)).expect(name);
+/// Read a picture with all its sizes from the baked files.
+pub fn picture(name: &str, mode: ImageAddressMode, anisotropy_clamp: u16) -> Image {
+    let bytes = std::fs::read(baked().join(name)).expect(name);
     let n: Vec<u32> = bytes[..24].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
     let mut image = Image::new_uninit(
         Extent3d { width: n[1], height: n[2], depth_or_array_layers: n[3] },
@@ -284,8 +285,8 @@ fn setup(
     let cars = buffers.add(ShaderBuffer::from(data.clone()));
     let paint = paints.add(Paint {
         weather: default(),
-        atlas: images.add(picture("atlas.zst1", ImageAddressMode::ClampToEdge, 4)),
-        coats: images.add(picture("finish.zst1", ImageAddressMode::Repeat, 2)),
+        atlas: images.add(picture("fleet/atlas.zst1", ImageAddressMode::ClampToEdge, 4)),
+        coats: images.add(picture("fleet/finish.zst1", ImageAddressMode::Repeat, 2)),
         cars: cars.clone(),
     });
     let pools = grounds.add(Pools { weather: default(), cars: cars.clone() });
