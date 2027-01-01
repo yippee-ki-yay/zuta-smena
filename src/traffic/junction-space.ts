@@ -119,6 +119,9 @@ export function reserveJunctions(cars:Agent[],clock:number,trams:readonly RailPa
   const since=(e:Entry)=>e.green&&clock-e.route.refused>5?e.route.refused:Infinity
   waiting.sort((a,b)=>Number(b.green)-Number(a.green)||(since(a)<since(b)?-1:since(a)>since(b)?1:0)||a.stop-b.stop||a.car.id-b.car.id)
   for(const e of waiting){
+    // The red light itself holds everyone who won't jump it.
+    if(!e.green&&!e.car.driver?.bold&&e.route.line[e.bar]!==e.route.early&&
+      lightPhase(clock+.25,signalAxis(to(e.route.line[e.bar].path),e.route.line[e.bar].path.seg))==='red')continue
     const area=box(e.route,e.bar,lengthOf(e.car))
     if(!area)continue
     const space=fits(e,area,entries,clock)

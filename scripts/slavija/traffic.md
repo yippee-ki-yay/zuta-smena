@@ -88,9 +88,17 @@ HZ=60 node --import tsx scripts/slavija/drive.mjs 0 3 5 10 12 18 21 24 28 31 42 
 HZ=20 DENSITY=1.5 node --import tsx scripts/slavija/drive.mjs 0 3 5 10 12 18 21 24 28 31 42 54
 ```
 
-The reference build completed the 11 standard traffic runs and all 84 extended departures with zero reported contacts and zero seconds of qualifying queue time. Add `CHECK=1` to each command to fail the sweep if a hit occurs or a run accumulates at least five seconds of qualifying queue time. Completion times ranged from 33.4 to 64.8 seconds after release. The 80-second driving limit, traffic timing, input model and pilot path are unchanged.
+The reference build completed the 11 standard traffic runs and all 84 extended departures with zero reported contacts and at most 1.1 seconds of qualifying queue time. Add `CHECK=1` to each command to fail the sweep if a hit occurs or a run accumulates at least five seconds of qualifying queue time. Completion times ranged from 33.4 to 64.8 seconds after release. The 80-second driving limit, traffic timing, input model and pilot path are unchanged.
 
-The last section of a tram swings out on a bend long after the cab has passed. Drivers beside a tram therefore stop short of everything the rest of it still has to sweep, because a tram halts rather than touch a car, and each would then wait for the other. A driver who had already queued on the bend before the tram came can still be caught this way. The taxi is not covered: a tram brushes past it if it stands too close to the rails.
+The last section of a tram swings out on a bend long after the cab has passed. Drivers beside a tram therefore stop short of everything the rest of it still has to sweep, because a tram halts rather than touch a car, and each would then wait for the other. A tram also stops for anyone standing where one of its sections would touch them, the taxi included, and goes on once they have left.
+
+### Standoffs
+
+Vehicles can still end up in a ring, each waiting for the next to move. After five seconds `src/traffic/standoff.ts` looks for such rings and lets one member out. A driver who can creep forwards without getting closer to anyone does so. Otherwise one backs up, by at most eight metres, until the other can pass, together with anyone queued right behind. Nobody backs up towards a person on foot. Buses only do it if nobody else can. If all the drivers around a tram are wedged in, the tram backs up by up to two metres. Driving on does not count as a way out when a light is red.
+
+Where a side street joins a slow queue without a light, the queue lets in a driver who has waited over ten seconds.
+
+Some rings with a tram remain, mostly on the bends at Trg Slavija. Over 72 starting positions with trams, rings that lasted more than 12 seconds fell from 24 to 5. Side streets can still wait over two light cycles at Savski trg when the square is full.
 
 ## Beogradska tram clearance
 

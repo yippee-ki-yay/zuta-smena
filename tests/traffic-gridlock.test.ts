@@ -7,6 +7,7 @@ import {lightPhase} from '../src/pavement'
 import {signalAxis} from '../src/signals'
 import type {VehicleState} from '../src/physics'
 import {type Agent,Course,Traffic,refillConflict} from '../src/traffic'
+import {poseAt} from '../src/traffic/standoff'
 import {reserveJunctions,type RailPath} from '../src/traffic/junction-space'
 import {flow,singleFile,type Flow} from '../src/traffic/single-file'
 import {TramNetwork} from '../src/trams/network'
@@ -597,6 +598,224 @@ test('a driver beside a tram on a bend leaves room for its tail',()=>{
       assert.ok(route.s>from+before+15,name+' is still waiting')
     }
   assert.ok(tested>=30,`only ${tested} started clear of each other`)
+})
+
+const oncoming=(a:Course,b:Course,type:number,from=0)=>{
+  let least=Infinity
+  for(let d=from;d<100;d++){
+    const p=poseAt(a,0,d)
+    for(let e=0;e<100;e+=.5){
+      const q=poseAt(b,type,e)
+      if(Math.hypot(p.x-q.x,p.z-q.z)<12)least=Math.min(least,separation(p,q))
+    }
+  }
+  return least
+}
+// The first route from here that carries on into `road`.
+function into(from:number,segment:number,reverse:boolean,lane:number,road:number){
+  for(let seed=0;seed<200;seed++){
+    const r=new Course(roads,roads.byId.get(from)!.segments[segment],.2,reverse,lane,random(seed),false)
+    if(r.line.some(q=>q.path.seg.road.id===road))return r
+  }
+  return assert.fail(`no way from ${from} into ${road}`)
+}
+
+test('oncoming lanes keep apart where a street changes width or a turn joins it',()=>{
+  // Deligradska becomes two-way at Dr Subotića starijeg.
+  const wide=roads.byId.get(284874788)!
+  const back=new Course(roads,wide.segments[3],.2,false,0,random(0),false)
+  assert.ok(oncoming(into(23109377,roads.byId.get(23109377)!.segments.length-1,false,0,284874788),back,0)>.3,'Deligradska')
+  // Leaving Trg republike in the inner lane while a car comes in from Makedonska.
+  const car=new Course(roads,roads.byId.get(684356845)!.segments[0],.5,false,0,random(1),false)
+  assert.ok(oncoming(into(1463564506,0,false,1,684356845),car,0)>1,'Makedonska')
+  // Past the turn out of Svetozara Markovića, beside the queue on Kralja Milana.
+  const queue=new Course(roads,roads.byId.get(355758663)!.segments[1],.3,false,1,random(0),false)
+  assert.ok(oncoming(into(1120911314,0,false,2,355758663),queue,0,52)>.1,'Kralja Milana')
+})
+
+test('drivers who stand nose to nose sort it out without touching',()=>{
+  // Each pair blocks the other: neither can go on along its own lane.
+  const pairs:[id:number,segment:number,reverse:boolean,s:number][][]=[
+    [[680410443,2,true,21.39],[677122653,0,false,38.1]],
+    [[871188565,0,false,35.89],[675548491,2,true,36.33]],
+    [[478296731,0,false,36.38],[23712022,0,true,25.41]],
+    [[676845002,2,true,52.51],[1281129771,1,true,59.96]],
+    [[176178355,2,true,34.4],[176178374,11,false,47.93]],
+    [[701335611,0,false,23.85],[33063309,4,false,14.34]],
+    [[1113041828,0,false,20.83],[1113041834,2,false,30.75]],
+    [[440591575,0,true,35.19],[92481992,2,false,18.46]]
+  ]
+  for(const [i,pair] of pairs.entries()){
+    const t=scene(),cars=pair.map(([id,segment,reverse,s],k)=>{
+      const route=new Course(roads,roads.byId.get(id)!.segments[segment],.3,reverse,0,random(0),false)
+      route.s=s
+      return driver(route,k+1,0,0)
+    })
+    t.density=0
+    t.cars=cars
+    const [a,b]=cars,from=cars.map(c=>c.route!.s),taxi=observer(a.x+30,a.z)
+    assert.ok(separation(poseAt(a.route!,0,1),b)<.05&&separation(poseAt(b.route!,0,1),a)<.05,`pair ${i} is free to go`)
+    for(let k=0;k<20*40;k++){
+      t.update(.05,taxi)
+      assert.ok(separation(a,b)>0,`pair ${i} touched`)
+    }
+    assert.ok(cars.every((c,k)=>!t.cars.includes(c)||c.route!.s>from[k]+10),`pair ${i} is still there`)
+  }
+})
+
+test('nobody backs up into a person on foot or a driver behind',()=>{
+  const [id,segment,reverse,s]=[680410443,2,true,21.39] as [number,number,boolean,number]
+  const [id2,segment2,reverse2,s2]=[677122653,0,false,38.1] as [number,number,boolean,number]
+  const run=(block:'people'|'cars')=>{
+    const t=scene(),pair=[[id,segment,reverse,s],[id2,segment2,reverse2,s2]] as [number,number,boolean,number][]
+    const cars=pair.map(([road,i,rev,at],k)=>{
+      const route=new Course(roads,roads.byId.get(road)!.segments[i],.3,rev,0,random(0),false)
+      route.s=at
+      return driver(route,k+1,0,0)
+    })
+    const behind=cars.map(c=>({...poseAt(c.route!,0,block==='people'?-3.2:-5.2)}))
+    t.density=0
+    t.cars=[...cars]
+    if(block==='cars')for(const [k,p] of behind.entries())t.cars.push({...driver(cars[k].route!,k+3,0,0),...p,route:undefined,parked:true} as unknown as Agent)
+    const people=block==='people'?behind.map(p=>({x:p.x,y:p.y,z:p.z,heading:0,pace:0,crossing:false})):[]
+    const from=cars.map(c=>c.route!.s),taxi=observer(cars[0].x+30,cars[0].z)
+    let back=0
+    for(let k=0;k<20*25;k++){
+      t.update(.05,taxi,undefined,people)
+      for(const [n,c] of cars.entries()){
+        back=Math.max(back,from[n]-c.route!.s)
+        for(const o of t.cars)if(o!==c&&t.cars.includes(c))assert.ok(separation(c,o)>0,'touched a car')
+      }
+    }
+    return back
+  }
+  assert.ok(run('people')<.05,'backed up towards someone on foot')
+  assert.ok(run('cars')<2,'backed up into a parked car')
+})
+
+// Just outside the rails: near enough for a tram to brush past the bodywork.
+function beside(kind:'tatra'|'urbos',loop:number,d:number,gap:number){
+  const rail=network.loops[loop],p=rail.at(d)
+  const a=rail.at(d-1),b=rail.at(d+1),heading=Math.atan2(b.x-a.x,a.z-b.z)
+  const taxi={...observer(p.x,p.z),y:p.y,heading}
+  const sweep=()=>{
+    let least=Infinity
+    for(let e=-12;e<40;e+=.5){
+      const t=new Tram(9,kind,rail,d+e)
+      for(const s of t.sections)least=Math.min(least,separation(s,taxi))
+    }
+    return least
+  }
+  for(let side=1;side<4;side+=.01){
+    taxi.x=p.x+Math.cos(heading)*side;taxi.z=p.z+Math.sin(heading)*side
+    if(sweep()>gap)return taxi
+  }
+  return assert.fail('no room beside the track')
+}
+
+test('a tram stops for a taxi left too close to the rails and goes on once it drives off',()=>{
+  for(const [loop,d] of [[0,13522],[0,13440],[2,16613],[5,3568]])for(const kind of ['tatra','urbos'] as const)for(const late of [false,true])for(const near of [-.25,-.1,0]){
+    const taxi=beside(kind,loop,d,near),trams=new TramService(network),tram=new Tram(1,kind,network.loops[loop],d-45)
+    const name=`${kind} on loop ${loop} at ${d}${late?', pulling up late':''}, ${near}`,parked={...taxi}
+    const gap=()=>Math.min(...tram.sections.map(b=>separation(b,taxi)))
+    trams.vehicles=[tram]
+    trams.sections=[...tram.sections]
+    trams.density=0
+    tram.speed=6
+    if(late)Object.assign(taxi,{x:taxi.x+60,z:taxi.z+60})
+    let clock=0,stopped=0
+    for(let i=0;i<20*60&&stopped<5;i++){
+      // Pulls up as soon as the cab has gone past.
+      if(late&&taxi.x!==parked.x&&tram.d>d-9)Object.assign(taxi,parked)
+      const before=gap()
+      trams.update(.05,taxi,[],clock+=.05)
+      assert.ok(gap()>0||gap()>=before-1e-4,`${name}: brushed past`)
+      stopped=taxi.x===parked.x&&tram.speed===0&&tram.dwell===0?stopped+.05:0
+    }
+    assert.ok(stopped>=5,`${name}: never stopped`)
+    const at=tram.d
+    Object.assign(taxi,{x:taxi.x+60,z:taxi.z+60})
+    for(let i=0;i<20*60&&tram.d<at+15;i++)trams.update(.05,taxi,[],clock+=.05)
+    assert.ok(tram.d>=at+15,`${name}: did not go on`)
+  }
+})
+
+test('a wedged tram backs up a little, unless someone is behind it',()=>{
+  for(const kind of ['tatra','urbos'] as const){
+    const far=observer(1e4,1e4),ease=(people:{x:number;y:number;z:number}[],cars:Agent[])=>{
+      const tram=new Tram(1,kind,network.loops[0],13440),from=tram.d
+      const moved=tram.easeBack(cars,far,people)
+      for(let i=0;i<200;i++)tram.update(.05,0,cars,far,[tram])
+      return {moved,least:from-tram.d}
+    }
+    const tram=new Tram(1,kind,network.loops[0],13440),from=tram.d
+    assert.ok(tram.easeBack([],far,[]))
+    let least=from
+    for(let i=0;i<80;i++){tram.update(.05,0,[],far,[tram]);least=Math.min(least,tram.d)}
+    assert.ok(from-least>1.9&&from-least<2.1,`${kind} backed up ${from-least} m`)
+    const tail=network.loops[0].at(from-tram.length-.9)
+    assert.equal(ease([tail],[]).moved,false)
+    // Anyone who walks up later stops it straight away.
+    const other=new Tram(1,kind,network.loops[0],13440)
+    other.easeBack([],far,[])
+    for(let i=0;i<10;i++)other.update(.05,0,[],far,[other])
+    const at=other.d
+    other.watchBehind(far,[network.loops[0].at(at-other.length-.9)])
+    other.update(.05,0,[],far,[other])
+    assert.ok(at-other.d<.05)
+  }
+})
+
+test('a slow queue on Savski trg lets in whoever waits on Aleksandra Glišića',()=>{
+  const side=roads.byId.get(809950748)!,square=roads.byId.get(642254943)!
+  for(const apart of [7,9,11]){
+    const waiting=new Course(roads,side.segments.at(-1)!,.1,false,0,random(1),false)
+    waiting.s+=2
+    const van=driver(waiting,1,10,0),from=waiting.s,queue:Agent[]=[]
+    for(let i=0;i<10;i++){
+      const r=new Course(roads,square.segments[0],.02,false,0,random(1),false)
+      while(Math.hypot(r.target(0).x+285,r.target(0).z-270)>3)r.s+=.5
+      r.s-=i*apart
+      if(r.s>1)queue.push(driver(r,i+2,1,3))
+    }
+    const t=scene(),taxi=observer(-250,290)
+    t.density=0
+    t.cars=[van,...queue]
+    let joined=0
+    for(let i=1;i<=20*30&&!joined;i++){
+      queue[0].speed=Math.min(queue[0].speed,1.2)
+      t.update(.05,taxi)
+      if(waiting.s>from+7)joined=i*.05
+      for(const c of queue)assert.ok(separation(van,c)>0,'touched')
+    }
+    assert.ok(joined,`nobody let the van in with cars ${apart} m apart`)
+  }
+})
+
+test('a car in the way of a tram backs up far enough for the tram to go',()=>{
+  // Stopped just past the line on Dobračina, with a tram coming round the corner.
+  const road=roads.byId.get(23115215)!,rail=network.loops[0],start=10836.4
+  let route:Course|undefined
+  for(let seed=0;seed<200&&!route;seed++){
+    const r=new Course(roads,road.segments[15],.5,false,0,random(seed),false)
+    if(r.line.some(q=>q.path.seg.road.id===984713515))route=r
+  }
+  assert.ok(route)
+  const line=route.line.find(q=>q.path.seg===road.segments[15]&&q.d>0)!
+  route.s=line.d+5
+  const car=driver(route,1,1,0),trams=new TramService(network),tram=new Tram(1,'tatra',rail,start),t=scene(),taxi=observer(300,-1150)
+  t.city.trams=Object.assign(trams,{containsRail:network.near.bind(network)}) as unknown as City['trams']
+  trams.vehicles=[tram]
+  trams.sections=[...tram.sections]
+  trams.density=t.density=0
+  t.clock=80
+  t.cars=[car]
+  for(let i=0;i<20*60;i++){
+    t.update(.05,taxi)
+    trams.update(.05,taxi,t.cars,t.clock)
+    assert.ok(Math.min(...tram.sections.map(b=>separation(b,car)))>0,'touched')
+  }
+  assert.ok(tram.d>start+100,`the tram only went ${(tram.d-start).toFixed(1)} m`)
 })
 
 // The taxi waits 45 m before each crossing, first in the outside lane and

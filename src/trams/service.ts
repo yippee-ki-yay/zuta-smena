@@ -1,6 +1,6 @@
 import {cab} from '../cars/shape'
 import type {RailPath,Track} from '../traffic/junction-space'
-import {separation} from '../yielding'
+import {separation,type MovingShape} from '../yielding'
 import {dist,heading,clamp,random,onSeg,laneOffset,type XYZ,type Road} from '../geo'
 import {fleetDimensions} from '../fleet'
 import type {Agent} from '../traffic'
@@ -78,6 +78,8 @@ function following(a:Moving,b:Moving,v:number,giveWay:boolean){
 // Rails don't move, so a pose worked out once serves every tram of that type.
 const poses=new WeakMap<Circuit,Partial<Record<Type,Map<number,Float32Array>>>>()
 
+const onFoot=(p:XYZ):MovingShape&XYZ=>({x:p.x,y:p.y,z:p.z,heading:0,width:.5,length:.5})
+
 export class Tram {
   sections:Section[]=[]
   length:number
@@ -89,6 +91,8 @@ export class Tram {
   lastHalt?:Marker
   halted=0
   stalledTime=0
+  /** The driver it has stopped for. */
+  heldBy?:Driver|TramCar|Section
   private redHold=0
   private delay=0
   private target=0
@@ -153,6 +157,39 @@ export class Tram {
     this.service=rail.service(d)
     const p=this.circuit.at(this.d)
     Object.assign(this.nose,this.sections[0],p,{length:0,heading:heading(this.circuit.at(this.d-1.5),this.circuit.at(this.d+2.5))})
+  }
+  /** Where it is backing up to, and how far it has backed up since it last got ahead. */
+  private backTo?:number
+  private backed=0
+  /** How far it can back up, to `range`, before a section gets closer than `margin`
+   * to someone. Whoever is that close already may stay so, no closer. */
+  private roomBehind(range:number,others:readonly (MovingShape&XYZ)[],margin:(b:MovingShape&XYZ)=>number){
+    const near=others.filter(b=>!this.sections.includes(b as Section)&&Math.abs(b.y-this.nose.y)<2.6&&
+      this.sections.some(s=>spacing(s,b)<22)).map(b=>({b,pad:margin(b),now:this.sections.map(s=>separation(s,b))}))
+    const sections=this.sections.map(s=>({...s}))
+    let room=0
+    for(let d=.25;d<=range;d+=.25){
+      this.pose(this.d-d,sections)
+      if(near.some(({b,pad,now})=>sections.some((s,i)=>{
+        const gap=separation(s,b)
+        return gap<pad&&gap<now[i]-.0015
+      })))break
+      room=d
+    }
+    return room
+  }
+  /** Back up a metre or two to give drivers it is wedged against room to leave. */
+  easeBack(bodies:readonly (MovingShape&XYZ)[],taxi:XYZ,people:readonly XYZ[]){
+    if(this.dwell>0||this.backTo!==undefined)return false
+    const range=Math.min(2,4-this.backed)
+    const back=Math.min(this.roomBehind(range,bodies,b=>b===taxi?.8:.1),this.roomBehind(range,people.map(onFoot),()=>.6))
+    if(back<.5)return false
+    this.backTo=this.d-back
+    return true
+  }
+  /** Stop backing up as soon as anyone walks or drives up behind. */
+  watchBehind(taxi:MovingShape&XYZ,people:readonly XYZ[]){
+    if(this.backTo!==undefined&&this.roomBehind(.5,[taxi,...people.map(onFoot)],b=>b===taxi?.8:.6)<.5)this.backTo=this.d
   }
   rail():RailPath{
     const {x,y,z}=this.nose,{length,width,speed}=this
@@ -303,6 +340,22 @@ export class Tram {
     }
     return pose
   }
+  /** Go through where the sections are about to be, until `check` says stop. Each one
+   * counts as far as the leading cab has come, plus a few metres. Beyond that the
+   * approaching tram has its own rules for traffic. */
+  private coming(check:(pose:Float32Array,i:number,section:Section)=>boolean){
+    const first=Math.ceil(this.d*2),{sections}=this
+    let from=0,behind=4+sections[0].length
+    for(let q=0;from<sections.length;q++){
+      while(q>behind*2){
+        if(++from===sections.length)return false
+        behind+=sections[from].length
+      }
+      const pose=this.poseAt(first+q)
+      for(let i=from;i<sections.length;i++)if(check(pose,i,sections[i]))return true
+    }
+    return false
+  }
   /** How far a driver beside the tram can go, up to `range`, before standing where
    * a later section still has to swing on its way round the bend. The tram would
    * have to stop for that driver, who is waiting for the tram to pass. */
@@ -310,25 +363,32 @@ export class Tram {
     const [lead]=this.sections,tail=this.sections[this.sections.length-1],own=lengthOf(a)*.5
     if(!a.route||Math.abs(a.y-this.nose.y)>2.6||!this.sections.some(b=>spacing(a,b)<range+own+6)||
        Math.abs(Math.sin(lead.heading-tail.heading))<.03&&Math.abs(Math.sin(lead.heading-this.nose.heading))<.03)return Infinity
-    const swept:{x:number;z:number;y:number;heading:number;width:number;length:number}[]=this.sections.filter(b=>spacing(a,b)<range+own+b.length*.5+1.5)
-    // Each section only counts as far as the leading cab has come, plus a few
-    // metres. Beyond that the approaching tram has its own rules for traffic.
-    for(let i=0,behind=4;i<this.sections.length;i++){
-      const {width,length}=this.sections[i]
-      behind+=length
-      for(let q=0;q<=behind*2;q++){
-        const pose=this.poseAt(Math.ceil(this.d*2)+q),x=pose[i*3],z=pose[i*3+1]
-        if((x-a.x)**2+(z-a.z)**2<(range+own+length*.5+1.5)**2)swept.push({x,z,y:a.y,heading:pose[i*3+2],width,length})
-      }
-    }
+    const swept:{x:number;z:number;y:number;heading:number;width:number;length:number}[]=this.sections.filter(b=>spacing(a,b)<range+own+b.length*.5+1)
+    this.coming((pose,i,b)=>{
+      const x=pose[i*3],z=pose[i*3+1],{width,length}=b
+      if((x-a.x)**2+(z-a.z)**2<(range+own+length*.5+1)**2)swept.push({x,z,y:a.y,heading:pose[i*3+2],width,length})
+      return false
+    })
     const span=a.type===4?3.7:1.9
     for(let d=0;d<=range&&swept.length;d+=.5){
       const f=a.route.target(d+span),r=a.route.target(d-span),m=a.route.target(d)
       const q={type:a.type,x:m.x*.52+(r.x+f.x)*.24,z:m.z*.52+(r.z+f.z)*.24,y:m.y,heading:heading(r,f)}
       // Whoever is standing in it already only gets out by driving on.
-      if(swept.some(b=>(q.x-b.x)**2+(q.z-b.z)**2<(own+b.length*.5+2.5)**2&&separation(q,b)<.2))return d?Math.max(0,d-.6):Infinity
+      if(swept.some(b=>(q.x-b.x)**2+(q.z-b.z)**2<(own+b.length*.5+1)**2&&separation(q,b)<.2))return d?Math.max(0,d-.6):Infinity
     }
     return Infinity
+  }
+  /** Whether it would wait for a vehicle left standing here. */
+  waitsFor(p:MovingShape&XYZ){
+    const still=Object.assign({},p,{speed:0,vx:0,vz:0}) as Moving
+    return this.approach(still,99)<99||following(this.nose,still,9,false)<1
+  }
+  /** Whether the rest of the tram still passes within `margin` of a vehicle standing here. */
+  sweeps(p:MovingShape&XYZ,margin:number){
+    return this.sections.some(b=>separation(p,b)<margin)||this.coming((pose,i,{width,length})=>{
+      const x=pose[i*3],z=pose[i*3+1]
+      return (x-p.x)**2+(z-p.z)**2<(length+14)**2*.25+8&&separation(p,{x,z,y:p.y,heading:pose[i*3+2],width,length})<margin
+    })
   }
   crossing(a:Agent,v:number){
     if(!a.route||Math.abs(a.y-this.nose.y)>3.7||spacing(this.nose,a)>56)return v
@@ -340,7 +400,8 @@ export class Tram {
     // leading cab has cleared it. Use the car's own planned turn here.
     const braking=Math.min(31,5+a.speed*a.speed/8.6)
     let last:XYZ=a
-    for(let d=1.62;d<braking;d+=1.62){
+    // Nothing further off than this can be on the way.
+    if(this.sections.some(b=>spacing(a,b)<braking+20))for(let d=1.62;d<braking;d+=1.62){
       const p=a.route.target(d)
       const angle=heading(last,p)
       last=p
@@ -423,29 +484,69 @@ export class Tram {
       }
     }else this.forecasts.length=0
     let v=following(this.nose,player,this.approach(player,limit),false)
+    this.heldBy=undefined
     for(const car of roadUsers){
       if(car.parked)continue
+      const free=v
       v=following(this.nose,car,this.approach(car,v),false)
+      if(v<.2&&v<free)this.heldBy=car
     }
     for(const tram of other){
       if(tram===this)continue
       v=this.junction(tram,v)
       for(const section of tram.sections)v=following(this.nose,section,this.approach(section,v),tram.serial<this.serial)
     }
+    v=this.standClear(player,v)
+    for(const car of roadUsers)if(!car.parked)v=this.standClear(car,v)
+    return v
+  }
+  /** Stop for someone standing where a section is about to swing, while there
+   * is still space for them to get out. */
+  private standClear(a:Driver|TramCar,v:number){
+    if(v<=0||Math.abs(a.speed)>1.5||Math.abs(a.y-this.nose.y)>2.6)return v
+    const reach=2+this.speed*this.speed/2.6,own=lengthOf(a)*.5
+    if(!this.sections.some(b=>spacing(a,b)<reach+own+b.length*.5+1))return v
+    // Poses are kept for every half metre of track.
+    const first=Math.ceil(this.d*2)
+    let clear=-1
+    for(let q=0;q<=reach*2;q++){
+      const pose=this.poseAt(first+q)
+      let gap=1
+      for(let i=0;i<this.sections.length;i++){
+        const {width,length}=this.sections[i],x=pose[i*3],z=pose[i*3+1]
+        if((x-a.x)**2+(z-a.z)**2<(own+length*.5+2.5)**2)
+          gap=Math.min(gap,separation(a,{x,z,y:a.y,heading:pose[i*3+2],width,length}))
+      }
+      // Once it touches, nothing but that driver moving will help.
+      if(gap<.03){
+        if(q===0)return v
+        const stop=clear<0?0:(first+Math.min(clear,q-2))*.5-this.d
+        this.heldBy=a
+        return Math.min(v,Math.sqrt(2.6*Math.max(0,stop)))
+      }
+      if(gap>.2)clear=q
+    }
     return v
   }
   // Last-resort stop if traffic cuts into a moving section's path between
-  // planning ticks. The player remains a dynamic contact in the physics world.
-  private tailBlocked(roadUsers:TramCar[]){
-    for(let i=0;i<this.sections.length;i++){
-      const b=this.sections[i]
-      for(const car of roadUsers){
+  // planning ticks. A moving taxi remains a dynamic contact in the physics world.
+  private tailBlocked(roadUsers:readonly (TramCar|Section)[],player:Driver){
+    const taxi=Math.abs(player.speed)<1.5?player:undefined
+    const touches=(car:Driver|TramCar|Section)=>{
+      const reach=this.length+13
+      if(Math.abs(car.x-this.nose.x)>reach||Math.abs(car.z-this.nose.z)>reach)return false
+      for(let i=0;i<this.sections.length;i++){
+        const b=this.sections[i]
         if(Math.abs(car.x-b.x)>13||Math.abs(car.z-b.z)>13||Math.abs(car.y-b.y)>2.6)continue
         const gap=separation(b,car)
-        if(gap<.018&&gap<separation(this.previous[i],car)-1e-5)return true
+        if(gap<.018&&gap<separation(this.previous[i],car)-1e-5){
+          this.heldBy=car
+          return true
+        }
       }
+      return false
     }
-    return false
+    return !!taxi&&touches(taxi)||roadUsers.some(touches)
   }
   start(roadUsers:TramCar[],player:Driver,clock:number,others:Tram[]){
     this.speed=7+1.5*(this.serial%3)
@@ -458,6 +559,21 @@ export class Tram {
     this.redHold=Math.max(0,this.redHold-dt)
     if(this.dwell>.01){
       this.speed=0;this.brake=true;this.delay=0
+    }else if(this.backTo!==undefined){
+      const prior=this.d
+      this.speed=-.6;this.delay=0;this.brake=false
+      for(let i=0;i<this.sections.length;i++)Object.assign(this.previous[i],this.sections[i])
+      this.d=Math.max(this.backTo,this.d-.6*dt)
+      this.pose()
+      const touching=this.tailBlocked(roadUsers,player)||others.some(t=>t!==this&&this.tailBlocked(t.sections,player))
+      if(touching)this.d=prior
+      this.backed+=prior-this.d
+      if(touching||this.d<=this.backTo){
+        this.backTo=undefined
+        this.speed=this.target=0
+        if(this.d<0)this.d+=this.circuit.length
+        this.pose()
+      }
     }else{
       if(this.delay<=0){
         this.target=this.check(roadUsers,player,others,this.plan(clock))
@@ -468,13 +584,14 @@ export class Tram {
       this.brake=change<-.14||this.target<.15
       this.speed+=clamp(change,-dt*decel,dt*(this.type==='tatra'?1.08:1.19))
       const prior=this.d
-      if(dt>0&&this.speed>0&&roadUsers.length){
+      if(dt>0&&this.speed>0){
         for(let i=0;i<this.sections.length;i++)Object.assign(this.previous[i],this.sections[i])
       }
       this.d+=this.speed*dt
+      this.backed=Math.max(0,this.backed-this.speed*dt)
       if(this.d>=this.circuit.length)this.d-=this.circuit.length
       this.pose()
-      if(dt>0&&this.speed>0&&roadUsers.length&&this.tailBlocked(roadUsers)){
+      if(dt>0&&this.speed>0&&this.tailBlocked(roadUsers,player)){
         this.d=prior;this.speed=this.target=this.delay=0;this.brake=true
         this.pose()
       }
