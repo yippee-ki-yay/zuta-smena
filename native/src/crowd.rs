@@ -3,8 +3,12 @@
 //! From src/people/{ensemble,delivery-gear}.ts.
 //!
 //! Fill `Crowd` in `CrowdSet::Fill`, every frame, in the order they matter.
+mod carried;
+mod life;
 mod parade;
 mod pose;
+#[cfg(test)]
+mod trial;
 
 use crate::{city::{Weight, baked}, drive, sky::{Eye, Mood, Sun}};
 use bevy::{
@@ -26,7 +30,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use pose::{Pose, holding, pose, smooth};
+use pose::{Pose, smooth};
 pub use pose::{BONES, Bones, CHEST, HEAD, HIPS, L_BICEP, L_THIGH, R_BICEP, R_THIGH, euler};
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -80,7 +84,10 @@ const REACH: f32 = 210.;
 // The buffer of assets/shaders/crowd_data.wesl, in entries of four numbers.
 const PEOPLE: usize = 48;
 const JOINTS: usize = BONES * 3;
-const ROW: usize = 128;
+const ROW: usize = JOINTS * 2 + FABRICS + LIFE;
+/// After the wardrobe, what `life` knows: mouth, blink, gaze left and up;
+/// hood up, out in the rain, umbrella up, phone light; how far elbows and knees are bent.
+const LIFE: usize = 3;
 const PATCHES: usize = PEOPLE + ROW * CAPACITY;
 /// What only the taxi's rider has: two bones for the hands now and a frame ago,
 /// and how the face looks.
@@ -88,10 +95,9 @@ const OWN: usize = PATCHES + CAPACITY * 9;
 const TOTAL: usize = OWN + 18;
 /// Metres to where the rider is drawn as finely as they can be.
 const CLOSE: f32 = 17.;
-const _: () = assert!(JOINTS * 2 + FABRICS == ROW);
 /// Shadow maps draw stand-ins on this layer, the next simpler model. The
 /// lights look at it, the camera does not.
-const STAND_INS: usize = 1;
+pub const STAND_INS: usize = 1;
 
 const WAY: MeshVertexAttribute = MeshVertexAttribute::new("CrowdNormal", 0x5a53_0001, VertexFormat::Snorm8x4);
 const RIG: MeshVertexAttribute = MeshVertexAttribute::new("CrowdRig", 0x5a53_0002, VertexFormat::Uint8x4);
@@ -276,6 +282,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(Startup, setup)
         .add_systems(Update, (reach_stand_ins, draw.after(drive::watch)).chain().in_set(CrowdSet::Draw));
     parade::plugin(app);
+    carried::plugin(app);
 }
 
 /// A picture with its mips, as `bake-crowd.mts` writes it.
@@ -442,6 +449,7 @@ fn draw(
     mut parts: Query<Part, Without<Eye>>,
     mut tags: Query<&mut MeshTag>,
     (mood, sun): (Res<Mood>, Single<&GlobalTransform, With<Sun>>),
+    (mut lives, taxi, town): (ResMut<life::Lives>, Option<Res<drive::Taxi>>, Option<Res<drive::Town>>),
 ) {
     let stage = &mut *stage;
     stage.frame += 1;
@@ -452,6 +460,11 @@ fn draw(
     data[1..=stage.finishes.len()].copy_from_slice(&stage.finishes);
     // The glint in an eye is as bright as the sky it comes from.
     data[OWN + 14] = [1., if mood.ev < 4. { 0.2 } else { 1. - 0.55 * mood.night }, (now % 64) as f32, mood.night];
+    let around = life::Around {
+        clock: crowd.clock, rain: crowd.wet as f32,
+        taxi: taxi.map(|t| Vec3::new(t.state.x as f32, t.state.y as f32, t.state.z as f32)),
+    };
+    lives.begin(crowd.clock);
     let mut patch = PATCHES;
     let mut close = false;
 
@@ -474,9 +487,10 @@ fn draw(
     // The fare is posed already and stands in their own frame.
     let own = crowd.rider.as_ref().map(|r| (r.id, &*r.look, Pose { bones: r.bones, ..default() }, r.at, None));
     let rest = shown.into_iter().map(|a| {
-        let how = pose(a, crowd.clock);
+        let how = lives.pose(a, &around);
         (a.id, &*a.look, how, stand(a, &how), Some(a))
     });
+    let rest: Vec<_> = rest.collect();
     for (id, look, how, place, a) in own.into_iter().chain(rest) {
         // Two with one number would share a body: the first has it.
         let fresh = !stage.seats.contains_key(&id);
@@ -500,14 +514,20 @@ fn draw(
         data[row..row + JOINTS].copy_from_slice(&bones);
         data[row + JOINTS..row + JOINTS * 2].copy_from_slice(if seat.frame + 1 == now { &seat.bones } else { &bones });
         (seat.bones, seat.frame) = (bones, now);
-        let wardrobe = &mut data[row + JOINTS * 2..row + ROW];
+        let (wardrobe, alive) = data[row + JOINTS * 2..row + ROW].split_at_mut(FABRICS);
         for (to, from) in wardrobe.iter_mut().zip(look.colors.chunks_exact(4)) { to.copy_from_slice(from) }
-        if let Some(a) = a.filter(|a| a.delivery.is_none()) {
-            let h = holding(a);
+        if a.is_some_and(|a| a.delivery.is_none()) {
+            let h = how.holding;
             wardrobe[Fabric::Act as usize] = [h.speech, h.right, h.left, h.screen];
             wardrobe[Fabric::Phone as usize][3] = h.phone as u8 as f32;
             wardrobe[Fabric::Screen as usize][3] = (h.screen > 0.) as u8 as f32;
             wardrobe[Fabric::Cup as usize][3] = h.cup as u8 as f32;
+        }
+        if let Some(a) = a {
+            let apart = lives.carry(a, &how, place.compute_affine(), d, town.as_deref().map(|t| &t.walls as _));
+            if apart.bag { wardrobe[Fabric::Shopper as usize][3] = 0. }
+            if apart.hood { for f in [Fabric::Hoodie, Fabric::LongHair, Fabric::TiedHair, Fabric::Hat, Fabric::Brim, Fabric::Fold] { wardrobe[f as usize][3] = 0. } }
+            alive.copy_from_slice(&lives.facts(a.id, &how, wardrobe[Fabric::Act as usize][3]));
         }
 
         let rider = crowd.rider.as_ref().filter(|r| r.id == id);
@@ -590,6 +610,7 @@ fn draw(
             footprints(&mut data, &mut patch, a, &how, d);
         }
     }
+    lives.part();
     for (slot, _) in taken.iter().enumerate().filter(|(_, t)| !**t) {
         for e in [stage.bodies[slot], stage.stand_ins[slot]] {
             if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); }
@@ -615,8 +636,8 @@ fn eyes(look: &Look) -> [f32; 4] {
 /// Where the feet stand, and how the whole body is turned about them.
 fn stand(a: &Figure, how: &Pose) -> Transform {
     let look = &*a.look;
-    let (scale, heading) = (look.scale as f32, a.heading as f32);
-    let mut at = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    let (scale, heading) = (look.scale as f32, how.yaw);
+    let mut at = how.at;
     let mut pitch = a.delivery.map(|r| r.pitch).or(a.fall.map(|f| f.pitch)).unwrap_or(0.) as f32;
     if a.dodge.is_some() && a.fall.is_none() {
         pitch = how.pitch;
@@ -633,23 +654,23 @@ fn stand(a: &Figure, how: &Pose) -> Transform {
 /// lifted shoe leaves a fainter, wider one.
 fn footprints(data: &mut [[f32; 4]], patch: &mut usize, a: &Figure, how: &Pose, d: f32) {
     let (scale, width) = (a.look.scale as f32, a.look.width as f32);
-    let (sn, cs) = (a.heading as f32).sin_cos();
+    let (sn, cs) = how.yaw.sin_cos();
     let slope = a.slope as f32;
     let close = 1. - smooth(24. * 24., 35. * 35., d * d);
     let mut put = |at: Vec3, w: f32, l: f32, strength: f32| {
-        let turn = euler(slope, -a.heading as f32, 0.);
+        let turn = euler(slope, -how.yaw, 0.);
         data[*patch] = at.extend(strength).to_array();
         data[*patch + 1] = (turn * Vec3::X * w * 0.5).extend(0.).to_array();
         data[*patch + 2] = (turn * Vec3::Z * l * 0.5).extend(0.).to_array();
         *patch += 3;
     };
-    let feet = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    let feet = Vec3::new(how.at.x, a.y as f32, how.at.z);
     put(feet + Vec3::Y * 0.022, 0.96, 1.09, 0.38 - 0.155 * close);
     if close > 0. {
         for (side, foot) in [(-1., pose::L_FOOT), (1., pose::R_FOOT)] {
             let p = how.bones[foot].transform_point3(Vec3::new(side * if a.look.female { 0.088 } else { 0.082 }, 0.011, -0.064));
             let (x, z) = (p.x * scale * width, p.z * scale);
-            let lift = ((p.y * scale + z * slope - 0.014) * 5.).clamp(0., 1.);
+            let lift = ((p.y * scale + how.at.y - feet.y + z * slope - 0.014) * 5.).clamp(0., 1.);
             let at = feet + Vec3::new(x * cs - z * sn, 0.017 - z * slope, z * cs + x * sn);
             put(at, 0.31 + 0.20 * lift, 0.55 + 0.14 * lift, close * (0.67 - 0.58 * lift));
         }

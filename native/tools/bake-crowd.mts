@@ -6,11 +6,13 @@ import {join} from 'node:path'
 import * as T from 'three'
 import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {rider} from './rider.mts'
+import {carried} from './carried.mts'
 const {crowdMesh}=await import('../../src/people/model.ts')
 const {outfitMaterial,outfitSurfaces}=await import('../../src/people/surfaces.ts')
 const {DeliveryGear,deliveryPrint}=await import('../../src/people/delivery-gear.ts')
 
 const out=join(root,'native/baked/crowd');mkdirSync(out,{recursive:true})
+carried(out)
 const chunks:Buffer[]=[];let size=0
 const put=(b:Buffer)=>{const at=size;chunks.push(b);size+=b.length;return at}
 const indices=(list:number[])=>Buffer.from(Uint32Array.from(list).buffer)

@@ -2,6 +2,7 @@
 //! Bones move points from the neutral standing pose: feet at 0, facing -Z.
 use bevy::math::{Affine3A, EulerRot, Mat3, Mat3A, Quat, Vec3, Vec3A};
 use std::f32::consts::{PI, TAU};
+use super::life::{self, Idle, Life, Shelter};
 use zuta_sim::{
     figure::{Activity, Dodge, Figure, Hold},
     look::Fabric,
@@ -23,7 +24,7 @@ pub const R_BICEP: usize = 11;
 /// Heights of the joints.
 const HIP: f32 = 0.938;
 const KNEE: f32 = 0.51;
-const ANKLE: f32 = 0.089;
+pub const ANKLE: f32 = 0.089;
 pub const CRANK_Y: f32 = 0.30;
 pub const CRANK_Z: f32 = 0.104;
 pub const CRANK: f32 = 0.17;
@@ -38,7 +39,7 @@ fn ease(v: f64) -> f32 { smooth(0., 1., v as f32) }
 pub fn euler(x: f32, y: f32, z: f32) -> Quat { Quat::from_euler(EulerRot::YXZ, y, x, z) }
 /// Half the distance between hip and shoulder joints.
 fn thigh_x(female: bool) -> f32 { if female { 0.088 } else { 0.082 } }
-fn arm_x(female: bool) -> f32 { if female { 0.205 } else { 0.221 } }
+pub fn arm_x(female: bool) -> f32 { if female { 0.205 } else { 0.221 } }
 
 /// Turn the bone about its joint and put that joint at `at`.
 fn bind(turn: Quat, joint: Vec3, at: Vec3) -> Affine3A {
@@ -52,86 +53,160 @@ fn hang(m: &mut Bones, k: usize, parent: usize, joint: Vec3, turn: Quat) {
 
 /// How one figure stands: its bones, and what a leap does to the whole body.
 #[derive(Clone, Copy, Default)]
-pub struct Pose { pub bones: Bones, pub pitch: f32, pub rise: f32, pub shift: f32 }
+pub struct Pose {
+    pub bones: Bones, pub pitch: f32, pub rise: f32, pub shift: f32,
+    /// Where the feet are, and which way the body faces.
+    pub at: Vec3, pub yaw: f32,
+    pub holding: Holding, pub face: life::Face,
+}
 
-pub fn pose(a: &Figure, clock: f64) -> Pose {
-    let mut p = Pose::default();
-    if a.delivery.is_some() || a.fall.is_some() { rider(&mut p.bones, a, clock) }
-    else if let Some(d) = a.dodge { dodge(&mut p, a, d, clock) }
-    else { walk(&mut p.bones, a, clock) }
+pub fn pose(a: &Figure, clock: f64, l: &mut Life) -> Pose {
+    let mut p = Pose { at: l.place, yaw: l.yaw, face: l.face, holding: holding(a, l), ..Default::default() };
+    if a.delivery.is_some() || a.fall.is_some() {
+        rider(&mut p.bones, a, clock);
+        p.yaw = a.heading as f32;
+    }
+    else if let Some(d) = a.dodge { dodge(&mut p, a, d, clock, l) }
+    else { walk(&mut p.bones, a, clock, l) }
     p
 }
 
-fn leg(m: &mut Bones, s: f32, female: bool, t: f32, pace: f32, step: f32, slope: f32) {
-    const L1: f32 = HIP - KNEE;
-    const L2: f32 = KNEE - ANKLE;
+const L1: f32 = HIP - KNEE;
+const L2: f32 = KNEE - ANKLE;
+/// Down a limb and out of its front, as a turn of the standing pose.
+fn limb_turn(down: Vec3, front: Vec3) -> Quat {
+    let z = (down * front.dot(down) - front).normalize();
+    Quat::from_mat3(&Mat3::from_cols(z.cross(down), -down, z))
+}
+/// Thigh and shin from the hip to an ankle that stands where it stands.
+fn leg(m: &mut Bones, s: f32, female: bool, ankle: Vec3, foot: Quat) {
     let (k, x) = (if s < 0. { L_THIGH } else { R_THIGH }, s * thigh_x(female));
     let hip = m[HIPS].transform_point3(Vec3::new(x, HIP, 0.));
-    let r = ((t - 0.55) / 0.45).clamp(0., 1.);
-    // During stance, ankle velocity cancels the forward travel of the root.
-    // During swing, the toe clears the ground and the heel reaches forward.
-    let forward = (if t < 0.55 { t - 0.25 } else { 0.30 - 0.55 * smooth(0., 0.97, r) }) * step * pace;
-    let pitch = pace * (0.225 * (1. - smooth(0., 0.13, t)) - 0.59 * smooth(0.36, 0.57, t) + 0.82 * smooth(0.66, 0.96, t));
-    let lift = pace * ((0.072 * pitch.sin()).max(-0.193 * pitch.sin()) + 0.107 * (PI * r).sin());
-    let foot_y = ANKLE + lift - forward * slope;
-    let target_x = x * (1. - 0.24 * pace);
-    let (vertical, side, dz) = (hip.y - foot_y, target_x - hip.x, hip.z - forward);
-    let d = Vec3::new(vertical, side, dz).length().min(L1 + L2 - 0.0001).max(0.36);
-    let (phi, tilt) = (dz.atan2(vertical), side.atan2(vertical));
-    let upper = phi + ((L1 * L1 + d * d - L2 * L2) / (2. * L1 * d)).clamp(-1., 1.).acos();
-    let lower = phi - ((L2 * L2 + d * d - L1 * L1) / (2. * L2 * d)).clamp(-1., 1.).acos();
-    m[k] = bind(euler(upper, 0., tilt), Vec3::new(x, HIP, 0.), hip);
-    hang(m, k + 1, k, Vec3::new(x, KNEE, 0.), euler(lower, 0., tilt));
-    hang(m, k + 2, k + 1, Vec3::new(x, ANKLE, 0.), euler(pitch + slope, -s * 0.055, 0.));
+    let line = ankle - hip;
+    let d = line.length().clamp(0.36, L1 + L2 - 0.0005);
+    let line = line.normalize_or(Vec3::NEG_Y);
+    let front = foot * Vec3::NEG_Z;
+    // The knee points between hip and toes, a little out.
+    let pole = Vec3::new(front.x * 0.5 + s * 0.05, 0., -1.);
+    let pole = (pole - line * pole.dot(line)).normalize();
+    let along = (L1 * L1 - L2 * L2 + d * d) / (2. * d);
+    let knee = line * along + pole * (L1 * L1 - along * along).max(0.).sqrt();
+    m[k] = bind(limb_turn(knee.normalize(), pole), Vec3::new(x, HIP, 0.), hip);
+    hang(m, k + 1, k, Vec3::new(x, KNEE, 0.), limb_turn((line * d - knee).normalize(), pole));
+    hang(m, k + 2, k + 1, Vec3::new(x, ANKLE, 0.), foot);
 }
 
-fn walk(m: &mut Bones, a: &Figure, clock: f64) {
-    let look = &*a.look;
-    let p = (a.pace as f32 / 1.07).clamp(0., 1.);
-    let t = (a.phase - a.phase.floor()) as f32;
-    let v = t * TAU;
+fn walk(m: &mut Bones, a: &Figure, clock: f64, l: &mut Life) {
+    let (look, n) = (&*a.look, l.manner);
+    let act = life::hands(a, l);
+    // Everything swings with the steps of `life`, and as far as they go.
+    let p = l.amp;
+    let v = l.phase * TAU;
     let (cycle, beat) = (v.cos() * p, v.sin() * p);
     let alarm = (a.alarm as f32).clamp(0., 1.);
-    let run = ((a.pace as f32 - 1.5) / 1.2).clamp(0., 1.);
+    let run = ((l.speed - 1.7) / 1.3).clamp(0., 1.);
     let idle = (clock * 1.82 + look.seed * 0.011).sin() as f32;
     let still = idle * (1. - p);
-    let lean = (a.lean as f32).clamp(-0.12, 0.12);
-    let centre = 0.930 - (0.022 + 0.022 * (2. * v).cos()) * p + still * 0.003;
-    m[HIPS] = bind(
-        euler(0., -0.138 * cycle, 0.037 * beat + 0.032 * still),
-        Vec3::Y * HIP,
-        Vec3::new(-0.026 * beat + 0.012 * still, centre, 0.),
-    );
-    let bend = -0.028 - 0.055 * p - 0.125 * run - lean.min(0.);
-    let turn = 0.132 * cycle;
-    let chest = euler(bend, turn, 0.033 * beat + lean);
+    // Standing, the weight goes from one leg to the other: that hip moves out
+    // and up, the other knee gives, and the shoulders make up for it.
+    let rest = (1. - p) * (1. - p);
+    let load = life::weight(l, clock) * rest;
+    let lean = (a.lean as f32).clamp(-0.12, 0.12) * p;
+    let sway = -0.026 * n.sway * beat + 0.036 * load + 0.004 * still;
+    let hq = euler(0., -0.115 * n.sway * cycle + 0.07 * load, 0.042 * n.sway * beat + 0.055 * load + 0.008 * still);
+
+    let scale = Vec3::new((look.scale * look.width) as f32, look.scale as f32, look.scale as f32);
+    let feet = [0, 1].map(|k| life::ankle(l, k, scale, a.slope as f32));
+    // No leg stretches: whichever foot is further off holds the hips down.
+    let mut high = 0.935 - 0.007 * p - 0.03 * run - 0.008 * n.elder - 0.005 * l.huddle - 0.004 * load.abs() + 0.0015 * still;
+    let mut limit = f32::INFINITY;
+    for (k, s) in [(0, -1.), (1, 1f32)] {
+        let j = hq * Vec3::new(s * thigh_x(look.female), 0., 0.);
+        let d = feet[k].0 - j - Vec3::X * sway;
+        let most = L1 + L2 - 0.003;
+        let reach = (most * most - d.x * d.x - d.z * d.z).max(0.25).sqrt() + feet[k].0.y - j.y;
+        // A foot in the air need not be reached until it lands.
+        limit = limit.min(reach + if l.feet[k].air >= 0. { 0.12 * (1. - smooth(0.5, 1., l.feet[k].air)) } else { 0. });
+    }
+    high = high.min(limit);
+    l.hip = if l.dt > 0. { l.hip + (high - l.hip) * (1. - (-45. * l.dt).exp()) } else { high };
+    l.hip = l.hip.min(limit + 0.002);
+    m[HIPS] = bind(hq, Vec3::Y * HIP, Vec3::new(sway, l.hip, 0.));
+
+    // The head turns with the chest following a little behind.
+    let gaze = l.head;
+    let follow = gaze * (0.12 + 0.14 * rest);
+    let bend = -0.028 - 0.045 * p - 0.125 * run - n.stoop - 0.06 * l.huddle - lean.min(0.) - (0.02 * l.gain).clamp(-0.06, 0.08) + 0.006 * still;
+    let turn = (0.10 + 0.10 * n.swing) * cycle - follow - 0.05 * load;
+    let chest = euler(bend, turn, 0.030 * beat + lean - 0.05 * load);
     hang(m, CHEST, HIPS, Vec3::Y * 1.086, chest);
-    let gaze = (a.head_turn as f32).clamp(-1.09, 1.09);
-    let nod = head(a.activity.as_ref());
+    let nod = head(act.as_ref());
+    let (glance, w) = (l.idle.0, smooth(0., 1., l.idle.1));
+    let watch = if glance == Idle::Watch { w } else { 0. };
     hang(m, HEAD, CHEST, Vec3::new(0., 1.518, -0.014), euler(
-        -0.062 - 0.031 * still - 0.08 * alarm + nod.pitch,
-        -gaze * nod.yaw + 0.03 * cycle,
-        lean + 0.019 * idle + nod.tilt,
+        -0.062 - 0.02 * still - 0.08 * alarm + 0.35 * n.stoop.min(0.) - 0.16 * l.huddle + 0.10 * l.face.gaze.y + nod.pitch * (1. - 0.3 * n.elder) - 0.36 * watch
+            + 0.012 * p * (2. * v).cos(),
+        -gaze * nod.yaw * (1. - watch) + 0.22 * watch,
+        0.6 * lean + 0.016 * idle - 0.035 * load + nod.tilt - 0.06 * gaze * rest,
     ));
-    for s in [-1., 1f32] {
-        leg(m, s, look.female, if s < 0. { t } else { (t + 0.5) % 1. }, p, (look.stride / look.scale) as f32, a.slope as f32);
+    let raised = smooth(0., 1., l.raise);
+    for (k, s) in [(0, -1.), (1, 1f32)] {
+        leg(m, s, look.female, feet[k].0, feet[k].1);
         let (k, x) = (if s < 0. { L_BICEP } else { R_BICEP }, s * arm_x(look.female));
-        let upper = -0.096 + cycle * s * (0.31 + 0.21 * run) - 0.23 * alarm;
-        let lower = upper + 0.19 + 0.057 * p + 0.43 * run + 0.45 * alarm;
-        let roll = s * (0.03 + 0.018 * idle + 0.035 * p + 0.33 * alarm);
-        let (mut up, mut low) = (euler(upper, turn * 0.4, roll), euler(lower, 0.02, roll - s * 0.115));
-        gesture(a, s, clock, chest, &mut up, &mut low);
-        hang(m, k, CHEST, Vec3::new(x * 0.868, 1.414, 0.), up);
+        let held = act.map_or(Hold::Free, |b| if s < 0. { b.left.hold } else { b.right.hold });
+        let bag = (held == Hold::Bag) as u8 as f32;
+        // The forearm comes a little later than the upper arm.
+        let wide = n.swing * (1. + s * n.uneven) * (1. - 0.6 * bag) * (1. - 0.5 * l.huddle) + 0.25 * run;
+        let late = (v - 0.45).cos() * p * s;
+        let upper = -0.085 + cycle * s * wide - 0.23 * alarm + 0.04 * n.elder + 0.05 * l.huddle;
+        let lower = late * wide * 1.15 + 0.10 + 0.10 * p * (1. - bag) + 0.12 * wide * late.max(0.) + 0.55 * run + 0.22 * alarm + 0.12 * n.elder + 0.3 * l.huddle * (1. - bag);
+        let roll = s * (0.035 + 0.012 * idle + 0.03 * p + 0.33 * alarm + 0.05 * bag - 0.02 * l.huddle);
+        let (mut up, mut low) = (euler(upper, turn * 0.4, roll), euler(lower, 0.02, roll - s * (0.10 - 0.06 * bag)));
+        gesture(a, act, s, clock, chest, &mut up, &mut low);
+        if let Some(t) = pastime(glance, s, a, clock) { lift(a, s, chest, t, None, w, &mut up, &mut low) }
+        let hooding = (4. * l.hood * (1. - l.hood)).min(1.);
+        if l.shelter == Shelter::Hood && hooding > 0. && bag == 0. {
+            let t = [Vec3::new(s * 0.115, 1.60 - 0.09 * (1. - l.hood), 0.03 - 0.06 * l.hood), Vec3::new(-s, 0., -0.3), Vec3::new(s, -0.35, -0.5)];
+            lift(a, s, chest, t, None, smooth(0., 1., hooding), &mut up, &mut low);
+        }
+        if s == l.side && raised > 0. {
+            let shaft = chest.inverse() * (Quat::from_rotation_y(l.yaw) * life::shaft(l));
+            let t = [Vec3::new(s * 0.175, 1.165 + l.higher, -0.215 - 0.25 * n.stoop), Vec3::ZERO, Vec3::new(s * 0.45, -1., 0.35)];
+            lift(a, s, chest, t, Some(shaft), raised, &mut up, &mut low);
+        }
+        let shrug = 0.022 * l.huddle + 0.003 * idle + 0.014 * if s == l.side { raised } else { 0. };
+        m[k] = bind(up, Vec3::new(x * 0.868, 1.414, 0.), m[CHEST].transform_point3(Vec3::new(x * 0.868, 1.414 + shrug, 0.)));
         hang(m, k + 1, k, Vec3::new(x, 1.12, 0.014), low);
     }
+}
+/// What hands do while nothing happens: palm, its facing and the elbow, as in `target`.
+fn pastime(what: Idle, s: f32, a: &Figure, clock: f64) -> Option<[Vec3; 3]> {
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x * s, y, z);
+    Some(match what {
+        Idle::Cross => target(Hold::Cross, s, a, clock),
+        // The back of the left wrist comes up before the eyes.
+        Idle::Watch if s < 0. => [v(0.03, 1.27, -0.27), v(0., -0.75, -0.5), v(0.7, -1., 0.15)],
+        Idle::Hips => [v(0.168, 1.0, -0.035), v(-0.9, 0., 0.4), v(1., 0., 0.45)],
+        Idle::Hair if s > 0. => [v(0.085, 1.645, -0.045), v(-0.8, -0.3, 0.5), v(0.6, -0.8, -0.35)],
+        _ => return None,
+    })
 }
 
 // ---- hands ------------------------------------------------------------------
 
 /// Props and finger poses, as the shader's `ACT` entry wants them.
+#[derive(Clone, Copy, Default)]
 pub struct Holding { pub phone: bool, pub screen: f32, pub cup: bool, pub right: f32, pub left: f32, pub speech: f32 }
-pub fn holding(a: &Figure) -> Holding {
-    let Some(s) = &a.activity else {
+fn holding(a: &Figure, l: &Life) -> Holding {
+    let mut h = grips(a, life::hands(a, l).as_ref());
+    // Fingers close round a shaft, and watch and hips want them straighter.
+    let w = smooth(0.1, 0.6, l.raise);
+    let hand = if l.side < 0. { &mut h.left } else { &mut h.right };
+    *hand = mix(*hand, 1.42, w);
+    h
+}
+fn grips(a: &Figure, act: Option<&Activity>) -> Holding {
+    let Some(s) = act else {
         let phone = a.look.phone;
         return Holding { phone, screen: 0., cup: false, right: if phone { 0.06 } else { 0.3 }, left: 0.3, speech: 0. };
     };
@@ -221,14 +296,20 @@ fn target(hold: Hold, s: f32, a: &Figure, clock: f64) -> [Vec3; 3] {
 /// Blend one arm from its walking swing toward what the hand does. Solved
 /// beside the chest at rest and turned with it, which keeps a phone at the ear
 /// through every step and sway.
-fn gesture(a: &Figure, s: f32, clock: f64, chest: Quat, upper: &mut Quat, lower: &mut Quat) {
-    let (mut hold, mut w) = a.activity.map_or((Hold::Free, 0.), |b| {
+fn gesture(a: &Figure, act: Option<Activity>, s: f32, clock: f64, chest: Quat, upper: &mut Quat, lower: &mut Quat) {
+    let (mut hold, mut w) = act.map_or((Hold::Free, 0.), |b| {
         let hand = if s < 0. { b.left } else { b.right };
         (hand.hold, ease(hand.weight))
     });
-    if a.activity.is_none() && s > 0. && a.look.phone && a.alarm == 0. { (hold, w) = (Hold::Call, 1.) }
-    if hold == Hold::Free || w <= 0. { return }
-    let [palm, facing, pole] = target(hold, s, a, clock);
+    if act.is_none() && s > 0. && a.look.phone && a.alarm == 0. { (hold, w) = (Hold::Call, 1.) }
+    if hold == Hold::Free || hold == Hold::Bag || w <= 0. { return }
+    lift(a, s, chest, target(hold, s, a, clock), None, w, upper, lower);
+}
+/// Bring a palm to a place beside the chest. Round a `shaft` the hand turns so
+/// that it lies across the fingers.
+#[allow(clippy::too_many_arguments)]
+fn lift(a: &Figure, s: f32, chest: Quat, [palm, facing, pole]: [Vec3; 3], shaft: Option<Vec3>, w: f32, upper: &mut Quat, lower: &mut Quat) {
+    if w <= 0. { return }
     // Limb lengths, and the rest directions: down the sleeve, each palm facing the thigh.
     let ax = s * arm_x(a.look.female);
     let (down, on) = (Vec3::new(ax * 0.132, -0.294, 0.014), Vec3::new(0., -0.354, -0.080));
@@ -244,7 +325,9 @@ fn gesture(a: &Figure, s: f32, clock: f64, chest: Quat, upper: &mut Quat, lower:
     // sleeve keeps its width there, and only the forearm turns the palm.
     let axle = pole.cross(line) * -s;
     let up = chest * frame(elbow.normalize(), axle) * frame(down.normalize(), thigh).inverse();
-    let low = chest * frame((line * reach - elbow).normalize(), facing) * frame(on.normalize(), thigh).inverse();
+    let fore = (line * reach - elbow).normalize();
+    let facing = shaft.map_or(facing, |u| u.cross(fore) * s);
+    let low = chest * frame(fore, facing) * frame(on.normalize(), thigh).inverse();
     // Blend the bend of the elbow rather than where the forearm points. The
     // hand then rises in front of the body instead of swinging round the back.
     let (bend, goal) = (upper.inverse() * *lower, up.inverse() * low);
@@ -327,10 +410,10 @@ const TOUCHING: [(usize, [f32; 3], f32); 9] = [
     (L_FOOT, [-0.085, 0., 0.05], 0.), (R_FOOT, [0.085, 0., 0.05], 0.),
     (L_FOOT, [-0.085, 0., -0.17], 0.), (R_FOOT, [0.085, 0., -0.17], 0.),
 ];
-fn dodge(out: &mut Pose, a: &Figure, d: Dodge, clock: f64) {
+fn dodge(out: &mut Pose, a: &Figure, d: Dodge, clock: f64, l: &mut Life) {
     let w = blend(&d) as f32;
     let m = &mut out.bones;
-    walk(m, a, clock);
+    walk(m, a, clock, l);
     let usual = *m;
     let k = stance_at(d.roll, d.age);
     let [lift, pitch, thigh, shin, split, bend, arm, fore, wide] = [k.lift, k.pitch, k.thigh, k.shin, k.split, k.bend, k.arm, k.fore, k.out].map(|v| v as f32);

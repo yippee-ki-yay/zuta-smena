@@ -1,12 +1,12 @@
 // What src/crowd.rs writes for every frame, in one buffer.
 
 /// x of the first entry is how wet clothes are. Then the finish of each garment
-/// (layer, roughness, metal, relief), then 128 entries for each person: 13 bones
-/// of three rows, the same a frame ago, and the wardrobe. Last the dark patches
+/// (layer, roughness, metal, relief), then 131 entries for each person: 13 bones
+/// of three rows, the same a frame ago, the wardrobe and what they are doing. Last the dark patches
 /// under feet, three entries each.
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<storage, read> crowd: array<vec4<f32>>;
 const PEOPLE: u32 = 48u;
-const ROW: u32 = 128u;
+const ROW: u32 = 131u;
 const PAST: u32 = 39u;
 const WARDROBE: u32 = 78u;
 const PATCHES: u32 = PEOPLE + ROW * 176u;
@@ -54,6 +54,12 @@ const BUILD: u32 = 46u;
 const SHAPE: u32 = 47u;
 const STYLE: u32 = 48u;
 const ACT: u32 = 49u;
+/// From src/crowd/life.rs. Mouth, blink, and where the eyes turn to the left and up.
+const FACE: u32 = 50u;
+/// Hood up, no umbrella overhead, umbrella open, light from a phone.
+const WEATHER: u32 = 51u;
+/// How far the left and right elbow and knee are bent, 1 at a right angle.
+const BENT: u32 = 52u;
 
 /// smoothstep that may also run downwards, as in GLSL.
 fn ramp(a: f32, b: f32, v: f32) -> f32 {

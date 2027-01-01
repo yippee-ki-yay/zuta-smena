@@ -3,7 +3,7 @@
 import super::crowd_data::{
     crowd, wardrobe, ramp, PEOPLE, ROW, PAST, SKIN, NOSE, LIPS, HAIR, TOP, TROUSERS, ZIP, SLEEVE, HOODIE, BACKPACK, BUCKLE,
     OWN, SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, MOUTH, TIE, BUILD,
-    SHAPE, STYLE, ACT, EYES, WHITES,
+    SHAPE, STYLE, ACT, EYES, WHITES, FACE,
 };
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
@@ -106,6 +106,18 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
         if part == NOSE && p.y > 1.58 { p.z -= 0.004 * form.y; }
         p.z -= form.y * 0.005 * ramp(1.60, 1.55, p.y) * step(p.z, -0.05);
         if part == LONG_HAIR && p.y < 1.62 { p.y = 1.62 - (1.62 - p.y) * form.z; }
+        // Eyes turn and shut: pupil and lashes are marked as hair.
+        let pupil = part == HAIR && start.z < -0.0963 && abs(start.y - 1.6385) < 0.0035;
+        let lash = part == HAIR && start.z < -0.0905 && start.y < 1.646 && start.y > 1.63;
+        if pupil || lash || part == EYES || part == WHITES {
+            let face = wardrobe(row, FACE);
+            if pupil || part == EYES {
+                p.x -= face.z * 0.0115;
+                p.y += face.w * 0.009;
+                p.z += (abs(p.x) - abs(start.x)) * 0.21;
+            }
+            p.y = mix(p.y, 1.6352, face.y * select(0.95, 0.85, lash && !pupil));
+        }
         if part == MOUTH {
             // The dark of the mouth hangs from the upper lip and opens down to the jaw.
             p.y -= act.x * 0.0105 * saturate((1.5648 - p.y) / 0.0056);

@@ -56,6 +56,8 @@ struct Walker {
     avoid: f64, blocked: f64,
     /// By the id of their figure.
     friend: Option<u64>,
+    /// Everyone who belongs together has one number, from 1. Only the lively do.
+    party: u64,
 }
 impl Walker {
     fn at(&self) -> XZ { XZ { x: self.fig.x, z: self.fig.z } }
@@ -130,13 +132,18 @@ struct Near { id: u64, x: f64, y: f64, z: f64 }
 #[derive(Clone, Copy)]
 struct World<'a> {
     roads: &'a Roads, town: &'a dyn Town, taxi: &'a VehicleState, bodies: &'a [MovingShape],
-    dt: f64, clock: f64, horn: bool, flash: bool,
+    dt: f64, clock: f64, horn: bool, flash: bool, lively: bool, rain: f64,
 }
 impl World<'_> { fn eye(&self) -> XZ { XZ { x: self.taxi.x, z: self.taxi.z } } }
 
 pub struct People {
     /// Share of the usual crowd, 0 for nobody on foot.
     pub density: f64,
+    /// Not in the web game: friends stay together from street to street, some
+    /// come in threes, the old take their time and nobody dawdles in the rain.
+    pub lively: bool,
+    /// 0 dry, 1 pouring. Only the lively mind.
+    pub rain: f64,
     /// Share of people who get themselves out of the taxi's way without a warning.
     pub reflexes: f64,
     pub pickup: Option<Pickup>,
@@ -164,7 +171,7 @@ impl Default for People { fn default() -> Self { People::new() } }
 impl People {
     pub fn new() -> Self {
         People {
-            density: 1., reflexes: 0.55, pickup: None, cab: Cab::default(), glances: vec![], struck: 0, fallen: vec![],
+            density: 1., lively: false, rain: 0., reflexes: 0.55, pickup: None, cab: Cab::default(), glances: vec![], struck: 0, fallen: vec![],
             riders: Riders::default(), routes: Routes::default(), walkers: vec![], vehicles: Cells::new(21.), pool: vec![],
             neighbors: Cells::new(4.), near: vec![], bodies: vec![], rng: Random::new(1948),
             refresh: 0., scan: 0., population: -1., serial: 0, warm: true,
@@ -185,6 +192,10 @@ impl People {
     /// Everyone to be drawn: first those on foot, then the couriers.
     pub fn figures(&self) -> impl Iterator<Item = &Figure> {
         self.walkers.iter().take(if self.density > 0. { usize::MAX } else { 0 }).map(|w| &w.fig).chain(self.riders.all.iter().map(|r| &r.1))
+    }
+    /// Who belongs together: the number of their party, and whom they keep to.
+    pub fn parties(&self) -> impl Iterator<Item = (u64, &Figure)> {
+        self.walkers.iter().filter(|w| w.party > 0 && w.friend.is_some()).map(|w| (w.party, &w.fig))
     }
     /// The people that drivers look out for.
     pub fn crossing_users(&self, out: &mut Vec<Pedestrian>) {
@@ -233,7 +244,8 @@ impl People {
     /// The friend of someone, wherever they are by now.
     fn friend(&self, a: &Walker) -> Option<&Walker> { a.friend.and_then(|id| self.find(id)).map(|i| &self.walkers[i]) }
     fn part(&mut self, a: &mut Walker) {
-        if let Some(i) = a.friend.take().and_then(|id| self.find(id)) { self.walkers[i].friend = None }
+        if let Some(i) = a.friend.take().and_then(|id| self.find(id)) && self.walkers[i].friend == Some(a.fig.id) { self.walkers[i].friend = None }
+        a.party = 0;
     }
     fn neighbour(&self, k: u32) -> Near {
         let n = self.near[k as usize];
@@ -276,7 +288,7 @@ impl People {
         let y = roads.land.at(x, z) + CURB + 0.007;
         if self.vehicles.at(x, z).iter().any(|c| { let c = &self.pool[*c as usize]; (y - c.y).abs() < 2.6 && car_at(c, x, z, 0.68) }) { return None }
         for (i, other) in self.walkers.iter().enumerate() {
-            let near = if friend == Some(i) { 0.66 } else if zebra { 1. } else { 2.65 };
+            let near = if friend == Some(i) || friend.is_some_and(|f| self.lively && self.walkers[f].friend == Some(other.fig.id)) { 0.66 } else if zebra { 1. } else { 2.65 };
             if d2(pos, other.at()) < near * near { return None }
         }
         let look = look((self.rng.next() * 1000000.).floor());
@@ -291,11 +303,19 @@ impl People {
             look: Arc::new(look), activity: Some(activity(seed, habit)), ..Default::default()
         };
         self.serial += 1;
+        // The old take their time, and friends wait for them.
+        let cruise = if self.lively {
+            let own = if fig.look.elder { cruise * 0.68 } else { cruise };
+            friend.map_or(own, |f| { let b = &mut self.walkers[f]; b.cruise = b.cruise.min(own); b.cruise })
+        } else { cruise };
         let mut a = Walker { fig, p, dir, lane, cruise, idle, pause: 6. + self.rng.next() * 30., scan: self.rng.next() * 0.15, ..Default::default() };
         if let Some(f) = friend {
             let b = &mut self.walkers[f];
-            a.friend = Some(b.fig.id); b.friend = Some(a.fig.id);
-            if idle != 0. { a.fig.heading = heading(a.at(), b.at()); b.fig.heading = heading(b.at(), a.at()) }
+            a.friend = Some(b.fig.id);
+            // The third of a party keeps to the first, who keeps to the second.
+            if b.friend.is_none() || !self.lively { b.friend = Some(a.fig.id) }
+            if self.lively { b.party = b.fig.id + 1; a.party = b.party }
+            if idle != 0. { a.fig.heading = heading(a.at(), b.at()); if b.friend == Some(a.fig.id) { b.fig.heading = heading(b.at(), a.at()) } }
         }
         self.walkers.push(a);
         Some(self.walkers.len() - 1)
@@ -327,7 +347,12 @@ impl People {
             let cruise = (if paired { 1.03 } else { 1.15 }) + self.rng.next() * 0.46;
             if let Some(a) = self.spawn(roads, town, p, d, dir, lane, cruise, None) && paired {
                 let d = clamp(d + (self.rng.next() - 0.5) * 0.6, 0., p.length);
-                self.spawn(roads, town, p, d, dir, 0.43, cruise, Some(a));
+                let b = self.spawn(roads, town, p, d, dir, 0.43, cruise, Some(a));
+                // A third walks between the two, a step behind. No draw from the
+                // random numbers: the rest of the street stays as it is.
+                if self.lively && b.is_some() && self.walkers[a].fig.id % 5 < 2 && self.walkers.len() < target {
+                    self.spawn(roads, town, p, clamp(d - dir * 0.95, 0., p.length), dir, 0., cruise, Some(a));
+                }
             }
         }
     }
@@ -341,6 +366,13 @@ impl People {
             a.entry = true; a.turn = 0.3; a.blocked = 0.; a.avoid = 0.; a.lane = 0.;
             return;
         }
+        let company: Vec<usize> = if !self.lively || a.party == 0 { vec![] } else {
+            (0..self.walkers.len()).filter(|&i| {
+                let b = &self.walkers[i];
+                b.party == a.party && b.fig.id != a.fig.id && !b.astray && b.run <= 0. && b.fig.fall.is_none() && d2(a.at(), b.at()) < 9.
+            }).collect()
+        };
+        let was = a.p;
         let next = if forced { None } else { self.routes.next(w.roads, w.town, a.at(), &a.p, a.fig.heading, &mut self.rng) };
         if let Some((p, dir)) = next {
             a.p = p; a.dir = dir;
@@ -351,7 +383,22 @@ impl People {
             a.idle = 0.62 + self.rng.next() * 2.65;
             a.entry = false;
         }
-        self.part(a);
+        if company.is_empty() { self.part(a) } else {
+            // Whoever leads picks the way, the others come along on their own side.
+            let side = |x: f64, z: f64| a.p.offset(x, z);
+            let mut lanes: Vec<(f64, usize)> = company.iter().map(|&i| (side(self.walkers[i].fig.x, self.walkers[i].fig.z), i)).collect();
+            let third = |id: Option<u64>, me: u64| id.and_then(|id| self.find(id)).is_some_and(|i| self.walkers[i].friend != Some(me));
+            lanes.retain(|(_, i)| !third(self.walkers[*i].friend, self.walkers[*i].fig.id) || self.walkers[*i].friend == Some(a.fig.id) && a.friend == Some(self.walkers[*i].fig.id));
+            let left = lanes.first().is_none_or(|l| l.0 > side(a.fig.x, a.fig.z));
+            a.lane = if left { -0.43 } else { 0.43 };
+            for i in company {
+                let b = &mut self.walkers[i];
+                if b.p.id != was.id && b.p.id != a.p.id { continue }
+                b.lane = if lanes.first().is_some_and(|l| l.1 == i) { -a.lane } else { 0. };
+                (b.p, b.dir, b.entry, b.idle) = (a.p, a.dir, a.entry, a.idle);
+                b.crossing = false; b.hurry = 0.; b.turn = 0.33; b.blocked = 0.; b.avoid = 0.; b.scan = 0.;
+            }
+        }
         a.crossing = false; a.hurry = 0.; a.turn = 0.38; a.blocked = 0.; a.avoid = 0.;
     }
 
@@ -439,6 +486,7 @@ impl People {
         for &k in self.neighbors.at(me.x, me.z) {
             let b = self.neighbour(k);
             if b.id == a.fig.id || Some(b.id) == a.friend || (b.y - a.fig.y).abs() > 1.6 { continue }
+            if a.party != 0 && self.find(b.id).is_some_and(|i| self.walkers[i].party == a.party) { continue }
             let (x, z) = (b.x - me.x, b.z - me.z);
             let (front, side) = (x * dx + z * dz, z * dx - x * dz);
             if front < -0.21 || front > 2.12 || side.abs() > 0.84 { continue }
@@ -627,6 +675,10 @@ impl People {
             }
             a.pause = 26. + self.rng.next() * 40.; friend.pause = a.pause;
         }
+        // The third of a party walks a step behind, and stops when the others do.
+        let third = w.lively && self.friend(a).is_some_and(|f| f.friend != Some(a.fig.id));
+        if third { a.pause = a.pause.max(1.); if let Some(f) = self.friend(a) && f.idle > 0. && a.idle <= 0. && f.p.id == p.id { a.idle = f.idle } }
+        if w.lively && w.rain > 0.3 { a.idle = a.idle.min(1.4); a.pause = a.pause.max(1.) }
         let friend = self.friend(a).map(|f| f.at());
         let alarm = a.run > 0.;
         let lane = a.lane + a.avoid;
@@ -646,8 +698,9 @@ impl People {
         let waiting = a.stop || a.idle > 0. || a.turn > 0. || turning.abs() > 1.12 || (zebra && !a.entry && !a.crossing);
         let mut speed = if alarm { 3.36 } else if waiting { 0. }
             else if zebra { a.cruise.max(if a.crossing && a.hurry > 0. { 2.62 } else { 1.46 }) } else { a.cruise };
+        if w.lively && !alarm && a.hurry <= 0. { speed *= 1. + w.rain * if a.fig.look.elder { 0.06 } else { 0.1 + 0.14 * (a.fig.look.seed * 0.618 % 1.) } }
         if speed > 0. && !alarm && let Some(f) = friend {
-            let gap = (f.x - a.fig.x) * p.dx * a.dir + (f.z - a.fig.z) * p.dz * a.dir;
+            let gap = (f.x - a.fig.x) * p.dx * a.dir + (f.z - a.fig.z) * p.dz * a.dir - if third { 0.95 } else { 0. };
             speed *= clamp(1. + 0.42 * gap, 0.4, 1.16);
         }
         let mut pace = a.fig.pace + clamp(speed - a.fig.pace, -dt * 6., dt * if alarm { 14. } else { 3.1 });
@@ -743,7 +796,7 @@ impl People {
         let mut bodies = std::mem::take(&mut self.bodies);
         bodies.clear();
         if self.walkers.iter().any(|a| a.fig.fall.is_some()) { bodies.extend(cars.map(MovingShape::of)) }
-        let w = World { roads, town, taxi: s, bodies: &bodies, dt, clock, horn, flash };
+        let w = World { roads, town, taxi: s, bodies: &bodies, dt, clock, horn, flash, lively: self.lively, rain: self.rain };
         for i in 0..self.walkers.len() {
             let mut a = self.take(i);
             self.step(&mut a, w);
