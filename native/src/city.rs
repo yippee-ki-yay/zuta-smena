@@ -155,7 +155,7 @@ fn split(bytes: &[u8]) -> (Head, &[u8]) {
 const BLOCK: f32 = 48.;
 
 /// One mesh, or several when it is big enough to be worth cutting up.
-fn cut(part: &Part, data: &[u8], colours: bool, flip: bool) -> Vec<Mesh> {
+fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, panes: &[f32]) -> Vec<Mesh> {
     let from = part.at + part.vertices * 28;
     let index: Vec<u32> = data[from..from + part.indices * 4]
         .chunks_exact(4)
@@ -166,18 +166,18 @@ fn cut(part: &Part, data: &[u8], colours: bool, flip: bool) -> Vec<Mesh> {
         f32::from_le_bytes(data[at..at + 4].try_into().unwrap())
     };
     if part.instances.is_some() || part.species.is_some() || index.len() < 3000 {
-        return vec![mesh(part, data, &index, colours, flip)];
+        return vec![mesh(part, data, &index, colours, flip, panes)];
     }
     let mut blocks: std::collections::BTreeMap<(i32, i32), Vec<u32>> = default();
     for t in index.chunks_exact(3) {
         let mid = |o| (t.iter().map(|v| f(*v, o)).sum::<f32>() / 3. / BLOCK).floor() as i32;
         blocks.entry((mid(0), mid(8))).or_default().extend(t);
     }
-    blocks.values().map(|index| mesh(part, data, index, colours, flip)).collect()
+    blocks.values().map(|index| mesh(part, data, index, colours, flip, panes)).collect()
 }
 
 /// Build a mesh from the listed corners, with only the vertices they use.
-fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool) -> Mesh {
+fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, panes: &[f32]) -> Mesh {
     let (mut p, mut q, mut c, mut t, mut k) = (vec![], vec![], vec![], vec![], vec![]);
     let f = |b: &[u8], o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let mut renamed = vec![u32::MAX; part.vertices];
@@ -188,7 +188,7 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool) ->
             let v = &data[part.at + old as usize * 28..][..28];
             p.push([f(v, 0), f(v, 4), f(v, 8)]);
             q.push([v[12] as i8 as f32 / 127., v[13] as i8 as f32 / 127., v[14] as i8 as f32 / 127.]);
-            k.push([v[15] as f32, 0.]);
+            k.push([v[15] as f32, panes.get(old as usize).copied().unwrap_or(0.)]);
             c.push([v[16], v[17], v[18], v[19]].map(|b| b as f32 / 255.));
             let y = f(v, 24);
             t.push([f(v, 20), if flip { 1. - y } else { y }]);
@@ -360,6 +360,8 @@ pub fn load(
     struct Loaded {
         head: Head,
         meshes: Vec<Vec<Mesh>>,
+        /// Panes of landmark glass, see `rooms.rs`.
+        book: Vec<Vec4>,
         site: bool,
     }
     let mut files: Vec<(PathBuf, bool)> =
@@ -383,15 +385,23 @@ pub fn load(
                     {
                         let bytes = std::fs::read(path).unwrap();
                         let (head, data) = split(&bytes);
+                        let mut book = vec![];
                         let meshes = head
                             .meshes
                             .iter()
                             .map(|p| {
                                 let look = &looks[p.material];
-                                cut(p, data, look.role != "plain" || look.vertex_colors, look.role == "plain")
+                                let panes = if look.role == "finish" && look.finish == 1. {
+                                    let from = p.at + p.vertices * 28;
+                                    let index: Vec<_> = data[from..from + p.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+                                    crate::rooms::survey(&data[p.at..from], p.vertices, &index, head.origin.into(), &mut book)
+                                } else {
+                                    vec![]
+                                };
+                                cut(p, data, look.role != "plain" || look.vertex_colors, look.role == "plain", &panes)
                             })
                             .collect();
-                        mine.push(Loaded { head, meshes, site: *site });
+                        mine.push(Loaded { head, meshes, book, site: *site });
                     }
                     mine
                 })
@@ -493,6 +503,8 @@ pub fn load(
     let (mut lights, mut trees) = (Lights::default(), Trees::default());
     let landmark = city.add(CityMaterial { role: Role::Landmark, ..blank.clone() });
     let mut sites: Vec<Vec4> = vec![];
+    let mut books: Vec<Vec4> = vec![];
+    let files = loaded.len().next_multiple_of(crate::rooms::SIZE);
     let mut triangles = 0;
     for file in loaded {
         let o = Vec3::from(file.head.origin);
@@ -523,7 +535,9 @@ pub fn load(
         let near = file.head.meshes.iter().any(|p| p.lod == Some(0));
         // Landmarks are lit and weathered by their own place and scheme.
         let number = sites.len() as u32;
-        sites.push(o.extend(file.head.code));
+        // The panes of all sites stand behind the sites themselves.
+        sites.push(o.extend(file.head.code + crate::rooms::CODES * ((files + books.len()) / crate::rooms::SIZE) as f32));
+        books.extend(file.book);
         for (part, m) in file.head.meshes.iter().zip(file.meshes) {
             let mut places = vec![];
             match &part.instances {
@@ -574,6 +588,10 @@ pub fn load(
             }
         }
     }
+    sites.resize(files, Vec4::ZERO);
+    sites.extend(books);
+    // The number of a pane has to fit beside the code.
+    assert!(sites.len() < crate::rooms::SIZE << 17, "too many panes");
     buffers.insert(&blank.sites, ShaderBuffer::from(sites)).unwrap();
     info!(
         "City ready in {:.2} s: {} tiles, {:.2} million triangles, {} lamps, {} shop windows, {} trees",
@@ -600,9 +618,9 @@ pub fn load(
             let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
             let (raw, index) = crate::grove::finer(&data[part.at..from], &index);
             let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
-            (mesh(&fine, &raw, &index, true, false), index.len())
+            (mesh(&fine, &raw, &index, true, false, &[]), index.len())
         } else {
-            (cut(part, data, true, false).pop().unwrap(), part.indices)
+            (cut(part, data, true, false, &[]).pop().unwrap(), part.indices)
         };
         models.push((Mesh3d(meshes.add(shape)), part.material, corners / 3));
     }

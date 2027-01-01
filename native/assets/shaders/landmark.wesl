@@ -3,17 +3,19 @@
 //
 // What the renderer has to put in for a landmark:
 //   sites            by number: the `origin` of its file, and siteCode(id) of
-//                    lighting.ts: scheme + 32 * basin
+//                    lighting.ts: scheme + 32 * basin, + 128 * where its panes start
 //   tag              number of the site + 65536 * finish, 0 to 19
 // and for its glass (finish 1), which has no uv of its own:
 //   tex              windowData x and y, the place inside the pane
 //   colour alpha     windowData z, 0 where glass is not a single pane
 //   uv_b.x           windowData w as a byte, 0 to 255
+//   uv_b.y           number of the pane, see rooms.rs
 import bevy_pbr::render::mesh_view_bindings::view;
 import super::common::{
-    Surface, settings, sites, repeat_sampler, clamp_sampler, facade_color, finishes, local_map,
+    Surface, settings, sites, repeat_sampler, clamp_sampler, finishes, local_map,
     SCAN_CRACKED, seconds, finish_at, scan, modulo
 };
+import super::window::{Behind, Lamps, Pane, pane, to_wall, home, office, shop, hall, casement, glaze};
 
 struct Site {
     /// `modelLocal`, metres from the foot of the site. Sites are not turned.
@@ -48,79 +50,21 @@ fn picture(kind: f32, st: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> 
     return c;
 }
 
-// Project through the pane to the first side, ceiling or back wall of a
-// shallow room. Its reveal darkens as the taxi passes. Ground floor shops
-// have their own display cases and stay independent of this approximation.
-fn room_light(p: Site) -> f32 {
-    if abs(p.normal.y) > 0.35 || p.local.y < 3.45 || p.scheme == 10.0 { return 1.0; }
-    var eye = view.world_position - p.world;
-    let range = length(eye);
-    if range > 148.0 { return 1.0; }
-    eye /= max(range, 0.01);
-    let axis = normalize(vec3(p.normal.z, 0.0, -p.normal.x));
-    let pitch = vec2(select(3.82, 4.9, p.scheme == 2.0), 3.46);
-    let panel = vec2(dot(axis, p.local), p.local.y + 0.27) / pitch;
-    let d = -vec2(dot(axis, eye), eye.y) / pitch;
-    let gap = mix(fract(panel), 1.0 - fract(panel), step(vec2(0.0), d));
-    let hit = gap / max(abs(d), vec2(0.0001));
-    let far_wall = 3.2 / max(0.04, dot(p.normal, eye));
-    let depth = min(min(hit.x, hit.y), far_wall);
-    let inner = fract(panel) + d * depth;
-    let back = smoothstep(0.97, 1.0, depth / far_wall);
-    var light = mix(0.67, 1.11, back) + 0.18 * clamp(inner.y, 0.0, 1.0);
-    light *= 0.82 + 0.24 * pattern(floor(panel));
-    return mix(light, 1.0, smoothstep(72.0, 148.0, range));
-}
-
-// Reuse the out-of-focus rooms behind the glass of existing displays. Only
-// low-frequency luminance survives, so no shop signs appear in apartments.
-// Projecting toward the rear wall gives a little parallax while driving by.
-fn room_depth(opening: vec2<f32>, ray: vec3<f32>, n: vec3<f32>, choice: f32) -> f32 {
-    let across = vec2(dot(ray.xz, vec2(n.z, -n.x)), ray.y);
-    let inside = opening + 0.39 * across / max(1.0, abs(dot(ray, n)));
-    let border = min(inside, 1.0 - inside);
-    let back = smoothstep(-0.04, 0.1, min(border.x, border.y));
-    let panel = clamp(inside, vec2(0.0), vec2(1.0));
-    // Crop the wide display to the narrower aperture, with a different
-    // offset per room. Nearby windows can share a photo without tiling it.
-    var x = 0.595 * panel.x + 0.405 * fract(choice * 7.249);
-    if choice > 0.5 { x = 1.0 - x; }
-    let crop = vec2(x, panel.y);
-    // Offices, living areas and bars, cropped inside their window frames.
-    var st = vec2(0.563, 0.058) + crop * vec2(0.291, 0.156);
-    var layer = 6i;
-    var tint = 9.4;
-    if choice < 0.34 {
-        st = vec2(0.219, 0.788) + crop * vec2(0.123, 0.17);
-        layer = 4i;
-        tint = 3.8;
-    } else if choice < 0.65 {
-        st = vec2(0.063, 0.791) + crop * vec2(0.278, 0.174);
-        layer = 5i;
-        tint = 5.3;
-    }
-    let mip = 2.72 + 2.85 * smoothstep(19.0, 93.0, length(ray));
-    let furniture = textureSampleLevel(facade_color, repeat_sampler, st, layer, mip).rgb;
-    let luminance = dot(furniture, vec3(0.25, 0.63, 0.12));
-    return mix(0.56 + 0.13 * crop.y, clamp(0.31 + tint * 0.83 * luminance, 0.36, 1.54), back);
-}
-
-/// `architectural` for glass: the rooms behind it. The caller applies night.
-fn lit_rooms(p: Site, base: vec3<f32>) -> vec3<f32> {
+/// Glass that is lit as one: towers, a mall, a station hall. Alpha 0 says that
+/// this is none of it. The caller applies night.
+fn lit_whole(p: Site, base: vec3<f32>) -> vec4<f32> {
     let n = p.normal;
     let y = p.local.y;
     let scheme = p.scheme;
-    let bay = p.bay;
     let horizontal = 1.0 - abs(n.y);
     let side = dot(p.local.xz, vec2(0.842, 0.539));
     let u = select(p.local.x, p.local.z, abs(n.x) > abs(n.z));
-    let level = floor((y + 0.17) / 3.48);
     // West 65: rooms light by the flat, spandrels stay dark. The red glass
     // of its mall is a screen, only the clear panes below it glow.
     if scheme > 8.5 && scheme < 10.5 {
         let mall = scheme == 10.0;
         let storey = (y - 5.2) / 3.72;
-        if select(storey > 0.0 && fract(storey) < 0.27, base.r > base.b * 1.08, mall) { return vec3(0.0); }
+        if select(storey > 0.0 && fract(storey) < 0.27, base.r > base.b * 1.08, mall) { return vec4(0.0, 0.0, 0.0, 1.0); }
         let home = pattern(vec2(floor(u / select(4.26, 6.3, mall)), floor(storey)) + floor(n.xz * 3.0) * 7.1);
         var glow = 0.0;
         if mall || storey < 0.0 {
@@ -129,31 +73,33 @@ fn lit_rooms(p: Site, base: vec3<f32>) -> vec3<f32> {
             glow = step(0.74, home) * (0.42 + 0.5 * fract(home * 31.7));
         }
         let cool = select(step(0.8, fract(home * 17.3)), 0.12, mall);
-        return mix(vec3(1.0, 0.58, 0.27), vec3(0.92, 0.9, 0.86), cool) * glow
-            * (0.55 + 0.45 * clamp((base.r + base.g + base.b) * 2.0, 0.0, 1.0));
+        return vec4(mix(vec3(1.0, 0.58, 0.27), vec3(0.92, 0.9, 0.86), cool) * glow
+            * (0.55 + 0.45 * clamp((base.r + base.g + base.b) * 2.0, 0.0, 1.0)), 1.0);
     }
     // Mercator's cobalt curved glazing encloses a shared concourse.
     // It follows the interior light strips instead of apartment rooms.
     if scheme == 7.0 && y > 4.4 {
         let stripe = 1.0 - smoothstep(0.036, 0.087, abs(fract((y - 0.18) / 3.47) - 0.94));
         let blue = 0.066 + 0.027 * cos(side * 0.31) + 0.089 * stripe;
-        return vec3(0.21, 0.503, 1.0) * blue * horizontal;
+        return vec4(vec3(0.21, 0.503, 1.0) * blue * horizontal, 1.0);
     }
     // The station hall is one bright room behind its green glass; the bluer
     // windows of the office wings light one by one.
     if scheme == 12.0 && base.b < base.g * 1.7 {
-        return vec3(1.0, 0.79, 0.55) * (0.3 + 0.07 * sin(u * 0.9)) * horizontal * (1.0 - smoothstep(-2.0, 26.0, y));
+        return vec4(vec3(1.0, 0.79, 0.55) * (0.3 + 0.07 * sin(u * 0.9)) * horizontal * (1.0 - smoothstep(-2.0, 26.0, y)), 1.0);
     }
+    return vec4(0.0);
+}
+
+/// Who is at home: brightness of the lamps in a room, and how cool they are.
+fn occupied(p: Site, u: f32) -> vec2<f32> {
+    let y = p.local.y;
+    let scheme = p.scheme;
+    let side = dot(p.local.xz, vec2(0.842, 0.539));
+    let level = floor((y + 0.17) / 3.48);
     // Separate warm and cool interiors from the dark glazing of empty floors.
-    let block = floor((p.world - p.local).xz * 0.001) * 29.77;
-    var wing = bay.z;
-    var floor_light = bay.w;
-    var place = bay.xy;
-    if !(bay.z > 0.0) {
-        wing = pattern(vec2(floor(u / 4.0), level) + block);
-        floor_light = pattern(vec2(level, ceil(p.world.z * 0.002)));
-        place = fract(vec2(u / 4.0, (y + 0.27) / 3.46));
-    }
+    let wing = p.bay.z;
+    var floor_light = p.bay.w;
     // `activeWindow`
     var used = smoothstep(0.46, 0.86, wing);
     if scheme == 8.0 && y > 5.0 {
@@ -167,25 +113,7 @@ fn lit_rooms(p: Site, base: vec3<f32>) -> vec3<f32> {
     }
     if scheme == 11.0 && y < 4.4 { used = 0.62 + 0.38 * used; }
     if scheme < 1.5 { used = mix(0.12 + used * 0.36, used, smoothstep(3.32, 4.36, y)); }
-    var bands = 0.42 + 0.19 * smoothstep(0.14, 0.89, place.y) + 0.2 * smoothstep(0.69, 0.72, place.y);
-    // A narrow curtain on one jamb and a dark sill add depth without
-    // needing a separate interior texture or a light per apartment.
-    if bay.z > 0.0 {
-        let curtain = mix(place.x, 1.0 - place.x, step(0.5, wing));
-        let shade_width = 0.08 + 0.27 * fract(floor_light * 7.37);
-        bands *= 0.59 + 0.41 * smoothstep(shade_width - 0.012, shade_width + 0.016, curtain);
-        bands *= 0.51 + 0.49 * smoothstep(0.03, 0.138, place.y);
-    }
-    if used > 0.002 && bay.z > 0.0 && scheme != 4.0 && scheme != 7.0 && y > 2.48 {
-        let ray = p.world - view.world_position;
-        let opening = 0.14 + place * 0.72;
-        let depth = room_depth(opening, ray, n, fract(floor_light * 4.119));
-        bands *= mix(1.0, depth, 0.71 * smoothstep(2.48, 4.6, y));
-    }
-    let lamp = mix(vec3(1.0, 0.504, 0.203), vec3(0.71, 0.847, 1.0), smoothstep(0.52, 0.95, floor_light));
-    let glass = clamp((base.r + base.g + base.b) * 2.34 + 0.17, 0.23, 1.0);
-    let unlit = vec3(0.005, 0.009, 0.016) * smoothstep(2.5, 5.0, y) * (1.0 - used);
-    return lamp * bands * used * glass * (0.34 + 0.78 * horizontal) + unlit;
+    return vec2(used, floor_light);
 }
 
 /// `architectural` for walls: floodlights and cornice lamps, night included.
@@ -341,17 +269,109 @@ fn dress_glass(s: ptr<function, Surface>, p: Site, pool: bool) {
                 * (1.0 - smoothstep(25.0, 90.0, distance(view.world_position, p.world)));
         }
     } else {
-        let ripple = finish_at(14, st * 0.22, dx * 0.22, dy * 0.22);
-        (*s).slope = ripple.xy * 0.059;
-        (*s).rough = clamp((*s).rough + (ripple.z - 0.44) * 0.19 - settings.rain * 0.026, 0.083, 0.31);
-        (*s).color *= room_light(p);
+        look_in(s, p);
+    }
+}
+
+/// A pane, and the room behind it.
+fn look_in(s: ptr<function, Surface>, spot: Site) {
+    var p = spot;
+    let world_dx = (*s).world_dx;
+    let world_dy = (*s).world_dy;
+    let px = clamp(sqrt(length(world_dx) * length(world_dy)), 0.0003, 4.0);
+    let away = p.world - view.world_position;
+    let dist = max(length(away), 0.05);
+    let base = (*s).color;
+    let night = settings.night;
+    // Coated and coloured glass keeps its colour.
+    let peak = max(max(base.r, max(base.g, base.b)), 0.001);
+    let tint = mix(vec3(1.0), base / peak, 0.75);
+    let coat = base * smoothstep(0.03, 0.2, peak);
+    let flat_ = vec2(p.normal.x, p.normal.z);
+    if dot(flat_, flat_) < 0.6 {
+        // Glass roofs show the sky and little else.
+        (*s).rough = 0.16;
+        (*s).metal = 0.074;
+        (*s).color = base * 0.7;
+        (*s).emissive += lit_whole(p, base).rgb * night * 2.4;
+        return;
+    }
+    var n = normalize(vec3(p.normal.x, 0.0, p.normal.z));
+    var g: Pane;
+    if (*s).pane > 0.5 {
+        g = pane(u32(floor(sites[(*s).tag & 65535u].w / 128.0)) + u32((*s).pane) - 1u);
+        // Flat, also where the wall bends.
+        n = g.out;
+    }
+    var r = to_wall(n, away / dist);
+    r.z = max(r.z, 0.02);
+    let along = p.local.x * n.z - p.local.z * n.x;
+
+    var q = vec2(0.0);
+    var size = vec2(0.0);
+    var kind = 0.0;
+    var edge = 1.0;
+    var hash = 0.0;
+    var own_hash = 0.0;
+    var alone = false;
+    let plain = p.scheme > 2.5 && p.scheme < 6.5;
+    if (*s).pane > 0.5 {
+        let place = vec2(along, p.local.y) - g.at;
+        q = vec2(along, p.local.y) - g.foot;
+        size = g.window;
+        kind = g.kind;
+        hash = g.hash;
+        own_hash = fract(g.hash + (g.at.x - g.foot.x) * 3.17 + (g.at.y - g.foot.y) * 1.31);
+        if kind > 29.5 { own_hash = fract(hash + g.at.x * 3.17); }
+        let rim = min(place, g.size - place);
+        edge = min(rim.x, rim.y);
+        alone = g.size.x > g.window.x - 0.02 && g.size.y > g.window.y - 0.02 && size.x > 0.8 && size.y > 1.0 && (kind == 0.0 || kind == 2.0);
+    } else {
+        // A wall of glass in one sheet: offices by the storey.
+        let low = p.local.y < 4.2 && p.scheme < 2.5;
+        let pitch = vec2(select(12.0, 6.4, low), 3.46);
+        let cell = vec2(along, p.local.y + 0.27) / pitch;
+        q = fract(cell) * pitch;
+        size = pitch;
+        kind = select(30.0, 1.0, low);
+        hash = pattern(floor(cell) + floor(n.xz * 5.0) * 7.1 + floor(spot.local.xz * 0.001));
+        own_hash = fract(hash + 0.37 * floor(along / 1.5));
+    }
+    if kind == 1.0 && plain { kind = 2.0; }
+    p.bay.z = max(hash, 0.004);
+    p.bay.w = pattern(vec2(hash * 91.7, 3.0));
+    var whole = vec4(0.0);
+    var light = vec2(0.0);
+    if night > 0.01 {
+        whole = lit_whole(p, base);
+        light = occupied(p, along);
+    }
+    let tone = mix(vec3(1.0, 0.6, 0.28), vec3(0.78, 0.88, 1.0), smoothstep(0.62, 0.95, light.y));
+    let lamps = Lamps(light.x * night, tone);
+    var seen: Behind;
+    if kind > 30.5 { seen = Behind(vec3(0.03), vec3(0.0)); }
+    else if kind > 29.5 { seen = office(vec2(along, q.y + select(0.0, 0.85, size.y < 2.4)), max(size.y + select(0.0, 0.85, size.y < 2.4), 2.6), r, hash, own_hash, lamps, px, dist); }
+    else if kind > 2.5 || kind == 1.0 { seen = shop(q, size, r, hash, kind - 3.0, lamps, px, dist); }
+    else if kind == 2.0 { seen = hall(q, size, r, hash, lamps, px, dist); }
+    else { seen = home(q, size, r, hash, lamps, select(0.0, 0.2, (*s).pane > 0.5), px, dist); }
+    if whole.a > 0.5 { seen.own = whole.rgb * night * 2.4; }
+    seen.lit += coat * 0.5;
+    glaze(s, n, seen, tint, edge, vec2(p.world.x * n.z - p.world.z * n.x, max(p.local.y, 0.5)), own_hash, select(0.045, 0.014, kind > 29.5), px);
+    if alone {
+        // All frames of a house are painted alike.
+        let paint = pattern(floor((p.world - p.local).xz) * 0.37);
+        let wood = casement(q, size, px);
+        let coat = select(select(vec3(0.58, 0.56, 0.5), vec3(0.11, 0.07, 0.045), paint > 0.55), vec3(0.16, 0.17, 0.17), paint > 0.8);
+        (*s).color = mix((*s).color, coat, wood);
+        (*s).emissive *= 1.0 - wood;
     }
 }
 
 fn shade_landmark(s: ptr<function, Surface>) {
     let night = settings.night;
     let site = sites[(*s).tag & 65535u];
-    let code = floor(site.w + 0.5);
+    // A whole number. Adding a half to round it would spoil the large ones.
+    let code = site.w;
     var p: Site;
     p.world = (*s).world;
     p.local = (*s).world - site.xyz;
@@ -359,7 +379,7 @@ fn shade_landmark(s: ptr<function, Surface>) {
     p.bay = vec4((*s).tex, (*s).alpha, (*s).kind / 255.0);
     p.kind = f32((*s).tag >> 16u);
     p.scheme = modulo(code, 32.0);
-    p.basin = floor(code / 32.0);
+    p.basin = floor(modulo(code, 128.0) / 32.0);
 
     if p.kind == 8.0 {
         // `luminaire`. West 65's light lines and letters are only switched on after dark.
@@ -377,7 +397,6 @@ fn shade_landmark(s: ptr<function, Surface>) {
         let pool = p.basin > 0.5 && p.normal.y > 0.95 && p.local.y < 2.7;
         dress_glass(s, p, pool);
         let base = (*s).color;
-        if night > 0.01 && !pool { (*s).emissive += lit_rooms(p, base) * night * 3.6; }
         if pool && p.basin > 1.5 { (*s).emissive += night * base * vec3(0.5, 0.62, 0.72); }
         return;
     }

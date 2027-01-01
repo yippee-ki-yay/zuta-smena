@@ -50,6 +50,8 @@ pub struct Settings {
     pub clock: f32,
     /// Unit vector toward the sun.
     pub sun: Vec3,
+    /// What the window panes mirror.
+    pub sheen: crate::gloss::Sheen,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]

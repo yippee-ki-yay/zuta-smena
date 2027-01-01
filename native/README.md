@@ -80,6 +80,9 @@ come only from the streets that are.
   to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
   Within 17 m the taxi's own rider has a finer body, which `tools/rider.mts` models
   and `crowd_rider.wesl` gives eyes, lips, hair and a belt.
+- `rooms.rs` finds which panes of a landmark make one window or shop front.
+  `window.wesl` draws the room or shop behind all glass and the street in it.
+  Shops known by name sell the right things once they are listed in `KNOWN`.
 - `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
   the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
   drives a few fares from call to receipt and back from a wreck.

@@ -19,6 +19,7 @@ mod passenger;
 mod probe;
 mod rain;
 mod rearview;
+mod rooms;
 mod screen;
 mod shot;
 mod sky;
