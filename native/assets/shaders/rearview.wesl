@@ -1,6 +1,63 @@
-// What the mirrors of the taxi show: the street behind, made up. A second
-// camera would cost half a frame for a picture the size of a stamp.
+// What the mirrors of the taxi show: the street behind, as the small camera of
+// rearview.rs has drawn it. Where that has no picture, a street made up.
 import super::gloss::{Sheen, drift, chance};
+
+/// The camera.
+struct Rear {
+    /// Where it stands in the car, and how much its picture counts.
+    place: vec4<f32>,
+    /// How it stood in the world when it drew.
+    turn: vec4<f32>,
+    /// Half the picture a metre off, and the near plane.
+    wide: vec4<f32>,
+}
+fn unturn(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(-q.xyz, cross(-q.xyz, v) + q.w * v); }
+
+/// Where a spot seen by the camera lies in the picture, 0 in the middle, 1 at the rim.
+fn spot(rear: Rear, c: vec3<f32>) -> vec2<f32> { return c.xy / max(-c.z, 0.1) / rear.wide.xy; }
+/// How far from the camera the thing in the picture there is.
+fn depth(rear: Rear, picture: texture_2d<f32>, size: vec2<f32>, at: vec2<f32>) -> f32 {
+    let near = textureLoad(picture, vec2<i32>(clamp((at * vec2(0.5, -0.5) + 0.5) * size, vec2(0.0), size - 1.0)), 0).a;
+    return min(rear.wide.z / max(near, 1e-5), 1000.0);
+}
+/// What the camera saw along `r` from `p`, and how surely. The mirror looks from
+/// another place than the camera, so things near by lie apart in the picture.
+/// Walk along the ray, in even steps across the picture, up to what it meets.
+/// The picture may be some frames old: `car` is how the car stands now, so the
+/// street keeps its direction while the car turns. It still moves with the car
+/// between two pictures, or whoever drives along behind would shake.
+fn real(rear: Rear, picture: texture_2d<f32>, evenly: sampler, car: mat3x3<f32>, p: vec3<f32>, r: vec3<f32>) -> vec4<f32> {
+    let o = unturn(rear.turn, car * (p - rear.place.xyz));
+    let d = unturn(rear.turn, car * r);
+    if rear.place.w <= 0.0 || d.z > -0.1 { return vec4(0.0); }
+    let size = vec2<f32>(textureDimensions(picture));
+    // Places on the ray go by one over their depth.
+    let first = 1.0 / rear.wide.z;
+    let steps = 14.0;
+    var was = vec2(first, 0.0);
+    var found = 0.001;
+    for (var k = 0.0; k <= steps; k += 1.0) {
+        let i = mix(first, 0.001, k / steps);
+        let c = o + d * ((1.0 / i + o.z) / -d.z);
+        let there = depth(rear, picture, size, spot(rear, c));
+        // Below 0 once the ray is behind what is there. Far behind, it went past.
+        let over = 1.0 / there - i;
+        if over >= 0.0 && (over < 2.2 * first / steps || k == steps) {
+            found = select(i, mix(was.x, i, -was.y / max(over - was.y, 1e-6)), was.y < 0.0);
+            break;
+        }
+        was = vec2(i, over);
+    }
+    // Once more from there, for what stands upright.
+    for (var k = 0; k < 2; k++) {
+        let there = 1.0 / depth(rear, picture, size, spot(rear, o + d * ((1.0 / found + o.z) / -d.z)));
+        if abs(there - found) < first / steps { found = there; }
+    }
+    let at = spot(rear, o + d * ((1.0 / found + o.z) / -d.z));
+    let inset = 0.5 / size;
+    let edge = 1.0 - smoothstep(0.94, 1.0, max(abs(at.x), abs(at.y)));
+    return vec4(textureSampleLevel(picture, evenly, clamp(at * vec2(0.5, -0.5) + 0.5, inset, 1.0 - inset), 0.0).rgb, edge * rear.place.w);
+}
 
 /// Distance from a box with round corners.
 fn block(q: vec2<f32>, at: vec2<f32>, half: vec2<f32>, round: f32) -> f32 {
@@ -10,16 +67,22 @@ fn block(q: vec2<f32>, at: vec2<f32>, half: vec2<f32>, round: f32) -> f32 {
 /// How much of a shape covers the spot, its edge `soft` metres wide.
 fn full(d: f32, soft: f32) -> f32 { return 1.0 - smoothstep(-soft, soft, d); }
 
-/// The street behind without its traffic: sky, houses, trees, road. Seen along
+/// The sky along `r`.
+fn heaven(sheen: Sheen, r: vec3<f32>) -> vec3<f32> {
+    let up = max(r.y, 0.0);
+    let on = atan2(r.x, r.z);
+    let puff = smoothstep(1.0 - sheen.wall.w, 1.35 - sheen.wall.w, drift(vec2(on * 9.0, up * 22.0) + 40.0) * 0.6 + 0.4 * drift(vec2(on * 24.0, up * 50.0) + 90.0));
+    return mix(mix(sheen.low.rgb * 0.85, sheen.high.rgb, sqrt(min(up * 2.2, 1.0))), sheen.low.rgb * 0.9, puff * 0.7);
+}
+
+/// The made-up street without its traffic: sky, houses, trees, road. Seen along
 /// `r` from `p`; a pixel of the mirror is some 3 thousandths of a radian wide.
 fn street(sheen: Sheen, p: vec3<f32>, r: vec3<f32>, along: f32) -> vec3<f32> {
     let night = sheen.high.w;
     let day = 1.0 - night;
     let right = step(0.0, r.x);
     let haze = mix(sheen.low.rgb * 0.42 + sheen.high.rgb * 0.14, sheen.low.rgb * 0.5, night);
-    let up = max(r.y, 0.0);
-    let puff = smoothstep(1.0 - sheen.wall.w, 1.35 - sheen.wall.w, drift(vec2(r.x * 9.0, up * 22.0) + 4.0) * 0.6 + 0.4 * drift(vec2(r.x * 24.0, up * 50.0)));
-    var seen = mix(mix(sheen.low.rgb * 0.85, sheen.high.rgb, sqrt(min(up * 2.2, 1.0))), sheen.low.rgb * 0.9, puff * 0.7);
+    var seen = heaven(sheen, r);
     // Roofs where the street ends.
     let row = r.x * 55.0 + 9.0;
     let roofs = 0.012 + 0.013 * mix(chance(vec2(floor(row), 7.0)), chance(vec2(floor(row) + 1.0, 7.0)), smoothstep(0.88, 1.0, fract(row)));
@@ -84,10 +147,8 @@ fn street(sheen: Sheen, p: vec3<f32>, r: vec3<f32>, along: f32) -> vec3<f32> {
     }
     return seen;
 }
-/// Seen along `way` from a mirror at `p`, both in the car's frame.
-fn rear(sheen: Sheen, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
-    // The driver has set them so that the horizon is in the middle.
-    let r = normalize(way + select(vec3(0.0, 0.185, 0.0), vec3(-0.11, 0.05, 0.0), abs(p.x) < 0.4));
+/// The made-up street with two cars in it.
+fn invented(sheen: Sheen, p: vec3<f32>, r: vec3<f32>, along: f32) -> vec3<f32> {
     let night = sheen.high.w;
     let back = max(r.z, 0.05);
     var seen = street(sheen, p, r, along);
@@ -121,6 +182,16 @@ fn rear(sheen: Sheen, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
         seen = mix(seen, light * 0.75, 0.85 * full(length(lamp) - 0.085, soft));
         seen += vec3(1.0, 0.86, 0.62) * lit * (4.0 * exp(-dot(lamp, lamp) * 90.0) + (0.10 + 0.25 * night) * exp(-dot(lamp, lamp) * 5.0));
     }
+    return seen;
+}
+/// Seen along `way` from a mirror at `p`, both in the frame of the `car`.
+fn behind(sheen: Sheen, rear: Rear, picture: texture_2d<f32>, evenly: sampler, car: mat3x3<f32>, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
+    // The driver has set them so that the horizon is in the middle. The same in rearview.rs.
+    let r = normalize(way + select(vec3(0.0, 0.185, 0.0), vec3(-0.11, 0.05, 0.0), abs(p.x) < 0.4));
+    let back = max(r.z, 0.05);
+    let found = real(rear, picture, evenly, car, p, r);
+    var seen = found.rgb;
+    if found.a < 1.0 { seen = mix(invented(sheen, p, r, along), seen, found.a); }
     if abs(p.x) < 0.4 {
         // The mirror in the middle looks through the rear window, past the
         // roof lining, the pillars and the back seat.

@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, time::Instant};
 
 /// `--probe all`, or a few of these separated by commas. `night` and
 /// `headlight shadows` can be named too.
-const ALL: &str = "ssr,ssao,contact,sky,bloom,air,blur,shadows,lights,beyond 300 m,\
+const ALL: &str = "mirrors,ssr,ssao,contact,sky,bloom,air,blur,shadows,lights,beyond 300 m,\
     ROLE_BUILDING,ROLE_STREET,ROLE_GROUND,landmark,plain,tree";
 /// Frames to settle, then frames to time.
 const REST: usize = 14;
@@ -45,6 +45,7 @@ pub fn probe(
     mut beams: Query<&mut SpotLight, With<crate::drive::Beam>>,
     film: Option<Res<Film>>,
     saved: Query<(), With<Screenshot>>,
+    mut mirrors: ResMut<crate::rearview::Mirrors>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(list) = &args.probe else { return };
@@ -118,6 +119,8 @@ pub fn probe(
         }
         camera.insert(DepthPrepass);
     }
+    // Only from the cabin. Drawn every frame while timing.
+    mirrors.off = off && name == "mirrors";
     sun.shadow_maps_enabled = mood.sun > 0. && !(off && name == "shadows");
     for (weight, place, mut shown) in &mut pieces {
         let far = place.translation().distance(eye.1.translation()) > 300.;

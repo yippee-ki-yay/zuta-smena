@@ -18,6 +18,7 @@ mod mirror;
 mod passenger;
 mod probe;
 mod rain;
+mod rearview;
 mod screen;
 mod shot;
 mod sky;
@@ -138,7 +139,7 @@ fn main() {
     let mut mood = sky::Mood::named(&args.time);
     mood.rain = args.rain;
     app.insert_resource(args.quality).add_plugins(air::AirPlugin);
-    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin, mirror::plugin));
+    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin, mirror::plugin, rearview::plugin));
     app.insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)

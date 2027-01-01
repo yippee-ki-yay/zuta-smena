@@ -23,7 +23,8 @@ struct Car {
     length: f32,
     /// The line on the displays of a bus.
     board: f32,
-    pad_b: f32,
-    pad_c: f32,
+    /// Metres driven, for what the paint mirrors.
+    gone: f32,
+    pad: f32,
 }
 fn unlit_state(state: f32) -> bool { return state < -0.5; }

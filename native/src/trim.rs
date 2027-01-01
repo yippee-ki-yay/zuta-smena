@@ -1,7 +1,7 @@
 //! What every part of the taxi is made of: one material for paint, chrome,
 //! rubber, lamps, seats and dashboard, see `trim.wesl`, and for the panes,
 //! see `pane.wesl`. And the wipers, which keep the panes clear.
-use crate::{driver::Man, drive::Taxi, fleet::picture, gloss::Sheen, sky::Mood};
+use crate::{driver::Man, drive::Taxi, fleet::picture, gloss::Sheen, rearview::{self, Rear}, sky::Mood};
 use bevy::{
     image::ImageAddressMode,
     mesh::MeshTag,
@@ -33,6 +33,11 @@ pub struct Finish {
     #[texture(104, dimension = "2d_array")]
     #[sampler(105)]
     dials: Handle<Image>,
+    /// For the mirrors alone, see `rearview.rs`.
+    #[texture(106)]
+    pub behind: Handle<Image>,
+    #[uniform(107)]
+    pub rear: Rear,
 }
 impl MaterialExtension for Finish {
     fn deferred_fragment_shader() -> ShaderRef { "shaders/trim.wesl".into() }
@@ -70,17 +75,19 @@ pub struct Cloth {
     coats: Handle<Image>,
     grain: Handle<Image>,
     dials: Handle<Image>,
+    behind: Handle<Image>,
 }
 impl Cloth {
     pub fn load(images: &mut Assets<Image>) -> Self {
+        let behind = images.add(rearview::picture());
         let mut get = |name| images.add(picture(name, ImageAddressMode::Repeat, 4));
-        Self { coats: get("fleet/finish.zst1"), grain: get("cars/grain.zst1"), dials: get("cars/dials.zst1") }
+        Self { coats: get("fleet/finish.zst1"), grain: get("cars/grain.zst1"), dials: get("cars/dials.zst1"), behind }
     }
     pub fn cut(&self, base: StandardMaterial, kind: u32, pivot: Vec3, bought: bool) -> Trim {
         let glow = base.emissive.to_vec3().extend(bought as u32 as f32);
         let facts = Facts { pivot: pivot.extend(kind as f32), glow, ..default() };
-        let (coats, grain, dials) = (self.coats.clone(), self.grain.clone(), self.dials.clone());
-        Trim { base, extension: Finish { facts, coats, grain, dials } }
+        let (coats, grain, dials, behind) = (self.coats.clone(), self.grain.clone(), self.dials.clone(), self.behind.clone());
+        Trim { base, extension: Finish { facts, coats, grain, dials, behind, rear: default() } }
     }
 }
 

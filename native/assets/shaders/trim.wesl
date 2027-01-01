@@ -9,7 +9,7 @@ import bevy_pbr::render::{pbr_fragment::pbr_input_from_standard_material, mesh_f
 import super::trim_types::Trim;
 import super::gloss::{avenue, drift, chance, lacquer, passed};
 import super::cabin::{shelter, indoors, hearth};
-import super::rearview::rear;
+import super::rearview::{Rear, behind};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> trim: Trim;
 /// Slope in RG, roughness in B, hollows in A: lacquer, vinyl, seat, skin, metal, glass, prism, rain drops.
@@ -20,6 +20,9 @@ import super::rearview::rear;
 /// Dial faces dark and lit, the display in strips, and the writing on the tyres.
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var dials: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var dial_sampler: sampler;
+/// What a camera sees behind the taxi, see rearview.rs.
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var picture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var<uniform> rear: Rear;
 
 const LACQUER: u32 = 0u;
 const CHROME: u32 = 2u;
@@ -408,7 +411,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         case SIGN: { mirrored = avenue(sheen, r, along, 0.1) * lacquer(dot(n, eye)) * 0.6; }
         case MIRROR: {
             // The housing is the darker part round the rim of the glass.
-            mirrored = rear(sheen, p, r, along) * smoothstep(0.1, 0.3, color.g);
+            mirrored = behind(sheen, rear, picture, coat_sampler, mat3x3(world[0].xyz, world[1].xyz, world[2].xyz), p, r, along) * smoothstep(0.1, 0.3, color.g);
             color = vec3(0.01);
             coated = 0.0;
         }
