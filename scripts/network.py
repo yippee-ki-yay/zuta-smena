@@ -33,6 +33,7 @@ def topography():
     h=gaussian_filter(h,(1.75,1.75))
     # Level plinths at major surveyed civic monuments. Blend out into the sloping neighbourhood.
     for x,z,w,l,a in [(462,-181,56,41,-.82),(727,1329,48,48,0),(710,-53,32,38,0),(499,836,27,27,0)]:
+        if not inside(x,z):continue
         c,s=math.cos(a),math.sin(a)
         u=(xs-x)*c-(zs-z)*s
         v=(xs-x)*s+(zs-z)*c

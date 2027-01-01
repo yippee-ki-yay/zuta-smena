@@ -1,12 +1,13 @@
 import {read,rings,clamp,mix,dist,tileKey,XMIN,XMAX,ZMIN,ZMAX,type XZ,type Road,type Roads,type RawBuilding} from './geo'
 import {extent,grayOutside,grid,hasTile,inside,zonePath} from './area'
-import {drives} from './places'
+import {airport,mapDestinations} from './places'
 import {fuelSites} from './fuel/sites'
 import {pumpStop} from './fuel/bay'
 import type {Route,Position,Destination} from './navigation'
 import {passages,span} from './passages'
+import {ground as airfield,runways} from './airport/field'
 
-const overviewLabels=new Set(['Zvezdara','Mirijevo','Mali Mokri Lug','Kaluđerica','Zemun','Rakovica',
+const overviewLabels=new Set([airport.title,'Surčin','Zvezdara','Mirijevo','Mali Mokri Lug','Kaluđerica','Zemun','Rakovica',
   'Medaković','Vidikovac','Žarkovo','Banjica','Kumodraž','Veliki Mokri Lug','Altina'])
 type Marker={x:number;z:number;value:Destination;pump?:boolean}
 type District=[string,number,number,string]
@@ -41,6 +42,8 @@ export class Chart {
   private water:Path2D[]=[]
   private beaches=new Path2D()
   private green=new Path2D()
+  private airfield=new Path2D()
+  private runways=new Path2D()
   private zone=zonePath()
   /** Showing the detailed area, or the whole map with the old part around it. */
   private full?:'zone'|'map'='zone'
@@ -57,6 +60,8 @@ export class Chart {
     for(const r of roads.roads)if(r.points.length)trace(this.overview[avg(r)],r.points)
     for(const poly of roads.beaches)for(const r of poly)addRing(this.beaches,r)
     for(const poly of roads.green)for(const r of poly)addRing(this.green,r)
+    for(const poly of airfield)for(const r of poly)addRing(this.airfield,r.flat())
+    for(const {a,b} of runways){this.runways.moveTo(...a);this.runways.lineTo(...b)}
     for(const poly of roads.water){
       const p=new Path2D()
       for(const r of poly)addRing(p,r)
@@ -151,7 +156,8 @@ export class Chart {
     this.invalidate()
   }
   overviewPosition(full:'zone'|'map'='zone'){
-    const area=full==='zone'?extent:grid
+    // Keep the airport and both runways in view when opening the city map.
+    const area=full==='zone'?{...extent,west:grid.west}:grid
     this.full=full
     this.s=this.scaleFor(area)
     this.x=(area.west+area.east)/2+(this.left?16/this.s:0)
@@ -219,6 +225,8 @@ export class Chart {
     c.fillStyle='#1b6685';c.strokeStyle='#4291a5';c.lineWidth=1/s
     for(const lake of this.water){c.fill(lake,'evenodd');c.stroke(lake)}
     const a=this.unproject({x:this.left,z:0}),b=this.unproject({x:w,z:h})
+    c.fillStyle='#51626f';c.fill(this.airfield,'evenodd')
+    c.lineWidth=Math.max(45,2.2/s);c.strokeStyle='#8a9ba7';c.lineCap='butt';c.stroke(this.runways)
     this.blocks(a,b)
     const names:Road[]=[]
     const local=s>.155
@@ -291,7 +299,7 @@ export class Chart {
         const big=k==='suburb'||k==='town'||major,old=!inside(x,z)
         if(k==='neighbourhood'&&s<.23||!big&&s<(k==='quarter'?.064:.111)||small&&i>6&&!old&&!major)continue
         const u=this.px(x),v=this.pz(z)
-        const title=small&&n==='Stari grad'?'CENTAR':big?n.toUpperCase():n
+        const title=n===airport.title&&s<.08?'AERODROM':small&&n==='Stari grad'?'CENTAR':big?n.toUpperCase():n
         const size=small?10:big?clamp(10+s*35,10,16):11,bold=big?800:700
         c.font=font(size,bold)
         const width=c.measureText(title).width*.5+2
@@ -311,7 +319,7 @@ export class Chart {
     }
     const featured=['Kalemegdan','Genex','Most na Adi','Hram Svetog Save','Hotel Srbija','Ada Mall','Blok 45','Bogoslovija','Sava centar',
       'Astronomska opservatorija','Cvetkova pijaca','Pijaca Mirijevo','OŠ Dragojlo Dudić','Pijaca Kaluđerica','Gardoš','Stadion Zemun','TC Stadion','TC Banjica','Košutnjak','Spomen-park Jajinci','Petlovo brdo']
-    for(const d of drives){
+    for(const d of mapDestinations){
       if(this.selection&&dist(d,this.selection)<15||s<.041||s<.134&&!featured.includes(d.title))continue
       const x=this.px(d.x),z=this.pz(d.z)
       if(!block(x,z,12,12))continue

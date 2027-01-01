@@ -177,7 +177,8 @@ function encode(source){
 }
 const source=JSON.parse(gunzipSync(readFileSync(file)))
 delete source.fine
-for(const [pass,threshold] of [.022,.019,.0198,.0198,.0198,.0198,.0198,.0198].entries()){
+// Newly refined cells near the airport interchange expose one last crest.
+for(const [pass,threshold] of [.022,.019,...Array(10).fill(.0198)].entries()){
   survey(asphaltSampler(land),threshold)
   if(!field.size)break
   solve(pass>=2)

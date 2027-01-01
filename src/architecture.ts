@@ -22,6 +22,7 @@ import {PARTY,Plots,rounded,STREET} from './quarters/plots'
 import {baysOf,cornerBalconies,quarterDetails} from './quarters/details'
 import {crown} from './quarters/roofs'
 import {garden} from './quarters/fences'
+import {power} from './gray/power'
 import {scenery,stationTile} from './waterfront/scenery'
 import {raise,streetLevel as podium} from './waterfront/towers'
 
@@ -539,6 +540,9 @@ export function architecture(ox:number,oz:number,land:Heights,blocks:RawBuilding
       if(seed%5<2)trimBatch.tube([x,y,z],[x,y+4.8,z],.066,0x535153,4)
     }
   }
-  if(!low)scenery(shell,trimBatch,walls,ox,oz,land,station?sheet.write('Beograd na vodi',6):undefined)
+  if(!low){
+    scenery(shell,trimBatch,walls,ox,oz,land,station?sheet.write('Beograd na vodi',6):undefined)
+    power(shell,walls,ox,oz,land)
+  }
   return {shell:shell.finish(),details:trimBatch.finish(),walls,shopLights,markets,apartments,signs:sheet.picture(compact)}
 }

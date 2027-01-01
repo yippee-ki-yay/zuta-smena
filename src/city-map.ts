@@ -2,7 +2,7 @@ import {$,set} from './hud'
 import {icon,button} from './icons'
 import {inService} from './area'
 import {asLL,dist,onMap,type Roads,type XZ} from './geo'
-import {PlaceBook,drives} from './places'
+import {PlaceBook,mapDestinations} from './places'
 import {lengthLabel,routeBetween,type Destination,type Navigation} from './navigation'
 import {approach,maxLateShare,type TaxiShift} from './taxi/dispatch'
 import {amount} from './taxi/status'
@@ -167,7 +167,7 @@ export class CityMap {
   private list(){
     const raw=this.input.value
     const main=raw.trim().length===0
-    this.results=main?drives:this.book!.search(raw,this.player)
+    this.results=main?mapDestinations:this.book!.search(raw,this.player)
     const picks=$('picks')
     picks.replaceChildren()
     set('listTitle',main?'Places to drive':'Search results')

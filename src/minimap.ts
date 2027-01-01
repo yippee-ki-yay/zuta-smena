@@ -1,3 +1,4 @@
+import { ground as airfield } from './airport/field'
 import './minimap.css'
 import { Buckets } from './geo'
 import { grayOutside, inService, zonePath } from './area'
@@ -24,6 +25,13 @@ const classes = [
   ['#70818c', 2.9, 4.5], ['#a8b3b9', 5.0, 5.9], ['#c6cdd0', 6.5, 6.4],
   ['#dbdddc', 7.4, 6.7], ['#ece8db', 8.4, 7], ['#fff1cb', 9.3, 7.9],
 ] as const
+
+// The runways, taxiways and aprons of the airport.
+const paved = new Buckets<Polygon>(CELL)
+for (const polygon of airfield) {
+  const xs = polygon[0].map(p => p[0]), zs = polygon[0].map(p => p[1])
+  paved.insert(polygon.map(ring => ring.flat()), Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))
+}
 
 /** A small spatial index, shared across all subsequent redraws of this map. */
 class Grid {
@@ -113,6 +121,7 @@ function raster(c: CanvasRenderingContext2D, grid: Grid, x: number, z: number) {
   c.setLineDash([])
   c.lineCap = 'round'
   drawAreas(c, green, '#456658', '#537869')
+  drawAreas(c, paved.within(x, z, HALF), '#5b6a75', '#6d7c87')
   drawAreas(c, water, '#226881', '#5399ab')
   drawLines(3.5, INK)
   drawLines(0)

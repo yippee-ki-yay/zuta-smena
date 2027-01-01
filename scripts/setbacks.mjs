@@ -1,6 +1,6 @@
 // Clear the path of a car where a house stands in the street.
 //
-//   node --import tsx scripts/setbacks.mjs [--dry] [--inner-only]
+//   node --import tsx scripts/setbacks.mjs [--dry] [--inner-only] [--box west,north,east,south]
 //
 // Some outlines of the map reach over the lanes of a narrow street, because
 // either of them is drawn a few metres off, or because the street passes below
@@ -22,6 +22,9 @@ const graph=loadRoads()
 // Only the public streets in the inner gray area need a pass on existing tiles.
 // Full rebuilds also cover the taxi zone and its 220 m fringe, including drives.
 const innerOnly=process.argv.includes('--inner-only')
+// Or only the public streets of the gray area within a box, in metres.
+const box=process.argv.includes('--box')?process.argv[process.argv.indexOf('--box')+1].split(',').map(Number):null
+const boxed=(x,z)=>x>box[0]&&z>box[1]&&x<box[2]&&z<box[3]&&!inside(x,z)
 for(const r of graph.roads){
   if(r.idx<1||r.tunnel)continue
   // Half a car, its mirrors and some air beside the middle of the outer lane.
@@ -29,9 +32,9 @@ for(const r of graph.roads){
   for(const {a,b,dx,dz,elevated,ya,yb} of r.segments){
     // A ramp that still runs at the height of a ground floor needs its room too.
     if(elevated&&(r.idx<2||Math.min(ya-graph.land.at(a.x,a.z),yb-graph.land.at(b.x,b.z))>4.5))continue
-    const inner=r.idx>=2&&(innerRoads(a.x,a.z)||innerRoads(b.x,b.z))
+    const inner=r.idx>=2&&(box?boxed(a.x,a.z)&&boxed(b.x,b.z):innerRoads(a.x,a.z)||innerRoads(b.x,b.z))
     const gray=inner&&(!inside(a.x,a.z)||!inside(b.x,b.z))
-    if(!gray&&(innerOnly||!inside(a.x,a.z,-220)&&!inside(b.x,b.z,-220)))continue
+    if(!gray&&(innerOnly||box||!inside(a.x,a.z,-220)&&!inside(b.x,b.z,-220)))continue
     strips.push([a.x,a.z,b.x,b.z,half])
     if(gray||r.idx>=2){
       // A rounded strip misses the car's outside corners at tight bends and
@@ -43,7 +46,7 @@ for(const r of graph.roads){
 // The turn from the kerb lane into the kerb lane, and a left turn from the middle
 // into the middle, as a parabola over the 9 m on either side of the junction.
 const unit=t=>[Math.sin(angle(t)),-Math.cos(angle(t))]
-if(!innerOnly)for(const r of graph.roads)if(r.idx>=2&&!r.tunnel)for(const seg of r.segments)for(const rev of r.one?[false]:[false,true]){
+if(!innerOnly&&!box)for(const r of graph.roads)if(r.idx>=2&&!r.tunnel)for(const seg of r.segments)for(const rev of r.one?[false]:[false,true]){
   const enter={seg,rev},n=to(enter)
   if(seg.elevated||n.links.length<3||!inside(n.x,n.z,-220))continue
   for(const exit of outgoing(n)){

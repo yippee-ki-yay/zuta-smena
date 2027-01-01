@@ -25,7 +25,9 @@ export interface Look {
   /** Storey height this family was built with. */
   storey:number
   /** Garden wall in front: rendered with iron, rough stone or a hedge. */
-  garden?:'iron'|'stone'|'hedge'
+  garden?:'iron'|'stone'|'hedge'|'boards'
+  /** The garden reaches to the footway, and its fence to the neighbour. */
+  deep?:boolean
 }
 export interface Plot {id:number;x:number;z:number;floors:number;style:number;area:number;street:boolean;corner:boolean}
 const gables=lines as Record<string,number[]>
@@ -73,6 +75,9 @@ export function lookOf(p:Plot):Look|undefined{
   if(style===8||style>11||floors<1||blokAt(x,z))return
   const q=quarterAt(x,z)
   if(!q)return
+  const selo=q.name==='selo'
+  // Low wide buildings of a village are shops, halls and barns.
+  if(selo&&floors<2&&area>300)return
   const fixed=addresses[id],r=(salt:number)=>draw(id,salt),[year,mapped]=known[id]??[0,0]
   let family=fixed?.family
   if(!family&&year)family=byYear(year,floors,x)
@@ -130,6 +135,9 @@ export function lookOf(p:Plot):Look|undefined{
     case 'F15':
       wear(r(4)<.2?'clay':'house');look.roof='gable';look.storey=2.9;look.tiles=pick(NEW_TILE,r(8));look.style=6
       look.garden=r(11)<.35?'hedge':'iron'
+  }
+  if(selo&&floors<4&&['F13','F14','F15','F9'].includes(family)){
+    look.garden=pick(['iron','iron','iron','boards','boards','hedge','stone'] as const,r(11));look.deep=true
   }
   if(mapped)look.roof=look.roof==='setback'&&mapped===1?'setback':(['flat','gable','hip','mansard'] as const)[mapped-1]
   const kitOf=q.estate

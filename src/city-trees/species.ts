@@ -24,6 +24,8 @@ export const species={
   // Clipped into a cone, as beside the promenade of Kalemegdan.
   cone:{model:SPRUCE,wide:.56,hues:[[.8,.9,.74]]},
   birch:{model:BIRCH,wide:.44,hues:[[1,1,1],[1.12,1.03,.7]],stem:.012},
+  // Plum, apple and cherry in the gardens of the villages.
+  fruit:{model:BROAD,wide:.95,hues:[[1.05,1.04,.86],[.94,1,.9],[1.14,1.02,.7],[.98,.8,1.2]],stem:.022},
   giant:{model:GIANT,wide:.86,hues:[[1,1,.9]],stem:.034}
 } satisfies Record<string,Species>
 export type Kind=keyof typeof species

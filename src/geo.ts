@@ -5,6 +5,7 @@ import {motorwayCut,rampBed} from './motorway/cut'
 import {brankova} from './spans/brankova'
 import {railway} from './rail/ground'
 import {apron} from './apron'
+import {airfieldEdge} from './airport/field'
 import {kerbAt,tapers,type Ease} from './kerbs'
 import {decodeHeightfield} from './heightfield'
 import {adjustProfiles,cuts} from './spans/profiles'
@@ -376,6 +377,8 @@ export class Roads {
     }
     if(edge>-.035&&apron(x,z))return {y:base,surface:'road',grip:1-slick}
     if(edge>-.035&&this.railAt?.(x,z,1.48,base))return {y:base,surface:'road',grip:.95-slick}
+    // The rim of the airfield slopes up to the grass like the edge of a road.
+    edge=Math.min(edge,airfieldEdge(x,z))
     if(edge<.04)return {y:base+CURB*clamp((edge+.035)*5),surface:'road',grip:roadGrip-slick}
     const cover=this.cover?.(x,z)??(edge>3&&this.isWater(x,z)?'water':'paving')
     return {y:cover==='water'?Math.min(SEA-1,base):base+CURB*clamp((edge+.035)*5),surface:cover,grip:1-Math.max(this.wet*.22,this.snow*.46)}

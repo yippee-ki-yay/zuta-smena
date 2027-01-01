@@ -93,7 +93,7 @@ def build():
             ids.append(oid);geoms.append(g);centers.append([x,z]);tags.append(t)
     print(len(geoms),'building footprints',stat,flush=True)
     # Prefer nearby comparable footprints for missing floors.
-    inferred=np.empty(len(ids),dtype=int)
+    inferred=np.zeros(len(ids),dtype=int)
     for k,refs in enumerate(trees):
         if len(refs)<6:continue
         a=np.array(refs);b=np.where(np.array(clazz)==k)[0]

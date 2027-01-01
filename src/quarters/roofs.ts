@@ -47,6 +47,16 @@ function tiled(m:Builder,{ring,sides,y,look,seed}:Crown){
       const bare=sides[j]===PARTY||look.skin>=0&&kits[look.skin].name==='clay'
       m.tri(c,r0,d,end?bare?0x8d6d5a:colorScale(look.tint,.86):col,end?0:TILES,undefined,3.4)
       if(r0!==r1)m.tri(r0,r1,d,col,TILES,undefined,3.4)
+      // A village house has a room under the roof, with a window in the gable.
+      else if(end&&!bare&&look.deep&&rise>1.9){
+        const l=Math.hypot(d[0]-c[0],d[2]-c[2]),ex=(d[0]-c[0])/l,ez=(d[2]-c[2])/l
+        const pane=(w:number,h0:number,h1:number,out:number,color:number)=>{
+          const g=(s:number,h:number):P=>[(c[0]+d[0])/2+ex*s+ez*out,y+h,(c[2]+d[2])/2+ez*s-ex*out]
+          m.quad(g(-w,h0),g(-w,h1),g(w,h1),g(w,h0),color)
+        }
+        const tall=Math.min(1.15,rise*.42)
+        pane(.56,rise*.2-.09,rise*.2+tall+.09,.02,0xe6e2d8);pane(.46,rise*.2,rise*.2+tall,.045,0x39434a)
+      }
     }
     if(seed%3){
       // A brick chimney just off the ridge.

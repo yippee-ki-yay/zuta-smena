@@ -95,6 +95,11 @@ export const drives=[
   pick('Opština Čukarica','Šumadijski trg',-3492.91,3040.61,-2.085,'pošta čukarica'),
   ...streetStarts.values(),
 ]
+// Navigate to the public departures lane, not the centre of the terminal.
+export const airport=pick('Aerodrom Nikola Tesla','Departures · Surčin',-13385,-1080,-.20)
+const surcin=pick('Surčin','Vojvođanska',-15004,2110,1.33)
+export const mapDestinations=[airport,...drives,surcin]
+
 const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'
 const latin='a b v g d dj e z z i j k l lj m n nj o p r s t c u f h c c dz s'.split(' ')
 export const clean=(s:string)=>s.toLowerCase().replace(/[а-яђјљњћџ]/g,c=>latin[alphabet.indexOf(c)]||c)
@@ -111,9 +116,11 @@ export class PlaceBook {
    const add=(value:Destination)=>{
      if(onMap(value.x,value.z,26))this.primary.push({value,key:clean(value.title+' '+(value.alias||''))})
    }
-   drives.forEach(add)
+   mapDestinations.forEach(add)
+   for(const key of ['airport','beg','belgrade airport','nikola tesla airport','belgrade nikola tesla airport'])
+     this.primary.push({value:airport,key})
    for(const lm of landmarks){
-     if(drives.some(p=>p.title===lm.name))continue
+     if(mapDestinations.some(p=>p.title===lm.name))continue
      add({title:lm.name,detail:'Landmark',x:lm.x,z:lm.z,landmark:true})
    }
    for(const r of roads.roads){
@@ -151,7 +158,7 @@ export class PlaceBook {
  }
  search(query:string,from:XZ){
    const key=clean(query).replace(/^ul(ica)? /,'')
-   if(!key)return drives
+   if(!key)return mapDestinations
    const exactNumber=/\d$/.test(key)
    const results:{dest:Destination,rank:number}[]=[]
    const add=(k:string,record:RawPlace|undefined,primary?:Destination)=>{

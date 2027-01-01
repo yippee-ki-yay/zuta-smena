@@ -157,6 +157,8 @@ export const singles:[x:number,z:number,kind:Kind,h:number][]=[
 ]
 // Every other street draws one main species for its whole length. Only the
 // share of the maples comes from a count.
+/** By the roads of the villages. */
+export const country:Mix=mixture('fruit 35, linden 20, birch 12, spruce 10, maple 15, ash 8')
 export const common:Mix=mixture('maple 33, linden 22, plane 15, chestnut 10, ash 8, pagoda 12')
 
 export interface Park {

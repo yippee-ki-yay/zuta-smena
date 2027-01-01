@@ -5,11 +5,15 @@ import {LINDEN,BROAD,POPLAR,BIRCH,WILLOW,PINE,SPRUCE,HEDGE,BUSH,type Plant} from
 import {customGarden,customTrees} from '../landmarks/streets'
 import {noviClear} from '../landmarks/novi.sites'
 import {noviEastView} from '../landmarks/novi-east.sites'
+import {airportView} from '../landmarks/airport.sites'
 import {savaHillsView} from '../landmarks/sava-hills.sites'
 import {oldTownView} from '../landmarks/old-town.sites'
 import {taxiParkingReserved} from '../taxi/stops'
 import {isMouth} from '../spans/portals'
 import {isWell} from './stairwells'
+import {village} from '../gray/village'
+import {yards} from '../gray/yards'
+import {airside} from '../airport/field'
 import {CURB,clamp,d2Seg,mix,onSeg,random,type Roads,type Segment} from '../geo'
 import {SPACING,isMotorway,median} from '../motorway/furniture'
 import type {Block,City} from '../city'
@@ -78,7 +82,7 @@ const plainRows:Row[]=[
   {street:/./,kinds:[LINDEN,LINDEN,BIRCH],h:9.5,gap:12,off:3},{street:/./,kinds:[LINDEN,LINDEN,BROAD,LINDEN,PLUM],h:8,gap:11,off:3}
 ]
 /** Zemun keeps its closed rows; in the bloks and villages most places are empty. */
-const plainShare=(s:Segment)=>s.a.z<-1700&&!blokAt((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2)?.9:.4
+const plainShare=(s:Segment)=>village(s.a.x,s.a.z)?.16:s.a.z<-1700&&!blokAt((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2)?.9:.4
 
 /** Shares of [linden, broad, poplar, birch, willow, pine, spruce, plum]. */
 type Mix=number[]
@@ -92,7 +96,7 @@ set('21 22 23 28 29 30 61 62 63 64 45 70 70a 44 49 50 71 72',planted,.45,.95)
 set('19a 24 31 32 65 19 20 25 26 W65 12 10 67 68 69',young,.2,.72)
 // Meadows between the business bloks.
 set('40 41 42 43 66',planted,.08,.8)
-const fallback:Planting={mix:common,density:.36,h:.92},woods:Planting={mix:[10,34,38,4,8,5,1,0],density:1.5,h:1.2}
+const fallback:Planting={mix:common,density:.36,h:.92},fields:Planting={mix:[10,34,30,8,6,2,2,6],density:.06,h:.85},woods:Planting={mix:[10,34,38,4,8,5,1,0],density:1.5,h:1.2}
 
 /** Groves keep back from the main streets, so the slabs show behind the grass. */
 const VERGE=15
@@ -183,7 +187,7 @@ export function clearing(block:Block,roads:Roads,tram?:City['trams']){
       }else if((x-w.x)**2+(z-w.z)**2<(w.kind==='box'?Math.max(w.width,w.length)*.5+.9:w.radius+1.1)**2)return false
     }
     // The longer lists of special places come last.
-    if(isReserved(x,z)||isWell(x,z,3.2)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||oldTownView(x,z)||savaHillsView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
+    if(airside(x,z)||isReserved(x,z)||isWell(x,z,3.2)||isMouth(x,z)||noviClear(x,z)||noviEastView(x,z)||oldTownView(x,z)||savaHillsView(x,z)||airportView(x,z)||taxiParkingReserved(x,z)||tram?.containsRail(x,z,2.6,ground)||customGarden(x,z))return false
     return true
   }
   const stand=<T extends {x:number;z:number}>(t:T)=>{
@@ -327,6 +331,10 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
       if(lawnAround(p,q,w*.42))add(p,q,BUSH,w*mix(.42,.7,rng()),w,rng(),rng()*6.283,.05)
     }
   }
+  yards(block,{lawnAround,free},(x,z,kind,h)=>{
+    if(kind==='bush')add(x,z,BUSH,h,h*1.5)
+    else{const s=kind==='spruce'?SPRUCE:BROAD;add(x,z,s,h,h*(kind==='fruit'?.95:breadth[s]))}
+  })
   // Clipped hedges run along some of the slabs, clear of doors and walks.
   const done=new Set<unknown>()
   for(const bucket of block.walls.cells.values())for(const w of bucket){
@@ -359,7 +367,7 @@ export function plantNovi(block:Block,roads:Roads,tram?:City['trams']){
 }
 /** What grows on the lawn here. The first row by the rivers is willow. */
 function planting(x:number,z:number,block:Block):Planting{
-  const id=blokAt(x,z)?.id,plan=id&&lawns[id]||fallback
+  const id=blokAt(x,z)?.id,plan=id&&lawns[id]||(village(x,z)?fields:fallback)
   for(const r of [26,54])for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const u=x+i*r,v=z+j*r
     if(u>=block.ox&&u<block.ox+512&&v>=block.oz&&v<block.oz+512&&block.sample(u,v)===3)return {mix:river,density:Math.max(plan.density,.7),h:1.1}
