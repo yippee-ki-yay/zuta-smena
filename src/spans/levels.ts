@@ -1,3 +1,4 @@
+import {inService} from '../area'
 import {closestT,d2Seg,keyed,onSeg,type Road,type RoadNode,type Roads,type Segment,type Shore} from '../geo'
 
 /** Solved decks and fine corrections around bridges and hillside streets. */
@@ -93,7 +94,7 @@ function split(roads:Roads,road:Road,s:Segment,n:number){
   for(let i=1;i<n;i++){
     const {x,z}=onSeg(s,i/n),key=keyed(x,z)
     if(roads.nodes.has(key))return [s]
-    nodes.push({x,z,key,zoned:s.a.zoned,signal:0,direction:0,links:[]})
+    nodes.push({x,z,key,zoned:s.a.zoned,service:inService(x,z,20),signal:0,direction:0,links:[]})
   }
   nodes.push(s.b)
   grid.remove(s)

@@ -194,7 +194,8 @@ def cook(wide,out):
     import horizon
     horizon.X0,horizon.Z0,horizon.w,horizon.h=west,north,east-west,south-north
     horizon.PUBLIC=out
-    horizon.res=3072
+    # Keep roughly the original ground resolution as the city grows east.
+    horizon.res=4096
     horizon.far()
 
 if __name__=='__main__':

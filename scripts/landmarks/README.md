@@ -4,7 +4,7 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 360 distinct sites with near and distant meshes and replaces 1,045 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 444 distinct sites with near and distant meshes and replaces 1,412 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
 
 ### Added in December 2026
 
@@ -12,9 +12,41 @@ These places were chosen because recent photographs or videos confirm how they l
 
 Roofs, awnings, paving, planting and shop windows at these places use the tiling images described in [finishes.md](finishes.md).
 
-### Outside the taxi zone
+### Dedinje
 
-[TC Stadion](medakovic.md) stands in the improved part of the old map around Medaković.
+[The roundabout and boulevard](dedinje.md) include RTV Pink, the shops around Maxi, the villa at Drajzerova, the café garden and the covered drive beneath Institut Dedinje.
+
+### Požeška
+
+[The Banovo brdo tram corridor](pozeska.md) adds nine groups covering 50 building outlines from Šumarski fakultet to the Trebevićka approach.
+
+### Ada Ciganlija and Čukarica
+
+[The entrance, rowing docks, beaches, cultural centre and Šumadijski trg](ada.md) add six groups covering nine mapped building outlines.
+
+### Banjica
+
+[VMA, SC Voždovac, Pijaca Banjica, the five towers and TPC Banjica](banjica.md) cover 24 building outlines between Crnotravska and Paunova.
+
+### Rakovica
+
+[Miška Kranjca, Kraljice Jelene, Patrijarha Dimitrija, Borska and TC Vidikovac](rakovica.md) cover 26 building outlines in six groups.
+
+### Mali Mokri Lug and Kaluđerica
+
+[The two clinics, Sveti Trifun, OŠ Dragojlo Dudić and the Kaluđerica market](mokri-lug.md) cover 29 building outlines. The school site includes the blue pedestrian bridge across Bulevar kralja Aleksandra.
+
+### Voždovac and Zvezdara
+
+[Šumice, Ustanička 112–126, Rudo and Cvetkova pijaca](ustanicka.md) add four models. The circle on Konjarnik passes under all three towers.
+
+### Zemun and Medaković
+
+[Glavna, Magistratski trg and Zemunska pijaca](zemun.md) have seven models, including the post office, Madlenianum, the two town halls and both market squares.
+
+[Gradski park in Zemun](zemun.md) has four models covering Zemunska gimnazija, the church on Svetosavska, Nemanjina 1–13 and the park entrance. Search for **Zemunska gimnazija** to reach this block.
+
+[TC Stadion](medakovic.md) stands near the Medaković stops.
 
 ### Jurija Gagarina in version 0.7.0
 
@@ -75,16 +107,17 @@ node scripts/landmarks/streets-encode.mjs
 
 ### Other neighbourhoods
 
-- [Ada Mall, Beteks, Maxi and Bioskop Roda in Banovo brdo](banovo.md)
+- [Ada Mall, Beteks, Maxi and Bioskop Roda in Banovo brdo, with Stankom, the racecourse, the Čukarički stadium and Radnička](banovo.md)
 - [TC Piramida and Gandijeva storefronts in Novi Beograd](blok.md)
 - [SC 25. maj, its restaurant, swimming pools and parking in Dorćol](dorcol.md)
 - [Pionir, the ice rink, the seminary and the Karaburma tower](istok.md)
 - [BIGZ, Skyline, the Clinical Centre, Beograd Centar and the Ineks tower](sava-hills.md)
 - [Historic churches, palaces and museums from the old town to Topčider](old-town.md)
 - [Kalenić market](kalenic.md) and [the Nikola Tesla Museum in Vračar](vracar.md)
+- [Opština Voždovac, the faculties, churches, markets and memorials along Vojvode Stepe and in Banjica, Kumodraž and Jajinci](vojvode-stepe.md)
 - [Hotel Srbija in Voždovac](vozdovac.md) and the [Rajko Mitić stadium](marakana.md)
 
-The old Zemun scripts are archived source. They are outside the driving area. The Victor is included in the fortress model. Neither the separate old Victor mesh nor the Zemun files ship with this release.
+[Gardoš and the Zemun waterfront](zemun.md) have twelve models covering the hill, stairs, old port, restaurant row and promenade. The Victor is included in the fortress model.
 
 ## Adding a site
 

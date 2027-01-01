@@ -256,3 +256,30 @@ test('the kerb manoeuvre keeps clear of a parked vehicle even when its engine is
     assert.ok(separation(a,parked)>.12)
   }
 })
+
+test('a driver pulls up after a hard knock, then drives on, while a car spun across the street stays',()=>{
+  const hit=(spin:number)=>{
+    const a=car(41,1,8),t=scene(a)
+    t.city={obstacles:()=>[],cover:()=>undefined} as unknown as City
+    const taxi={...behind(a,60),y:a.y+40} as VehicleState
+    const ahead=[Math.sin(a.heading),-Math.cos(a.heading)]
+    t.impacts([{id:a.id,impulse:4000,energy:.6,speed:5,vx:13*ahead[0]+.4,vz:13*ahead[1],spin} as never])
+    assert.ok(a.crashed&&!a.route)
+    let stopped=-1,off=-1
+    for(let i=0;i<30*40;i++){
+      const before={...a}
+      t.update(dt,taxi)
+      if(stopped<0&&a.crashed&&Math.hypot(a.vx,a.vz)<.01)stopped=i
+      if(off<0&&!a.crashed)off=i
+      // Steering back never makes the car jump.
+      const moved=Math.hypot(a.x-before.x,a.z-before.z)
+      assert.ok(moved<dt*Math.max(13.5,Math.abs(a.speed))+.25,`jumped ${moved.toFixed(2)} m on tick ${i}, crashed ${before.crashed} to ${a.crashed}`)
+    }
+    return {a,stopped,off}
+  }
+  const calm=hit(0)
+  assert.ok(calm.stopped>0&&calm.off-calm.stopped>=150,'the driver takes a moment first')
+  assert.ok(calm.a.route&&calm.a.speed>3)
+  const wreck=hit(4.5)
+  assert.ok(wreck.a.crashed&&wreck.off<0&&wreck.a.speed===0)
+})

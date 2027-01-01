@@ -32,9 +32,10 @@ const close=async()=>{
   await click('#mapClose')
   await page.locator('#atlas').waitFor({state:'hidden'})
 }
-async function search(term,expected,slug){
+async function search(term,expected,slug,old=false){
   await page.fill('#find',term)
   await page.waitForFunction(()=>!document.getElementById('resultCount').innerText.includes('Searching'),null,{timeout:9000})
+  if(old)await page.locator('.place-row').first().waitFor({timeout:9000})
   const matches=await page.locator('.place-row b').allInnerTexts()
   if(!expected){
     assert.equal(matches.length,0,term+': '+matches)
@@ -44,6 +45,7 @@ async function search(term,expected,slug){
   await click('.place-row')
   await wait(100)
   const info=await page.innerText('#placeInfo')
+  assert.equal(/old map/i.test(await page.innerText('#placeType')),old,term)
   assert.match(info,/by road|You’re here/,expected+': '+info)
   assert.equal(await page.locator('#goPlace').count(),0,'the map must not offer to move the taxi')
   checks.push({term,title:expected,info})
@@ -59,13 +61,19 @@ try{
   await click('#zoomIn');await click('#zoomIn')
   await screenshot('detail')
   await click('#zoomOut');await click('#zoomOut')
-  for(const q of ['Zemunska gimnazija','FK BSK Borča','Altina','Hala sportova Žarkovo','Cvetkova pijaca','TC Banjica'])await search(q)
+  await search('zzzzzzzz')
   for(const [term,expected,slug] of [
     ['Нови Београд','Novi Beograd'],['Blok 45','Blok 45','west'],['Дорћол','Dorćol'],['Баново брдо','Banovo brdo','south'],
     ['Vracar','Vračar'],['Vozdovac','Voždovac'],['Карабурма','Karaburma','east'],['Hram Svetog Save','Hram Svetog Save'],
+    ['Звездара','Zvezdara'],['Cvetkova pijaca','Cvetkova pijaca'],['Mirijevo','Mirijevo'],
+    ['Мали Мокри Луг','Mali Mokri Lug'],['Kaludjerica','Kaluđerica','kaludjerica'],
+    ['Земун','Zemun','zemun'],['Gardos','Gardoš'],['Medakovic','Medaković'],['Раковица','Rakovica','rakovica'],
+    ['Zemunska gimnazija','Zemunska gimnazija'],['Altina','Altina'],['Hala sportova Žarkovo','Hala sportova Žarkovo'],
+    ['TC Banjica','TC Banjica'],['Veliki Mokri Lug','Veliki Mokri Lug'],
     ['Васина','Vasina'],['Makedonska','Makedonska'],['Краља Петра','Kralja Petra'],['Нушићева','Nušićeva'],
     ['Bulevar Zorana Djindjica','Bulevar Zorana Đinđića'],['Bulevar Mihajla Pupina','Bulevar Mihajla Pupina']
   ])await search(term,expected,slug)
+  for(const q of ['FK BSK Borča','Železnik','Resnik'])await search(q,q,undefined,true)
   await close()
   for(const [width,height] of [[390,844],[844,390],[1280,720]]){
     await page.setViewportSize({width,height})

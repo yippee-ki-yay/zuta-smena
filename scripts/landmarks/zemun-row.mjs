@@ -101,10 +101,10 @@ function street(m,way,wall,no,brand,width,top,levels,ground,main){
   }
 }
 
-export function row(m,anchor,records){
+export function row(m,anchor,records,installed=false){
   const place=site(m,anchor)
   for(const [way,col,levels,no,brand,a,index,plan] of records){
-    const ring=plan.map(([x,z])=>setback(way,x,z))
+    const ring=installed?plan:plan.map(([x,z])=>setback(way,x,z))
     // Retain party walls, gates and setback changes on narrow streets.
     const pts=ring.map(([x,z])=>[x-anchor[0],z-anchor[1]])
     const c=cos(a),s=sin(a),us=[],vs=[]
@@ -134,6 +134,7 @@ export function row(m,anchor,records){
           }
         }
       })
+      if(installed)m.box(0x694734,0,-.066,0,w+.26,.138,d+.351)
       clay(m,w+.262,d+.355,h+.039,color,gable?0:1,way%2?.529:.857)
       if(m.near){
         const q=w*.26,t=h*(gable?.93:.598)+.866

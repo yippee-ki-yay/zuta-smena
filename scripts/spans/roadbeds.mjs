@@ -4,7 +4,7 @@
 import {Buckets,clamp,onMap} from '../../src/geo.ts'
 import {loadRoads} from '../roads.mjs'
 import {settled,writeChanges} from './relief.mjs'
-import {improved} from '../../src/area.ts'
+import {inside as improved} from '../../src/area.ts'
 import {RELIEF_STEP as STEP,RELIEF_CELL as CELL,RELIEF_UNIT as UNIT} from '../../src/spans/levels.ts'
 
 const fade=t=>{t=clamp(t);return t*t*(3-2*t)}

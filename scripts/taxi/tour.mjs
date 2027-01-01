@@ -15,7 +15,7 @@ const info=[
  ['vracar-tesla','Vračar','Muzej Nikole Tesle','tesla','Look for the twin staircases on Krunska. They curve up to the arched entrance of Genčićeva kuća at number 51.'],
  ['kalenic','Vračar','Kalenić pijaca','kalenic','Drive past the market gates on Maksima Gorkog. Behind the row of small shops, the paths open into a grid of counters and flower stalls.'],
  ['marakana','Autokomanda','Stadion Rajko Mitić','marakana-aerial','From the street you see the ticket gates and the west stand. This view from above shows how the running track fits inside the roof.'],
- ['vozdovac-srbija','Voždovac','Hotel Srbija','hotel','The red carpet and two stone planters mark the entrance at Ustanička 127c, near the southeast edge of the taxi zone.'],
+ ['vozdovac-srbija','Voždovac','Hotel Srbija','hotel','The red carpet and two stone planters mark the entrance at Ustanička 127c.'],
  ['istok-kula','Karaburma','Toblerone','kula','At the Bogoslovija junction, look above the passing trams for the tower’s rows of pointed balconies.'],
  ['istok-pionir','Palilula','Hala Pionir','pionir','The broad entrance steps and Cyrillic sign face the approach to the basketball hall. The ice hall sits just to the west.'],
  ['dorcol-gale','Dorćol','25. maj','gale','Follow Tadeuša Košćuška down to the Danube. The sports centre stretches along the river beside the outdoor pools.'],
@@ -25,7 +25,7 @@ const info=[
  ['novi-sava','Novi Beograd','Sava Centar','sava','The sloping glazed roof of the congress centre runs along the approach from Milentija Popovića.'],
  ['banovo-ada','Banovo brdo','Ada Mall','ada','On Radnička the road curves past the mall’s green wall, overhanging terraces and footbridge.'],
  ['banovo-beteks','Banovo brdo','Beteks','beteks','Climb Požeška and look for the bright script on the dark red corner building. The shop windows wrap around the crossing.'],
- ['banovo-roda','Banovo brdo','Roda Cineplex','roda','Further up Požeška, turn towards the cinema and Galerija ’73. This is one of the southernmost taxi stops in the game.'],
+ ['banovo-roda','Banovo brdo','Roda Cineplex','roda','Further up Požeška, turn towards the cinema and Galerija ’73.'],
  ['parliament','City centre','Narodna skupština','assembly','Mila’s first trip ends here. The wipers follow the rain automatically, and the road stays slippery after the shower ends.']
 ]
 const area=Math.abs(boundary.reduce((a,{x,z},i)=>{

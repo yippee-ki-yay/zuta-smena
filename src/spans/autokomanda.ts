@@ -74,7 +74,6 @@ export function joinAutokomanda(roads:Roads){
 // Slabs that share an edge leave their rails out for a whole mapped piece.
 // These are the parts of those edges with the motorway below.
 const guards=[
-  [537.4,2017.5,537.9,2022,539,2031.4],
   [561.5,2061.6,558.4,2061.6,556.95,2064.5,556.9,2072.2],
   [553.6,2037.4,558.9,2041.4,555.2,2044.8]
 ]

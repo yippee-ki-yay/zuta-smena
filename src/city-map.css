@@ -47,7 +47,8 @@
 @media(max-width:715px){
   #mapShelf{left:0;right:0;bottom:0;top:auto;border-radius:18px 18px 0 0;width:100%;height:min(39dvh,294px);padding:6px 14px max(6px,env(safe-area-inset-bottom))}
   .map-close,.map-tools{right:14px}
-  .map-tools{bottom:calc(min(39dvh,294px) + 75px)}
+  .map-tools{flex-direction:row;top:max(14px,env(safe-area-inset-top));bottom:auto;right:63px}
+  .map-tools button:last-child{margin:0}
   .map-tools .square,.map-close .square{height:36px;width:36px;border-radius:9px}
   .map-close{top:max(14px,env(safe-area-inset-top))}
   .shelf-title{display:none}
@@ -64,6 +65,11 @@
   #placeInfo{margin:4px 0 6px}
   #clearRoute{margin:4px 0}
 }
+/* Keep the southeast end of the taxi zone clear of the zoom buttons. */
+@media(min-width:716px) and (max-width:1050px){
+  .map-tools{flex-direction:row;top:max(24px,env(safe-area-inset-top));bottom:auto;right:calc(max(24px,env(safe-area-inset-right)) + 54px)}
+  .map-tools button:last-child{margin:0}
+}
 @media(max-height:610px) and (min-width:716px){
   #mapShelf{top:9px;bottom:9px;left:9px;padding:10px 15px}
   .shelf-title h2{font-size:22px}
@@ -75,8 +81,6 @@
 @media(max-height:540px) and (max-width:715px){
   #mapShelf{height:43dvh}
   #atlas.has-choice .finder,.map-foot,.list-title{display:none}
-  .map-tools{flex-direction:row;bottom:auto;top:14px;right:63px}
-  .map-tools button:last-child{margin:0}
   #atlas.has-choice #placeTitle{font-size:18px}
   #atlas.has-choice #selection{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;align-items:center}
   #atlas.has-choice .plan-actions{grid-column:2;grid-row:1/3}

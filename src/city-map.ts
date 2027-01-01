@@ -1,6 +1,7 @@
 import {$,set} from './hud'
 import {icon,button} from './icons'
-import {asLL,dist,inside,onMap,type Roads,type XZ} from './geo'
+import {inService} from './area'
+import {asLL,dist,onMap,type Roads,type XZ} from './geo'
 import {PlaceBook,drives} from './places'
 import {lengthLabel,routeBetween,type Destination,type Navigation} from './navigation'
 import {approach,maxLateShare,type TaxiShift} from './taxi/dispatch'
@@ -12,8 +13,8 @@ import {fuelSites} from './fuel/sites'
 import {nearestSite} from './fuel/bay'
 import './city-map.css'
 
-/** What a place is, and whether it lies out on the old map. */
-const kindOf=(d:Destination)=>d.detail+(inside(d.x,d.z)?'':' · Old map')
+/** What a place is, and whether fares are available there. */
+const kindOf=(d:Destination)=>d.detail+(inService(d.x,d.z)?'':' · Free drive')
 
 export class CityMap {
   private root=document.createElement('section')
@@ -161,7 +162,7 @@ export class CityMap {
     set('mapReject',t.active?'Cancel ride':t.stage==='offer'?'Skip':'Dismiss')
     $('mapReject').hidden=t.locked||t.walkout||t.stage==='off'
     $('mapReject').classList.remove('confirm')
-    set('mapTip',t.active?'Finish your fare before changing routes.':'Fares stay inside the yellow line. The gray streets are free to drive. The white line marks the part around Medaković that is as detailed as the city.')
+    set('mapTip',t.active?'Finish your fare before changing routes.':'Fares stay inside the yellow line. The gray streets are free to drive.')
   }
   private list(){
     const raw=this.input.value

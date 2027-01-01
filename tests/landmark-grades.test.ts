@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
-import {CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
+import {avenue,quayBoxes} from '../src/landmarks/zemun-river'
+import {centreBoxes,civicTrees,standBoxes} from '../src/landmarks/zemun-centre'
+import {inFootprints,inRing,CURB,closestT,d2Seg,d2Line,rings,decode,type RawBuilding} from '../src/geo'
 import {widened} from '../src/kerbs'
 import {landmarks} from '../src/landmarks'
 import {roads,raw} from './roads'
@@ -14,11 +16,32 @@ import {streetLevel} from '../src/landmarks/ground-plans'
 // cadastral outline. Keep the glass check to actual window elevations,
 // since other sites have continuous glazing behind stairs and terraces.
 const streets=[
+  'ded-pink','ded-centar','ded-vile','ded-park','ded-institut',
+  'poz-sumarski','poz-pijaca','poz-park','poz-dom','poz-pionir','poz-jugo','poz-lokali','poz-kijevska','poz-jug',
+  'ada-ulaz','ada-jezero','ada-plaza','ada-makis','ada-kultura','ada-opstina',
+  'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
+  'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
+  'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
+  'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
+  'zemun-setaliste','zemun-aleja','zemun-stepenice','zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
+  'zemun-pijaca',
+  'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
+  'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'shl-kcs','zemun-ulice','zemun-kej','petar-zmaj','vasina-pmf','slavija-nw-bank',
   'slavija-ne-park','terazije-east-square','jgw-45','jgw-70','jgw-70west',
   'djeram','yubc-trg','kaplari-kafa','madera-vulkan',
 ]
 const windows=[
+  'ded-pink','ded-centar','ded-vile','ded-park','ded-institut',
+  'poz-sumarski','poz-pijaca','poz-park','poz-dom','poz-pionir','poz-jugo','poz-lokali','poz-kijevska','poz-jug',
+  'ada-plaza','ada-makis','ada-kultura','ada-opstina',
+  'south-vma','south-bazeni','south-pijaca','south-soliteri','south-banjica',
+  'rak-opstina','rak-zdravlje','rak-borska','rak-miljakovac','rak-vidikovac','rak-industrija',
+  'lug-bosanska','lug-trifun','lug-dragojlo','lug-pijaca','lug-petra',
+  'istok-rudo','istok-cvetko','vozdovac-sumice','vozdovac-ustanicka',
+  'zemun-sindja','zemun-visoka','zemun-terase','zemun-luka',
+  'zemun-posta','zemun-glavna','zemun-opera','zemun-magistrat','zemun-trg','zemun-veliki',
+  'zemun-gimnazija','zemun-nemanjina','zemun-ivan','zemun-park',
   'nemanjina-court','nemanjina-railway','nemanjina-stari','nemanjina-puk',
   'nemanjina-office','nemanjina-msp','nemanjina-labour','nemanjina-vlada',
   'vasina-filoloski','vasina-rektorat','vasina-kolarac','hram-library','slavija-nw-bank',
@@ -90,9 +113,37 @@ test('landmark façades clear the kerb and uphill windows clear the pavement',as
   assert.deepEqual([...bad],[])
 })
 
-test('both post office courtyards and the ministries have driveable openings under the roof',()=>{
+test('Zemun trees, planters and market counters stay outside the surrounding buildings',()=>{
+  const plans:[number,number][][]=[]
+  for(const i of [-8,-7])for(const j of [-8,-7]){
+    for(const b of raw('map/b/'+i+'_'+j) as RawBuilding[]){
+      const loop=streetLevel(b[0],rings(b[5]).map(r=>decode(r,i*512,j*512)))[0]
+      if(loop)plans.push(loop.map(p=>[p.x,p.z]))
+    }
+  }
+  const inside=inFootprints(plans)
+  for(const [x,z] of [...civicTrees,...avenue])assert.ok(!inside(x,z),'Tree at '+x+', '+z)
+  for(const [x,z,a,w,d] of [...centreBoxes,...quayBoxes]){
+    const steps=Math.ceil(w/.7)
+    for(let k=0;k<=steps;k++)for(const v of [-d/2,0,d/2]){
+      const u=w*(k/steps-.5)
+      assert.ok(!inside(x+Math.cos(a)*u-Math.sin(a)*v,z+Math.sin(a)*u+Math.cos(a)*v),'Object at '+x+', '+z)
+    }
+  }
+  for(const [x,z,a,w] of standBoxes){
+    for(const [u,v] of civicTrees){
+      const along=Math.abs((u-x)*Math.cos(a)+(v-z)*Math.sin(a))
+      const across=Math.abs((v-z)*Math.cos(a)-(u-x)*Math.sin(a))
+      assert.ok(along>w/2+.3||across>1.8,'Tree under canopy at '+u+', '+v)
+    }
+  }
+})
+
+test('the post office, ministries, Požeška and Dedinje keep their covered drives open',()=>{
   for(const [id,tile,ways] of [
     [-8889429,'1_-1',[1590680291,1590680296]],
+    [914393316,'0_6',[1262022104]],
+    [404314490,'-7_6',[1331094589]],
     [393218399,'0_1',[1504094299]],
   ] as const){
     const [i,j]=tile.split('_').map(Number)
@@ -127,5 +178,35 @@ test('YUBC tunnel walls stop behind both surface street kerbs',()=>{
       })
       assert.ok(gap>.8&&gap<2.2,id+' portal clearance '+gap)
     }
+  }
+})
+
+test('the Rudo loop passes between both ground wings of each tower',()=>{
+  for(const [id,way] of [[263734204,741651782],[263734205,741651780],[263734207,1221740109]]){
+    const walls=[id,-10*id-1].flatMap(key=>streetLevel(key,[]))
+    assert.equal(walls.length,2)
+    for(const s of roads.byId.get(way)!.segments)for(let k=0;k<=20;k++){
+      const x=s.a.x+s.dx*s.length*k/20,z=s.a.z+s.dz*s.length*k/20
+      for(const ring of walls){
+        const gap=Math.sqrt(Math.min(...ring.map((a,i)=>d2Line(x,z,a,ring[(i+1)%ring.length]))))-s.road.width/2
+        assert.ok(gap>.3,way+' wall clearance '+gap)
+      }
+    }
+  }
+})
+
+test('VMA service drives end outside the hospital and the footpath encloses lawn',()=>{
+  const plot=(raw('map/b/1_9') as RawBuilding[]).find(b=>b[0]===270242952)!
+  const outline=rings(plot[5])[0],ring=decode(outline,512,4608)
+  for(const id of [287857396,429958422,429958421]){
+    const p=roads.byId.get(id)!.points.at(-1)!
+    const distance=Math.sqrt(Math.min(...ring.map((a,i)=>d2Line(p.x,p.z,a,ring[(i+1)%ring.length]))))
+    assert.ok(!inRing((p.x-512)*10,(p.z-4608)*10,outline)&&distance>2.25&&distance<4,`VMA drive ${id}`)
+  }
+  const [,,areas,paths]=raw('map/s/1_10')
+  assert.ok(paths.some(([k,,p]:[number,number,number[]])=>k===0&&p[0]===911&&p[1]===208))
+  for(const [kind,shape] of areas)if(kind===6){
+    const cover=rings(shape)
+    assert.ok(!inRing(1620,1000,cover[0]),'grass inside the VMA walking loop')
   }
 })

@@ -465,6 +465,16 @@ const groundShader=`
 #ifdef CITY_SNOW
   snowOpen=mix(.74,.07,tracks);
 #endif
+  }else if(near.b>.39&&near.b<.40&&near.r>.77&&near.r<.8){
+    // Coarse, pale pebble beaches. Break up the aggregate at two scales.
+    float stone=texture2D(cracked,p*1.26).r;
+    float wash=texture2D(cracked,p*.09).g;
+    vec3 grit=finishAt(11.,p*.77);
+    diffuseColor.rgb*=mix(vec3(.32,.27,.21),vec3(.73,.63,.48),smoothstep(.08,.32,stone))*
+      (.76+1.1*wash)*ctrl.g*(1.-rain*.36);
+    slope=grit.xy*1.53;
+    roughnessFactor=.91-rain*.32;
+    film=rain*.27;
   }else if(origin.x==-1536.&&origin.y==-512.&&ctrl.b>.23&&ctrl.b<.35){
     // Crushed stone landing and compacted haul roads on Sajmište. The
     // staging area is a construction site, not a continuous tiled footway.

@@ -14,6 +14,9 @@ ARCH = 42
 job = json.loads((ROOT/'.cache/setbacks.json').read_text())
 keep = set(job['keep'])
 strips = [LineString([s[:2], s[2:4]]).buffer(s[4], quad_segs=3) for s in job['strips']]
+strips.extend(LineString([s[:2], s[2:4]]).buffer(s[4], cap_style='flat') for s in job.get('corners', []))
+# Half a car and its mirrors, with a little air at the corner.
+strips.extend(LineString(t).buffer(1.2, cap_style='flat') for t in job.get('turns', []))
 tree = STRtree(strips)
 
 def rings(s): return s if isinstance(s[0], list) else [s]
@@ -107,6 +110,7 @@ for path in sorted((ROOT/'public/map/b').glob('*.bg')):
 stats = ROOT/'public/map/buildings.json'
 old = stats.read_text()
 new = json.loads(old)
+new['in_zone'] = json.loads((stats.parent/'coverage.json').read_text())['buildings']
 new |= dict(inferred_entries=doors[0], address_nodes=doors[1], entrance_nodes=doors[2], numbered_entries=plates, buildings=new['buildings']-lost)
 if new != json.loads(old) and '--dry' not in sys.argv: stats.write_text(json.dumps(new, separators=(',', ':')))
 print(cut, 'houses set back,', arches, 'of them over a passage,', lost, 'gone,', written, 'tiles')

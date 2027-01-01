@@ -5,7 +5,9 @@ import {roads} from './roads'
 import {angle,delta,dist} from '../src/geo'
 import type {VehicleState} from '../src/physics'
 import {stops,type TaxiStop} from '../src/taxi/stops'
-import {TaxiShift,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
+import {inService} from '../src/area'
+import {routeBetween} from '../src/navigation'
+import {TaxiShift,fareStops,makeFare,shiftStart,approach,selectName} from '../src/taxi/dispatch'
 import {flatOut} from '../src/taxi/shortcut'
 import {PassengerStory,early,type Signals} from '../src/taxi/stories'
 import type {Clip,Voice} from '../src/audio/voices'
@@ -15,6 +17,7 @@ import driving from '../src/taxi/driving-lines.json'
 import topics from '../src/taxi/topics.json'
 import knowhow from '../src/taxi/knowhow.json'
 import places from '../scripts/taxi/stops-voice.json'
+import pending from '../src/taxi/pending-voices.json'
 
 function car(p:{x:number,z:number,heading?:number,h?:number},speed=0){
   return {x:p.x,z:p.z,y:roads.land.at(p.x,p.z),heading:p.heading??p.h??0,speed,impacts:[]} as unknown as VehicleState
@@ -484,12 +487,25 @@ test('ledger survives denied storage access, old saves and malformed data',()=>{
     else Reflect.deleteProperty(globalThis,'localStorage')
   }
 })
-test('every destination, request and reaction is recorded by all four passengers, and each has subjects of their own, as has the driver',()=>{
-  assert.deepEqual(Object.keys(places).sort(),stops.map(s=>s.id).sort())
-  for(const line of [...Object.keys(lines),...stops.map(s=>'to-'+s.id)]){
+test('all stops have a script and all released destination lines have all four passenger recordings',()=>{
+  assert.deepEqual([...Object.keys(places),...Object.keys(pending)].sort(),stops.map(s=>s.id).sort())
+  assert.ok(Object.keys(places).length>=112)
+  for(const line of [...Object.keys(lines),...Object.keys(places).map(id=>'to-'+id)]){
     const owner=Object.entries(topics).find(([,talks])=>talks.some(t=>t[0]===line))?.[0]
       ??Object.values(knowhow).flatMap(s=>Object.entries(s)).find(([,talk])=>talk[0]===line)?.[0]
     for(const voice of line.startsWith('d-')?['']:owner?[owner+'-']:['m-','m2-','f-','f2-'])assert.ok(statSync('public/audio/dialogue/'+voice+line+'.mp3').size>2000,voice+line)
+  }
+})
+test('the new stops are available for free driving only',()=>{
+  assert.deepEqual(fareStops.map(p=>p.id).sort(),Object.keys(places).sort())
+  const {t}=begin()
+  const pickup=stops.find(p=>p.id==='cvetko')!,drop=stops.find(p=>p.id==='kaludjerica')!
+  assert.ok(routeBetween(roads,car(pickup),{...drop,detail:drop.street}))
+  assert.equal(t.offer(car(pickup)),false)
+  assert.ok(t.outside)
+  for(const p of stops)if(!fareStops.includes(p)){
+    assert.equal(makeFare(roads,car(p),3),undefined,p.id)
+    assert.equal(approach(roads,car(shiftStart),p),null,p.id)
   }
 })
 test('thirty successive jobs have routable stops with distinct destinations and working payment',()=>{
@@ -497,13 +513,15 @@ test('thirty successive jobs have routable stops with distinct destinations and 
   let s=car(shiftStart),rush=0,relaxed=0
   for(let i=1;i<=30;i++){
     if(i>1)assert.ok(t.offer(s))
+    for(const stop of [t.fare.pickup,t.fare.via,t.fare.drop])if(stop)assert.ok(fareStops.includes(stop),stop.id)
     if(t.fare.urgent)rush++
     if(t.fare.relaxed)relaxed++
     assert.ok(!(t.fare.urgent&&t.fare.relaxed))
     assert.notEqual(t.fare.pickup.id,t.fare.drop.id)
     const q=board(t,s)
     assert.equal(t.story.name==='deadline',t.fare.urgent)
-    assert.ok(t.rides.route)
+    assert.ok(t.rides.route?.destination.fare)
+    assert.ok(t.rides.route.points.every(p=>inService(p.x,p.z)))
     pass(t,q,11)
     if(t.via){
       const v=car(t.via)
@@ -621,7 +639,7 @@ test('a stop added after the rider asked to be early extends the same countdown'
   assert.equal(story.bonus,150)
 })
 test('offers are available at every taxi stop in the service area',()=>{
-  for(const p of stops){
+  for(const p of fareStops){
     const job=makeFare(roads,car(p),3,p,3)
     assert.ok(job,p.id)
     assert.ok(job.duration>0&&job.price>0&&job.distance>229)
@@ -759,7 +777,7 @@ test('ride targets are brisk and the stock Yugo can always make them',()=>{
 })
 test('leaving the taxi zone takes the offer off the phone and coming back returns it',()=>{
   const {t}=begin(),s=car(shiftStart)
-  const zemun=roads.place(-3765,-3823)!,abroad={...s,x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading}
+  const borca=roads.place(-237,-7482)!,abroad={...s,x:borca.x,y:borca.y,z:borca.z,heading:borca.heading}
   assert.equal(t.stage,'offer')
   const {id}=t.fare
   t.update(.1,abroad)
@@ -780,8 +798,8 @@ test('leaving the taxi zone takes the offer off the phone and coming back return
 test('a rider aboard can be driven across the old map',()=>{
   const {t}=begin()
   board(t)
-  const zemun=roads.place(-3765,-3823)!
-  t.update(.1,{...car(t.fare.drop),x:zemun.x,y:zemun.y,z:zemun.z,heading:zemun.heading})
+  const borca=roads.place(-237,-7482)!
+  t.update(.1,{...car(t.fare.drop),x:borca.x,y:borca.y,z:borca.z,heading:borca.heading})
   assert.equal(t.stage,'riding')
-  assert.ok(approach(roads,{...zemun},t.fare.drop))
+  assert.ok(approach(roads,{...borca},t.fare.drop))
 })

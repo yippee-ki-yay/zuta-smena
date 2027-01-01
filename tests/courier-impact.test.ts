@@ -238,5 +238,6 @@ test('ordinary traffic retains the existing post-impact slide and angular dampin
   assert.ok(Math.abs(a.omega-1.8*Math.exp(-.225))<1e-9)
   assert.ok(Math.abs(Math.hypot(a.vx,a.vz)-5*Math.exp(-.163))<1e-9)
   assert.equal(courierGlance(a),0)
-  assert.equal(a.resume,undefined)
+  // The driver needs to come to a stop before driving on.
+  assert.ok(a.resume?.shaken&&a.crashed&&!a.route)
 })

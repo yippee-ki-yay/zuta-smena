@@ -43,9 +43,9 @@ test('survey both sides and the centre of every ground segment, including the ou
     if(grade>.2)steep++
     if(kink>.1)bumps++
   }
-  // Before grading, 591 in the taxi zone and 4,471 overall leaned over
+  // Before grading, 3,551 in the taxi zone and 4,469 overall leaned over
   // 15%. Check longitudinal slopes independently of transverse ones.
-  assert.ok(city<100&&total<1600&&steep<315&&bumps<12,JSON.stringify({city,total,steep,bumps}))
+  assert.ok(city<600&&total<900&&steep<315&&bumps<12,JSON.stringify({city,total,steep,bumps}))
 })
 
 test('tile workers sample the same roadbeds as the wheels',()=>{

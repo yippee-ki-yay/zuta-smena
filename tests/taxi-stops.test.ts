@@ -11,15 +11,17 @@ const relative=(q:TaxiStop,right:number,forward:number)=>{
   const c=Math.cos(q.heading),s=Math.sin(q.heading)
   return {x:q.x+right*c+forward*s,z:q.z+right*s-forward*c}
 }
-test('every retained district has several usable stops, from the Sava blocks to Karaburma',()=>{
-  assert.ok(stops.length>=110)
-  for(const district of ['Stari grad','Dorćol','Novi Beograd','Banovo brdo','Vračar','Voždovac','Karaburma'])
+test('every retained district has several usable stops, from Zemun to Rakovica',()=>{
+  assert.ok(stops.length>=170)
+  for(const district of ['Stari grad','Dorćol','Novi Beograd','Banovo brdo','Vračar','Voždovac','Karaburma','Zvezdara','Mirijevo','Kaluđerica','Zemun','Rakovica','Čukarica'])
     assert.ok(stops.filter(s=>s.district===district).length>=4,district)
   assert.equal(new Set(stops.map(s=>s.id)).size,stops.length)
   for(const id of ['republika','kalemegdan','hram','tesla','savski','ada','arena','banovo','blok-45','blok-70','roda','pionir','bogoslovija','autokomanda']){
     assert.ok(stops.some(s=>s.id===id),id)
   }
-  for(const id of ['gardos','borca','banjica','zarkovo','altina','cvetko'])assert.ok(!stops.some(s=>s.id===id),id)
+  for(const id of ['cvetko','opservatorija','konjarnik','mali-mokri-lug','mml-crkva','dragojlo','kaludjerica','gardos','banjica','zarkovo','altina','rakovica','medakovic','veliki-mokri-lug'])
+    assert.ok(stops.some(s=>s.id===id),id)
+  for(const id of ['borca','kotez','bsk'])assert.ok(!stops.some(s=>s.id===id),id)
   for(const s of stops){
     assert.ok(s.title&&s.street&&s.district&&inside(s.x,s.z,30),s.id)
     for(const q of stops)if(q!==s)assert.ok(dist(s,q)>73.9,s.id+' overlaps '+q.id)

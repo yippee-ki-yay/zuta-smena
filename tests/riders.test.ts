@@ -6,8 +6,7 @@ import {createPhysics,type VehicleState} from '../src/physics'
 import {castFor,fees,inCast,isEffect,perform,roles,type Act,type CastId,type CastLine,type Scene} from '../src/taxi/cast'
 import cast from '../src/taxi/cast.json'
 import words from '../src/taxi/dialogue.json'
-import {TaxiShift,makeFare,shiftStart} from '../src/taxi/dispatch'
-import {stops} from '../src/taxi/stops'
+import {TaxiShift,fareStops,makeFare,shiftStart} from '../src/taxi/dispatch'
 import type {Clip,Voice} from '../src/audio/voices'
 
 const ids=Object.keys(roles) as CastId[]
@@ -164,7 +163,7 @@ test('Marija wants speed, but not while it hurts',()=>{
 })
 test('from any stop there is a fare for each of them, to where they would go',()=>{
   const at=(p:{x:number,z:number,heading?:number,h?:number})=>({...car(0),x:p.x,z:p.z,y:roads.land.at(p.x,p.z),heading:p.heading??p.h??0})
-  for(const p of [shiftStart,...stops.filter((_,i)=>i%21===4)])ids.forEach((id,i)=>{
+  for(const p of [shiftStart,...fareStops.filter((_,i)=>i%21===4)])ids.forEach((id,i)=>{
     const job=makeFare(roads,at(p),5+3*i,undefined,5+3*i)!
     assert.ok(job,id)
     assert.deepEqual([job.cast,job.name,job.female,job.via,job.urgent],[id,roles[id].name,roles[id].female,undefined,false])

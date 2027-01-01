@@ -4,6 +4,7 @@ import {roads} from './roads'
 import {angle,permitted,to,from,inside} from '../src/geo'
 import {Navigation,routeBetween} from '../src/navigation'
 import {drives,clean} from '../src/places'
+import alleys from '../src/alleys.json'
 
 const spawn=(i:number)=>{
   const p=drives[i]
@@ -38,6 +39,16 @@ test('scenic starts have connected outbound and return routes respecting one-way
       }
     })
   }
+})
+
+test('the satnav stays out of alleys that end at the wall of a house',()=>{
+  // The shortest way up from Karaburma was a drive with a house across it.
+  const start=roads.place(4059.96,-408.24)!
+  const route=routeBetween(roads,start,{x:4161.83,z:730.51,title:'Opservatorija',detail:''})!
+  assert.ok(route&&route.distance<4000,String(route?.distance))
+  const walled=new Set(alleys)
+  assert.ok(walled.has(956136008))
+  assert.deepEqual(route.legs.filter(l=>walled.has(l.seg.road.id)).map(l=>l.seg.road.id),[])
 })
 
 test('turn-by-turn directions follow the route and clear on arrival',()=>{

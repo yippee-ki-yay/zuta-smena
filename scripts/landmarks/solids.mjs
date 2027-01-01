@@ -21,11 +21,13 @@ try{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--ignore-gpu-blocklist','--enable-webgl']})
   try{
     const page=await browser.newPage({viewport:{width:320,height:200}})
+    // Baking writes to public/ and can trigger a Vite reload mid-survey.
+    await page.routeWebSocket('ws://127.0.0.1:*/**',ws=>ws.send(JSON.stringify({type:'connected'})))
     await page.addInitScript(()=>{
       const raf=window.requestAnimationFrame.bind(window)
       window.requestAnimationFrame=f=>f.name==='frame'&&window.game?0:raf(f)
     })
-    await page.goto('http://127.0.0.1:5173/')
+    await page.goto(process.env.GAME_URL??'http://127.0.0.1:5173/')
     await page.waitForFunction(()=>!!window.game,null,{timeout:40000})
     for(const [tx,tz] of tiles){
       const walls=await page.evaluate(async([tx,tz])=>{

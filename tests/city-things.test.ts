@@ -13,7 +13,7 @@ import {lampPlaces} from '../src/city-trees/lamps'
 import {CityThings,wireAt,wireLines} from '../src/city-things/layout'
 import {cobbles,east,setts,trolley} from '../src/city-things/lists'
 import {kerbPaint} from '../src/city-things/paint'
-import {PLAIN,ROW,WALK} from '../src/city-things/ground'
+import {PLAIN,ROW,WALK,SETTS,COBBLES} from '../src/city-things/ground'
 import {groundPaths} from '../src/city-things/streets'
 import {zoneAt} from '../src/city-things/zones'
 import {roads} from './roads'
@@ -119,4 +119,14 @@ test('wires join up along a street and hang clear of a bus',()=>{
 })
 test('parking zones follow the change of 2025',()=>{
   assert.equal(zoneAt(-600,-850).name,'ЗОНА A');assert.equal(zoneAt(505,1500).color,'#1f7a4d')
+})
+
+test('Gardoš uses stone on the climb and keeps Gardoška asphalt',()=>{
+  const rows=groundPaths(roads,-4096,-4608),kinds=new Set<number>()
+  for(let i=0;i<rows.length;i+=ROW)kinds.add(rows[i+5])
+  assert.deepEqual(kinds,new Set([SETTS,COBBLES]))
+  for(const id of [25208265,330469053,25208266,444473879]){
+    assert.ok(roads.roads.find(r=>r.id===id)!.bits&16)
+  }
+  assert.ok(!setts.has(25309236)&&!cobbles.has(25309236))
 })

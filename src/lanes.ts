@@ -467,6 +467,10 @@ export class Lanes {
    * other half of the street. Halves that run together share a double line. */
   edge(s:Segment,side:1|-1,d:number){
     const r=s.road,plain=this.offset(r,side>0?r.lanes:0,s.along+d)-side*INSET
+    // On the bend of Autoput za Niš the two mapped carriageways are only
+    // seven metres apart. Keep the median paint between their innermost
+    // lane lines even where the nominal widths overlap by a full lane.
+    const reach=r.width/r.lanes*(r.idx===10&&r.lanes>=3?.65:.5)
     let apart=Infinity
     if(r.one&&!r.tunnel){
       let list=this.facing.get(s)
@@ -484,11 +488,11 @@ export class Lanes {
         const at=q.along+Math.max(0,Math.min(q.length,e)),line=this.offset(q.road,k>0?q.road.lanes:0,at)-k*INSET
         const gap=(beside(q,p)-line)*k
         // Deeper in, one of the two is drawn in the wrong place on the map.
-        if(gap>-r.width/r.lanes)apart=Math.min(apart,gap)
+        if(gap> -2*reach)apart=Math.min(apart,gap)
       }
     }
-    // Half the way each. Beyond half a lane, the two overlap for some other reason.
-    const by=Math.min(r.width/r.lanes/2,Math.max(0,(PAIR-apart)/2))
+    // Split the correction between the two facing edges.
+    const by=Math.min(reach,Math.max(0,(PAIR-apart)/2))
     return {off:plain-side*by,apart}
   }
   /** Where the halves of a street touch, and on for as long as they stay close:

@@ -1,4 +1,5 @@
 import {closestT,inside,type Road,type RoadNode,type Roads,type Segment} from './geo'
+import {innerRoads} from './area'
 import {lanesOf} from './lanes'
 
 // Where a street gains a lane, the wide piece used to begin with a step in
@@ -52,7 +53,24 @@ const kept=new Set([
   1191501596,1191501600,1191501610,1197530085,1206277214,1212704526,1227482936,1231180438,1239469342,
   1239469344,1239469345,1273368376,1274005388,1280555197,1281441165,1282721588,1288995639,1311668223,
   1314674289,1321420155,1335891575,1335891578,1365798851,1426682761,1426682763,1426682765,1507565445,
-  1510507011,1514379100,1525295916])
+  1510507011,1514379100,1525295916,
+  // Eastern extension. Keep the mapped width beside the tram reservation,
+  // planted dividers and turns where the eased edge would cross a wheel path.
+  136092183,136098116,195144141,198724025,230163908,265430724,423230564,474659203,
+  538606797,676328291,676388364,676412517,676412518,676840274,676841628,676865683,
+  677146835,677146837,677164526,677167271,681634326,704484569,
+  // Zemun and the southern districts, checked against the same wheel paths.
+  12528121,23090792,53208240,87310007,174461013,198644168,208732172,253098773,
+  381175289,390655508,404247955,421159337,534654742,534654746,551975812,676287341,
+  676417159,676419439,676419443,676659532,676880414,676880424,676880425,676880429,
+  677104554,677127043,677150682,677150685,677164949,677172622,677173161,677754235,
+  677764788,677768922,678009213,678154031,678206948,679901104,681195923,681199801,
+  681463895,681656999,681697315,682505258,725380173,725395844,725395845,818612877,
+  983675800,983675801,984726523,1238920833,1336527512,1396283064,1507407130,
+  // North-bank dividers and slip roads where a taper would leave a raised
+  // edge in shared asphalt or cross a turning car's wheel path.
+  204868097,354900648,725287330,725287333,725287335,725287339,725287341,
+  855394286,855394288,1231641144,1280863836,1549758310])
 const flat=(r:Road,atStart:boolean)=>{
   const s=r.segments[atStart?0:r.segments.length-1]
   return !!s&&!s.elevated&&!r.tunnel&&!r.bridge
@@ -66,7 +84,7 @@ export function tapers(roads:Roads){
     if(r.idx<2||r.idx>=10||!r.segments.length||tight.has(r.id)||kept.has(r.id))continue
     for(const atStart of [true,false]){
       const n=atStart?r.segments[0].a:r.segments[r.segments.length-1].b
-      if(!inside(n.x,n.z)||own(n)||!flat(r,atStart))continue
+      if(!(innerRoads(n.x,n.z)||inside(n.x,n.z))||own(n)||!flat(r,atStart))continue
       const parted=lanes.part(r,atStart)
       if(parted){
         const by=parted.half-r.width/2

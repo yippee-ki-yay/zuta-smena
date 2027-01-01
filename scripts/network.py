@@ -14,8 +14,10 @@ def topography():
     smooth=gaussian_filter(floor,(1.75,2.38))
     zs,xs=np.mgrid[Z0:Z1+1:STEP,X0:X1+1:STEP]
     h=map_coordinates(smooth,[(45-ORIGIN[1]+zs/DZ)*3600-400,(ORIGIN[0]-20+xs/DX)*3600-900],order=3)
-    water=[]; green=[]
+    water=[]; green=[]; beaches=[]
     for i,p,holes,t in source('areas'):
+        if t.get('natural')=='beach':
+            beaches.extend(polygons(p,holes))
         if waterPoly(t) or plant(t):
             for k in polygons(p,holes):
                 if not RECT.intersects(k):continue
@@ -43,7 +45,7 @@ def topography():
     (PUBLIC/'terrain.bin').write_bytes(gzip.compress(h.tobytes(),mtime=0))
     np.save(CACHE/'heights.npy',h)
     def outline(parts,tol):return [polygon(poly,0,0) for g in parts for poly in pieces(g.simplify(tol).intersection(RECT))]
-    save(dict(water=outline(water,2.2),green=outline(green,5)),PUBLIC/'outline.bg')
+    save(dict(water=outline(water,2.2),green=outline(green,5),beaches=outline(beaches,.6)),PUBLIC/'outline.bg')
     return h
 def make_sample(h):
     def sample(x,z):

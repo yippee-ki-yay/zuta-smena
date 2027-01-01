@@ -1,17 +1,18 @@
 // Put the old, wider map back around the city that focus.py compiles.
 //
-//   node scripts/old-map.mjs .cache/focus/wide
+//   node scripts/old-map.mjs .cache/focus/wide [staged-map]
 //
 // The city's own files always win. The old map only fills in what lies beyond
 // them, so running this twice changes nothing. Run it after scripts/focus.py
 // and before the scripts that solve levels or place stops.
 import {readFileSync,writeFileSync,readdirSync,existsSync,copyFileSync} from 'node:fs'
 import {gzipSync,gunzipSync} from 'node:zlib'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
 
-const wide=process.argv[2],out='public/map'
+const wide=process.argv[2],out=process.argv[3]??'public/map'
 assert.ok(wide&&existsSync(join(wide,'roads.bg')),'Pass the folder of the wide map')
+assert.notEqual(resolve(wide),resolve(out),'Keep the source atlas separate from the staged map')
 const area=JSON.parse(readFileSync('src/area.json','utf8')),{whole}=area
 const load=(dir,file)=>JSON.parse(gunzipSync(readFileSync(join(dir,file))).toString())
 const save=(file,data)=>{

@@ -1,4 +1,6 @@
+import {inService} from './area'
 import {vehicleControl} from './signals'
+import alleys from './alleys.json'
 import {
   type XZ, type XYZ, type RoadNode, type Segment, type Road, type Travel, type Snapped, type Roads,
   angle, delta, dist, factor, inside, mix, onMap, permitted, to
@@ -11,6 +13,8 @@ export interface Destination extends XZ {
   alias?:string
   landmark?:boolean
   curb?:boolean
+  /** Retained on reroutes, even after the driver leaves the service area. */
+  fare?:boolean
 }
 export type Position=XYZ&{heading:number}
 export interface Leg extends Travel {start:XZ;end:XZ;distance:number;along:number}
@@ -55,16 +59,22 @@ class Queue {
   }
 }
 
-function snap(roads:Roads,p:XZ,normal:boolean,local:boolean,position?:Position){
+type Scope='zoned'|'service'|undefined
+function snap(roads:Roads,p:XZ,normal:boolean,scope:Scope,position?:Position){
+  const contains=scope==='service'?inService:scope==='zoned'?inside:onMap
+  const pad=scope?(position?1:20):7
   for(const radius of [45,145,440,960]){
     const q=roads.snap(p.x,p.z,radius,position?.y,normal,position?.heading)
-    if(q&&(local?inside(q.x,q.z,position?1:20):onMap(q.x,q.z,7)))return q
+    if(q&&contains(q.x,q.z,pad))return q
   }
   return null
 }
+// Service roads that run into a house, listed by scripts/alleys.mjs. One stays
+// open to a trip that has no other way.
+const walled=new Set(alleys)
 function cost(road:Road){
   const limited=Math.min(road.idx<2?20:road.idx<4?37:road.idx<10?55:92,Math.max(10,road.limit))
-  return (road.idx===0?1.75:road.idx<4?1.11:1)*92/limited
+  return (walled.has(road.id)?60:road.idx===0?1.75:road.idx<4?1.11:1)*92/limited
 }
 function turnCost(a:Travel,b:Travel){
   const bend=delta(angle(a),angle(b))
@@ -90,7 +100,7 @@ function routeFrom(start:Snapped,end:Snapped,goal:Destination,path:Travel[]):Rou
 }
 // A* with partial start/end segments. At turn restrictions the incoming edge
 // is part of the key, so an illegal turn does not mask a different legal approach.
-function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:boolean){
+function find(start:Snapped,end:Snapped,goal:Destination,heading:number,scope:Scope){
   const approach = (rev:boolean)=>!goal.curb||goal.heading===undefined||
     Math.cos(end.seg.angle+(rev?Math.PI:0)-goal.heading)>.25
   const forward=Math.cos(start.seg.angle-heading)*(start.t>end.t?-1:1)>-.23
@@ -101,7 +111,7 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:bo
   let finish:State|undefined,distGoal=Infinity
   const offer=(prev:State|undefined,seg:Segment,rev:boolean,g:number)=>{
     const node=rev?seg.a:seg.b
-    if(local&&node.zoned===false)return
+    if(scope&&node[scope]===false)return
     const d=g+Math.hypot(node.x-end.x,node.z-end.z)
     const key=seg
     const scores=rev?against:score
@@ -149,15 +159,17 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:bo
 }
 export function routeBetween(roads:Roads,car:Position,goal:Destination){
   if(!onMap(goal.x,goal.z,10))return null
-  // A trip within the taxi zone never cuts across the old map.
-  const local=inside(car.x,car.z,1)&&inside(goal.x,goal.z,20)
-  const start=snap(roads,car,false,local,car),end=goal.curb?roads.snap(goal.x,goal.z,24,undefined,true,goal.heading):snap(roads,goal,true,local)
-  if(!start||!end)return null
-  const route=find(start,end,goal,car.heading,local)
+  if(goal.fare&&!inService(goal.x,goal.z,20))return null
+  // Allow a driver who left mid-fare to navigate back to the service area.
+  const scope=goal.fare&&inService(car.x,car.z)?'service':
+    inside(car.x,car.z,1)&&inside(goal.x,goal.z,20)?'zoned':undefined
+  const start=snap(roads,car,false,scope,car),end=goal.curb?roads.snap(goal.x,goal.z,24,undefined,true,goal.heading):snap(roads,goal,true,scope)
+  if(!start||!end||goal.fare&&!inService(end.x,end.z,20))return null
+  const route=find(start,end,goal,car.heading,scope)
   if(route)return route
   if(start.seg.road.idx<2){
-    const other=snap(roads,car,true,local,car)
-    if(other)return find(other,end,goal,car.heading,local)
+    const other=snap(roads,car,true,scope,car)
+    if(other)return find(other,end,goal,car.heading,scope)
   }
   return null
 }

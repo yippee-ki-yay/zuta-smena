@@ -854,3 +854,31 @@ for(const [name,x,z,lane,roadside] of crossings)for(const [start,[tx,tz,heading]
       }
     }
   })
+
+// Five-way corners and doubled nodes where streams from every side met nose to
+// nose and then stood for good.
+for(const [name,x,z] of [['Ustanička and Rimska',2828,2874],['Borska and Vareška',-284,6755],['Vojvode Stepe in Kaluđerica',7410.03,6307.75]] as const)
+  test(name+' untangles itself',()=>{
+    const t=scene(),taxi=observer(x,z)
+    t.reset(taxi)
+    let longest=0
+    for(let tick=0;tick<6000;tick++){
+      t.update(.05,taxi)
+      if(tick%20)continue
+      for(const a of t.cars)if(a.route)longest=Math.max(longest,a.stuck)
+    }
+    assert.ok(longest<120,`a car waited ${longest.toFixed()} s`)
+    const moving=t.cars.filter(a=>a.route)
+    assert.ok(moving.filter(a=>a.stuck<30).length>.6*moving.length,'most of the traffic should be moving')
+  })
+
+test('nobody squeezes past the taxi, however long it stands in the crossing',()=>{
+  const t=scene(),{x,z}=roads.snap(2816,2878,20)!
+  const taxi={...observer(x,z),y:roads.land.at(x,z)} as VehicleState
+  t.reset(taxi)
+  for(let tick=0;tick<2400;tick++){
+    t.update(.05,taxi)
+    for(const a of t.cars)if(a.route&&Math.abs(a.x-x)<9&&Math.abs(a.z-z)<9&&Math.abs(a.y-taxi.y)<2)
+      assert.ok(separation(a,{x,z,y:taxi.y,heading:taxi.heading})>-.05,`#${a.id} ran into the taxi`)
+  }
+})

@@ -21,8 +21,12 @@ driven={r[0] for r in json.loads(gzip.open('public/map/roads.bg').read())[1]}
 
 stone=[[],[]];granite=[]
 for i,p,*_,t in rows('ways'):
-    if max(q[0] for q in p)<EAST:continue
+    # Include the old river port and the climb to Gardoš. Stara uses
+    # dressed paving stones between the two cobbled streets.
+    zemun=-4100<p[0][0]<-3600 and -4450<p[0][1]<-3960
+    if not zemun and max(q[0] for q in p)<EAST:continue
     kind=SETT.get(t.get('surface'))
+    if zemun and t.get('surface')=='paving_stones' and t.get('highway')=='residential':kind=1
     if kind and i in driven:stone[kind-1].append(i)
     # The slabs of the pedestrian zone. Driven streets have their own kerbs.
     if t.get('highway')=='pedestrian' and t.get('area')!='yes' and i not in driven \

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {raw,roads} from './roads'
 import {Buckets,d2Seg,decode,inside,rings,TILE,type RawBuilding,type Segment} from '../src/geo'
+import {innerRoads} from '../src/area'
 import {landmarks} from '../src/landmarks'
+import {numbered} from '../src/landmarks/setbacks'
 import {canopyOutlines} from '../src/novi/stairwells'
 
 // Models of their own, or built open or on legs.
@@ -13,7 +15,10 @@ const tiles=readdirSync('public/map/b').filter(f=>f.endsWith('.bg')).map(f=>f.sl
 test('no house stands in the path of a car',()=>{
   let near=0
   const paths=new Buckets<[Segment,number]>(8)
-  for(const r of roads.roads)if(!r.tunnel&&r.idx>=1)for(const s of r.segments)if(!s.elevated&&inside(s.a.x,s.a.z)&&inside(s.b.x,s.b.z)){
+  for(const r of roads.roads)if(!r.tunnel&&r.idx>=1)for(const s of r.segments){
+    if(s.elevated)continue
+    const inner=r.idx>=2&&(innerRoads(s.a.x,s.a.z)||innerRoads(s.b.x,s.b.z))
+    if(!inner&&!(inside(s.a.x,s.a.z)&&inside(s.b.x,s.b.z)))continue
     const outer=r.lanes>1?r.width/2-r.width/r.lanes/2:r.one?0:Math.max(0,r.width/2-1.24)
     const reach=Math.min(r.width/2,outer+(r.lanes===1&&r.one?1.35:1.2))-.45
     // Long diagonal pieces fill far fewer cells in short steps.
@@ -49,4 +54,16 @@ test('shops and doors still belong to an edge of their house, and passages have 
     if(b[0]<0&&b[9]){arches++;assert.ok(b[9]>=40&&b[2]>b[9]+20)}
   }
   assert.ok(arches>=4,String(arches))
+})
+
+test('every wall that is moved by number still exists in the baked outlines',()=>{
+  const left=new Map(numbered)
+  for(const key of tiles)for(const b of raw('map/b/'+key) as RawBuilding[]){
+    const last=left.get(b[0])
+    if(last===undefined)continue
+    const walls=rings(b[5])[0].length/2
+    assert.ok(walls>last,`house ${b[0]} has ${walls} walls, and number ${last} is moved`)
+    left.delete(b[0])
+  }
+  assert.deepEqual([...left.keys()],[])
 })

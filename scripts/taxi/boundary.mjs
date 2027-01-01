@@ -10,7 +10,7 @@ const folder='artifacts/zone/limits'
 mkdirSync(folder,{recursive:true})
 const app=process.env.GAME_URL||'http://127.0.0.1:5173/'
 const samples=[]
-for(const id of [208996954,196297261,174461013,23428586,677175878,196715592]){
+for(const id of [672713928,37859009,1275505107,23428586,23926932,1278176725]){
   const r=roads.byId.get(id)
   const s=r.segments.find(q=>(clearance(q.a.x,q.a.z)>0)!==(clearance(q.b.x,q.b.z)>0))
   const rev=clearance(s.a.x,s.a.z)<0
@@ -58,7 +58,7 @@ try{
       g.traffic.reset(s)
       for(let i=0;i<100;i++){
         g.tick(.04)
-        for(const {id,energy} of s.impacts)if(energy>.014)impacts.push([i,id,energy,s.x,s.z])
+        for(const {id,energy,wheel} of s.impacts)if(energy>.014)impacts.push([i,id,energy,s.x,s.z,!!wheel])
         if(i%4===0||i>36)await frame()
       }
       const recovered=g.taxi.book.damage
@@ -74,8 +74,10 @@ try{
     assert.ok(result.notes.some(m=>m.startsWith('Old map')),JSON.stringify(result.notes))
     assert.equal(result.err,0)
     assert.equal(result.credit,0)
-    // A car waiting at the lights may be in the way. Nothing fixed may be.
-    assert.deepEqual(result.impacts.filter(i=>typeof i[1]!=='number'),[])
+    // Cars and potholes beyond the border are normal hazards. Still reject
+    // fixed obstacles, hard landings and wheel impacts on the boundary.
+    assert.deepEqual(result.impacts.filter(([,id,,x,z,wheel])=>
+      typeof id!=='number'&&!(wheel&&id==='@ground'&&clearance(x,z)<-10)),[])
     assert.equal(result.after,0)
     assert.deepEqual(errors,[])
   }

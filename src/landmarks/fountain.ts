@@ -51,11 +51,13 @@ export function lightPool(material:THREE.MeshStandardMaterial,palette:Palette){
   }
 }
 
-export function waterJets() {
+// The aerator has a single high plume. It shares the droplet physics and
+// lighting clock with Slavija but needs neither its pool nor its light rings.
+export function waterJets(lake=false) {
   const group=new THREE.Group()
   const geometry=new THREE.BufferGeometry()
   const positions:number[]=[],flights:number[]=[],phases:number[]=[]
-  for (const [count,radius,reach,height,n] of rings) {
+  for (const [count,radius,reach,height,n] of lake?[[16,.27,3.1,60,640]]:rings) {
     const duration=Math.sqrt(8*height/9.81)
     for (let i=0;i<count;i++) {
       const angle=Math.PI*2*i/count
@@ -70,10 +72,11 @@ export function waterJets() {
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
   geometry.setAttribute('flight',new THREE.Float32BufferAttribute(flights,4))
   geometry.setAttribute('phase',new THREE.Float32BufferAttribute(phases,3))
-  geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,7,0),19)
+  geometry.boundingSphere=lake?new THREE.Sphere(new THREE.Vector3(0,30,0),39):new THREE.Sphere(new THREE.Vector3(0,7,0),19)
   const uniforms=()=>THREE.UniformsUtils.merge([THREE.UniformsLib.fog,
     {seconds:{value:0},night:{value:0},screenHeight:{value:768}}])
   const material=new THREE.ShaderMaterial({
+    defines:lake?{LAKE_JET:1}:{},
     name:'Fountain show',uniforms:uniforms(),fog:true,transparent:true,depthWrite:false,
     vertexShader:`
       #include <fog_pars_vertex>
@@ -96,6 +99,9 @@ export function waterJets() {
         if(r>11.)pressure=.83+.103*sin(launch*1.9+angle*4.+r)+.058*phrase;
         if(r>9.5&&r<10.3)pressure=.715+.105*sin(launch*1.65)+.164*phrase;
         if(core)pressure=.774+.178*phrase+.048*sin(launch*1.97);
+        #ifdef LAKE_JET
+        pressure=.984+.016*sin(launch*1.28);
+        #endif
         float strength=4.905*pressure*flight.z;
         strength*=.975+.025*sin(phase.y*41.);
         float y=t*(strength-4.905*t);
@@ -103,9 +109,15 @@ export function waterJets() {
         float mist=smoothstep(.41,.94,age);
         vec2 xz=position.xz+t*(flight.xy+scatter*(.009+.042*age+mist*(core?.267:.143)));
         xz+=vec2(.038,-.014)*t*t;
-        vec4 mvPosition=modelViewMatrix*vec4(xz.x,.815+y,xz.y,1.);
+        #ifdef LAKE_JET
+        xz+=t*scatter*age*.88+vec2(-.037,.055)*t*t;
+        #endif
+        vec4 mvPosition=modelViewMatrix*vec4(xz.x,position.y+y,xz.y,1.);
         gl_Position=projectionMatrix*mvPosition;
         float width=(core?.115:.052)+.037*phase.y+.068*age+.17*mist;
+        #ifdef LAKE_JET
+        width=.49+.21*phase.y+.67*age+1.31*mist;
+        #endif
         float pixels=width*.5*screenHeight*abs(projectionMatrix[1][1])/max(-mvPosition.z,.001);
         gl_PointSize=clamp(pixels,1.,max(1.,screenHeight*.024));
         float glint=.21*sin(phase.y*341.+t*11.);
@@ -114,6 +126,9 @@ export function waterJets() {
         vec3 lamp=mix(showColour(r,angle)*1.62,vec3(.57,.79,1.),.065+.31*high)+glint*.44;
         float falling=step(pressure*.54,age);
         float alpha=step(-.07,y)*clamp(pixels,.29,1.)*mix(.83,.31,falling);
+        #ifdef LAKE_JET
+        alpha*=mix(.91,.27,age);
+        #endif
         spray=vec4(mix(sun,lamp,night),alpha);
         fine=mix(.17,.015,falling);
         #include <fog_vertex>
@@ -135,6 +150,7 @@ export function waterJets() {
   jets.renderOrder=3
   jets.onBeforeRender=renderer=>{material.uniforms.screenHeight.value=renderer.getRenderTarget()?.height??renderer.domElement.height}
   group.add(jets)
+  if(lake)return group
 
   const surface=new THREE.Mesh(new THREE.CircleGeometry(15.975,128),new THREE.MeshStandardMaterial({
     name:'Fountain pool',color:0x4f7c86,roughness:.19

@@ -1,7 +1,8 @@
+import ring from './taxi/service-ring.json'
 import area from './area.json'
 
-// The driving perimeter is independent of the rectangular height field.
-// Positive distance means metres remaining inside the taxi's service area.
+// Keep the released fare zone independent of new scenery and free-drive routes.
+export const serviceBoundary=ring.map(([x,z])=>({x,z}))
 export const boundary=area.ring.map(([x,z])=>({x,z}))
 // Everything the game can load: the city and the old, wider map around it.
 // The old map is less accurate and has no fares, but the taxi can drive there.
@@ -12,36 +13,35 @@ export const extent={
   west:Math.min(...boundary.map(p=>p.x)), east:Math.max(...boundary.map(p=>p.x)),
   north:Math.min(...boundary.map(p=>p.z)), south:Math.max(...boundary.map(p=>p.z))
 }
-const edges=boundary.map(({x,z},i)=>{
-  const b=boundary[(i+1)%boundary.length],dx=b.x-x,dz=b.z-z
-  return {x,z,dx,dz,end:b.z,inv:1/(dx*dx+dz*dz)}
-})
-export function clearance(x:number,z:number,nearest?:{x:number,z:number}){
-  let inZone=false,d2=Infinity
-  for(const e of edges){
-    const u=x-e.x,v=z-e.z
-    if((e.z>z)!==(e.end>z)&&u<v*e.dx/e.dz)inZone=!inZone
-    const t=Math.max(0,Math.min(1,(u*e.dx+v*e.dz)*e.inv))
-    const a=u-e.dx*t,b=v-e.dz*t
-    const distance=a*a+b*b
-    if(distance<d2){
-      d2=distance
-      if(nearest){nearest.x=x-a;nearest.z=z-b}
+function distanceToBoundary(points:typeof boundary){
+  const edges=points.map(({x,z},i)=>{
+    const b=points[(i+1)%points.length],dx=b.x-x,dz=b.z-z
+    return {x,z,dx,dz,end:b.z,inv:1/(dx*dx+dz*dz)}
+  })
+  return function distance(x:number,z:number,nearest?:{x:number,z:number}){
+    let inZone=false,d2=Infinity
+    for(const e of edges){
+      const u=x-e.x,v=z-e.z
+      if((e.z>z)!==(e.end>z)&&u<v*e.dx/e.dz)inZone=!inZone
+      const t=Math.max(0,Math.min(1,(u*e.dx+v*e.dz)*e.inv))
+      const a=u-e.dx*t,b=v-e.dz*t
+      const distance=a*a+b*b
+      if(distance<d2){
+        d2=distance
+        if(nearest){nearest.x=x-a;nearest.z=z-b}
+      }
     }
+    return (inZone?1:-1)*Math.sqrt(d2)
   }
-  return (inZone?1:-1)*Math.sqrt(d2)
 }
-/** Inside the taxi zone, where the fares are. */
+export const clearance=distanceToBoundary(boundary)
+export const serviceClearance=distanceToBoundary(serviceBoundary)
+export const inService=(x:number,z:number,pad=0)=>serviceClearance(x,z)>=pad
+/** Inside the detailed map, including free-drive districts. */
 export const inside=(x:number,z:number,pad=0)=>clearance(x,z)>=pad
-// Around Medaković the old map has been brought up to the detail of the city.
-// It stays gray and without fares, stops or pumps. Its last four points lie on
-// the taxi zone, so the two borders share that side.
-export const next=area.next.map(([x,z])=>({x,z}))
-/** In the taxi zone or in the improved part of the old map beside it. */
-export const improved=(x:number,z:number)=>inside(x,z)||next.reduce((c,a,i)=>{
-  const b=next[(i+1)%next.length]
-  return (a.z>z)!==(b.z>z)&&x<a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z)?!c:c
-},false)
+/** Streets surveyed for kerbs and building clearance around central Belgrade.
+ * Includes the near bank approaches beyond the fare boundary. */
+export const innerRoads=(x:number,z:number)=>x*x+z*z<=6500**2
 /** On the map at all, the old one included. */
 export const onMap=(x:number,z:number,pad=0)=>x>=grid.west+pad&&x<grid.east-pad&&z>=grid.north+pad&&z<grid.south-pad
 /** How far the taxi keeps from the very edge of the old map. */
@@ -53,14 +53,8 @@ export function hasTile(tx:number,tz:number){
 // Shared by the route planner and the dashboard phone.
 export function zonePath(){
   const path=new Path2D()
-  for(const {x,z} of boundary)path.lineTo(x,z)
+  for(const {x,z} of serviceBoundary)path.lineTo(x,z)
   path.closePath()
-  return path
-}
-/** The outer side of the improved part, where it does not touch the zone. */
-export function nextPath(){
-  const path=new Path2D()
-  for(const {x,z} of next.slice(0,-3))path.lineTo(x,z)
   return path
 }
 /** Turn everything drawn so far outside the zone gray. Expects world metres. */

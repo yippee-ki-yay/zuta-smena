@@ -10,7 +10,7 @@ def ring(points):
 def far():
     img=Image.new('RGB',(res,res),'#73805b')
     ctx=ImageDraw.Draw(img)
-    green=[];water=[];district=[]
+    green=[];water=[];district=[];beaches=[]
     roofs=[]
     for i,p,holes,t in source('areas'):
         if len(p)<3:continue
@@ -19,11 +19,13 @@ def far():
             if t['building'] in ('no','roof','houseboat'):continue
             roofs.append((i,ring(p),t))
         elif waterPoly(t):water.append((p,holes))
+        elif t.get("natural")=="beach":beaches.append(ring(p))
         elif plant(t):green.append((ring(p),plant(t)))
         elif area in ('residential','retail','commercial','industrial','construction','brownfield','railway'):
             district.append((ring(p),area))
     for p,t in district:ctx.polygon(p,fill='#898981' if t in ('residential','commercial','retail') else '#978e7d')
     for p,t in green:ctx.polygon(p,fill=['#7d8b56','#829050','#637a44','#445836'][t])
+    for p in beaches:ctx.polygon(p,fill='#c4b397')
     for p,holes in water:
         ctx.polygon(ring(p),fill=(69,109,121))
         for tmp in holes:

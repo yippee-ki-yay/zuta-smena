@@ -1,4 +1,5 @@
-import {delta,dist,inside,type RoadNode,type Roads,type Segment,type XZ} from '../geo'
+import {inService} from '../area'
+import {delta,dist,type RoadNode,type Roads,type Segment,type XZ} from '../geo'
 
 interface Reach{node:RoadNode;seg:Segment;heading:number;seconds:number;guess:number}
 // Fitted to 206 routes driven flat out by the stock Yugo in the physics, on an
@@ -16,7 +17,7 @@ export function flatOut(roads:Roads,from:XZ&{heading:number},to:XZ&{heading:numb
     const bend=before&&Math.cos(delta(before.heading,heading))<.88?sharp:0
     // Alleys and yards are slow going.
     const seconds=(before?.seconds??launch)+bend+length/(seg.road.idx<2?pace/2:pace)
-    if(seconds>=(best.get(node)??Infinity)||!inside(node.x,node.z,1))return
+    if(seconds>=(best.get(node)??Infinity)||!inService(node.x,node.z,1))return
     best.set(node,seconds)
     const r={node,seg,heading,seconds,guess:seconds+dist(node,to)/pace}
     let lo=0,hi=open.length

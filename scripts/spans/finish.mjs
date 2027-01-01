@@ -177,7 +177,7 @@ function encode(source){
 }
 const source=JSON.parse(gunzipSync(readFileSync(file)))
 delete source.fine
-for(const [pass,threshold] of [.022,.019,.0198,.0198,.0198].entries()){
+for(const [pass,threshold] of [.022,.019,.0198,.0198,.0198,.0198,.0198,.0198].entries()){
   survey(asphaltSampler(land),threshold)
   if(!field.size)break
   solve(pass>=2)

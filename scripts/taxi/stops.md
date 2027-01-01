@@ -1,6 +1,6 @@
 # Belgrade taxi destinations
 
-The dispatch service uses **112 pickup and drop-off positions** selected on the game's road network. The first ride runs from Madera to Narodna skupština. Its approach reserves an extra 30 m of kerb. All 112 catalogue entries reserve a short section of kerb so parked vehicles leave the passenger's door clear. Other traffic can still use the street.
+The dispatch service uses **178 pickup and drop-off positions** selected on the game's road network. The first ride runs from Madera to Narodna skupština. Its approach reserves an extra 30 m of kerb. All 178 catalogue entries reserve a short section of kerb so parked vehicles leave the passenger's door clear. Other traffic can still use the street.
 
 ## Rebuild and test
 
@@ -12,7 +12,7 @@ node --import tsx --test tests/taxi-stops.test.ts
 node --import tsx scripts/taxi/stops.mjs --dry --all-pairs
 ```
 
-Use `--audit` to write a comparison copy to `.cache/taxi-stops-audit.ts`. The first command regenerates `src/taxi/stops.ts`. The short test suite loads the real driving network and checks the catalogue, Yugo footprint, reserved bay, tram clearance and directed routes to and from Trg republike. The last command tries all 12,432 ordered stop pairs through the same A* implementation that the driver uses. It checks the start, final segment and direction on one-way and two-way roads. It also samples long segments against the service boundary so a turn cannot cut through the scenery outside the map. It leaves the TypeScript file unchanged.
+Use `--audit` to write a comparison copy to `.cache/taxi-stops-audit.ts`. The first command regenerates `src/taxi/stops.ts`. The short test suite loads the real driving network and checks the catalogue, Yugo footprint, reserved bay, tram clearance and directed routes to and from Trg republike. The last command tries all 31,506 ordered stop pairs through the same A* implementation that the driver uses. It checks the start, final segment and direction on one-way and two-way roads. It also samples long segments against the service boundary so a turn cannot cut through the scenery outside the map. It leaves the TypeScript file unchanged.
 
 An optional browser check loads the actual street furniture and terrain tiles around each selected stop. It requires a local Chrome installation and the development server.
 
@@ -32,6 +32,10 @@ Use `GAME_URL` to select another local server. The browser report and optional c
 - Each car centre sits 1.37 m inside the right edge. The generator checks the surface under the body and on both approaches, using a wider envelope than the 3.49 m Yugo and leaving more than 2.5 m from the stop centre to mapped walls and possible parked car centres. It also samples the passenger's waiting point, 2.4 m right and 1.3 m forward, against rails, the road edge, building outlines, custom furniture and poles.
 - `taxiParkingReserved` indexes short pickup bays by 16 m cells. Only the parked vehicle spawner calls it. Cars, pedestrians and trams continue to move while a pickup is active.
 - Map coverage varies across the city. These are game destinations, with approximate district labels and physical clearances. They are unsuitable for real-world navigation or deciding where to stop or park.
+
+## Destination recordings
+
+The 66 [new destinations](../../docs/east-belgrade.md) have Serbian scripts in `src/taxi/pending-voices.json`. Dispatch plays the greeting and displays the full request without loading a missing clip. The offline dialogue script reads both lists. Move a destination into `scripts/taxi/stops-voice.json` after checking all four recordings.
 
 ## Data
 

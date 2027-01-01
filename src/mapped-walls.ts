@@ -42,7 +42,7 @@ function standing(a:XZ,b:XZ,length:number,streets:Axis[],hedge:boolean):[number,
       const t=Math.max(0,Math.min(s.length,(x-s.x)*s.dx+(z-s.z)*s.dz)),gap=Math.hypot(x-s.x-s.dx*t,z-s.z-s.dz*t)
       // A wall along a street may take the very edge of it.
       const across=Math.abs(ux*s.dz-uz*s.dx)>.5
-      return gap>(hedge?s.half+.3:across?s.half+.4:s.alley?1.15:s.half-.6)
+      return gap>(hedge?s.half+.3:across?s.half+.4:s.alley?1.15:s.half-.4)
     })
     if(free){
       if(open)spans.push([i*length/n,(i+1)*length/n])

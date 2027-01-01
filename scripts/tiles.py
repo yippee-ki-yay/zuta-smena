@@ -73,12 +73,16 @@ def gather():
         if t.get('natural')=='tree_row':
             paths.push(LineString(p).simplify(.3),(11,5))
     for i,p,h,t in source('areas'):
+        # The closed footpath on the VMA lawn is already in paths.
+        # Filling the ring would pave the entire field.
+        if i==1009095229:continue
         typ=plant(t)
         if waterPoly(t):typ=4
         if t.get('landuse') in ('residential','retail','commercial','industrial','construction','brownfield','railway'):typ=5
         if (t.get('amenity')=='parking' or t.get('highway') in ('pedestrian','footway') or t.get('area:highway') in ('footway','pedestrian') or t.get('place')=='square' or t.get('man_made')=='pier' or t.get('surface') in ('paving_stones','paved','concrete','asphalt') and not typ) and 'building' not in t:
             typ=6 if t.get('amenity')!='parking' else 7
         if t.get('amenity')=='fountain':typ=8
+        if t.get('natural')=='beach':typ=9
         if not typ or t.get('location')=='underground' or num(t.get('layer'))<0:continue
         for g in polygons(p,h):
             if g.area>2:polys.push(g.simplify(.23),typ)

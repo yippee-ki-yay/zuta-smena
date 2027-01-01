@@ -10,6 +10,7 @@ import type { Collider } from '../src/physics'
 import { streetLevel } from '../src/landmarks/ground-plans'
 import * as places from '../src/places'
 import { streetStarts,PlaceBook } from '../src/places'
+import { inService } from '../src/area'
 import { makeFare,approach } from '../src/taxi/dispatch'
 import {roads} from './roads'
 
@@ -34,6 +35,7 @@ test('Guide streets and map searches land on the same named roads and can offer 
     assert.ok(Math.cos(start.heading-p.heading!)>.96)
     assert.ok(Math.hypot(start.x-p.x,start.z-p.z)<8)
     const fare=makeFare(roads,start,2,undefined,1)
+    if(!inService(start.x,start.z)){assert.equal(fare,undefined,slug);continue}
     assert.ok(fare&&approach(roads,start,fare.pickup),slug)
   }
 })

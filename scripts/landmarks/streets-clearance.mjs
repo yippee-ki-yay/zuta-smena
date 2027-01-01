@@ -1,31 +1,34 @@
 // Sweep the Yugo chassis along each mapped lane, using the collision
 // objects actually attached by the game. Run against the development build.
-// node --import tsx scripts/landmarks/streets-clearance.mjs [url] [--near site,site | --next]
+// node --import tsx scripts/landmarks/streets-clearance.mjs [url] [--near site,site | --next | --inner-gray]
 // With --near, every mapped lane within 190 m of the named sites is swept,
-// yard and service ways included. With --next, so is every lane of the improved
-// part of the old map around Medaković.
+// yard and service ways included. With --next, so is every lane in the Medaković survey.
+// --inner-gray covers surface traffic lanes outside the service area within 6.5 km.
+import {innerRoads} from '../../src/area.ts'
 import {chromium} from 'playwright-core'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {roads} from '../../tests/roads.ts'
-import {onLane,onSeg,inside} from '../../src/geo.ts'
-import {improved} from '../../src/area.ts'
+import {onLane,onSeg,inside,inRing} from '../../src/geo.ts'
+import survey from '../spans/medakovic.json' with {type:'json'}
 import {landmarks} from '../../src/landmarks.ts'
 import {streetStarts} from '../../src/places.ts'
 
+const medakovic=survey.flat()
 const roadsOfInterest=new Set(['Vase Čarapića','Milentija Popovića','Terazije','Dečanska','Bulevar despota Stefana','Sremska','Braće Jugovića',
  'Zmaja od Noćaja','Gospodar Jevremova','Strahinjića Bana','Dobračina','Kralja Petra','Gospodar Jovanova','Kapetan Mišina','Cara Uroša',
  'Omladinskih brigada','Trešnjinog cveta','Pariska','Bulevar umetnosti',...Array.from(streetStarts.values(),v=>v.title)])
 const args=process.argv.slice(2),flag=args.indexOf('--near')
 const last=args.indexOf('--next'),next=last>=0&&!!args.splice(last,1)
-const wide=next?'next':flag<0?'':args.splice(flag,2)[1]
-const covered=(x,z,pad=0)=>next?improved(x,z):inside(x,z,pad)
+const gray=args.indexOf('--inner-gray'),inner=gray>=0&&!!args.splice(gray,1)
+const wide=inner?'inner-gray':next?'next':flag<0?'':args.splice(flag,2)[1]
+const covered=(x,z,pad=0)=>inner?innerRoads(x,z)&&!inside(x,z):next?inRing(x,z,medakovic):inside(x,z,pad)
 assert.ok(flag<0||wide,'--near takes site ids, e.g. --near bajloni,tasmajdan')
 const districts=wide?new RegExp('^('+wide.replaceAll(',','|')+')$'):/^(vasina|kolar|press|nusic|francuska|petar|drapsin|spoj|dusan|dorstreet|pupin|blok30|yubc|kaplari)-/
 const sites=landmarks.filter(l=>districts.test(l.id))
-for(const id of wide&&!next?wide.split(','):[])assert.ok(sites.some(l=>l.id===id),'No site called '+id)
+for(const id of wide&&!next&&!inner?wide.split(','):[])assert.ok(sites.some(l=>l.id===id),'No site called '+id)
 const near=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
-const clusters=new Map(),lengths=new Map()
+const clusters=new Map(),lengths=new Map(),cellSize=inner?380:220
 // How far the chassis may reach past the last node of a service way. A lane
 // that stops at a door or a yard wall ends there, and at a tee the car turns
 // within half its width. Any way that carries straight on keeps the full box.
@@ -40,20 +43,22 @@ const reach=(road,node,seg)=>{
   return tee?.77:0
 }
 for(const road of roads.roads){
-  if(road.tunnel||road.bridge||!wide&&(!roadsOfInterest.has(road.name)||road.idx<2))continue
+  if(road.tunnel||road.bridge||inner&&road.idx<2||!wide&&(!roadsOfInterest.has(road.name)||road.idx<2))continue
   // No traffic enters a service way, so a lone car keeps to the middle of a
   // single two-way lane.
   const middle=road.idx<2&&road.lanes===1&&!road.one
   for(const seg of road.segments){
-    if(next?!improved(seg.a.x,seg.a.z)||inside(seg.a.x,seg.a.z):!sites.some(p=>near(p,seg.a)<(wide?200:140)+seg.length))continue
+    if(inner){
+      if(!covered(seg.a.x,seg.a.z)&&!covered(seg.b.x,seg.b.z))continue
+    }else if(next?!inRing(seg.a.x,seg.a.z,medakovic):!sites.some(p=>near(p,seg.a)<(wide?200:140)+seg.length))continue
     const n=Math.ceil(seg.length/.85)
     for(const rev of road.one?[false]:[false,true]){
       const lanes=Math.max(1,rev?road.lanes-road.forward:road.forward)
       for(let lane=0;lane<lanes;lane++)for(let i=0;i<n;i++){
         const d=(i+.5)*seg.length/n
         const p=middle?onSeg(seg,(rev?seg.length-d:d)/seg.length):onLane({seg,rev},d,lane)
-        if(!next&&!sites.some(q=>near(q,p)<(wide?190:114)))continue
-        const h=seg.angle+(rev?Math.PI:0),group=Math.round(p.x/220)+'_'+Math.round(p.z/220)
+        if(inner?!covered(p.x,p.z):!next&&!sites.some(q=>near(q,p)<(wide?190:114)))continue
+        const h=seg.angle+(rev?Math.PI:0),group=Math.round(p.x/cellSize)+'_'+Math.round(p.z/cellSize)
         if(!clusters.has(group))clusters.set(group,{...p,h,samples:[]})
         clusters.get(group).samples.push([p.x,p.z,h,road.id,road.name,lane,seg.length/n,
           seg.length-d+reach(road,rev?seg.a:seg.b,seg),d+reach(road,rev?seg.b:seg.a,seg)])
@@ -73,7 +78,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url().slice(-110)])})
   await page.goto(url,{waitUntil:'domcontentloaded'})
-  await page.waitForFunction(()=>!!window.game,null,{timeout:50000})
+  await page.waitForFunction(()=>!!window.game,null,{timeout:inner?150000:50000})
   await page.evaluate(()=>game.command('free'))
   for(const [cell,chunk] of clusters){
     // Part of a wide sweep can lie beyond the driving zone.

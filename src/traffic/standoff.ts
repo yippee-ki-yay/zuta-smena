@@ -146,7 +146,12 @@ export class Standoffs {
           if(!moves)continue
           // A bus only backs up if nobody else can move.
           const cost=moves.reduce((n,m)=>n+(m.back?1+Math.abs(m.to-m.car.route!.s)+(m.car.route!.bus?40:0):0),0)
-          if(cost<least){least=cost;best=moves}
+          // At multi-way crossings, give priority to the longest blocked
+          // driver so successive shorter manoeuvres cannot starve one arm.
+          const beneficiary=moves[0].back?moves[0].other:a
+          const wait=driver(beneficiary)?beneficiary.stuck:beneficiary.stalledTime
+          const priority=cost-Math.min(30,Math.max(0,wait-15)*.5)
+          if(priority<least){least=priority;best=moves}
         }
       }
       for(const m of best??[])this.moves.set(m.car,{...m,until:clock+18})

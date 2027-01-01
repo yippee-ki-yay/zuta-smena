@@ -48,7 +48,10 @@ import { nemanjinaSites } from './landmarks/nemanjina.sites'
 import { maderaSites } from './landmarks/madera.sites'
 import { waterfrontSites } from './landmarks/waterfront.sites'
 import { skadarlijaSites } from './landmarks/skadarlija.sites'
+import { banjicaSites } from './landmarks/banjica.sites'
+import { rakovicaSites } from './landmarks/rakovica.sites'
 import { istokSites } from './landmarks/istok.sites'
+import { dedinjeSites } from './landmarks/dedinje.sites'
 import { banovoSites } from './landmarks/banovo.sites'
 import { jgdSites } from './landmarks/jgd.sites'
 import { jgsSites } from './landmarks/jgs.sites'
@@ -81,6 +84,9 @@ export const landmarks: Landmark[] = [
   ...yubcSites,
   ...kaplariSites,
   ...istokSites,
+  ...rakovicaSites,
+  ...banjicaSites,
+  ...dedinjeSites,
   ...banovoSites,
   ...blokSites,
   ...jgdSites,

@@ -1,3 +1,4 @@
+import {inService} from '../area'
 import { keyed, onSeg, type Road, type Roads, type RoadNode } from '../geo'
 
 const toe = -1487.9,
@@ -31,7 +32,7 @@ function stations(roads: Roads, r: Road) {
     const { x, z } = onSeg(s, i / n),
       key = keyed(x, z)
     if (roads.nodes.has(key)) return
-    points.push({ x, z, key, zoned: s.a.zoned, signal: 0, direction: 0, links: [] })
+    points.push({ x, z, key, zoned: s.a.zoned, service: inService(x, z, 20), signal: 0, direction: 0, links: [] })
   }
   points.push(s.b)
   const { grid } = roads,

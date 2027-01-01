@@ -1,6 +1,7 @@
 import {rideGoals} from './achievements'
 import {season} from '../winter/season'
-import {clamp,dist,inside,type Roads,type XZ} from '../geo'
+import {inService} from '../area'
+import {clamp,dist,type Roads,type XZ} from '../geo'
 import {flatOut} from './shortcut'
 import {Navigation,routeBetween,type Destination,type Route,type Position} from '../navigation'
 import type {VehicleState} from '../physics'
@@ -10,7 +11,8 @@ import {CleanPass} from './clean-pass'
 import {CabTalk,characterOf,type Drive} from './banter'
 import {ShiftBook} from './ledger'
 import {PassengerStory,hasDetour,rushOrder,noHurry,type Signals} from './stories'
-import {stops,type TaxiStop} from './stops'
+import {stops as mappedStops,type TaxiStop} from './stops'
+import pending from './pending-voices.json'
 import {tiers,longRate,premiumCall,premiumRate,type Tier} from './reputation'
 
 export type Duty='offer'|'pickup'|'boarding'|'riding'|'leaving'|'receipt'|'missed'|'off'|'wrecked'
@@ -38,7 +40,8 @@ export const shiftStart={x:792.042,z:204.236,h:-.8755057}
 export const bakshishShare=.6
 export const bakshishFloor=150
 export const maxLateShare=.5
-const at=(id:string)=>stops.find(p=>p.id===id)!
+export const fareStops=mappedStops.filter(p=>inService(p.x,p.z,20))
+const at=(id:string)=>fareStops.find(p=>p.id===id)!
 // Mila's trip is easier. Flat out it takes about two fifths of its time.
 const first:Fare={id:1,name:'Mila',female:true,pickup:at('madera'),drop:at('skupstina'),intro:true,
   price:450,distance:432,duration:64,urgent:false,relaxed:false}
@@ -48,8 +51,9 @@ export const clock=(seconds:number)=>{
   const n=Math.max(0,Math.ceil(seconds))
   return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
 }
-const goal=(p:TaxiStop,curb=true):Destination=>({...p,detail:p.street,curb})
-const destinationLine=(stop:TaxiStop):Clip=>`to-${stop.id}`
+const goal=(p:TaxiStop,curb=true):Destination=>({...p,detail:p.street,curb,fare:true})
+// Keep the greeting and full caption until the four destination takes ship.
+const destinationClips=(stop:TaxiStop):Clip[]=>Object.hasOwn(pending,stop.id)?[]:[`to-${stop.id}`]
 const titleOf=(stop:TaxiStop)=>stop.title.split(' · ')[0]
 // Women and men arrive two at a time, which also selects the voice. Count
 // the riders of each group separately, so fares numbered in a row never
@@ -110,8 +114,9 @@ function patience(roads:Roads,brisk:number,urgent:boolean,...stops:Position[]){
 
 /** `standing` is the driver's tier. A rookie's fares are the ones the game has always had. */
 export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=id,standing:Tier=tiers[0]):Fare|undefined{
+  if(!inService(s.x,s.z))return
   const openingReturn=id===2&&trip===2&&avoid?.id==='skupstina'&&dist(s,avoid)<75
-  const candidates=openingReturn?[at('dvor')]:stops.filter(p=>p.id!==avoid?.id)
+  const candidates=openingReturn?[at('dvor')]:fareStops.filter(p=>p.id!==avoid?.id)
   const toward=(a:TaxiStop)=>(a.x-s.x)*Math.sin(s.heading)-(a.z-s.z)*Math.cos(s.heading)
   const cost=(p:TaxiStop)=>dist(s,p)+Math.max(0,64-toward(p))*.63
   candidates.sort((a,b)=>cost(a)-cost(b))
@@ -138,7 +143,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
   const pay=standing.rate*(premium?premiumRate:1)*(far?longRate:1)
   const fee=(metres:number,stop=false)=>10*Math.round((25+metres*.023+(urgent?13:0)+(stop?11:0))*pay)
   const fit=(p:TaxiStop)=>Math.abs(target*.76-dist(p,from))+.12*dist(p,from)
-  let list=stops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
+  let list=fareStops.filter(p=>p!==pickup&&p!==avoid&&dist(p,from)>360).sort((a,b)=>fit(a)-fit(b))
   if(role?.drops)list=list.filter(p=>role.drops!.includes(p.id))
   if(role?.nearest)list.sort((a,b)=>dist(a,from)-dist(b,from))
   // A rider with a story gets the time it needs.
@@ -164,7 +169,7 @@ export function makeFare(roads:Roads,s:Position,id:number,avoid?:TaxiStop,trip=i
     // Choose a physically reachable request with a meaningful detour.
     if(detour){
       const middle=direct.points[Math.max(0,Math.floor(direct.points.length*.56))]
-      const options=stops.filter(p=>p!==pickup&&p!==drop&&dist(from,p)>173&&dist(drop,p)>184)
+      const options=fareStops.filter(p=>p!==pickup&&p!==drop&&dist(from,p)>173&&dist(drop,p)>184)
         .sort((a,b)=>dist(a,middle)-dist(b,middle))
       if(scripted)options.sort((a,b)=>Number(b.id==='skadarlija')-Number(a.id==='skadarlija'))
       for(const p of options.slice(0,7)){
@@ -245,7 +250,7 @@ export class TaxiShift{
   /** What the last ride did to the driver's standing, and the tier it reached, if any. */
   standing=0
   promoted=''
-  /** On the old map, where nobody calls a taxi. */
+  /** Outside the fare boundary. */
   outside=false
   /** What the edge of the taxi zone took off the phone: an offer, or the search for one. */
   private paused?:'offer'|'search'
@@ -267,9 +272,9 @@ export class TaxiShift{
   atCurb=false
   /** Time ran out with the rider aboard. They want to be let out here, and they are not paying. */
   walkout=false
-  get resumeStop(){return stops.find(q=>q.id===this.book.lastStop)}
+  get resumeStop(){return fareStops.find(q=>q.id===this.book.lastStop)}
   /** Where the shift was saved. */
-  get savedStop(){return stops.find(q=>q.id===this.book.checkpoint?.lastStop)}
+  get savedStop(){return fareStops.find(q=>q.id===this.book.checkpoint?.lastStop)}
   get collecting(){return this.stage==='riding'&&this.handoff>=0}
   get keys(){return !!this.via&&this.book.rides%2===1}
   get exchange():KeyVisit|undefined{
@@ -369,7 +374,7 @@ export class TaxiShift{
     const clips:Clip[]=[line]
     let text=script[line][0]
     if(place){
-      clips.push(destinationLine(place))
+      clips.push(...destinationClips(place))
       text+=titleOf(place)+(line==='keys'||line==='change'?'!':'.')
     }
     this.speak(clips,[{text,time,driver:false}],urgent)
@@ -469,7 +474,7 @@ export class TaxiShift{
     this.serial=Math.max(1,this.book.rides,this.book.lastFare)
     this.enter(this.book.totaled?'wrecked':'off')
     if(this.wrecked)return
-    if(!inside(s.x,s.z)){this.outside=true;this.paused='search';return}
+    if(!inService(s.x,s.z)){this.outside=true;this.paused='search';return}
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(job){this.fare=job;this.enter('offer');this.sound('request')}
   }
@@ -510,7 +515,7 @@ export class TaxiShift{
     this.enter('off')
   }
   offer(s:Position){
-    if(!inside(s.x,s.z)){this.off();this.outside=true;this.paused='search';return false}
+    if(!inService(s.x,s.z)){this.off();this.outside=true;this.paused='search';return false}
     const last=this.stage==='off'?undefined:this.fare.drop
     const job=makeFare(this.roads,s,++this.serial,last,this.book.rides+1,this.standingTier)
     if(!job){this.off();return false}
@@ -521,7 +526,7 @@ export class TaxiShift{
   }
   /** No calls beyond the taxi zone. What was on the phone comes back with the taxi. */
   private border(s:Position){
-    this.outside=!inside(s.x,s.z)
+    this.outside=!inService(s.x,s.z)
     if(this.outside){
       const {stage}=this
       if(stage!=='offer'&&!(stage==='receipt'&&this.elapsed>=9))return
@@ -563,7 +568,7 @@ export class TaxiShift{
       return true
     }
     this.hello=intro?'intro':this.talk.line(urgent?'rush':'greeting')
-    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,destinationLine(drop),'deadline']:[this.hello,destinationLine(drop)])
+    this.voice()?.prepare(this.fare,intro?['intro','hello','smile','thanks']:urgent?[this.hello,...destinationClips(drop),'deadline']:[this.hello,...destinationClips(drop)])
     this.sound('accept')
     return true
   }
@@ -634,7 +639,7 @@ export class TaxiShift{
     this.talk.start(characterOf(this.fare),!intro&&!urgent&&!via)
     this.story.start(this.book.rides+1,duration,radio,!!via,(line,time)=>this.say(line,time),urgent)
     this.say(this.hello,4.5,intro?undefined:drop)
-    if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',destinationLine(via)])
+    if(via)this.voice()?.prepare(this.fare,[this.book.rides%2?'keys':'change',...destinationClips(via)])
     if(via)this.viaAt=Math.min(10,Math.max(4.7,dist(s,via)/33))
   }
   private pay(){

@@ -1,6 +1,6 @@
 // Smooth short waves under painted lines after roadbeds.mjs.
 // node --import tsx scripts/spans/smooth.mjs [--dry]
-import {improved} from '../../src/area.ts'
+import {inside as improved} from '../../src/area.ts'
 import {clamp,closestT,d2Seg,onMap} from '../../src/geo.ts'
 import {asphaltSampler} from '../../src/ground-grid.ts'
 import {RELIEF_STEP as STEP,RELIEF_UNIT as UNIT} from '../../src/spans/levels.ts'

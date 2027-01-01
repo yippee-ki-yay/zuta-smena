@@ -75,6 +75,7 @@ for line, how in json.loads((ROOT / 'scripts/taxi/driving-voice.json').read_text
 def script():
     lines = json.loads((ROOT / 'src/taxi/dialogue.json').read_text())
     places = json.loads((ROOT / 'scripts/taxi/stops-voice.json').read_text())
+    places.update(json.loads((ROOT / 'src/taxi/pending-voices.json').read_text()))
     clips = {}
     for key, (_, text) in DRIVING.items():
         clips[key] = (key.split('-')[0], key, text)

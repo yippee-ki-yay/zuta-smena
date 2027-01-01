@@ -15,7 +15,7 @@ import { gunzipSync } from 'fflate'
 import type { Surface } from './physics'
 import type { Potholes } from './potholes'
 
-import {grid,inside,onMap} from './area'
+import {grid,inside,inService,onMap} from './area'
 import {cobbles} from './city-things/lists'
 export {inside,onMap}
 export const TILE = 512, SEA = 71.3
@@ -106,7 +106,7 @@ export function inFootprints(polygons:[number,number][][]){
     return false
   }
 }
-export interface Outline { water:number[][][]; green:number[][][] }
+export interface Outline { water:number[][][]; green:number[][][]; beaches?:number[][][] }
 export type RawBuilding = [id:number,levels:number,height:number,style:number,flags:number,shape:Shape,no:string,shops?:Shop[]|0,color?:string,base?:number,entries?:Entry[]]
 // Entrance confidence 2 marks a tagged door, 1 a wall address and 0 an inferred frontage.
 export type Entry = [edge:number,offset:number,evidence:number,plate:string]
@@ -152,8 +152,8 @@ export class Buckets<T> {
 }
 export const keyed=(x:number,z:number)=>Math.round(x*10)*1048576+Math.round(z*10)
 export type TurnRule = [number,number,number,number,number]
-/** `zoned` nodes lie inside the taxi zone. */
-export interface RoadNode extends XZ { zoned?:boolean; rules?:TurnRule[]; key:number; links:Segment[]; signal:number; direction:number; }
+/** `zoned` nodes are on the detailed map. Service nodes also allow fares. */
+export interface RoadNode extends XZ { zoned?:boolean; service?:boolean; rules?:TurnRule[]; key:number; links:Segment[]; signal:number; direction:number; }
 export interface Road {
   id:number; idx:number; bits:number; width:number; lanes:number; forward:number; limit:number; name:string; turns:string
   one:boolean; tunnel:boolean; bridge:boolean; points:RoadNode[]; segments:Segment[]; length:number
@@ -227,6 +227,11 @@ export function flareAt(s:Segment,d:number){
 /** The drive in front of the Skupština, as mapped, runs through its steps and both flagpoles.
  * Take it round them. Decimetres, like the map. */
 const detours:Record<number,number[]>={
+  // The VMA service tunnel is a dead end inside the hospital. Only its
+  // approach is at street level. End all three drives outside the doors.
+  287857396:[5295,49978,5206,50037,5134,50096,5181,50215,5246,50314],
+  429958422:[5434,49891,5705,50310],
+  429958421:[5674,49739,5954,50146],
   590881012:[4139,-1700,4214,-1604,4261,-1552,4393,-1430,4448,-1386,4540,-1322],
   1010492017:[4540,-1322,4577,-1306,4614,-1300,4618,-1263,4613,-1226,4593,-1160,4562,-1024,4554,-990,4544,-931,4531,-880],
   1010492018:[4139,-1700,4121,-1729,4107,-1754,3894,-1903,3717,-1999,3602,-2073,3528,-2110]
@@ -237,6 +242,7 @@ export class Roads {
   readonly roads:Road[]=[]
   readonly byId=new Map<number,Road>()
   readonly green:number[][][]
+  readonly beaches:number[][][]
   readonly water:number[][][]
   readonly controls:RoadNode[]=[]
   readonly hydro=new Buckets<number[][]>(320)
@@ -247,8 +253,8 @@ export class Roads {
   /** Packed snow, from 0 for a clear street to 1 in a heavy fall. Ploughs and grit keep the lanes better than the rest. */
   snow=0
   constructor(public land:Heights, data:RoadData, outline:Outline={water:[],green:[]},turns:TurnRule[]=[]){
-    this.water=outline.water;this.green=outline.green
-    for(const group of [this.water,this.green])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
+    this.water=outline.water;this.green=outline.green;this.beaches=outline.beaches??[]
+    for(const group of [this.water,this.green,this.beaches])for(const poly of group)for(const r of poly)for(let j=0;j<r.length;j++)r[j]*=.1
     for(const poly of this.water){
       let xmin=Infinity,zmin=Infinity,xmax=-Infinity,zmax=-Infinity
       for(let i=0;i<poly[0].length;i+=2){
@@ -268,7 +274,7 @@ export class Roads {
       for(let j=id===415643948&&coords[0]===4240&&coords[1]===-8963?6:0;j<coords.length;j+=2){
         const x=coords[j]*.1,z=coords[j+1]*.1,k=keyed(x,z)
         let node=this.nodes.get(k)
-        if(!node){node={x,z,key:k,links:[],signal:0,direction:0,zoned:inside(x,z,20)};this.nodes.set(k,node)}
+        if(!node){node={x,z,key:k,links:[],signal:0,direction:0,zoned:inside(x,z,20),service:inService(x,z,20)};this.nodes.set(k,node)}
         road.points.push(node)
         if(prev){
           const dx=x-prev.x,dz=z-prev.z,length=Math.sqrt(dx*dx+dz*dz)

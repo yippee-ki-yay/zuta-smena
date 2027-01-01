@@ -31,6 +31,8 @@ export const streetStarts=new Map<string,Destination>([
   ['savamala',pick('Karađorđeva','Savamala · Ispod Brankovog mosta',-720.2,-545.3,-.407,'Karadjordjeva Crnogorska Savski kej Brankov most podvožnjak')],
   ['gagarina',pick('Jurija Gagarina','Novi Beograd · Belvil i Delta City',-4048.11,625.76,-1.51,'Jurija Gagarina Belville Blok 67 Delta Siti A Blok Jedro')],
   ['maxi',pick('Bulevar Vudroa Vilsona','Maxi Go · Slatko Srce',-764.78,612.16,-2.499,'market supermarket waterfront')],
+  ['neznanog-junaka',pick('Neznanog junaka','Dedinje · Kružni tok',-72.5,3683,-.8,'RTV Pink Dedinje Maxi')],
+  ['pozeska',pick('Požeška','Banovo brdo · Jugoplastika',-3628.77,3668.87,.416,'Jugoplastika Požeška 67a')],
   ['kaplari',pick('Šest kaplara','Novi Beograd · Blok 21',-2024.59,-505.14,-2.568,'Milentija Popovića Ušće')],
 ])
 export const drives=[
@@ -63,6 +65,34 @@ export const drives=[
   curb('marakana',undefined,'Marakana crvena zvezda'),
   curb('autokomanda'),curb('vozdovac','Voždovac','pijaca'),
   curb('srbija'),curb('kalenic','Vračar','Kalenić pijaca'),
+  curb('olimp','Zvezdara','SC Olimp sportski centar'),curb('cvetko',undefined,'Cvetko pijaca Zvezdara'),
+  curb('opservatorija',undefined,'Volgina Zvezdarska šuma observatory'),
+  curb('kbc-zvezdara'),curb('zvezdara-teatar'),curb('ustanicka'),
+  curb('konjarnik','Konjarnik','Pijaca Konjarnik'),
+  curb('mirijevski-venac','Mirijevo','Mirijevski venac'),curb('mirijevo'),curb('pijaca-mirijevo'),curb('mirijevo-4'),
+  curb('mali-mokri-lug','Mali Mokri Lug','MML ambulanta Bosanska'),curb('mml-crkva',undefined,'Svetog Trifuna'),curb('dragojlo'),
+  curb('kaludjerica','Kaluđerica','Kaluderica centar'),curb('pijaca-kaludjerica'),
+  curb('dz-kaludjerica'),curb('kaludjerica-okretnica'),
+  curb('magistrat','Zemun','Magistratski trg'),curb('gardos',undefined,'Milenijumska kula Kula Gardoš'),
+  curb('gimnazija'),curb('z-pijaca'),curb('zemunski-kej',undefined,'Zemunski kej'),curb('saran'),
+  curb('muhar'),curb('kbc-zemun'),curb('stadion-zemun'),curb('dz-zemun'),curb('teleoptik'),
+  curb('zemun-stanica'),curb('galenika'),curb('altina'),
+  curb('rakovica','Rakovica','Opština Rakovica'),curb('stanica-rakovica'),curb('dz-rakovica'),
+  curb('vidikovac','Vidikovac','Pijaca Vidikovac'),curb('tc-vidikovac'),curb('miljakovac'),
+  curb('kanarevo','Kanarevo brdo'),curb('knezevac'),curb('labudovo'),curb('petlovo','Petlovo brdo'),
+  curb('medakovic','Medaković','Medak III pijaca'),curb('medakovic-2'),curb('stadion',undefined,'Zaplanjska FK Voždovac'),
+  curb('brace-jerkovic','Braće Jerković'),curb('stepa'),curb('veliki-mokri-lug','Veliki Mokri Lug','VML'),curb('vml-okretnica'),
+  curb('banjica'),curb('pijaca-banjica','Banjica','Pijaca Banjica'),curb('kumodraz','Kumodraž'),
+  curb('kumodraz-2'),curb('jajinci'),curb('spomen-park'),curb('dedinje'),curb('stari-kosutnjak'),
+  curb('zarkovo','Žarkovo'),curb('hala-zarkovo'),curb('kosutnjak','Košutnjak','Bazeni'),curb('filmski'),
+  curb('bele-vode','Bele vode'),curb('cerak'),
+  pick('Ada Ciganlija','Kameni grad · Glavni ulaz',-3489.16,2396.51,.0114,'kameni grad Ada ulaz'),
+  pick('Savsko jezero','Ada Ciganlija · Vidikovac',-3504.18,2416.97,-2.98,'gejzir Ada pontoni lake'),
+  pick('Plaža Ada','Severna obala · Druga kuća',-4332.92,2336.26,-1.884,'ada plaza beach'),
+  pick('Makiška strana','Savsko jezero · Obrenovački drum',-5992.65,3358.51,-2.164,'Makiš Ada'),
+  pick('Ada · Zapadna brana','Savsko jezero',-6861.15,3646.11,2.494,'ada brana taložnik'),
+  curb('kc-cukarica',undefined,'teatar na brdu'),
+  pick('Opština Čukarica','Šumadijski trg',-3492.91,3040.61,-2.085,'pošta čukarica'),
   ...streetStarts.values(),
 ]
 const alphabet='абвгдђежзијклљмнњопрстћуфхцчџш'
@@ -94,7 +124,7 @@ export class PlaceBook {
      if(!list.has(r.name))list.set(r.name,[])
      list.get(r.name)!.push(center)
    }
-   // A street that reaches the taxi zone is listed there. One that does not
+   // A street that reaches the detailed area is listed there. One that does not
    // is on the old map alone.
    for(const [title,points] of beyond)if(!groups.has(title))groups.set(title,points)
    for(const [title,points] of groups){

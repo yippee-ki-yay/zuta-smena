@@ -1,7 +1,7 @@
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource/barlow-condensed/700.css'
-import {Roads,read,clamp,inside,onMap,dist} from './geo'
-import {RIM} from './area'
+import {Roads,read,clamp,onMap,dist} from './geo'
+import {RIM,inService} from './area'
 import {leavingZone} from './zone'
 import {View,times} from './view'
 import {Palette} from './materials'
@@ -139,7 +139,7 @@ async function run(){
   let warned=false
   /** Seconds the taxi has been on its roof or side, including recovery. */
   let rolled=0
-  /** Out on the old map, past the taxi zone. */
+  /** Outside the taxi zone. */
   let abroad=false
   // The pump bay the taxi stands in, and the job the attendant is doing.
   let station:FuelSite|undefined
@@ -526,7 +526,7 @@ async function run(){
         else if(taxi.deserted){nav.clear();taxi.offer(state)}
         else{taxi.stage='offer';taxi.accept(state)}
       }else if(!taxi.active){
-        if(taxi.outside)note('No fares on the old map · Drive back to the taxi zone')
+        if(taxi.outside)note('Return to the yellow zone for fares')
         else{nav.clear();taxi.offer(state)}
       }
       return
@@ -756,7 +756,7 @@ async function run(){
       traffic.reset(state);trams.reset(state,traffic.cars,traffic.density);people.reset(state,traffic.cars)
       if(keepRide)taxi.relocated(state)
       effects.reset();wetTime=streetTimer=rolled=0
-      lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false;abroad=!inside(p.x,p.z)
+      lastSafe={x:p.x,z:p.z,h:p.heading,y:p.y};warned=false;abroad=!inService(p.x,p.z)
       lastStreet=p.road.name
       view.reset(intro);view.lookingBack=false;rerender=true
       progress(first?.60:1,first?'Lighting the streets…':'Ready')
@@ -933,11 +933,11 @@ async function run(){
       // Said once on the way out and once on the way back, however the
       // street winds along the border.
       if(!taxi.wrecked){
-        if(abroad?inside(s.x,s.z,30):!inside(s.x,s.z)){
+        if(abroad?inService(s.x,s.z,30):!inService(s.x,s.z)){
           abroad=!abroad
-          hud.notify(abroad?'Old map · No fares here, and the streets are less accurate':'Back in the taxi zone',abroad?4200:2600)
+          hud.notify(abroad?'Free drive · Return to the yellow zone for fares':'Back in the taxi zone',abroad?4200:2600)
         }
-        if(warned&&inside(s.x,s.z,185))warned=false
+        if(warned&&inService(s.x,s.z,185))warned=false
         // Only a driver with a ride has a reason to turn round.
         if(!warned&&!abroad&&taxi.active&&leavingZone(s)){
           warned=true;hud.notify('Taxi zone ends ahead',3000)
