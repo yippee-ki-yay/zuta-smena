@@ -4,7 +4,7 @@ Open **M** and search for **Cvetkova pijaca**. From the market, try **Mali Mokri
 
 For Zemun, follow [Glavna](../scripts/landmarks/zemun.md) past the post office and Madlenianum, or search for **Magistratski trg** and **Zemunska pijaca**. From **Gardoš**, follow the river to **Kej oslobođenja**. In the south, try **TC Stadion**, **Medaković**, **Banjica**, **Rakovica** and **Vidikovac**. The old dotted line around Medaković has been removed.
 
-The yellow taxi zone grew from 61.83 to 86.92 km² in the east, then to 173.59 km² with Zemun and the south. The [Ada Ciganlija and Čukarica update](../scripts/landmarks/ada.md) brings it to 176.05 km². It includes 2,536.87 km of mapped road, 123,774 search records, 175 taxi stops and 88 usable filling stations. The service boundary follows the road network and covers parts of several municipalities. Zemun Polje, Borča, Železnik and Resnik remain outside it. The outer grid stays the same.
+The yellow taxi zone grew from 61.83 to 86.92 km² in the east, then to 173.59 km² with Zemun and the south. The [Ada Ciganlija and Čukarica update](../scripts/landmarks/ada.md) brings it to 176.05 km². It includes 2,536.87 km of mapped road, 123,774 search records, 178 taxi stops and 88 usable filling stations. The service boundary follows the road network and covers parts of several municipalities. Zemun Polje, Borča, Železnik and Resnik remain outside it. The outer grid stays the same.
 
 ## How the stops were chosen
 
@@ -14,7 +14,7 @@ The yellow taxi zone grew from 61.83 to 86.92 km² in the east, then to 173.59 k
 | Mirijevo | Staro Mirijevo, Mirijevski venac, Pijaca Mirijevo, Mirijevo IV | District, street, market and terminus points in the game's [OpenStreetMap extract](../public/map/README.txt). |
 | Mali Mokri Lug | Clinic, church, OŠ Dragojlo Dudić | The [municipal directory](https://zvezdara.rs/zvezdarski-adresar/) gives Bosanska 29 for the clinic and 20. oktobra for the church of Sveti Trifun. [Line 309](https://www.mapbg.com/linije/309) links the school with the market and Kaluđerica. |
 | Zemun | 14 stops from Magistratski trg and Gardoš to Nova Galenika and Altina | The [municipal tourism strategy](https://www.zemun.rs/cms/sites/default/files/Strategija%20razvoja%20turizma_0.pdf#page=31) covers Gardoš. See also the [waterfront models](../scripts/landmarks/zemun.md). |
-| South | 31 stops including TC Stadion, Žarkovo, Cerak, Vidikovac, Rakovica, Petlovo brdo, Kumodraž, Jajinci and Veliki Mokri Lug | [Opština Rakovica](https://rakovica.rs/kontakt/) lists Miška Kranjca 12. The map supplies the market, station and community centre locations. |
+| South | 34 stops including TC Stadion, FON, VIŠER at Trošarina, Saobraćajni fakultet, Žarkovo, Cerak, Vidikovac, Rakovica, Petlovo brdo, Kumodraž, Jajinci and Veliki Mokri Lug | [Opština Rakovica](https://rakovica.rs/kontakt/) lists Miška Kranjca 12. The map supplies the market, station and community centre locations. |
 | Kaluđerica | Market, health station, centre, terminus | [The 309 stop list](https://www.planplus.rs/beograd/autobus/linija-309-zvezdara-pijaca-kaludjerica/45) and [local guide](https://kaludjerica.com/lat/vodici/autobus-309-stajalista-u-kaluderici) distinguish the centre from the terminus. |
 
 The [anchors](../scripts/taxi/stops-anchors.mjs) use the project's December 2026 OpenStreetMap geometry. The [stop generator](../scripts/taxi/stops.md) chooses a nearby kerb with space for the car and passenger. A stop may be on a side street. The 309 is a geographic reference only. No bus service or timetable was added.

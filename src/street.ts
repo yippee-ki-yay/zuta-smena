@@ -16,6 +16,7 @@ import {customGarden,customBoxes} from './landmarks/streets'
 import {slavijaEastBoxes} from './landmarks/slavija-east.sites'
 import {noviClear,noviBoxes} from './landmarks/novi.sites'
 import {flowerGarden,plazaBeds,stationPlaza,sivBasin} from './gardens'
+import {vozdovacStreetClear} from './landmarks/vozdovac-clear'
 import {brankoRoof} from './spans/profiles'
 import {isMouth} from './spans/portals'
 import {lampPlaces} from './city-trees/lamps'
@@ -419,7 +420,7 @@ export class StreetLife {
       for(let d=9+go()*95;d<s.length-9;d+=130+go()*120){
         const spot=onSeg(s,d/s.length,r.width*.5+2.95),{x,z}=spot,c=Math.cos(s.angle),t=Math.sin(s.angle)
         const taken=[...block.walls.within(x,z,5)].some(w=>gapTo(w,x,z)<(w.kind==='pole'?2.4:3))
-        if(taken||!clear(x,z,1)||[-2.1,2.1].some(u=>!open(x+c*u,z+t*u,.35)))continue
+        if(taken||vozdovacStreetClear(x,z)||!clear(x,z,1)||[-2.1,2.1].some(u=>!open(x+c*u,z+t*u,.35)))continue
         const y=yAt(x,z),k=Math.floor(go()*6)
         m.tube([x,y-.3,z],[x,y+3.1,z],.17,0x5d6365,8,.15)
         m.box(x,y+4.55,z,4.16,3.12,.2,0x4a5053,s.angle)

@@ -4,7 +4,7 @@ The game loads the baked files in `public/landmarks`. No build step or external 
 
 ## Neighbourhoods in the taxi zone
 
-The release uses 418 distinct sites with near and distant meshes and replaces 1,362 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
+The release uses 444 distinct sites with near and distant meshes and replaces 1,412 mapped building or building-part outlines. Each site can replace several mapped structures or add a public space. Many other streets use generated elevations, window patterns and shop interiors on real footprints.
 
 ### Added in December 2026
 
@@ -114,6 +114,7 @@ node scripts/landmarks/streets-encode.mjs
 - [BIGZ, Skyline, the Clinical Centre, Beograd Centar and the Ineks tower](sava-hills.md)
 - [Historic churches, palaces and museums from the old town to Topčider](old-town.md)
 - [Kalenić market](kalenic.md) and [the Nikola Tesla Museum in Vračar](vracar.md)
+- [Opština Voždovac, the faculties, churches, markets and memorials along Vojvode Stepe and in Banjica, Kumodraž and Jajinci](vojvode-stepe.md)
 - [Hotel Srbija in Voždovac](vozdovac.md) and the [Rajko Mitić stadium](marakana.md)
 
 [Gardoš and the Zemun waterfront](zemun.md) have twelve models covering the hill, stairs, old port, restaurant row and promenade. The Victor is included in the fortress model.
