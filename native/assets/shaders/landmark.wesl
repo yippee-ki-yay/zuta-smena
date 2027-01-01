@@ -370,7 +370,8 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
 fn shade_landmark(s: ptr<function, Surface>) {
     let night = settings.night;
     let site = sites[(*s).tag & 65535u];
-    let code = floor(site.w + 0.5);
+    // A whole number. Adding a half to round it would spoil the large ones.
+    let code = site.w;
     var p: Site;
     p.world = (*s).world;
     p.local = (*s).world - site.xyz;

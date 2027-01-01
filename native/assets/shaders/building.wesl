@@ -191,10 +191,9 @@ fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
     if style == 8 { cloth = 0.3; solid = 0.0; }
     else if style == 10 { cloth *= 0.5; solid = brown; }
     else {
-        // Every window has a rim, and the brown ones a post: too dark to tell by colour.
+        // Every window has a rim, in the dark ones too dark to tell by its colour.
         let rim = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
         solid = max(solid, 1.0 - smoothstep(0.055 - soft, 0.055 + soft, rim));
-        if style == 3 { solid = max(solid, within(at.x, 0.5 * size.x - 0.06, 0.5 * size.x + 0.06, soft)); }
     }
     let glass = hole * (1.0 - solid);
     if glass < 0.01 { return; }
