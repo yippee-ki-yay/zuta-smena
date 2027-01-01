@@ -1,4 +1,5 @@
 import {BusTrip,busNetwork,poleContacts} from './traffic/buses'
+import {mustClear,reserveJunctions} from './traffic/junction-space'
 import {flow,singleFile,exits,stopGap,type Flow} from './traffic/single-file'
 import {insideJunction,signalAxis,vehicleControl} from './signals'
 import {cab} from './cars/shape'
@@ -23,6 +24,7 @@ import type {Collider,Impact,VehicleState} from './physics'
 import type {City} from './city'
 import {oldCity} from './city-things/lists'
 import {lowGraphics} from './render/low'
+import {Standoffs} from './traffic/standoff'
 export type {TrafficSignals,TrafficReply,TrafficHonk} from './traffic/drivers'
 
 const colors=['#d3d7d9','#343947','#dec2a0','#27272e','#b9bdc4','#f6f5ee','#3c4345','#121722','#153c64','#949ca4','#707978','#ebedeb','#9f2826','#e4ded0','#a0a89b','#8b1b28','#0a456f','#f6f4ed','#4a5868','#2c3443','#dfb959','#dbdeda','#647782','#f1f1f1']
@@ -197,11 +199,23 @@ function laneStop(node:RoadNode,seg:Segment,offset:number){
   return limit
 }
 interface Waypoint extends XZ { d:number; y:number; path:Travel; lane:number; stop:number; clearance:number; bearing:number; sharpness:number
+  /** Room between a light and the crossing before it. */
+  storage?:number
   /** Bends between the last point and this one, by how far along they are. */
   knees?:[u:number,x:number,z:number][] }
 export class Course {
   line:Waypoint[]=[]
   blocked?:Waypoint
+  /** The light to wait at until there is room beyond the crossing. */
+  held?:Waypoint
+  /** Where the nose waits after passing a light too late to cross. */
+  holdAt?:number
+  /** When the nose crossed the stop line. Infinity outside a crossing. */
+  entered=Infinity
+  /** Since when cross traffic has kept this driver at a green light. */
+  refused=Infinity
+  /** Where the first lane of that crossing's cross traffic begins. */
+  edge=Infinity
   early?:Waypoint
   // Both the visual pose and the collision forecasts sample the same
   // continuous curve between the old lane and the new route.
@@ -280,18 +294,36 @@ export class Course {
       // Keep the join inside a single-file street. The wider road has
       // room for the lateral shift, the shared lane does not.
       let halfway=(nextOff+prevOff)*.5
+      // A one-way lane runs down the middle, and oncoming traffic starts
+      // right where the street widens. Be on our own side by then.
+      const single=prev.seg.road.one&&!road.one?prev.seg.road:road.one&&!prev.seg.road.one?road:undefined
+      if(single?.lanes===1&&!((prev.seg.road.bits|road.bits)&8)&&(Math.abs(th)<.4||single===road&&Math.abs(th)<1.7))
+        halfway=Math.max(halfway,Math.min(nextOff,prevOff)+Math.min(Math.abs(nextOff-prevOff),
+          Math.max(0,single.width*.5-width(this.vehicle)*.5-.05)))
       if(singleFile(prev.seg.road))halfway=Math.min(halfway,prevOff)
       if(singleFile(road))halfway=Math.min(halfway,nextOff)
       const between=held&&kept?halfway+(held+kept)*.5:Math.max(halfway,held?prevOff+held:-Infinity,kept?nextOff+kept:-Infinity)
       const join=between/Math.max(.75,Math.cos(th*.5))
       old.x=nx.x+Math.cos(mid)*join
       old.z=nx.z+Math.sin(mid)*join
+      // The path rounds off every bend. Finish moving over just before the join.
+      if(single===prev.seg.road&&!old.knees&&prev.seg.length>15){
+        const back=6,along=(prev.rev?-1:1)*back
+        old.knees=[[1-back/prev.seg.length,old.x-prev.seg.dx*along,old.z-prev.seg.dz*along]]
+      }
       // The slip lane enters the only southbound lane of Dečanska.
       // Averaging its zero offset with the kerb lane sends both front
       // corners into the opposite (third northbound) lane.
       if(prev.seg.road.id===98993994&&road.id===23098071){
         old.x=nx.x+Math.cos(bearing)*offset
         old.z=nx.z+Math.sin(bearing)*offset
+      }
+      // Be in lane soon after the turn. Drifting over along the whole block
+      // would mean driving down the middle towards oncoming traffic.
+      const settled=12
+      if(!road.one&&!knees&&!(road.bits&8)&&Math.abs(th)>.38&&nextOff-halfway>.6&&it.seg.length>settled*2){
+        const p=onSeg(it.seg,it.rev?1-settled/it.seg.length:settled/it.seg.length,nextOff*(it.rev?-1:1))
+        knees=[[settled/it.seg.length,p.x,p.z]]
       }
       const twinRight=prev.seg.road.id===768501209&&road.id===676885138
       // The two left arrows on Baba-Višnjina feed one lane of Krunska.
@@ -321,8 +353,8 @@ export class Course {
         old.clearance+=(old.x-nx.x)*Math.sin(old.bearing)-(old.z-nx.z)*Math.cos(old.bearing)
       const before=this.line[this.line.length-2]
       if((prev.seg.road.bits&8)&&prev.seg.road.lanes===2&&!(road.bits&8)&&
-         it.rev&&road.lanes===4&&road.forward===2){
-        // Both directions of a four-lane street meet the two-lane ring
+         it.rev&&(road.lanes===4&&road.forward===2||road.lanes===3&&road.forward===1)){
+        // Both directions of a wide street meet the two-lane ring
         // at one node, as at both ends of the Trg republike roundabout.
         // Averaging the signed inner-lane offsets puts both cars on the
         // centre line. Start the exit one arc earlier and carry the lane
@@ -538,6 +570,7 @@ export class Course {
     if(this.correction&&this.s>this.correction.until+12)this.correction=undefined
     this.extend()
     while(this.current<this.line.length-2&&this.line[this.current+1].d<this.s)this.current++
+    while(this.current>0&&this.line[this.current].d>this.s)this.current--
     const riding=courier(car.type),lastHeading=car.heading
     const axle=this.bus?3.7:riding?.64:1.9
     const back=this.target(-axle),front=this.target(axle),mid=this.target(0)
@@ -617,6 +650,7 @@ export class Course {
     if(courier(car.type))wanted=Math.min(wanted,(car.type===BICYCLE?6.14:12.65)*car.pace)
     const half=length(car.type)*.5
     if(this.trip)wanted=Math.min(wanted,this.trip.limit(this.s))
+    if(this.holdAt!==undefined)wanted=Math.min(wanted,Math.sqrt(6.8*Math.max(0,this.holdAt-this.s-half-.2)))
     if(this.waiting)wanted=Math.min(wanted,Math.sqrt(6.6*Math.max(0,this.remaining-half-this.waitGap)))
     for(let j=this.current;j<this.line.length;j++){
       const q=this.line[j],d=q.d-this.s
@@ -629,6 +663,7 @@ export class Course {
         wanted=Math.min(wanted,Math.sqrt(target+4.7*Math.max(0,d-5.6)))
       }
       if(q.stop&1){
+        if(q!==this.blocked&&mustClear(this,j,length(car.type)))continue
         const axis=signalAxis(to(q.path),q.path.seg)
         const phase=lightPhase(clock,axis)
         const stopAt=d-half-q.clearance-.34
@@ -636,7 +671,7 @@ export class Course {
         // still be showing when the nose reaches the line.
         const late=phase==='amber'&&stopAt>car.speed*1.45&&!(car.driver?.bold&&car.speed>6&&
           stopAt<car.speed*2.05&&lightPhase(clock+stopAt/car.speed+.2,axis)==='amber')
-        if((q===this.blocked||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
+        if((q===this.blocked||q===this.held||q!==this.early&&(phase==='red'||late))&&stopAt> -1.1){
           const gap=this.queueGap(j,half,stopAt)
           wanted=Math.min(wanted,Math.sqrt(6.8*Math.max(0,gap)))
         }
@@ -760,19 +795,22 @@ export class Traffic {
   density=1
   private spawnTime=-1
   private controlTime=-1
+  private reserved=false
   private uid=0
   private rng=random(978746)
   private slots=new Set<number>()
   private junctions=new Junctions()
   private drivers=new TrafficDrivers()
+  private standoffs=new Standoffs()
   constructor(public roads:Roads,public fleet:Fleet,public city:City){}
   reset(s:VehicleState){
     // The next tram service is seeded against these new cars. Clear
     // occupied track left by the previous trip before choosing lanes.
     this.city.trams?.clear()
     this.cars.length=0;this.slots.clear()
-    this.clock=0;this.uid=0;this.spawnTime=0;this.controlTime=-1
+    this.clock=0;this.uid=0;this.spawnTime=0;this.controlTime=-1;this.reserved=false
     this.drivers=new TrafficDrivers()
+    this.standoffs=new Standoffs()
     this.rng=random(417769)
     this.spawn(s,true)
     this.compute(s)
@@ -1058,9 +1096,15 @@ export class Traffic {
     if(this.city.obstacles(x,z,3.5).some(w=>obstacleGap(a,w)<.17))return
     this.cars.push(a);this.slots.add(slot)
   }
+  private reserve(){
+    reserveJunctions(this.cars,this.clock,this.city.trams?.paths?.())
+    this.reserved=true
+  }
   private compute(s:VehicleState,people:readonly Pedestrian[]=[]){
     // Forecasting and queue restarts must agree on which signal is blocked.
     clearTerazije(this.cars)
+    if(!this.reserved)this.reserve()
+    this.reserved=false
     for(const a of this.cars){
       if(!a.route)continue
       a.route.retryTurn()
@@ -1068,6 +1112,9 @@ export class Traffic {
       if(a.driver?.bold)this.drivers.impatient(a,s,this.cars,this.city,people,this.clock)
       let v=following(a,s,a.route.speed(this.clock,a))
       for(const b of this.cars)if(a!==b&&v>0){
+        // Most are streets away. Anyone beyond 56 m makes no difference.
+        const dx=b.x-a.x,dz=b.z-a.z
+        if(dx*dx+dz*dz>3136&&!b.fall)continue
         v=following(a,b,v)
         // Whoever came off is as much in the way as the bike.
         if(b.fall)v=following(a,lying(b.fall.rider),v)
@@ -1076,6 +1123,7 @@ export class Traffic {
       a.target=this.city.trams?.safeSpeed(a,v)??v
     }
     this.junctions.scan(this.cars,s,people,this.clock,this.city.trams)
+    this.standoffs.update(this.cars,s,people,this.clock,this.city.trams)
   }
   impacts(events:Impact[]){
     for(const e of events){
@@ -1108,6 +1156,8 @@ export class Traffic {
     this.controlTime-=dt;this.spawnTime-=dt
     const think=this.controlTime<=0
     if(think){this.compute(s,people);this.controlTime=.09}
+    // Work out who may enter a crossing in between, so no one frame does it all.
+    else if(!this.reserved&&this.controlTime<=.05)this.reserve()
     // Nobody leans on the horn at a blue light.
     if(!signals?.beacon)this.drivers.vent(s,this.cars,this.city,people,this.clock,think,this.honks,signals?.waiting)
     const bodies=[s,...this.cars,...this.city.trams?.sections??[]]
@@ -1122,13 +1172,13 @@ export class Traffic {
         old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
         const d=a.route.s,spin=a.spin
         a.route.place(a,dt)
-        if(dt>0&&a.speed>.001&&closing(a,old,bodies)){
+        if(dt>0&&Math.abs(a.speed)>.001&&closing(a,old,bodies,this.standoffs.creeping(a))){
           a.route.s=d
           if(a.route.current>0&&a.route.line[a.route.current].d>d)a.route.current--
           a.spin=spin;a.speed=a.target=0;a.braking=true
           a.route.place(a,0)
         }
-        a.stuck=a.speed<.5&&!a.route.trip?.stopping?a.stuck+dt:0
+        a.stuck=Math.abs(a.speed)<.5&&!a.route.trip?.stopping?a.stuck+dt:0
       }else if(a.crashed){
         others??=[...this.cars,...this.city.trams?.sections??[]]
         slide(a,dt,this.roads,this.city,others,s,people)

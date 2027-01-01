@@ -31,6 +31,10 @@ function overlap(p:Box,q:Box,pad:number){
 interface Plan {
   actor:Agent|VehicleState;where:Box[];inside:boolean;goal:number;rate:number;limit:number
   sweep:Box[];sampled:boolean;span:number
+  /** The forecast past the current pose is only worked out once someone is in range. */
+  ahead:boolean
+  /** Has waited so long to join or cross that slow traffic lets it in, and whether anyone has. */
+  patient:boolean;offered:boolean
 }
 function pose(p:Box,course:Course,d:number,span:number,w:number,l:number){
   const back=course.target(d-span),front=course.target(d+span),mid=course.target(d)
@@ -49,14 +53,19 @@ function fill(plan:Plan,a:Agent|VehicleState,goal:number){
   const dx=Math.sin(a.heading),dz=-Math.cos(a.heading)
   plan.span=l>7?3.7:'type'in a&&courier(a.type)?.64:1.9
   footprint(plan.where[0],a.x,a.z,dx,dz,w,l)
+  plan.ahead=false
+}
+function forecast(plan:Plan){
+  if(plan.ahead)return plan.where
+  plan.ahead=true
+  const a=plan.actor,course='route'in a?a.route:null,{length:l,width:w}=geometry(a)
+  const dx=Math.sin(a.heading),dz=-Math.cos(a.heading)
   for(let i=1;i<times.length;i++){
     const t=times[i],p=plan.where[i]
-    if(!course){
-      footprint(p,a.x+t*a.vx,a.z+t*a.vz,dx,dz,w,l)
-      continue
-    }
-    pose(p,course,t*speed,plan.span,w,l)
+    if(!course)footprint(p,a.x+t*a.vx,a.z+t*a.vz,dx,dz,w,l)
+    else pose(p,course,t*plan.rate,plan.span,w,l)
   }
+  return plan.where
 }
 function speedAt(a:Plan,time:number){
   const d=a.rate*time-.71
@@ -67,6 +76,7 @@ function crosswalk(a:Plan,person:Pedestrian){
   const p=a.where[0],x=person.x-p.x,z=person.z-p.z
   if(a.goal<=0||Math.abs(person.y-a.actor.y)>2.4||x*x+z*z>46*46||x*p.s-z*p.c<0)return
   const vx=Math.sin(person.heading)*person.pace,vz=-Math.cos(person.heading)*person.pace
+  forecast(a)
   for(let i=1;i<times.length;i++){
     const q=a.where[i],t=times[i]
     const dx=person.x+vx*t-q.x,dz=person.z+vz*t-q.z
@@ -146,8 +156,9 @@ function sharedJunction(r:Course,s:Course){
       if(e>23)break
       if(e< -7||to(p.path)!==to(q.path)||s.line[j+1].path.seg.road.bits&8)continue
       // Same-lane queues follow normally. Adjacent lanes can still
-      // cross each other when they take different exits.
-      if(p.path.seg===q.path.seg&&(p.lane===q.lane||r.line[i+1].path.seg===s.line[j+1].path.seg))continue
+      // cross each other when they take different exits, and the tail of
+      // a bus swings into the next lane on the way to the same one.
+      if(p.path.seg===q.path.seg&&(p.lane===q.lane||!r.bus&&!s.bus&&r.line[i+1].path.seg===s.line[j+1].path.seg))continue
       return true
     }
   }
@@ -168,6 +179,12 @@ function crossing(a:Plan,b:Plan){
   if(!isFinite(da)||da===0&&db===0)return
   // A driver stopped short of the crossing (e.g. a red light) does
   // not claim it. Once inside, let that driver finish the manoeuvre.
+  const [slow,other,room,wanted]=a.patient?[b,a,db,da]:[a,b,da,db]
+  if(other.patient&&!slow.patient&&wanted<5&&slow.actor.speed<6&&room-brakingDistance(slow.actor.speed)>=.5){
+    slow.limit=Math.min(slow.limit,Math.sqrt(6.6*Math.max(0,room-1.5)))
+    other.offered=true
+    return other
+  }
   if(a.rate<.1&&da>0||b.rate<.1&&db>0)return
   const left=da-brakingDistance(x.speed),right=db-brakingDistance(y.speed)
   let first:boolean
@@ -179,8 +196,19 @@ function crossing(a:Plan,b:Plan){
     const margin=da-x.speed*x.speed/20-(db-y.speed*y.speed/20)
     first=margin===0?x.id<y.id:margin<0
   }else if(left<1.5||right<1.5)first=left<right
+  // Whoever is inside already clears the crossing before anyone else
+  // comes in, and drivers inside together leave in the order they arrived.
+  else if(x.route.entered!==y.route.entered)first=x.route.entered<y.route.entered
   else first=Math.abs(da-db)>1?da<db:x.id<y.id
   const wait=first?b:a,gap=first?db:da,driver=first?y:x
+  // Priority is no use to a driver who can't take it, perhaps because of a
+  // tram that is itself waiting for the other one. With a clear way past the
+  // standing vehicle, let the check for a free path below decide.
+  const winner=first?x:y,path=first?v:u,standing=(first?u:v)[0]
+  if(winner.stuck>3&&winner.speed<.1&&driver.stuck>3&&!path.some(p=>overlap(p,standing,.26))){
+    wait.goal=0
+    return first?a:b
+  }
   wait.limit=Math.min(wait.limit,Math.sqrt(6.6*Math.max(0,gap-1.5)))
   if(gap<=brakingDistance(driver.speed)+1.2)driver.urgentBrake=true
   return first?a:b
@@ -243,8 +271,10 @@ function constrain(a:Plan,b:Plan){
     if(front>4)keepClear(a,b,parallel<=.8)
     if(other>4)keepClear(b,a,parallel<=.8)
   }
+  // The tail of a turning bus can catch a car well behind its middle.
+  const reach=Math.max(p.l,q.l)>3.5?p.l+q.l+1:5
   let priority=Math.abs(parallel)<.56&&!reservedA&&!reservedB?crossPriority(a,b)??crossPriority(b,a):undefined
-  if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -5&&other> -5)
+  if(!priority&&!reservedA&&!reservedB&&Math.abs(dx)<30&&Math.abs(dz)<30&&front> -reach&&other> -reach)
     priority=crossing(a,b)
   const hasPriority=priority?priority===a:reservedA||(!reservedB&&(
     parallel>.75?(Math.abs(front-other)>1?front<other:ax.id<bx.id):
@@ -254,6 +284,9 @@ function constrain(a:Plan,b:Plan){
   const yieldTo=hasPriority?a:b,wait=hasPriority?b:a
   if(wait.goal<=0||wait.rate<.1)return
   const lead=hasPriority?other:front
+  const reached=p.l+q.l+2.5+(Math.abs(a.rate)+Math.abs(b.rate))*2.95
+  if(Math.abs(dx)>reached||Math.abs(dz)>reached)return
+  forecast(wait);forecast(yieldTo)
   for(let i=1;i<times.length;i++){
     if(!overlap(wait.where[i],yieldTo.where[i],.21+times[i]*.055))continue
     // The taxi has priority at a crossing, but braking in front of
@@ -379,6 +412,13 @@ export class Junctions {
   // after its first half metre per second. Otherwise a tangent-only stop
   // immediately resets the launch and the driver inches ahead forever.
   private easing=new WeakMap<Agent,number>()
+  /** When someone first stopped to let a driver in. */
+  private favours=new WeakMap<Agent,number>()
+  /** Nobody holds a gap open for longer than a few seconds, in case the driver can't use it. */
+  private patient(a:Agent,clock:number){
+    const since=clock-(this.favours.get(a)??-Infinity)
+    return since>=0&&since<8||(since<0||since>16)&&a.stuck>10&&!!a.route&&!a.route.held&&!a.route.trip?.stopping&&a.route.speed(clock,a)>1
+  }
   // In a tight merge both tangent projections can say "blocked" even
   // though one of the turning vehicles has room to straighten up. Check its
   // whole swept path at walking pace against the other drivers' forecasts.
@@ -389,6 +429,7 @@ export class Junctions {
     if(speed<1||(trams&&trams.safeSpeed(a,speed)<speed))return
     const old=plan.goal
     fill(plan,a,speed)
+    forecast(plan)
     for(let j=0;j<count;j++){
       const b=this.plans[j],r=14+3*Math.abs(b.rate)
       if(i===j||Math.abs(b.actor.y-a.y)>2.5||Math.abs(b.actor.x-a.x)>r||Math.abs(b.actor.z-a.z)>r)continue
@@ -398,6 +439,7 @@ export class Junctions {
       // past it. Others see that commitment on this and subsequent scans.
       const stopped='route'in b.actor&&b.actor.route&&b.actor.stuck>2.1&&
         b.actor.speed<.1&&(this.easing.get(b.actor)??-1)<clock
+      if(!stopped)forecast(b)
       for(let t=1;t<times.length;t++){
         if(!overlap(plan.where[t],stopped?b.where[0]:b.where[t],.127))continue
         fill(plan,a,old)
@@ -409,8 +451,9 @@ export class Junctions {
   scan(cars:Agent[],player:VehicleState,people:readonly Pedestrian[],clock:number,trams?:TramService){
     let n=0
     const add=(a:Agent|VehicleState,v:number)=>{
-      const p=this.plans[n]??={actor:a,where:times.map(empty),inside:false,goal:0,rate:0,limit:Infinity,sweep:[],sampled:false,span:0}
-      p.limit=Infinity;p.sampled=false
+      const p=this.plans[n]??={actor:a,where:times.map(empty),inside:false,goal:0,rate:0,limit:Infinity,sweep:[],sampled:false,span:0,ahead:false,patient:false,offered:false}
+      p.limit=Infinity;p.sampled=p.offered=false
+      p.patient='route'in a&&this.patient(a,clock)
       if('route'in a)a.urgentBrake=false
       fill(p,a,v)
       for(let j=0;j<n;j++)constrain(this.plans[j],p)
@@ -423,7 +466,12 @@ export class Junctions {
     for(let i=1;i<n;i++)this.clearToMove(i,n,clock,trams)
     if(this.plans[0].inside)for(let i=1;i<n;i++)giveWay(this.plans[i],this.plans[0])
     for(const p of people)if(p.crossing)for(let i=1;i<n;i++)crosswalk(this.plans[i],p)
-    for(let i=1;i<n;i++)cars[i-1].target=Math.min(this.plans[i].goal,this.plans[i].limit)
+    for(let i=1;i<n;i++){
+      const p=this.plans[i],a=cars[i-1]
+      a.target=Math.min(p.goal,p.limit)
+      const since=clock-(this.favours.get(a)??-Infinity)
+      if(p.offered&&!(since>=0&&since<8))this.favours.set(a,clock)
+    }
     kolarcevaMerge(cars)
   }
 }
@@ -457,14 +505,14 @@ export function obstacleGap(a:Pick<Agent,'x'|'y'|'z'|'type'|'heading'>,b:Collide
 }
 // Emergency stop for a cut-in that happened between two planning ticks.
 // Never pin a car in the path of an impact if it is moving out of contact.
-export function closing(a:Agent,old:MovingShape,group:MovingShape[]){
+export function closing(a:Agent,old:MovingShape,group:MovingShape[],creeping=false){
   for(const b of group){
     if(a===b||Math.abs(b.x-a.x)>13.6||Math.abs(b.z-a.z)>13.6||Math.abs(a.y-b.y)>2.4)continue
     const gap=separation(a,b)
     // At a zipper merge a leader's rear corner can swing slightly toward
     // the car behind. Keep a wider margin for the car still closing in.
     const ahead=(b.x-a.x)*(a.x-old.x)+(b.z-a.z)*(a.z-old.z)
-    if(gap<(ahead>0?.15:.015)&&gap<separation(old,b)-.00001)return true
+    if(gap<(ahead>0&&!creeping?.15:.015)&&gap<separation(old,b)-.00001)return true
   }
   return false
 }
