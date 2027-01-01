@@ -86,7 +86,7 @@ function garden(m:Builder,s:ShopFace,x:number,y:number,d:number,rng:Rand){
 
 // A cloth strip follows the cable or rail, then falls in shallow folds.
 // Each row can narrow or split to form a hem, a sleeve or a trouser leg.
-function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:number,h:number,
+export function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:number,h:number,
   color:number,kind:'towel'|'shirt'|'jeans',rng:Rand){
   const phase=rng()*6.28,sway=(rng()-.5)*.076
   const pt=(u:number,v:number)=>{
@@ -118,7 +118,7 @@ function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:nu
   }
 }
 
-function clothesline(m:Builder,s:ShopFace,l:number,r:number,rail:number,reach:number,rng:Rand){
+export function clothesline(m:Builder,s:ShopFace,l:number,r:number,rail:number,reach:number,rng:Rand){
   const span=r-l,mid=(l+r)/2,d=reach-.136
   const p=(x:number,y:number,z:number)=>shopPoint(s,x,y,z)
   const height=(x:number)=>rail+.84+.116*((x-mid)*2/span)**2

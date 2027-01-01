@@ -25,7 +25,7 @@ jobs:
       - run: node --import tsx native/tools/bake.mts
       - name: Bake the rest side by side
         run: |
-          printf '%s\n' walks art fleet crowd | xargs -P4 -I{} node --import tsx native/tools/bake-{}.mts
+          printf '%s\n' fronts walks art fleet crowd | xargs -P4 -I{} node --import tsx native/tools/bake-{}.mts
           sh native/tools/bake-sound.sh
       # The ground is painted a little differently on every system, so the
       # crowd is compared with the web game walking on this very ground.

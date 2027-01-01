@@ -22,6 +22,8 @@ pub enum Role {
     Water,
     Landmark,
     Tree,
+    /// The small things of `fronts.rs`.
+    Fitting,
 }
 
 impl Role {
@@ -34,6 +36,7 @@ impl Role {
             Role::Water => "ROLE_WATER",
             Role::Landmark => "ROLE_LANDMARK",
             Role::Tree => "ROLE_TREE",
+            Role::Fitting => "ROLE_FITTING",
         }
     }
 }
