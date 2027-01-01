@@ -285,14 +285,18 @@ fn dress_wall(s: ptr<function, Surface>, p: Site, tint: vec3<f32>) {
         if kind == 5.0 || kind == 7.0 { rough = 0.5; }
         else if kind == 2.0 || kind == 3.0 || kind == 9.0 { rough = 0.74; }
         var age = p.age;
-        // Dressed stone keeps its face.
-        if kind != 0.0 { age = min(age * 0.8, 0.54); }
         var coat = w;
-        coat.age = age;
+        // Dressed stone keeps its face.
+        if kind != 0.0 {
+            coat.coat = 0.0;
+            age = min(age * 0.8, 0.54);
+        }
+        if !(*s).inside { coat.age = age; }
         round_off(s, w, r, select(0.014, 0.01, kind != 0.0));
         var color = (*s).color;
         weathered(s, coat, r, 1.0, &color, &rough);
-        if kind == 0.0 { sprayed(s, w, r, (0.02 + 0.09 * p.age) * step(0.2, p.age), 0.75, 1.7, &color, 1.0); }
+        let foot = floor(sites[(*s).tag & 65535u].xz);
+        if kind == 0.0 { sprayed(s, w, r, modulo(foot.x + 3.0 * foot.y, 97.0), (0.02 + 0.09 * p.age) * step(0.2, p.age), 0.75, 1.7, &color, 1.0); }
         (*s).color = color;
         (*s).rough = rough;
         return;
@@ -400,7 +404,7 @@ fn shade_landmark(s: ptr<function, Surface>) {
         // `luminaire`. West 65's light lines and letters are only switched on after dark.
         (*s).rough = 0.36;
         let base = (*s).color;
-        if (*s).made == 3.0 {
+        if (*s).made > 0.0 {
             let r = rim(s);
             let w = wall_of(s, p.local, 9.0, 0.3);
             let shine = lantern(s, r, w.px);

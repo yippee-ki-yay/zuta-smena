@@ -1,6 +1,7 @@
 //! Reads the baked city: tiles, landmarks, shared pieces and picture arrays.
 use crate::{
-    edges::{self, Mark},
+    edges,
+    marks::{self, Mark},
     material::{CityMaterial, Role, Settings},
 };
 use bevy::{
@@ -161,6 +162,40 @@ fn split(bytes: &[u8]) -> (Head, &[u8]) {
 /// the shadow maps then only draw the blocks they can see.
 const BLOCK: f32 = 48.;
 
+/// The marks of every mesh of a file. Glass has its own use of the places for
+/// them, and far models have no edges to speak of.
+fn marked(id: &str, parts: &[Part], data: &[u8], looks: &[Look]) -> Vec<Vec<Mark>> {
+    let wall = |p: &Part| matches!(looks[p.material].role.as_str(), "building" | "finish");
+    let near = |p: &&Part| wall(p) && p.lod != Some(1);
+    let pieces: Vec<_> = parts
+        .iter()
+        .filter(near)
+        .map(|p| {
+            let (from, look) = (p.at + p.vertices * 28, &looks[p.material]);
+            marks::Piece {
+                raw: &data[p.at..from],
+                index: data[from..from + p.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect(),
+                finish: if look.role == "building" { -1. } else { look.finish },
+            }
+        })
+        .collect();
+    // Shared pieces all lie at the same place, and have nothing to do with each other.
+    let shared = parts.iter().any(|p| p.instances.is_some());
+    let mut found = pieces.chunks(if shared { 1 } else { pieces.len().max(1) }).flat_map(|p| marks::of(id, p));
+    parts
+        .iter()
+        .map(|p| {
+            if near(&p) {
+                found.next().unwrap()
+            } else if wall(p) && looks[p.material].finish != 1. {
+                vec![marks::NONE; p.vertices]
+            } else {
+                vec![]
+            }
+        })
+        .collect()
+}
+
 /// One mesh, or several when it is big enough to be worth cutting up.
 fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, marks: &[Mark]) -> Vec<Mesh> {
     let from = part.at + part.vertices * 28;
@@ -169,7 +204,7 @@ fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, marks: &[Mark]) -> V
         .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
         .collect::<Vec<_>>()
         .chunks_exact(3)
-        .filter(|t| marks.get(t[0] as usize).is_none_or(|m| m.made != edges::SCRAWL))
+        .filter(|t| marks.get(t[0] as usize).is_none_or(|m| m.made != marks::GONE))
         .flatten()
         .copied()
         .collect();
@@ -201,7 +236,7 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, ma
             p.push([f(v, 0), f(v, 4), f(v, 8)]);
             q.push([v[12] as i8 as f32 / 127., v[13] as i8 as f32 / 127., v[14] as i8 as f32 / 127.]);
             let Mark { at, made } = marks.get(old as usize).copied().unwrap_or(Mark { at: [0., v[19] as f32 / 255.], made: 0 });
-            k.push([v[15] as f32 + made as f32 * 0.1, at[0]]);
+            k.push([v[15] as f32 + made as f32 / 64., at[0]]);
             c.push([v[16] as f32 / 255., v[17] as f32 / 255., v[18] as f32 / 255., at[1]]);
             let y = f(v, 24);
             t.push([f(v, 20), if flip { 1. - y } else { y }]);
@@ -382,13 +417,16 @@ pub fn load(
     files.extend(
         index.landmarks.iter().map(|l| (root.join(format!("landmarks/{}.zsc", l.id)), true)),
     );
+    // The largest first, or the last thread would be left alone with one.
+    files.sort_by_cached_key(|f| std::cmp::Reverse(f.0.metadata().map_or(0, |m| m.len())));
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(6, |n| n.get().clamp(6, 10));
     let looks = &index.materials;
     let (loaded, arrays) = std::thread::scope(|s| {
         let names = ["surfaces", "facades", "scans", "repairs", "finishes", "leaves"];
         let arrays: Vec<_> =
             names.map(|n| s.spawn(move || array(&format!("{n}.zst1")))).into_iter().collect();
-        let workers: Vec<_> = (0..6)
+        let workers: Vec<_> = (0..threads)
             .map(|_| {
                 s.spawn(|| {
                     let mut mine = vec![];
@@ -398,12 +436,13 @@ pub fn load(
                         let bytes = std::fs::read(path).unwrap();
                         let (head, data) = split(&bytes);
                         let id = path.file_stem().unwrap().to_str().unwrap();
+                        let marks = marked(id, &head.meshes, data, looks);
                         let meshes = head
                             .meshes
                             .iter()
-                            .map(|p| {
+                            .zip(marks)
+                            .map(|(p, marks)| {
                                 let look = &looks[p.material];
-                                let marks = edges::of(id, p.at, p.vertices, p.indices, data, &look.role, look.finish, p.lod);
                                 cut(p, data, look.role != "plain" || look.vertex_colors, look.role == "plain", &marks)
                             })
                             .collect();

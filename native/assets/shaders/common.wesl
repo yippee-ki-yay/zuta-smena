@@ -87,8 +87,11 @@ struct Surface {
     edge: vec2<f32>,
     edge_dx: vec2<f32>,
     edge_dy: vec2<f32>,
-    edge_flat: bool,
     made: f32,
+    /// Under cover, in a shop, bent round: see src/marks.rs.
+    dry: bool,
+    inside: bool,
+    bent: bool,
     /// The piece's own number: tint of a tree, site and finish of a landmark.
     tag: u32,
 }
@@ -104,7 +107,7 @@ fn start(in: VertexOutput) -> Surface {
     s.film = 0.0;
     s.shine = 1.0;
     s.graded = false;
-    s.kind = floor(in.uv_b.x + 0.5);
+    s.kind = floor(in.uv_b.x + 0.004);
     s.tex = in.uv;
     s.tex_dx = dpdx(in.uv);
     s.tex_dy = dpdy(in.uv);
@@ -116,9 +119,11 @@ fn start(in: VertexOutput) -> Surface {
     s.edge = vec2(in.uv_b.y, in.color.a);
     s.edge_dx = dpdx(s.edge);
     s.edge_dy = dpdy(s.edge);
-    let turn = abs(dpdx(in.world_normal)) + abs(dpdy(in.world_normal));
-    s.edge_flat = max(turn.x, max(turn.y, turn.z)) < 1e-4;
-    s.made = floor((in.uv_b.x - s.kind) * 10.0 + 0.5);
+    let marks = u32(max((in.uv_b.x - s.kind) * 64.0 + 0.5, 0.0));
+    s.made = f32(marks & 3u);
+    s.dry = (marks & 12u) != 0u;
+    s.inside = (marks & 8u) != 0u;
+    s.bent = (marks & 16u) != 0u;
     return s;
 }
 

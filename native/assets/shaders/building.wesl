@@ -303,12 +303,13 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
             // Ask the sheet whether a window stands above: its sill drips.
             let above = q + vec2(0.0, (sill + 0.06 - v) * 0.25);
             let window = smoothstep(0.7, 0.93, textureSampleLevel(city_surface, repeat_sampler, above, 17 + bank, 2.0).a);
-            r.ends.y = mix(9.0, (sill - v) * 3.05, step(0.5, window));
+            // The storey below knows nothing of it, so the runs end here.
+            r.ends.y = mix(9.0, (sill - v) * max(3.05, 1.5 / sill), step(0.5, window));
         }
         var rough = sheet.z;
         weathered(s, w, r, cover, &paint, &rough);
         sheet.z = rough;
-        if storey - 64.0 * block < 0.5 { sprayed(s, w, r, 0.02 + 0.1 * age, 0.24, 1.25, &paint, cover); }
+        if storey - 64.0 * block < 0.5 { sprayed(s, w, r, f32(family), 0.02 + 0.1 * age, 0.24, 1.25, &paint, cover); }
     }
     return Facade(paint, sheet, glazing);
 }

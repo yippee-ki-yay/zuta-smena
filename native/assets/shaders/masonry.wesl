@@ -3,9 +3,12 @@
 // fades out before it gets smaller than a pixel.
 //
 // Pictures come from tools/masonry.mts, the last four layers of `finishes`.
-// Edges and materials come from src/edges.rs:
-//   s.edge   place across a rectangle and up it, 0 to 1, 0.5 at a seam
-//   s.made   1 painted metal, 2 wood, 3 a small lamp, 0 none of these
+// Edges and materials come from src/marks.rs:
+//   s.edge   place across a rectangle and up it, 0 to 1, 0.5 at a seam. For
+//            bent walls a radius or a way along them, see `wall_of`
+//   s.made   1 painted metal, 2 wood, 0 neither. Of things that shine: 1 a flat
+//            lamp, 2 a round one, 3 a bulb
+//   s.dry, s.inside, s.bent
 import bevy_pbr::render::mesh_view_bindings::view;
 import super::common::{Surface, settings, finishes, repeat_sampler, modulo, room_seed};
 
@@ -35,6 +38,10 @@ struct Wall {
     high: f32,
     /// 0 looked after, 1 falling apart.
     age: f32,
+    /// How far rain, soot and damp get to it.
+    open: f32,
+    /// Plaster cracks and gets mended. Stone, brick and anything round do not.
+    coat: f32,
 }
 
 /// Metres to the edges of the rectangle a pixel lies on.
@@ -62,13 +69,22 @@ fn wall_of(s: ptr<function, Surface>, local: vec3<f32>, high: f32, age: f32) -> 
         w.across = vec3(1.0, 0.0, 0.0);
         w.up = vec3(0.0, 0.0, 1.0);
     } else {
-        // Flat walls at any angle keep their true length. Round ones change
-        // direction from pixel to pixel, so they take the nearer axis.
-        let flat_ = (*s).edge_flat;
-        let side = abs(n.z) < 0.7;
-        var along = select(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), side);
-        if flat_ { along = vec3(n.z, 0.0, -n.x) * inverseSqrt(max(1.0 - n.y * n.y, 0.1)); }
-        w.at = vec2(dot(along, local), local.y);
+        // Walls at any angle keep their true length.
+        var along = vec3(n.z, 0.0, -n.x) * inverseSqrt(max(1.0 - n.y * n.y, 0.1));
+        var x = dot(along, local);
+        if (*s).bent {
+            let reach = (*s).edge.x;
+            if reach >= 0.0 {
+                // Round a column by its radius, the same way down both sides, so
+                // that the two ends meet without a seam.
+                let turn = atan2(n.x, n.z);
+                x = reach * abs(turn);
+                if turn < 0.0 { along = -along; }
+            } else {
+                x = -1.0 - reach;
+            }
+        }
+        w.at = vec2(x, local.y);
         w.dx = vec2(dot(along, (*s).world_dx), (*s).world_dx.y);
         w.dy = vec2(dot(along, (*s).world_dy), (*s).world_dy.y);
         w.across = along;
@@ -77,6 +93,13 @@ fn wall_of(s: ptr<function, Surface>, local: vec3<f32>, high: f32, age: f32) -> 
     w.px = sqrt(max(max(dot(w.dx, w.dx), dot(w.dy, w.dy)), 1e-12));
     w.high = high;
     w.age = age;
+    w.open = select(1.0, 0.0, (*s).dry);
+    w.coat = select(1.0, 0.0, (*s).bent);
+    if (*s).inside {
+        // Nobody sprays it, and no damp climbs it.
+        w.high = 9.0;
+        w.age = min(age, 0.15);
+    }
     return w;
 }
 
@@ -92,6 +115,7 @@ fn climb(s: ptr<function, Surface>, x: f32, y: f32) -> vec3<f32> {
 
 fn rim(s: ptr<function, Surface>) -> Rim {
     var r = Rim(vec2(9.0), vec2(9.0), 9.0, vec3(0.0));
+    if (*s).bent { return r; }
     let e = (*s).edge;
     let g = climb(s, (*s).edge_dx.x, (*s).edge_dy.x);
     let h = climb(s, (*s).edge_dx.y, (*s).edge_dy.y);
@@ -170,13 +194,14 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     // From over the roofs only the large stains are left.
     var here = vec4(0.5, 0.44, 0.5, 0.05);
     if w.px < 0.25 { here = mix(sheet(WEATHER, w, vec2(0.137), vec2(0.0)), here, smoothstep(0.15, 0.25, w.px)); }
-    let blot = mix(broad.r, here.r, 0.45) - 0.5;
+    // From close by the grain takes over from the clouds.
+    let blot = (mix(broad.r, here.r, 0.45) - 0.5) * mix(0.65, 1.0, smoothstep(0.003, 0.025, w.px));
     var color = *paint;
     // Slow changes of tone, a little warmer where it is lighter.
     color *= 1.0 + blot * (vec3(0.3, 0.27, 0.22) * (0.35 + 0.8 * age));
 
     // Somebody mended it once, and never found the same paint again.
-    let mend = upright * here.a * smoothstep(0.42, 0.5, broad.b) * (0.25 + 0.75 * age);
+    let mend = w.coat * upright * here.a * smoothstep(0.42, 0.5, broad.b) * (0.25 + 0.75 * age);
     color *= mix(vec3(1.0), mix(vec3(0.8, 0.81, 0.82), vec3(1.16, 1.14, 1.09), step(0.74, here.a)), mend);
 
     // Water drags soot down, most of it from ledges and sills.
@@ -186,9 +211,11 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     // Shops wipe their white boards, and low bands gather less.
     let white = smoothstep(0.4, 0.65, dot(*paint, vec3(0.3, 0.6, 0.1)));
     let wiped = (1.0 - 0.65 * white) * smoothstep(0.3, 1.5, size);
-    let soot = upright * age * wiped * (0.26 * run * smoothstep(0.3, 0.85, broad.b) + 0.5 * run * drip + 0.24 * tail);
+    let soot = (0.15 + 0.85 * w.open) * upright * age * wiped * (0.26 * run * smoothstep(0.3, 0.85, broad.b) + 0.5 * run * drip + 0.24 * tail);
     color *= 1.0 - clamp(soot, 0.0, 0.7) * vec3(0.62, 0.66, 0.7);
-    color *= 1.0 - level * (0.12 + 0.3 * here.r) * (0.4 + 0.6 * age);
+    // Steps and ledges: dirt in the middle of the stone, rubbed clean at its edge.
+    let rubbed = 1.0 - smoothstep(0.02, 0.09, r.near);
+    color *= 1.0 - level * (0.16 + 0.42 * here.r * (1.0 - 0.6 * rubbed)) * (0.4 + 0.6 * age);
     color *= 1.0 - under * 0.16 * smoothstep(0.5, 0.9, here.b) * age;
 
     // Damp climbs out of the ground and leaves a pale line of salt.
@@ -215,10 +242,10 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
             lean += transpose(turned) * ((fine.rg * 255.0 - 128.0) / 127.0) * 0.34 * close;
             grain += (fine.b - 0.515) * 0.55 * close;
         }
-        let crack = skin.a * near * upright * big * (1.0 - 0.7 * white) * smoothstep(0.5, 0.72, 0.5 * broad.g + 0.5 * here.r + 0.2 * age - 0.12);
+        let crack = w.coat * skin.a * near * upright * big * (1.0 - 0.7 * white) * smoothstep(0.5, 0.72, 0.5 * broad.g + 0.5 * here.r + 0.2 * age - 0.12);
         color *= 1.0 - 0.55 * crack * (0.3 + 0.7 * age);
     }
-    color *= 1.0 + grain * 0.75;
+    color *= 1.0 + grain * 1.15;
 
     // Plaster falls off old houses at the foot and at the corners first.
     let corner = 1.0 - smoothstep(0.0, 0.11, min(r.sides.x, r.sides.y));
@@ -226,7 +253,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     let hold = 1.21 - 0.25 * age - 0.16 * foot * smoothstep(0.4, 0.8, broad.b) - 0.3 * corner * smoothstep(0.45, 0.8, here.b);
     let loss = here.b * 0.93 + 0.07 * broad.r + grain * 0.12;
     // Dark pieces are stone, paint or the back of a shop, not plaster.
-    let loose = upright * smoothstep(0.45, 0.9, size) * (1.0 - white) * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
+    let loose = w.coat * upright * smoothstep(0.45, 0.9, size) * (1.0 - white) * step(0.55, age) * smoothstep(0.06, 0.1, dot(*paint, vec3(0.3, 0.6, 0.1)));
     bare = loose * smoothstep(hold, hold + 0.006 + w.px * 0.6, loss);
     if bare > 0.0 {
         let b = bricks(w.at, w.px);
@@ -240,7 +267,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
     (*rough) = clamp(*rough + (0.05 - 0.1 * here.r) * cover + bare * 0.1, 0.1, 0.98);
 
     // Rain: what water runs over turns dark, what hangs over stays dry.
-    let rain = settings.rain;
+    let rain = settings.rain * w.open;
     if rain > 0.0 {
         let splash = upright * (1.0 - smoothstep(0.1, 0.55 + 0.5 * here.r, w.high));
         let wet = rain * (1.0 - under) * clamp(level + splash + upright * (0.16 + 0.75 * run * (0.35 + 0.65 * drip) + 0.4 * tail), 0.0, 1.0);
@@ -269,7 +296,7 @@ fn painted(s: ptr<function, Surface>, w: Wall, r: Rim) {
     let lean = (skin.rg * 255.0 - 128.0) / 127.0;
     bend(s, (w.across * lean.x + w.up * lean.y) * 0.7 * near);
     let under = smoothstep(0.2, 0.7, -n.y);
-    let wet = settings.rain * (1.0 - under);
+    let wet = settings.rain * w.open * (1.0 - under);
     (*s).color = color * (1.0 - 0.12 * wet);
     (*s).rough = clamp(0.62 + 0.05 * skin.b + 0.25 * dust + 0.2 * chip - 0.1 * wet, DULL, 0.9);
     (*s).slope = vec2(0.0);
@@ -295,8 +322,9 @@ fn wooden(s: ptr<function, Surface>, w: Wall, r: Rim) {
     // Sun and boots take the varnish off low down.
     let worn = (0.25 + 0.75 * w.age) * (0.45 * (1.0 - smoothstep(0.05, 0.9, w.high)) * skin.b + skin.a * near * 0.6);
     color = mix(color, vec3(0.17, 0.14, 0.11), clamp(worn, 0.0, 0.6));
-    (*s).color = color * (1.0 - 0.15 * settings.rain);
-    (*s).rough = clamp(0.64 + 0.3 * worn + 0.16 * (grain - 0.4) - 0.1 * settings.rain, DULL, 0.9);
+    let wet = settings.rain * w.open;
+    (*s).color = color * (1.0 - 0.15 * wet);
+    (*s).rough = clamp(0.64 + 0.3 * worn + 0.16 * (grain - 0.4) - 0.1 * wet, DULL, 0.9);
     (*s).slope = vec2(0.0);
     (*s).shine = 0.75;
 }
@@ -340,10 +368,11 @@ fn board_marked(s: ptr<function, Surface>, w: Wall) {
     bend(s, w.across * (dice.y - 0.5) * 0.06 * seen + w.across * sign(c) * smoothstep(0.44, 0.5, abs(c)) * 0.2 * close);
 }
 
-/// Spray paint. A tag is at most 1.7 m wide and stands clear of the edges. No
-/// two beside each other are alike, and every third one was rolled over.
-fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, share: f32, foot: f32, size: f32, paint: ptr<function, vec3<f32>>, cover: f32) {
-    if w.high > 2.6 || w.high < 0.2 || w.up.y < 0.5 { return; }
+/// Spray paint. A tag is at most 1.7 m wide and stands clear of the edges. Every
+/// third one was rolled over. `house` is any number that is the same for one
+/// house: sixteen places in a row along its wall have sixteen drawings.
+fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, house: f32, share: f32, foot: f32, size: f32, paint: ptr<function, vec3<f32>>, cover: f32) {
+    if w.high > 2.6 || w.high < 0.2 || w.up.y < 0.5 || (*s).inside || (*s).bent { return; }
     // Nobody sprays a shop's coloured boards.
     let most = max((*paint).r, max((*paint).g, (*paint).b));
     if min((*paint).r, min((*paint).g, (*paint).b)) < 0.3 * most || most < 0.05 { return; }
@@ -351,7 +380,8 @@ fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, share: f32, foot: f32, si
     // The surface may be tilted by its grain already, the wall is not.
     let n = vec3(-w.across.z, 0.0, w.across.x);
     let slot = floor(w.at.x / pitch);
-    let wall = floor(w.at.x / 57.0) + floor(n.x * 7.0) * 3.0 + floor(n.z * 7.0) * 11.0 + floor(dot(n.xz, (*s).world.xz) / 4.0 + 0.37);
+    // Nothing here may change along a wall, or two tags could come out alike.
+    let wall = modulo(house * 7.0 + floor(n.x * 2.0 + 0.53) * 3.0 + floor(n.z * 2.0 + 0.53) * 6.0, 97.0);
     let dice = room_seed(vec2(slot, wall));
     if dice.x > share { return; }
     let wide = size * (0.68 + 0.32 * dice.y);
@@ -371,7 +401,7 @@ fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, share: f32, foot: f32, si
         return;
     }
     // Neighbours differ: the slot itself picks the drawing.
-    let which = modulo(slot * 5.0 + floor(wall), 16.0);
+    let which = modulo(slot * 5.0 + wall, 16.0);
     let cell = vec2(modulo(which, 4.0), floor(which / 4.0));
     let st = (cell + q) / 4.0;
     let scale = 0.25 / wide;
@@ -385,17 +415,25 @@ fn sprayed(s: ptr<function, Surface>, w: Wall, r: Rim, share: f32, foot: f32, si
     (*paint) = mix((*paint), select(spray, vec3(0.5, 0.52, 0.55), ink.g > 0.5 && tin < 0.58), cover * smoothstep(0.3, 0.7, ink.r) * 0.86);
 }
 
-/// A lamp rather than a glowing box: a metal frame round milky glass with a bulb
-/// behind. Gives back how brightly the face shines, 0 to 1 and a bit.
+/// A lamp rather than a glowing shape: a metal frame round milky glass with a
+/// bulb behind. Gives back how brightly the face shines, 0 to 1 and a bit.
 fn lantern(s: ptr<function, Surface>, r: Rim, px: f32) -> f32 {
     let n = (*s).normal;
-    let size = vec2(r.sides.x + r.sides.y, r.ends.x + r.ends.y);
-    let small = min(size.x, size.y);
+    if (*s).made > 2.5 {
+        // A bulb is brightest where it faces us, and darker towards its rim.
+        let facing = max(dot(n, normalize(view.world_position - (*s).world)), 0.0);
+        return 0.3 + 1.05 * facing * facing;
+    }
     // A lid on top.
     if n.y > 0.7 { return 0.0; }
+    let size = vec2(r.sides.x + r.sides.y, r.ends.x + r.ends.y);
+    let small = min(size.x, size.y);
     let bar = clamp(small * 0.1, 0.008, 0.022);
-    let frame = 1.0 - smoothstep(bar, bar + 0.002 + px, r.near);
-    let q = vec2(r.sides.x / size.x, r.ends.x / size.y) - vec2(0.5, 0.52);
+    var q = vec2(r.sides.x / size.x, r.ends.x / size.y) - 0.5;
+    var near = r.near;
+    if (*s).made > 1.5 { near = (0.47 - length(q)) * small; }
+    else { q.y -= 0.02; }
+    let frame = 1.0 - smoothstep(bar, bar + 0.002 + px, near);
     let bulb = exp(-dot(q, q) * 9.0);
     return mix(0.42 + 0.95 * bulb, 0.0, frame * (1.0 - smoothstep(0.02, 0.06, px)));
 }

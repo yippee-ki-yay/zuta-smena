@@ -74,7 +74,7 @@ function render(){
   for(let k=0;k<9;k++)split(r()*N,r()*N,r()*6.283,150+r()*210,1)
   const soft=blur(crack.slice(),1)
   for(let i=0;i<h.length;i++)h[i]-=soft[i]*.4
-  return pack(h,i=>.5+(broad[i]-.5)*.55+(grit[i]-.5)*.16-pits[i]*.17,i=>Math.max(crack[i]*.8,soft[i]*1.5),.62)
+  return pack(h,i=>.5+(broad[i]-.5)*.14+(grit[i]-.5)*.24-pits[i]*.3,i=>Math.max(crack[i]*.8,soft[i]*1.5),.62)
 }
 /** Weather, about 7 m: blotches, runs of water, lost plaster, repairs. */
 function weather(){
