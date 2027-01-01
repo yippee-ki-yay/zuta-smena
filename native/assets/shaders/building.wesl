@@ -4,6 +4,7 @@ import super::common::{
     Surface, settings, city_surface, repeat_sampler, facade_color, local_map, clamp_sampler,
     SCAN_STONE, SCAN_TILES, finish_at, scan, unpack_surface, modulo, room_seed, seconds
 };
+import super::stickers::{unstuck, painted_iron};
 import bevy_pbr::render::mesh_view_bindings::view;
 
 // ---- tables ----------------------------------------------------------------
@@ -249,7 +250,7 @@ fn weather(
             let bar = abs(fract(metre / 0.13) - 0.5);
             let w = metre_width / 0.13;
             let rail = abs(fract(v * 5.0) - 0.5);
-            let iron = max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
+            let iron = painted_iron((*s).world) * max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
             *paint = mix(*paint, vec3<f32>(0.16, 0.165, 0.16), 0.92 * iron);
             (*sheet).z = mix((*sheet).z, 0.6, iron);
         }
@@ -300,7 +301,7 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
     var row = -1.0;
     if skin >= 0 { row = SKIN_ROW[skin]; }
     if row < 0.0 { row = step(0.5, room_seed(bay + vec2<f32>(k * 7.0, 3.0)).y); }
-    let at = vec2<f32>(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5);
+    let at = unstuck(vec2<f32>(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5), family, bay, (*s).world);
     let cell = vec2<f32>(modulo(k, 2.0), 1.0 - floor(modulo(k, 4.0) * 0.5));
     let q = (mix(vec2<f32>(0.002), vec2<f32>(0.998), at) + cell) / 2.0;
     let dx = (*s).tex_dx / 2.0;

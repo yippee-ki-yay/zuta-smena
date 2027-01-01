@@ -51,6 +51,8 @@ pub struct Settings {
     pub bare: f32,
     /// Seconds by which the traffic lights are ahead of the engine's time.
     pub clock: f32,
+    /// 1 when `fronts.rs` has real things for those painted on facades.
+    pub fitted: f32,
     /// Unit vector toward the sun.
     pub sun: Vec3,
 }

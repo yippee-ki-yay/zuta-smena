@@ -6,16 +6,17 @@
 // corner has an anchor, so a long sill keeps the ends of a short one.
 import {random} from '../../src/geo.ts'
 import {Builder,rgb} from '../../src/mesh.ts'
-import {clothesline,fabric,flowerBox} from '../../src/balcony.ts'
+import {clothesline,flowerBox} from '../../src/balcony.ts'
 
 type V=[number,number,number]
 /** Finishes, see fittings.wesl. */
-export const RENDER=0,PAINTED=65,CLOTH=67,PICTURE=25,LAMP=27,ZINC=30,PLASTIC=26,DARK=14
+export const RENDER=0,PAINTED=65,PICTURE=25,LAMP=27,ZINC=30,PLASTIC=26,DARK=14
 export interface Shape {data:Buffer;index:Uint32Array;vertices:number}
 export interface Piece {
   name:string
-  /** Drawn from close by, and further off. Without `far` it is only for those who stand before it. */
-  near:Shape;far?:Shape
+  /** Drawn from close by, across the street, and further off. Without `mid` the near
+   *  one serves there too; without `far` it is only for those who stand before it. */
+  near:Shape;mid?:Shape;far?:Shape
   /** Corners at no size at all: what each anchor adds is the size itself. */
   lo:V;hi:V
   /** Large enough to throw a shadow worth having. */
@@ -143,7 +144,7 @@ class Model {
     const count=this.p.length/3,data=Buffer.alloc(count*32)
     for(let j=0;j<count;j++){
       const o=j*32
-      for(let k=0;k<3;k++){data.writeFloatLE(this.p[j*3+k],o+k*4);data.writeInt8(Math.round(this.n[j*3+k]*127)||0,o+12+k);data.writeUInt8(Math.round(Math.min(1,this.c[j*5+k])*255),o+16+k);data.writeInt8(Math.round(this.a[j*3+k]*2),o+28+k)}
+      for(let k=0;k<3;k++){data.writeFloatLE(this.p[j*3+k],o+k*4);data.writeInt8(Math.round(this.n[j*3+k]*127)||0,o+12+k);data.writeUInt8(Math.round(Math.min(1,this.c[j*5+k])*255),o+16+k);data.writeInt8(Math.round(this.a[j*3+k]*100),o+28+k)}
       data.writeUInt8(this.c[j*5+4],o+15);data.writeUInt8(this.c[j*5+3]*255,o+19)
       data.writeFloatLE(this.t[j*2],o+20);data.writeFloatLE(this.t[j*2+1],o+24)
     }
@@ -154,15 +155,13 @@ class Model {
 const ends=(x:boolean,y:boolean,z=false)=>(p:V):V=>[x?Math.sign(p[0])*.5:0,y?Math.sign(p[1])*.5:0,z&&p[2]>.001?1:0]
 
 export const pieces:Piece[]=[]
-function piece(name:string,near:(m:Model)=>void,far?:(m:Model)=>void,cast=false){
+function piece(name:string,near:(m:Model)=>void,far?:(m:Model)=>void,cast=false,mid?:(m:Model)=>void){
   const a=new Model();near(a)
   const lo:V=[9,9,9],hi:V=[-9,-9,-9]
   for(let j=0;j<a.p.length;j++){lo[j%3]=Math.min(lo[j%3],a.p[j]);hi[j%3]=Math.max(hi[j%3],a.p[j])}
-  let b:Model|undefined
-  if(far){b=new Model();far(b)}
-  pieces.push({name,near:a.shape(),far:b?.shape(),lo,hi,cast})
+  const other=(make?:(m:Model)=>void)=>{if(!make)return;const b=new Model();make(b);return b.shape()}
+  pieces.push({name,near:a.shape(),mid:other(mid),far:other(far),lo,hi,cast})
 }
-export const number=(name:string)=>{const k=pieces.findIndex(p=>p.name===name);if(k<0)throw new Error('No piece '+name);return k}
 
 // ---- stone, render and sheet metal ------------------------------------------
 const e=1e-4
@@ -195,10 +194,6 @@ piece('sill',m=>{
 // The box a roller shutter winds up in, round at the front, with its slot below.
 piece('roller',m=>{
   m.use(0xffffff,PAINTED,true)
-  const line:[number,number][]=[[.5,-.5],[1,-.5]];for(let k=1;k<=5;k++){const t=k/5*Math.PI/2;line.push([1-.35*(1-Math.cos(t)),.2+.3*Math.sin(t)])}line.push([0,.5])
-  const row=(x:number,n?:V)=>line.map(([z,y])=>m.at([0,0,0],n??[0,0,1],[x*.5,y*.2],[x*.5,y,z]))
-  // Anchors carry the whole outline, in halves: round them once, here.
-  const shape=[[0,-1,2],[2,-1,2],[2,1,2],[0,1,2]];void shape;void row
   m.anchor=ends(true,true,true);m.box(-.1,-.1,0,.1,.1,.2,.032)
   for(let j=0;j<m.p.length;j+=3){m.p[j]-=Math.sign(m.p[j])*.1;m.p[j+1]-=Math.sign(m.p[j+1])*.1;if(m.p[j+2]>.001)m.p[j+2]-=.2}
   m.use(0x17191a,DARK).anchor=p=>[Math.sign(p[0])*.5,-.5,p[2]>.06?1:0]
@@ -226,24 +221,29 @@ piece('stay',m=>{m.use(0xffffff,PAINTED,true).anchor=p=>[0,0,p[2]>.01?1:0];m.box
 piece('pipe',m=>{m.use(0xffffff,ZINC,true).anchor=p=>[0,Math.sign(p[1])*.5,0];m.pipe([[0,-e,0],[0,e,0]],.06,12,false)},
   m=>{m.use(0xffffff,ZINC,true).anchor=p=>[0,Math.sign(p[1])*.5,0];m.pipe([[0,-e,0],[0,e,0]],.06,6,false)},true)
 // Joint and clip. z of the place is how far the pipe stands off.
+const collar=(m:Model,sides:number)=>{m.use(0xffffff,ZINC,true).anchor=()=>[0,0,1];m.turned([0,-.028,0],[0,1,0],[[.066,0],[.066,.05]],sides)}
 piece('clip',m=>{
-  m.use(0xffffff,ZINC,true).anchor=()=>[0,0,1]
-  m.turned([0,-.03,0],[0,1,0],[[.06,0],[.0665,.001],[.0665,.018],[.06,.019]],12);m.turned([0,.02,0],[0,1,0],[[.06,0],[.064,.004],[.064,.05],[.06,.054]],12)
-  for(const x of [-1,1])m.box(Math.min(x*.06,x*.09),-.03,-.006,Math.max(x*.06,x*.09),-.011,.006,.002,true)
-  m.anchor=p=>[0,0,p[2]>.005?1:0];m.box(-.007,-.028,0,.007,-.013,.02,0);for(let j=m.p.length-72;j<m.p.length;j+=3)if(m.p[j+2]>.01)m.p[j+2]-=.07
-})
+  collar(m,12)
+  for(const x of [-1,1])m.box(Math.min(x*.06,x*.09),-.016,-.006,Math.max(x*.06,x*.09),.002,.006,0)
+  const from=m.p.length;m.anchor=p=>[0,0,p[2]>.005?1:0];m.box(-.007,-.014,0,.007,0,.02,0);for(let j=from;j<m.p.length;j+=3)if(m.p[j+2]>.01)m.p[j+2]-=.07
+},undefined,false,m=>collar(m,8))
 piece('shoe',m=>{
   m.use(0xffffff,ZINC,true).anchor=()=>[0,0,1]
   m.pipe([[0,.34,0],[0,.19,0],[0,.13,.02],[0,.075,.07],[0,.045,.15]],.06,12,false)
   m.turned([0,.3,0],[0,1,0],[[.06,0],[.068,.004],[.068,.05],[.06,.054]],12)
   m.use(0x141516,DARK);m.turned([0,.0462,.148],unit([0,-.35,1]),[[.056,0],[.0,.001]],12)
 },m=>{m.use(0xffffff,ZINC,true).anchor=()=>[0,0,1];m.pipe([[0,.34,0],[0,.13,.02],[0,.045,.15]],.06,6,true)},true)
+/** A pipe of which each point follows the size of the place by its own share. It is
+ *  bent at a common size, so that it stays round at others. */
+function bent(m:Model,points:[V,V][],size:V,r:number,sides:number){
+  const at=m.at.bind(m),path=points.map(([p,s])=>p.map((v,k)=>v+s[k]*size[k]) as V);let count=0
+  m.at=(p,n,u)=>{const s=points[Math.floor(count++/(sides+1))][1];return at(p.map((v,k)=>v-s[k]*size[k]) as V,n,u,s)}
+  m.pipe(path,r,sides,false);m.at=at
+}
 // From the gutter back to the wall: y of the place is the drop, z how far out the gutter is.
 piece('swan',m=>{
-  m.use(0xffffff,ZINC,true);const path:V[]=[[0,0,0],[0,.1,0],[0,.17,.03],[0,-.13,-.03],[0,-.06,0],[0,0,0]]
-  const stick:V[]=[[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,1,1],[0,1,1]];let j=0;m.anchor=()=>stick[j>=path.length?path.length-1:j]
-  const old=m.at.bind(m);let count=0;m.at=(p,n,u,s)=>{void s;j=Math.floor(count/13);const k=old(p,n,u,stick[Math.min(j,5)]);count++;return k}
-  m.pipe(path,.06,12,false)
+  m.use(0xffffff,ZINC,true);const low:V=[0,0,0],high:V=[0,1,1]
+  bent(m,[[[0,0,0],low],[[0,.1,0],low],[[0,.17,.03],low],[[0,-.13,-.03],high],[[0,-.06,0],high],[[0,0,0],high]],[0,.46,.2],.06,12)
 })
 const trough=(m:Model,n:number)=>{
   m.use(0xffffff,ZINC,true).anchor=p=>[Math.sign(p[0])*.5,0,0]
@@ -261,45 +261,50 @@ piece('gutter-strap',m=>{
 })
 // ---- outdoor units ---------------------------------------------------------------
 // 80 by 56 cm, on two steel brackets, in three makes. Low over the ground it has
-// short feet instead.
-function unitOutside(m:Model,make:number,low=false){
-  const w=.4,h=.28,z0=.075,z1=.345,body=[0xd9d8d0,0xcfd0ca,0xddd6c4][make]
-  m.use(body,PLASTIC);m.box(-w,-h,z0,w,h,z1,.012,true)
-  m.use(body,PLASTIC);m.box(-w-.004,h-.018,z0-.004,w+.004,h+.006,z1+.005,.006,true)
+// short feet instead. Across the street it does without screws, rings and pipes.
+function unitOutside(m:Model,make:number,low=false,close=true){
+  const w=.4,h=.28,z0=.075,z1=.345,body=[0xd9d8d0,0xcfd0ca,0xddd6c4][make],round=close?20:12
+  m.use(body,PLASTIC);m.box(-w,-h,z0,w,h,z1,close?.012:0,true)
+  if(close)m.box(-w-.004,h-.018,z0-.004,w+.004,h+.006,z1+.005,.006,true)
   // Brackets, feet and rubber.
   for(const x of [-.27,.27]){
-    if(low){m.use(0x6f716d,ZINC);m.box(x-.018,-h-.045,0,x+.018,-h+.001,.36,.003,true);continue}
-    m.use(0x8d8f8b,ZINC);m.box(x-.018,-h-.3,0,x+.018,-h+.06,.006,.001);m.box(x-.017,-h-.052,.004,x+.017,-h-.02,.37,.002,true)
+    if(low){m.use(0x6f716d,ZINC);m.box(x-.018,-h-.045,0,x+.018,-h+.001,.36,0,true);continue}
+    m.use(0x8d8f8b,ZINC);m.box(x-.018,-h-.3,0,x+.018,-h+.06,.006,0);m.box(x-.017,-h-.052,.004,x+.017,-h-.02,.37,0)
     m.flat([x-.014,-h-.05,.3],[x-.014,-h-.05,.34],[x-.014,-h-.285,.006],[x-.014,-h-.3,.006]);m.flat([x+.014,-h-.3,.006],[x+.014,-h-.285,.006],[x+.014,-h-.05,.34],[x+.014,-h-.05,.3])
     m.flat([x-.014,-h-.3,.006],[x+.014,-h-.3,.006],[x+.014,-h-.05,.34],[x-.014,-h-.05,.34])
-    for(const y of [-h-.26,-h+.02])m.turned([x,y,.005],[0,0,1],[[.011,0],[.011,.007],[0,.008]],6)
-    for(const z of [.11,.305]){m.use(0x26282a,PAINTED);m.box(x-.024,-h-.021,z-.022,x+.024,-h+.001,z+.022,.003,true);m.use(0x8d8f8b,ZINC)}
+    if(!close)continue
+    for(const y of [-h-.26,-h+.02])m.turned([x,y,.005],[0,0,1],[[.011,0],[0,.008]],6)
+    m.use(0x26282a,PAINTED);for(const z of [.11,.305])m.box(x-.024,-h-.021,z-.022,x+.024,-h+.001,z+.022,0)
   }
   const cx=-.105,r=.222,f=z1
   if(make<2){
-    // Fan behind a guard of rings and spokes.
-    m.use(0x0d1012,DARK);m.turned([cx,0,f+.0006],[0,0,1],[[r,0],[0,.0002]],28)
-    m.use(0x4b5152,PAINTED);for(let k=0;k<3;k++){const t=k*2.094+.4,c=(a:number,q:number,z:number):V=>[cx+Math.cos(t+a)*q,Math.sin(t+a)*q,f+z];m.flat(c(0,.04,.002),c(.95,.06,.002),c(.75,.19,.004),c(-.1,.2,.001))}
-    m.use(body,PLASTIC);m.turned([cx,0,f],[0,0,1],[[r+.018,0],[r+.014,.011],[r-.002,.012],[r-.005,.001]],28)
-    m.use(make?0x6b6f6e:0xaeb0ab,PAINTED)
-    for(const q of [.05,.084,.118,.152,.186])m.turned([cx,0,f+.008],[0,0,1],[[q+.0028,0],[q,.004],[q-.0028,0]],22)
-    for(let k=0;k<8;k++){const t=k*Math.PI/4,a=.02,b=r,s=.003,d:V=[Math.cos(t),Math.sin(t),0],o:V=[-Math.sin(t)*s,Math.cos(t)*s,0],z=f+.0125
-      m.flat([cx+d[0]*a-o[0],d[1]*a-o[1],z],[cx+d[0]*b-o[0],d[1]*b-o[1],z],[cx+d[0]*b+o[0],d[1]*b+o[1],z],[cx+d[0]*a+o[0],d[1]*a+o[1],z])}
-    m.use(body,PLASTIC);m.turned([cx,0,f+.008],[0,0,1],[[.032,0],[.03,.008],[0,.01]],14)
+    // Fan behind a guard of rings and spokes. From afar these mix with the dark.
+    m.use(close?0x0d1012:[0x2c2f30,0x1f2324][make],DARK);m.turned([cx,0,f+.0006],[0,0,1],[[r,0],[0,.0002]],round)
+    if(close){m.use(0x4b5152,PAINTED);for(let k=0;k<3;k++){const t=k*2.094+.4,c=(a:number,q:number,z:number):V=>[cx+Math.cos(t+a)*q,Math.sin(t+a)*q,f+z];m.flat(c(0,.04,.002),c(.95,.06,.002),c(.75,.19,.004),c(-.1,.2,.001))}}
+    m.use(body,PLASTIC);m.turned([cx,0,f],[0,0,1],close?[[r+.018,0],[r+.014,.011],[r-.002,.012]]:[[r+.018,0],[r-.002,.012]],round)
+    if(close){
+      m.use(make?0x6b6f6e:0xaeb0ab,PAINTED)
+      for(const q of [.05,.084,.118,.152,.186])m.turned([cx,0,f+.01],[0,0,1],[[q+.0028,0],[q-.0028,0]],18)
+      for(let k=0;k<8;k++){const t=k*Math.PI/4,a=.02,b=r,s=.003,d:V=[Math.cos(t),Math.sin(t),0],o:V=[-Math.sin(t)*s,Math.cos(t)*s,0],z=f+.0125
+        m.flat([cx+d[0]*a-o[0],d[1]*a-o[1],z],[cx+d[0]*b-o[0],d[1]*b-o[1],z],[cx+d[0]*b+o[0],d[1]*b+o[1],z],[cx+d[0]*a+o[0],d[1]*a+o[1],z])}
+    }
+    m.use(body,PLASTIC);m.turned([cx,0,f+.008],[0,0,1],[[.032,0],[0,.01]],close?12:6)
   }else{
     // A square guard of slats.
-    m.use(0x0d1012,DARK);m.flat([cx-r,-r,f+.0008],[cx+r,-r,f+.0008],[cx+r,r,f+.0008],[cx-r,r,f+.0008])
-    m.use(body,PLASTIC);for(let k=0;k<13;k++){const y=-r+2*r*(k+.5)/13;m.box(cx-r,y-.005,f,cx+r,y+.005,f+.011,.002)}
-    for(const x of [-r,0,r])m.box(cx+x-.007,-r-.006,f,cx+x+.007,r+.006,f+.014,.002)
-    for(const y of [-r,r])m.box(cx-r-.007,y-.007,f,cx+r+.007,y+.007,f+.014,.002)
+    m.use(close?0x0d1012:0x4a4a45,DARK);m.flat([cx-r,-r,f+.0008],[cx+r,-r,f+.0008],[cx+r,r,f+.0008],[cx-r,r,f+.0008])
+    m.use(body,PLASTIC);if(close)for(let k=0;k<13;k++){const y=-r+2*r*(k+.5)/13;m.box(cx-r,y-.005,f,cx+r,y+.005,f+.011,0)}
+    for(const x of [-r,0,r])m.box(cx+x-.007,-r-.006,f,cx+x+.007,r+.006,f+.014,0)
+    for(const y of [-r,r])m.box(cx-r-.007,y-.007,f,cx+r+.007,y+.007,f+.014,0)
   }
   // The flap over the valves, its handle and the maker's badge.
-  m.use(body,PLASTIC);m.box(.235,-.17,f-.001,.375,.2,f+.006,.003);m.use(0x3a3f41,DARK);m.flat([.27,.14,f+.0066],[.34,.14,f+.0066],[.34,.158,f+.0066],[.27,.158,f+.0066])
+  m.use(body,PLASTIC);m.box(.235,-.17,f-.001,.375,.2,f+.006,0)
   m.use([0x294f72,0x8f2f2b,0x3c4448][make],PAINTED);m.flat([.255,.222,f+.0008],[.35,.222,f+.0008],[.35,.243,f+.0008],[.255,.243,f+.0008])
-  m.use(0xd9b62e,PAINTED);m.flat([.27,-.215,f+.0008],[.3,-.215,f+.0008],[.3,-.19,f+.0008],[.27,-.19,f+.0008])
   // Cold lines in white foam, back into the wall, and the cable beside them.
-  m.use(0xd7d2c3,PLASTIC);m.pipe([[.4,-.16,.2],[.44,-.165,.2],[.462,-.185,.19],[.468,-.22,.15],[.468,-.225,.06],[.468,-.225,-.004]],.02,8,false)
-  m.use(0xcac5b6,PLASTIC);m.pipe([[.4,-.205,.17],[.432,-.21,.17],[.446,-.235,.15],[.446,-.25,.05],[.446,-.25,-.004]],.013,6,false)
+  m.use(0xd7d2c3,PLASTIC);m.pipe([[.4,-.16,.2],[.452,-.17,.2],[.468,-.215,.15],[.468,-.225,-.004]],.02,close?8:4,false)
+  if(!close)return
+  m.use(0x3a3f41,DARK);m.flat([.27,.14,f+.0066],[.34,.14,f+.0066],[.34,.158,f+.0066],[.27,.158,f+.0066])
+  m.use(0xd9b62e,PAINTED);m.flat([.27,-.215,f+.0008],[.3,-.215,f+.0008],[.3,-.19,f+.0008],[.27,-.19,f+.0008])
+  m.use(0xcac5b6,PLASTIC);m.pipe([[.4,-.205,.17],[.44,-.215,.165],[.446,-.245,.13],[.446,-.25,-.004]],.013,5,false)
   m.use(0xb9b3a2,RENDER);m.turned([.46,-.237,.0],[0,0,1],[[.046,0],[.04,.008],[.02,.012]],10)
 }
 const unitAfar=(m:Model,make:number)=>{
@@ -307,13 +312,15 @@ const unitAfar=(m:Model,make:number)=>{
   m.use(0x24282a,DARK);m.turned([-.105,0,f+.003],[0,0,1],[[.222,0],[0,.0005]],10)
   m.use(0x8d8f8b,ZINC);for(const x of [-.27,.27])m.box(x-.018,-.33,0,x+.018,-.3,.37,0,true)
 }
-piece('unit-low',m=>unitOutside(m,0,true),m=>unitAfar(m,0),true)
-for(const k of [0,1,2])piece('unit-'+k,m=>unitOutside(m,k),m=>unitAfar(m,k),true)
+piece('unit-low',m=>unitOutside(m,0,true),m=>unitAfar(m,0),true,m=>unitOutside(m,0,true,false))
+for(const k of [0,1,2])piece('unit-'+k,m=>unitOutside(m,k),m=>unitAfar(m,k),true,m=>unitOutside(m,k,false,false))
 // Where the water drips: a thin ribbed hose down the wall. y of the place is its length.
-piece('hose',m=>{m.use(0xcfcabb,PLASTIC);const n=7;const stick:V[]=[],path:V[]=[]
-  path.push([0,0,.17],[0,-.05,.15],[.004,-.09,.07]);stick.push([0,0,0],[0,0,0],[0,0,0])
-  for(let k=0;k<=n;k++){path.push([Math.sin(k*1.9)*.006,k===n?0:-.13*(k===0?1:0),.018+(k===n?.03:0)]);stick.push([0,k===0?0:-k/n,0])}
-  let count=0;const old=m.at.bind(m);m.at=(p,q,u)=>{const j=Math.min(path.length-1,Math.floor(count++/7));return old(p,q,u,stick[j])};m.pipe(path,.009,6,false)})
+const hose=(m:Model,n:number,sides:number)=>{
+  m.use(0xcfcabb,PLASTIC);const points:[V,V][]=[[[0,0,.17],[0,0,0]],[[.003,-.07,.11],[0,0,0]]]
+  for(let k=0;k<=n;k++)points.push([[Math.sin(k*1.9)*.006,-.13+.13*k/n,.018+(k===n?.03:0)],[0,-k/n,0]])
+  bent(m,points,[0,1.4,0],.009,sides)
+}
+piece('hose',m=>hose(m,6,5),undefined,false,m=>hose(m,2,3))
 // ---- aerials, lamps, eyes ------------------------------------------------------------
 piece('dish',m=>{
   m.use(0x8b8e8c,ZINC);m.box(-.05,-.07,0,.05,.07,.006,.001);for(const x of [-.035,.035])for(const y of [-.05,.05])m.turned([x,y,.005],[0,0,1],[[.009,0],[.009,.006],[0,.007]],6)
@@ -347,13 +354,18 @@ piece('lamp-lantern',m=>{
   m.use(0x1f2322,PAINTED);m.box(-.03,-.12,0,.03,.1,.012,.003);m.pipe([[0,-.08,.01],[0,-.1,.08],[0,-.06,.15],[0,.02,.17]],.01,8);m.pipe([[0,.07,.01],[0,.04,.06],[0,-.02,.07],[0,-.05,.05]],.006,6,false)
   m.use(0xffecc6,LAMP);m.turned([0,.045,.17],[0,1,0],[[.045,0],[.07,.19]],6);m.use(0x1f2322,PAINTED);m.turned([0,.02,.17],[0,1,0],[[0,0],[.03,0],[.05,.02],[.048,.028]],6)
   m.turned([0,.235,.17],[0,1,0],[[.072,-.004],[.088,0],[.08,.02],[.03,.075],[.014,.08],[.016,.1],[0,.115]],12)
-  for(let k=0;k<6;k++){const t=k/6*6.2832,f=(r:number,y:number):V=>{const u=unit(cross([1,0,0],[0,1,0]));void u;return [Math.cos(t)*r,y,.17+Math.sin(t)*r]};m.pipe([f(.046,.045),f(.071,.235)],.0045,4,false)}
+  for(let k=0;k<6;k++){const t=k/6*6.2832,f=(r:number,y:number):V=>{return [Math.cos(t)*r,y,.17+Math.sin(t)*r]};m.pipe([f(.046,.045),f(.071,.235)],.0045,4,false)}
 })
 // ---- wires, boxes, gas ------------------------------------------------------------------
 piece('wire',m=>{m.use(0xffffff,PAINTED,true).anchor=p=>[Math.sign(p[0])*.5,0,0];m.pipe([[-e,0,.011],[e,0,.011]],.0095,6,false)})
 piece('wire-up',m=>{m.use(0xffffff,PAINTED,true).anchor=p=>[0,Math.sign(p[1])*.5,0];m.pipe([[0,-e,.011],[0,e,.011]],.0095,6,false)})
 piece('wire-clip',m=>{m.use(0x8e908c,ZINC);m.box(-.008,-.026,0,.008,.026,.0225,.004)})
-piece('wire-clip-up',m=>{m.use(0x8e908c,ZINC);m.box(-.026,-.008,0,.026,.008,.0225,.004)})
+// Where a cable goes into the house: a loop for the rain to drip from, and a cap
+// over the hole. One for each end.
+for(const s of [-1,1])piece(s<0?'wire-in-left':'wire-in-right',m=>{
+  m.use(0xffffff,PAINTED,true);m.pipe(([[0,0],[.03,-.008],[.052,-.04],[.072,-.056],[.096,-.046],[.106,-.022]] as [number,number][]).map(([x,y],k):V=>[x*s,y,k<5?.011:.02]),.0095,6,false)
+  m.use(0xb4b3aa,PLASTIC);m.turned([.106*s,-.012,0],[0,0,1],[[.025,0],[.023,.016],[.012,.026],[0,.027]],10)
+})
 piece('junction',m=>{m.use(0xffffff,PLASTIC,true);m.box(-.075,-.055,0,.075,.055,.062,.007);m.box(-.079,-.059,.044,.079,.059,.05,.002);for(const x of [-.062,.062])for(const y of [-.042,.042]){m.use(0x6d6f6b,ZINC);m.turned([x,y,.061],[0,0,1],[[.006,0],[.005,.003],[0,.0035]],8)}
   m.use(0x3a3c3c,PAINTED);for(const x of [-.03,.03])m.turned([x,-.053,.03],[0,-1,0],[[.013,0],[.013,.014],[.0,.016]],8)})
 // The cabinet with the meters: a grey door with a lock, and its picture.
@@ -364,6 +376,9 @@ piece('cabinet',m=>{m.use(0xffffff,PLASTIC,true);m.box(-.3,-.42,0,.3,.42,.13,.01
 piece('gas-pipe',m=>{m.use(0xffffff,PAINTED,true).anchor=p=>[Math.sign(p[0])*.5,0,0];m.pipe([[-e,0,.06],[e,0,.06]],.021,8,false)})
 piece('gas-pipe-up',m=>{m.use(0xffffff,PAINTED,true).anchor=p=>[0,Math.sign(p[1])*.5,0];m.pipe([[0,-e,.06],[0,e,.06]],.021,8,false)})
 piece('gas-bend',m=>{m.use(0xffffff,PAINTED,true);m.pipe([[.08,0,.06],[.035,0,.06],[.01,.01,.06],[0,.035,.06],[0,.08,.06]],.0235,8,false);for(const [p,d] of [[[.07,0,.06],[1,0,0]],[[0,.07,.06],[0,1,0]]] as [V,V][])m.turned(p,d,[[.023,0],[.029,.003],[.029,.02],[.022,.023]],10)})
+// Back into the house, through a cover plate.
+piece('gas-in',m=>{m.use(0xffffff,PAINTED,true);m.pipe([[-.04,0,.06],[0,0,.06],[.024,0,.052],[.034,0,.03],[.034,0,-.002]],.0235,8,false);m.turned([-.045,0,.06],[1,0,0],[[.021,0],[.029,.002],[.029,.02],[.023,.023]],10)
+  m.use(0x9a9c98,ZINC);m.turned([.034,0,0],[0,0,1],[[.05,0],[.046,.007],[.022,.009]],14)})
 piece('gas-hold',m=>{m.use(0x8e908c,ZINC);m.turned([-.009,0,.06],[1,0,0],[[.021,0],[.026,.001],[.026,.017],[.021,.018]],10);m.box(-.006,-.006,0,.006,.006,.04,0);m.turned([0,0,0],[0,0,1],[[.022,0],[.02,.004],[0,.005]],8)})
 piece('gas-box',m=>{m.use(0xffffff,PAINTED,true);m.box(-.19,-.23,0,.19,.23,.2,.008);m.box(-.17,-.21,.195,.17,.21,.208,.004);m.use(0x4f5254,PAINTED);m.turned([.13,0,.207],[0,0,1],[[.014,0],[.012,.006],[0,.007]],10);m.use(0x2a2c2d,DARK);for(let k=0;k<4;k++)m.flat([-.1,.13+k*.016,.2085],[.1,.13+k*.016,.2085],[.1,.138+k*.016,.2085],[-.1,.138+k*.016,.2085])
   m.picture(-.06,-.1,.06,.02,.2085)},m=>{m.use(0xffffff,PAINTED,true);m.box(-.19,-.23,0,.19,.23,.208,0)},true)
@@ -377,8 +392,7 @@ piece('intercom',m=>{m.use(0xffffff,ZINC,true);m.box(-.06,-.15,0,.06,.15,.016,.0
 piece('letters',m=>{m.use(0xffffff,PAINTED,true);m.box(-.36,-.3,0,.36,.3,.018,.004)
   for(let a=0;a<3;a++)for(let b=0;b<3;b++){const x=-.235+a*.235,y=-.195+b*.195;m.use(0xffffff,PAINTED,true);m.box(x-.111,y-.091,.016,x+.111,y+.091,.112,.005)
     m.use(0x141617,DARK);m.flat([x-.085,y+.045,.1124],[x+.085,y+.045,.1124],[x+.085,y+.062,.1124],[x-.085,y+.062,.1124]);m.use(0x9a9c98,ZINC);m.turned([x+.085,y-.03,.112],[0,0,1],[[.008,0],[.007,.003],[0,.0032]],8)
-    m.use(0xffffff,PICTURE);m.picture(x-.06,y-.02,x+.04,y+.022,.1126,PICTURE,[a/3,b/3,(a+1)/3,(b+1)/3])}},undefined,true)
-piece('plate',m=>{m.use(0xffffff,PICTURE);const w=.16,h=.11;m.use(0x0f2c5a,PAINTED);m.box(-w,-h,0,w,h,.007,.002);m.picture(-w+.003,-h+.003,w-.003,h-.003,.0074,PLASTIC-1);m.use(0x9b9d9a,ZINC);for(const x of [-w+.014,w-.014])for(const y of [-h+.014,h-.014])m.turned([x,y,.0074],[0,0,1],[[.005,0],[.004,.002],[0,.0025]],6)})
+    m.use(0xffffff,PICTURE);m.picture(x-.06,y-.02,x+.04,y+.022,.1126,PICTURE,[a/3,b/3,(a+1)/3,(b+1)/3])}},m=>{m.use(0xffffff,PAINTED,true);m.box(-.346,-.286,0,.346,.286,.112,0)},true)
 piece('street-plate',m=>{const w=.45,h=.15;m.use(0x0f2c5a,PAINTED);m.box(-w,-h,0,w,h,.009,.003);m.use(0xffffff,PICTURE);m.picture(-w+.004,-h+.004,w-.004,h-.004,.0094);m.use(0x9b9d9a,ZINC);for(const x of [-w+.02,w-.02])for(const y of [-h+.02,h-.02])m.turned([x,y,.0094],[0,0,1],[[.006,0],[.005,.002],[0,.0026]],6)},
   m=>{const w=.45,h=.15;m.use(0x0f2c5a,PAINTED);m.box(-w,-h,0,w,h,.009,0);m.use(0xffffff,PICTURE);m.picture(-w,-h,w,h,.0094)})
 piece('poster',m=>{m.use(0xffffff,PICTURE);m.picture(-.25,-.35,.25,.35,.0035)},m=>{m.use(0xffffff,PICTURE);m.picture(-.25,-.35,.25,.35,.0035)})
@@ -386,8 +400,8 @@ piece('notice',m=>{m.use(0xffffff,PICTURE);m.picture(-.105,-.15,.105,.15,.003);m
 // Three sockets on a cast shield, empty for most of the year.
 piece('flags',m=>{m.use(0xffffff,PAINTED,true);m.turned([0,0,0],[0,0,1],[[.085,0],[.085,.012],[.07,.02],[0,.021]],16);for(const t of [-.5,0,.5]){const d=unit([Math.sin(t),.95,.8]);m.turned([Math.sin(t)*.03,-.02,.02],d,[[.02,0],[.02,.13],[.023,.131],[.023,.145],[.0175,.146],[.0175,.06]],10)}})
 // A window of the cellar behind an iron grating.
-piece('cellar',m=>{m.use(0x0b0c0d,DARK);m.flat([-.3,-.14,.003],[.3,-.14,.003],[.3,.14,.003],[-.3,.14,.003]);m.use(0xffffff,RENDER,true);for(const y of [-.19,.14])m.box(-.35,y,0,.35,y+.05,.03,.005);for(const x of [-.35,.3])m.box(x,-.14,0,x+.05,.14,.03,.005)
-  m.use(0x3b3632,PAINTED);for(let k=0;k<7;k++){const x=-.255+k*.085;m.pipe([[x,-.14,.018],[x,.14,.018]],.007,6,false)}m.box(-.3,-.008,.008,.3,.008,.014,.001)},
+piece('cellar',m=>{m.use(0x0b0c0d,DARK);m.flat([-.3,-.14,.003],[.3,-.14,.003],[.3,.14,.003],[-.3,.14,.003]);m.use(0xffffff,RENDER,true);for(const y of [-.19,.14])m.box(-.35,y,0,.35,y+.05,.03,0);for(const x of [-.35,.3])m.box(x,-.14,0,x+.05,.14,.03,0)
+  m.use(0x3b3632,PAINTED);for(let k=0;k<7;k++){const x=-.255+k*.085;m.pipe([[x,-.14,.018],[x,.14,.018]],.007,5,false)}m.box(-.3,-.008,.008,.3,.008,.014,0)},
   m=>{m.use(0x2a2826,DARK);m.box(-.3,-.14,0,.3,.14,.012,0);m.use(0xffffff,RENDER,true);for(const y of [-.19,.14])m.box(-.35,y,0,.35,y+.05,.03,0);for(const x of [-.35,.3])m.box(x,-.14,0,x+.05,.14,.03,0)})
 piece('vent',m=>{m.use(0xffffff,PLASTIC,true);m.box(-.08,-.08,0,.08,.08,.009,.003);for(let k=0;k<6;k++)m.flat([-.066,-.062+k*.021,.0155],[.066,-.062+k*.021,.0155],[.066,-.046+k*.021,.0092],[-.066,-.046+k*.021,.0092])})
 // The mouth of a bathroom fan or a boiler, and its streak of soot is the wall's own.
@@ -398,7 +412,6 @@ for(let k=0;k<4;k++)piece('flowers-'+k,m=>{m.anchor=()=>[0,0,1];m.borrow((b,s)=>
   m=>{m.anchor=()=>[0,0,1];m.use([0xb2603d,0x823f29,0xbaa482,0x594238][k],RENDER);m.box(-.38,.01,-.09,.38,.17,.09,0,true);m.use(0x4c6a33,RENDER);m.box(-.4,.17,-.1,.4,.27,.12,.05,true)},true)
 // Lines on two arms, 2 m wide, with the wash of four homes.
 for(let k=0;k<4;k++)piece('wash-'+k,m=>m.borrow((b,s)=>clothesline(b,s,-1,1,-.84,.62,random(7103+k*389))),m=>m.borrow((b,s)=>clothesline(b,s,-1,1,-.84,.62,random(7103+k*389))),true)
-for(let k=0;k<3;k++)piece('rug-'+k,m=>{m.anchor=()=>[0,0,1];const c=[0x9c4a3f,0xabc8da,0x6f7f5a][k];m.use(c,CLOTH);m.box(-.36,0,-.13,.36,.012,.004,.004,true);m.borrow((b,s)=>fabric(b,s,0,()=>.008,.016,.72,.62+.12*k,c,'towel',random(911+k*77)))},undefined,true)
 
 // ---- pictures ----------------------------------------------------------------------------------
 export interface Slot {x:number;y:number;w:number;h:number}
@@ -415,7 +428,6 @@ export class Sheet {
     const c=this.c;c.save();c.translate(at.x,at.y);c.beginPath();c.rect(-2,-2,w+4,h+4);c.clip();draw(c,w,h);c.restore()
     this.slots.push(at);this.known.set(key,this.slots.length-1);return this.slots.length-1
   }
-  plate(label:string){return this.slot('n'+label,96,66,(c,w,h)=>{enamel(c,w,h);c.font=`bold ${label.length>3?34:44}px Arial,sans-serif`;c.fillText(label,w/2,h/2+3,w-18)})}
   street(name:string){return this.slot('s'+name,240,80,(c,w,h)=>{enamel(c,w,h)
     const words=cyrillic(name).toUpperCase().split(' '),two=name.length>17
     const cut=two?words.reduce((best,_,k)=>{const d=(j:number)=>Math.abs(words.slice(0,j).join(' ').length-words.slice(j).join(' ').length);return k&&d(k)<d(best)?k:best},1):words.length

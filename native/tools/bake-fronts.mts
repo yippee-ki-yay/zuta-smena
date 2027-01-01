@@ -11,9 +11,8 @@ import './browser.mts'
 import {root} from './browser.mts'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-import sharp from 'sharp'
-import {Builder} from '../../src/mesh.ts'
-import {Sheet,fill,number,pieces,type Piece} from './front-pieces.mts'
+import {AIR,OTHER,PANE,PRINT,WALL,blank,cell,cellName,isFacade,linear,padX,picture,rowOf,spanX,spanY,type Opening,type RGB} from './facades.mts'
+import {Sheet,fill,pieces,type Piece} from './front-pieces.mts'
 
 Object.setPrototypeOf((globalThis as any).self,globalThis)
 await import('../../src/tile.worker.ts')
@@ -23,10 +22,8 @@ const {wearPaths}=await import('../../src/motorway/edges.ts')
 const {verges}=await import('../../src/city-trees/rows.ts')
 const {groundPaths}=await import('../../src/city-things/streets.ts')
 const {layouts,hasApartmentDetails}=await import('../../src/apartment-details.ts')
-const {kits,cellOf}=await import('../../src/quarters/families.ts')
-const {families}=await import('../../src/novi/families.ts')
+const {kits}=await import('../../src/quarters/families.ts')
 const {NOVI}=await import('../../src/novi/families.ts')
-void Builder
 
 const baked=join(root,'native/baked'),began=Date.now()
 const say=(...words:any[])=>console.log(((Date.now()-began)/1000).toFixed(1)+' s',...words)
@@ -34,18 +31,12 @@ const index=JSON.parse(readFileSync(join(baked,'city.json'),'utf8'))
 const roads=await Roads.load()
 
 // ---- every triangle near the streets ------------------------------------------------
-/** What the eye meets first at a point of a front. */
-const AIR=0,WALL=1,PANE=2,OTHER=3,PRINT=4
-const names=['air','wall','pane','other','print'];void names
 let size=0,room=1<<20
 let P=new Float32Array(room*9),C=new Uint8Array(room),K=new Uint8Array(room),I=new Uint32Array(room),S=new Uint16Array(room),T=new Float32Array(room*6)
 function grow(){
   room*=2;const bigger=<A extends Float32Array|Uint8Array|Uint16Array|Uint32Array>(a:A,n:number)=>{const b=new (a.constructor as any)(room*n);b.set(a);return b as A}
   P=bigger(P,9);C=bigger(C,1);K=bigger(K,1);I=bigger(I,1);S=bigger(S,1);T=bigger(T,6)
 }
-const isFacade=(k:number)=>k>0&&k<13||k>=NOVI&&k<NOVI+kits.length
-const cellName=(k:number)=>k>=NOVI?kits[k-NOVI]?.name:''
-const blank=(k:number)=>['brick','render','wall'].includes(cellName(k))
 type Door={x:number;y:number;z:number;nx:number;nz:number;w:number;h:number;variant:number;/** 1 when the picture runs to the right as seen from the street, -1 when to the left. */side:number}
 const doors:Door[]=[],printed:{x:number;y:number;z:number;nx:number;nz:number;w:number;h:number}[]=[]
 // Level ground and whatever one can stand on, for the feet of pipes.
@@ -153,93 +144,6 @@ function street(x:number,z:number,nx:number,nz:number,not:Set<number>){
 }
 const nobody=new Set<number>()
 
-// ---- pictures of facades: where their windows are -----------------------------------------
-const art=join(root,'public/textures')
-const pixels=async(name:string,flip:boolean)=>{let s=sharp(join(art,name+'.webp')).ensureAlpha();if(flip)s=s.flip();const {data,info}=await s.raw().toBuffer({resolveWithObject:true});return {data,w:info.width}}
-const masks:Uint8Array[]=[]
-for(const strip of ['novi-surfaces','quarter-surfaces']){const s=await pixels(strip,false),n=512*512*4;for(let at=0;at<s.data.length;at+=2*n)masks.push(Uint8Array.from({length:512*512},(_,j)=>s.data[at+n+j*4]))}
-const {facadeNames}=await import('../../src/city-surfaces.ts')
-const sheets=await Promise.all(facadeNames.slice(8).map(n=>pixels(n,true)))
-const linear=(v:number)=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}
-/** Bottom left of a kit's picture on its sheet, in halves. */
-const cellAt=(family:number)=>{const c=cellOf(kits[family] as any,family);return {bank:c>>2,x:c%2,y:1-Math.floor(c%4*.5)}}
-/** Row 0 to 255 up, column 0 to 255: 255 a window, 128 render in the house's colour, 0 a part with its own. */
-const mask=(family:number,col:number,row:number)=>{const c=cellAt(family);return masks[c.bank][(c.y*256+Math.min(255,Math.max(0,row)))*512+c.x*256+Math.min(255,Math.max(0,col))]}
-function ink(family:number,c0:number,c1:number,r0:number,r1:number){
-  const c=cellAt(family),{data,w}=sheets[c.bank],k=w/512,sum=[0,0,0];let n=0
-  for(let y=Math.floor((c.y*256+r0)*k);y<(c.y*256+r1)*k;y+=2)for(let x=Math.floor((c.x*256+c0)*k);x<(c.x*256+c1)*k;x+=3){const o=(Math.min(w-1,y)*w+Math.min(w-1,x))*4;for(let j=0;j<3;j++)sum[j]+=linear(data[o+j]);n++}
-  return sum.map(v=>v/Math.max(1,n)) as RGB
-}
-type RGB=[number,number,number]
-interface Opening {x0:number;x1:number;y0:number;y1:number;bay:number;sill:number;box:number;side:number;rail:number;sillInk:RGB;boxInk:RGB;sideInk:RGB;railInk:RGB}
-interface Cell {openings:Opening[][];units:{x0:number;x1:number;y0:number;y1:number;bay:number}[][]}
-const cells=new Map<number,Cell>()
-/** Windows of a kit by row of its sheet, in shares of three bays and of a storey. */
-function cell(family:number):Cell{
-  const known=cells.get(family);if(known)return known
-  const out:Cell={openings:[[],[]],units:[[],[]]},name=kits[family].name
-  for(const row of [0,1]){
-    const at=(c:number,r:number)=>mask(family,c,row*128+r),share=(c0:number,c1:number,r0:number,r1:number,test:(v:number)=>boolean)=>{let n=0,all=0;for(let c=c0;c<=c1;c++)for(let r=r0;r<=r1;r++)if(c>=0&&c<256&&r>=0&&r<128){all++;if(test(at(c,r)))n++}return all?n/all:0}
-    const dark=(v:number)=>v<40,group=(test:(v:number)=>boolean)=>{
-      const mark=new Uint8Array(256*128),list:[number,number,number,number,number][]=[]
-      for(let r=0;r<128;r++)for(let c=0;c<256;c++){
-        if(mark[r*256+c]||!test(at(c,r)))continue
-        const todo=[r*256+c];mark[todo[0]]=1;let a=c,b=c,d=r,e=r,n=0
-        while(todo.length){const j=todo.pop()!,x=j%256,y=j>>8;n++;a=Math.min(a,x);b=Math.max(b,x);d=Math.min(d,y);e=Math.max(e,y)
-          for(const [u,v] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]])if(u>=0&&u<256&&v>=0&&v<128&&!mark[v*256+u]&&test(at(u,v))){mark[v*256+u]=1;todo.push(v*256+u)}}
-        if(n>60)list.push([a,b,d,e,n])
-      }
-      return list
-    }
-    if(blank(NOVI+family)||name==='hedge')continue
-    for(const [a,b,d,e] of group(v=>v>200)){
-      if(b-a<12||e-d<26)continue
-      const o:Opening={x0:a/256,x1:(b+1)/256,y0:d/128,y1:(e+1)/128,bay:Math.floor((a+b)/2/256*3),sill:0,box:0,side:0,rail:0,sillInk:[.6,.59,.56],boxInk:[.66,.66,.63],sideInk:[.5,.5,.5],railInk:[.03,.03,.035]}
-      // An iron rail across the lower half shows as stripes below the bar.
-      let r=d-1,pale=0;while(r>=0&&share(a+2,b-2,r,r,v=>v<90)>.15&&(d-1-r<4||share(a+2,b-2,r,r,v=>v>150)>.15)){r--;pale++}
-      if(pale>16){while(r>=0&&share(a+2,b-2,r,r,v=>v<90)>.15&&d-1-r<56)r--;o.rail=(d-1-r)/128;o.railInk=ink(family,a+2,b-2,row*128+d-4,row*128+d);o.y0=(r+1)/128}
-      let low=Math.round(o.y0*128),k=0;if(share(a+1,b-1,low-1,low-1,dark)<.85)low--;while(k<15&&share(a+1,b-1,low-1-k,low-1-k,dark)>.85)k++
-      if(k&&k<15){o.sill=k/128;o.sillInk=ink(family,a+1,b-1,row*128+low-k,row*128+low)}
-      k=0;const up=share(a+1,b-1,e+1,e+1,dark)<.85?e+1:e;while(k<30&&share(a+1,b-1,up+1+k,up+1+k,dark)>.85)k++
-      if(k>1&&k<30&&e+1+k<128){o.box=k/128;o.boxInk=ink(family,a+1,b-1,row*128+e+1,row*128+e+1+k)}
-      const side=(s:number)=>{let k=0;const at=(j:number)=>share(s<0?a-1-j:b+1+j,s<0?a-1-j:b+1+j,d+4,e-4,dark),soft=at(0)<.85?1:0;while(k<30&&at(k+soft)>.85)k++;return k<30?k:0}
-      k=Math.min(side(-1),side(1));if(k>1){o.side=k/256;o.sideInk=ink(family,a-k,a-1,row*128+d+6,row*128+e-6)}
-      if(name==='investor'){o.sill=.06;o.box=.055;o.side=0;o.sillInk=o.boxInk=ink(family,a,b,row*128+e+2,row*128+e+7)}
-      if(name==='clay'){o.sill=.02;o.box=.07;o.side=0;o.sillInk=[.55,.53,.5];o.boxInk=ink(family,a+2,b-2,row*128+e+3,row*128+e+8)}
-      out.openings[row].push(o)
-    }
-    for(const [a,b,d,e,n] of group(dark)){const w=(b-a+1)/256,h=(e-d+1)/128;if(w>.05&&w<.13&&h>.17&&h<.34&&n>(b-a+1)*(e-d+1)*.6)out.units[row].push({x0:a/256,x1:(b+1)/256,y0:(h>.24?d+(h-.235)*128:d)/128,y1:(e+1)/128,bay:Math.floor((a+b)/2/256*3)})}
-  }
-  cells.set(family,out);return out
-}
-const f=Math.fround,fr=(v:number)=>f(v-Math.floor(v))
-/** room_seed in common.wesl, in the same 32 bits. */
-function seed(x:number,y:number):RGB{
-  let a=fr(f(f(x)*f(.1031))),b=fr(f(f(y)*f(.1030))),c=fr(f(f(x)*f(.0973)))
-  const d=f(f(f(a*f(b+f(33.33)))+f(b*f(a+f(33.33))))+f(c*f(c+f(33.33))));a=f(a+d);b=f(b+d);c=f(c+d)
-  return [fr(f(f(a+b)*c)),fr(f(f(a+c)*b)),fr(f(f(b+c)*a))]
-}
-const slabs=families.length,rowOf=(family:number,bay:number,storey:number)=>{const fixed=(kits[family] as any).row;return fixed??(seed(bay+family*0+cellOf(kits[family] as any,family)*7,storey+3)[1]>=.5?1:0)}
-// Old sheets, measured on a 434 unit square. See apartment-details.ts.
-const padX=434*.007,spanX=434-2*padX,spanY=217*(1-2*.009)
-/** What the picture shows here. */
-function picture(kind:number,u:number,v:number){
-  const storey=Math.floor(v*2+.0001),up=v*2-storey
-  if(kind>=NOVI){
-    const family=kind-NOVI;if(blank(kind))return WALL
-    const m=mask(family,Math.floor((u-Math.floor(u))*256),rowOf(family,Math.floor(u*3),storey)*128+Math.floor(Math.min(.999,Math.max(0,up))*128))
-    return m>200?PANE:m<40?PRINT:WALL
-  }
-  const plan=layouts[kind-1];if(!plan)return PRINT
-  const x=padX+(u-Math.floor(u))*spanX,upper=((storey%2)+2)%2,y=217+(upper?0:spanY)-up*spanY,[top,base]=plan.rows[upper]
-  const old=kind<5,metre=spanX/9
-  for(const [a,b] of plan.bays){if(x>a-3&&x<b+3&&y>top-3&&y<base+4)return PANE;if(x>a-metre*.3&&x<b+metre*.3&&y>top-(old?34:8)&&y<base+(old?22:8))return PRINT}
-  if((kind===6||kind===7)&&x>140&&x<295)return PRINT
-  if(kind===8&&x>78&&x<150&&!upper)return PRINT
-  if(kind===6&&(x>68&&x<138&&!upper||x>245&&x<304&&upper))return PRINT
-  return old&&(y<top-34||y>base+22)&&(up<.07||up>.93)?PRINT:WALL
-}
-
 // ---- fronts --------------------------------------------------------------------------------
 interface Face {
   site:number;kind:number;nx:number;nz:number;rx:number;rz:number;d:number
@@ -257,18 +161,17 @@ say('sorting')
     if(C[t]!==WALL||!S[t]&&!(isFacade(K[t])||K[t]===15)||S[t]&&K[t]>9&&K[t]!==12)continue
     let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const l=Math.hypot(nx,ny,nz)
     if(l<.004||Math.abs(ny)>.02*l)continue
-    // Tile quads wind the other way round: a, up, c seen from the street.
-    const turn=S[t]?1:1;nx*=turn/l;nz*=turn/l
+    nx/=l;nz/=l
     const a=Math.atan2(nz,nx),q=Math.round(a*180/Math.PI*2),d=P[p]*nx+P[p+2]*nz
     const key=S[t]+'/'+(S[t]?0:K[t])+'/'+((q+720)%720)+'/'+Math.round(d*25);const list=buckets.get(key);list?list.push(t):buckets.set(key,[t])
   }
 }
 const faces:Face[]=[]
 for(const list of buckets.values()){
-  let area=0;const first=list[0]*9
+  let area=0
   for(const t of list){const p=t*9;area+=Math.hypot(...crossed(p))/2}
   if(area<5)continue
-  const n=crossed(list.reduce((a,b)=>Math.hypot(...crossed(a*9))>Math.hypot(...crossed(b*9))?a:b)*9),l=Math.hypot(n[0],n[2]),nx=n[0]/l,nz=n[2]/l,rx=nz,rz=-nx;void first
+  const n=crossed(list.reduce((a,b)=>Math.hypot(...crossed(a*9))>Math.hypot(...crossed(b*9))?a:b)*9),l=Math.hypot(n[0],n[2]),nx=n[0]/l,nz=n[2]/l,rx=nz,rz=-nx
   // Join what touches: by extents, over gaps of a shop front or a window bay.
   let parts=list.map(t=>{const p=t*9,x=[0,3,6].map(k=>P[p+k]*rx+P[p+k+2]*rz),y=[P[p+1],P[p+4],P[p+7]],tri=[t]
     const w=x[1]-x[0],W=x[2]-x[0],h=y[1]-y[0],H=y[2]-y[0],det=w*H-W*h,u=[T[t*6],T[t*6+2],T[t*6+4]],v=[T[t*6+1],T[t*6+3],T[t*6+5]]
@@ -299,7 +202,7 @@ say(faces.length,'fronts',faces.filter(f=>f.site).length,'of landmarks')
 
 // ---- one front as a grid ---------------------------------------------------------------------
 const CELL=.05,FAR=1.6
-interface Grid {f:Face;w:number;h:number;x0:number;y0:number;depth:Float32Array;what:Uint8Array;kind:Uint8Array;used:Uint8Array;seen:Uint8Array;foot:Float32Array;road:number;street?:{name:string;x:number;z:number};house:number}
+interface Grid {f:Face;w:number;h:number;x0:number;y0:number;depth:Float32Array;what:Uint8Array;kind:Uint8Array;used:Uint8Array;seen:Uint8Array;foot:Float32Array;pipes:{x:number;y0:number;y1:number}[];road:number;street?:{name:string;x:number;z:number};house:number}
 const spot=(f:Face,x:number,out=0)=>[f.nx*(f.d+out)+f.rx*x,f.nz*(f.d+out)+f.rz*x] as const
 /** Height of what one stands on here, looking down from `y`. */
 function ground(x:number,z:number,y:number){
@@ -324,7 +227,7 @@ function look(f:Face):Grid|undefined{
   const w=Math.ceil(wide/CELL),foot=new Float32Array(w);let low=f.y0
   for(let c=0;c<w;c++){const x=f.x0+(c+.5)*CELL;if(c%4===0){const [a,b]=spot(f,x,.16);foot[c]=ground(a,b,f.y0+2.5)}else foot[c]=foot[c-1];if(foot[c]>f.y0-5)low=Math.min(low,foot[c])}
   const y0=low-.1,h=Math.ceil((Math.min(f.y1,y0+34)+.5-y0)/CELL),size2=w*h
-  const g:Grid={f,w,h,x0:f.x0,y0,depth:new Float32Array(size2).fill(-9),what:new Uint8Array(size2),kind:new Uint8Array(size2),used:new Uint8Array(size2),seen:new Uint8Array(size2),foot,road:first.d,street:first,house:0}
+  const g:Grid={f,w,h,x0:f.x0,y0,depth:new Float32Array(size2).fill(-9),what:new Uint8Array(size2),kind:new Uint8Array(size2),used:new Uint8Array(size2),seen:new Uint8Array(size2),foot,pipes:[],road:first.d,street:first,house:0}
   const [ma,mb]=spot(f,(f.x0+f.x1)/2,-.4)
   g.house=f.site?f.site*7919:houseAt(ma,mb)
   // Columns that a neighbour covers, and those that no street sees.
@@ -343,17 +246,17 @@ function look(f:Face):Grid|undefined{
     const sa=slack(ea),sb=slack(eb),sc=slack([ea[0]+eb[0],ea[1]+eb[1]])
     const photo=C[t]===WALL&&!S[t]&&isFacade(K[t])&&!blank(K[t])
     for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
-      let z=z1
+      let z=z1,uv:[number,number]|undefined
       if(!flat){const x=c+.5,y=r+.5,a=(ea[0]*(x-X[2])+ea[1]*(y-Y[2]))/det,b=(eb[0]*(x-X[2])+eb[1]*(y-Y[2]))/det,d=1-a-b
         if(a<-sa||b<-sb||d<-sc)continue
-        z=Math.min(z1,Math.max(z0,a*Z[0]+b*Z[1]+d*Z[2]))}
+        z=Math.min(z1,Math.max(z0,a*Z[0]+b*Z[1]+d*Z[2]));const q=t*6;uv=[a*T[q]+b*T[q+2]+d*T[q+4],a*T[q+1]+b*T[q+3]+d*T[q+5]]}
       else if(z1-z0>.02&&c1-c0>1&&r1-r0>1)continue
       if(z<-.5||z0>FAR)continue
       z=Math.min(z,FAR)
       const o=r*w+c
       if(z<g.depth[o]-.0015)continue
       // Of two in one plane the picture of a window counts, not the plaster.
-      let what=C[t];if(photo){const x=f.x0+(c+.5)*CELL,y=y0+(r+.5)*CELL;if(Math.abs(z)<.02&&f.kind===K[t])what=picture(f.kind,f.u0+f.ux*x,f.v0+f.vy*y);else what=PRINT}
+      let what=C[t];if(photo){const x=f.x0+(c+.5)*CELL,y=y0+(r+.5)*CELL;if(Math.abs(z)<.02&&f.kind===K[t])what=picture(f.kind,f.u0+f.ux*x,f.v0+f.vy*y);else what=uv&&picture(K[t],...uv)===PANE?PANE:PRINT}
       if(z>g.depth[o]+.0015||what>g.what[o]){g.depth[o]=Math.max(z,g.depth[o]);g.what[o]=what;g.kind[o]=K[t]}
     }
   }
@@ -389,9 +292,9 @@ const foot=(g:Grid,x:number)=>g.foot[Math.min(g.w-1,Math.max(0,Math.floor((x-g.x
 // ---- what stands where ------------------------------------------------------------------------
 interface Place {piece:number;x:number;y:number;z:number;nx:number;nz:number;s:[number,number,number];ink:RGB;slot:number;group:number;floor:number}
 const places:Place[]=[],sheet=new Sheet(),print=fill(sheet)
-const index2=Object.fromEntries(pieces.map((p,k)=>[p.name,k])),stretches=pieces.map(p=>{for(let j=28;j<p.near.data.length;j+=32)if(p.near.data[j]||p.near.data[j+1]||p.near.data[j+2])return true;return false}),bounds=pieces.map(p=>reach(p))
+const numbers=Object.fromEntries(pieces.map((p,k)=>[p.name,k])),stretches=pieces.map(p=>{for(let j=28;j<p.near.data.length;j+=32)if(p.near.data[j]||p.near.data[j+1]||p.near.data[j+2])return true;return false}),bounds=pieces.map(p=>reach(p))
 /** Size at any scale: corner offsets and what the anchors add. */
-function reach(p:Piece){const list:number[][]=[],seen=new Set<string>(),d=p.near.data;for(let j=0;j<d.length;j+=32){const v=[d.readFloatLE(j),d.readFloatLE(j+4),d.readFloatLE(j+8),d.readInt8(j+28)/2,d.readInt8(j+29)/2,d.readInt8(j+30)/2],key=v.map(q=>q.toFixed(2)).join();if(!seen.has(key)){seen.add(key);list.push(v)}}return list}
+function reach(p:Piece){const list:number[][]=[],seen=new Set<string>(),d=p.near.data;for(let j=0;j<d.length;j+=32){const v=[d.readFloatLE(j),d.readFloatLE(j+4),d.readFloatLE(j+8),d.readInt8(j+28)/100,d.readInt8(j+29)/100,d.readInt8(j+30)/100],key=v.map(q=>q.toFixed(2)).join();if(!seen.has(key)){seen.add(key);list.push(v)}}return list}
 function extent(p:{piece:number;s:number[]}){const lo=[9,9,9],hi=[-9,-9,-9];for(const v of bounds[p.piece])for(let k=0;k<3;k++){const q=stretches[p.piece]?v[k]+v[k+3]*p.s[k]:v[k]*p.s[k];lo[k]=Math.min(lo[k],q);hi[k]=Math.max(hi[k],q)}return {lo,hi}}
 interface Box {x:number;z:number;y0:number;y1:number;nx:number;nz:number;a:number;b:number;group:number}
 const taken=grid<Box>(3);let groups=0,refused=0
@@ -424,8 +327,8 @@ const tone=(c:RGB|number|undefined):RGB=>c===undefined?[1,1,1]:typeof c==='numbe
 function put(g:Grid,parts:Part[],inherited=false,some=false){
   const f=g.f,group=++groups,list:Place[]=[],boxes:Box[]=[]
   for(const [name,x,y,z=0,s=[1,1,1],ink,slot=0] of parts){
-    const piece=index2[name];if(piece===undefined)throw new Error(name)
-    const [px,pz]=spot(f,x,z),p:Place={piece,x:px,y,z:pz,nx:f.nx,nz:f.nz,s,ink:tone(ink),slot,group,floor:foot(g,x)},{lo,hi}=extent(p)
+    const piece=numbers[name];if(piece===undefined)throw new Error(name)
+    const [px,pz]=spot(f,x,z),p:Place={piece,x:px,y,z:pz,nx:f.nx,nz:f.nz,s:s as Place['s'],ink:tone(ink),slot,group,floor:foot(g,x)},{lo,hi}=extent(p)
     const mx=(lo[0]+hi[0])/2,mz=(lo[2]+hi[2])/2,b:Box={x:px+f.rx*mx+f.nx*mz,z:pz+f.rz*mx+f.nz*mz,y0:y+lo[1]+.003,y1:y+hi[1]-.003,nx:f.nx,nz:f.nz,a:Math.max(.001,(hi[0]-lo[0])/2-.003),b:Math.max(.001,(hi[2]-lo[2])/2-.003),group}
     const r=Math.hypot(b.a,b.b);for(const q of taken.near(b.x-r,b.z-r,b.x+r,b.z+r))if(q.group!==group&&meet(b,q)){refused++;return false}
     if(!inherited&&name!=='wire-clip'&&struck(p,lo,hi,f)){cut++;if(some)continue;return false}
@@ -467,7 +370,7 @@ function windows(g:Grid):Window[]{
     return out
   }
   if(!isFacade(f.kind)||blank(f.kind))return out
-  const U=[f.u0+f.ux*f.x0,f.u0+f.ux*f.x1].sort((a,b)=>a-b),base=Math.round((f.v0+f.vy*f.y1)*2)-Math.round((f.y1-f.y0)*f.vy*2),V0=Math.floor((f.v0+f.vy*f.y0)*2+.02),V1=Math.ceil((f.v0+f.vy*f.y1)*2-.02);void base
+  const U=[f.u0+f.ux*f.x0,f.u0+f.ux*f.x1].sort((a,b)=>a-b),V0=Math.floor((f.v0+f.vy*f.y0)*2+.02),V1=Math.ceil((f.v0+f.vy*f.y1)*2-.02)
   const X=(u:number)=>(u-f.u0)/f.ux,Y=(v:number)=>(v/2-f.v0)/f.vy
   const family=f.kind-NOVI
   if(family>=0){
@@ -492,7 +395,8 @@ const COAT=[0x3c403f,0x4b4136,0x5d625f,0x2f3b36]
 
 function dressWindow(g:Grid,w:Window){
   const f=g.f,{x0,x1,y0,y1}=w,wide=x1-x0,mid=(x0+x1)/2,name=w.family>=0?kits[w.family].name:'',any=1<<WALL|1<<PRINT|1<<PANE
-  if(wide<.35||!bare(g,x0+.06,x1-.06,y0+.06,y1-.06,{on:any}))return
+  const barred=BARS.has(name)&&w.storey%64===0&&f.vy>.1
+  if(wide<.35||!bare(g,x0+.06,x1-.06,y0+.06,y1-.06,{on:any})){did('window of bars without',barred);return}
   const r=draw(...spotSeed(g,mid,y0),5),house=draw(g.house,77)
   if(w.family<0){
     // The old sheets: casing, sash bars and a stone sill, as apartment-details.ts has them.
@@ -516,8 +420,7 @@ function dressWindow(g:Grid,w:Window){
     if(o.sill*storey>.09&&name!=='cottage')parts.push(['block',mid,y0-low/2,0,[wide+sides*2,low+.02,.085],dim(o.sillInk,.95)])
     else parts.push(['sill',mid,y0-.045,0,[wide+.12,1,.115],o.sill?o.sillInk:[.42,.41,.38]])
   }
-  const flat_=seed(Math.floor((w.bay/3+.0001+(o.x0+o.x1)/2-Math.floor((o.x0+o.x1)/2*3)/3)*kits[w.family].windows)+11,w.storey+cellOf(kits[w.family] as any,w.family)),rolls=(kits[w.family] as any).rolls??1
-  void flat_
+  const rolls=(kits[w.family] as any).rolls??1
   if(o.box*storey>.05&&bare(g,x0-.03,x1+.03,y1+.03,y1+o.box*storey-.03,{on:any})){
     const tall=o.box*storey
     if(tall>.11&&tall<.5&&name!=='cottage')parts.push([name==='investor'?'block':'roller',mid,y1+tall/2,0,[wide+(name==='investor'?.24:.05),tall+.025,name==='investor'?.075:.1],dim(o.boxInk,.95)])
@@ -536,11 +439,12 @@ function dressWindow(g:Grid,w:Window){
   }
   if(o.rail*storey>.5){
     const top=y0+o.rail*storey,n=Math.round(wide/.11);iron(y0+.06,top-.05,.07,Array.from({length:n-1},(_,k)=>x0+wide*(k+1)/n),o.railInk);parts.push(['handrail',mid,top,.075,[wide+.08,1,1],o.railInk])
-  }else if(w.level===0&&BARS.has(name)&&f.vy>.1&&y0-foot(g,mid)<2.4){
+  }else if(barred){
     // Where the shader paints its bars: every 13 cm of the bay.
     const axis=1/Math.abs(f.ux)/3,bars:number[]=[],X=(m:number)=>((w.bay+m/axis)/3-f.u0)/f.ux
     for(let m=.13;m<axis;m+=.13){const x=X(m);if(x>x0+.03&&x<x1-.03)bars.push(x)}
-    iron(y0+.05,Math.min(y1,storeyBase(f,w)+.9*storey)-.04,.055,bars,choose([0x8f918b,0x3a3d3a,0xc9c8bf],house))
+    const ink=choose([0x8f918b,0x3a3d3a,0xc9c8bf],house),to=Math.min(y1,storeyBase(f,w)+.9*storey)-.04
+    iron(y0+.05,to,.055,bars,ink);if(to-y0>.95)parts.push(['rail',mid,y0+.05+(to-y0-.05)*.62,.055,[wide+.06,1,1],ink])
   }
   const shelf=parts[0]?.[0]==='sill'?.125:sills&&parts[0]?.[2]<y0?.1:0
   if(parts.length&&put(g,parts,false,true)){claim(g,x0-.1,x1+.1,y0-.1,y1+(o.box?o.box*storey:0)+.05);if(shelf&&places.slice(-parts.length).some(p=>p.group===groups&&Math.abs(p.y-parts[0][2])<.001)&&!o.rail&&!parts.some(p=>p[0]==='bar'))w.ledge=[y0+.014,shelf]}
@@ -654,13 +558,10 @@ function pipes(g:Grid,house:(k:number)=>number,proud:boolean,hist:boolean){
     if(n<50||n<(hi-lo)*.8)continue
     had=true
     // The middle of the tube to the centimetre, from its own corners.
-    let sum=0,many=0;const [px,pz]=spot(f,g.x0+(c+.5)*CELL)
-    for(const t of bins.near(px-.3,pz-.3,px+.3,pz+.3))if(!S[t]&&K[t]===65)for(let k=0;k<9;k+=3){const x=P[t*9+k]*f.rx+P[t*9+k+2]*f.rz,z=P[t*9+k]*f.nx+P[t*9+k+2]*f.nz-f.d;if(Math.abs(x-g.x0-(c+.5)*CELL)<.12&&z>.04&&z<.18){sum+=x;many++}}
-    void sum;void many
-    let a=1e9,b=-1e9;for(const t of bins.near(px-.3,pz-.3,px+.3,pz+.3))if(!S[t]&&K[t]===65)for(let k=0;k<9;k+=3){const x=P[t*9+k]*f.rx+P[t*9+k+2]*f.rz,z=P[t*9+k]*f.nx+P[t*9+k+2]*f.nz-f.d;if(Math.abs(x-g.x0-(c+.5)*CELL)<.12&&z>.04&&z<.18){a=Math.min(a,x);b=Math.max(b,x)}}
+    const [px,pz]=spot(f,g.x0+(c+.5)*CELL);let a=1e9,b=-1e9;for(const t of bins.near(px-.3,pz-.3,px+.3,pz+.3))if(!S[t]&&K[t]===65)for(let k=0;k<9;k+=3){const x=P[t*9+k]*f.rx+P[t*9+k+2]*f.rz,z=P[t*9+k]*f.nx+P[t*9+k+2]*f.nz-f.d;if(Math.abs(x-g.x0-(c+.5)*CELL)<.12&&z>.04&&z<.18){a=Math.min(a,x);b=Math.max(b,x)}}
     const x=(a+b)/2,clear=(y:number)=>[-.1,.1].every(d=>{const o=at(g,x+d,y);return o>=0&&Math.abs(g.depth[o])<.016&&g.what[o]!==OTHER}),y0=Math.max(g.y0+lo*CELL,foot(g,x)+.06),y1=g.y0+(hi+1)*CELL,parts:Part[]=[['pipe',x,(y0+y1)/2,.11,[1,y1-y0,1],metal]]
     for(let y=y0+.9;y<y1-.3;y+=2.1)if(clear(y))parts.push(['clip',x,y,0,[1,1,.11],metal])
-    if(did('pipe dressed',put(g,parts,true)))claim(g,x-.12,x+.12,y0-.1,y1)
+    if(did('pipe dressed',put(g,parts,true)))g.pipes.push({x,y0,y1});claim(g,x-.12,x+.12,y0-.1,y1)
     c+=4
   }
   // Towards the end of a front that has none, clear of every band that stands out less than 13 cm.
@@ -687,27 +588,38 @@ function pipes(g:Grid,house:(k:number)=>number,proud:boolean,hist:boolean){
       }
     }
     parts.push(['pipe',x,(base+.36+end)/2,z,[1,end-base-.36,1],metal]);for(let y=base+.95;y<end-.3;y+=2.15)if([-.1,.1].every(d=>{const o=at(g,x+d,y);return o>=0&&Math.abs(g.depth[o])<.016&&g.what[o]!==OTHER}))parts.push(['clip',x,y,0,[1,1,z],metal])
-    if(did(pitched?'pipe and gutter':'pipe',put(g,parts))){claim(g,x-.14,x+.14,base,f.y1);break search}
+    if(did(pitched?'pipe and gutter':'pipe',put(g,parts))){g.pipes.push({x,y0:base,y1:end});claim(g,x-.14,x+.14,base,f.y1);break search}
   }
 }
 function wires(g:Grid,house:(k:number)=>number,proud:boolean,hist:boolean,paint:RGB){
-  const f=g.f,wall=1<<WALL|(hist?1<<PRINT:0);if(proud||f.x1-f.x0<4||f.y1-f.y0<4)return
+  const f=g.f,wall=1<<WALL;if(proud||f.x1-f.x0<4||f.y1-f.y0<4)return
   const ink=house(31)<.6?0x2a2c2c:0xbdbab0
-  if(house(32)<.55){
-    // The longest free line at the height of the first floor.
+  if(house(32)<.4){
+    // The longest free line at the height of the first floor whose ends lead
+    // somewhere: round the corner, behind a pipe, or through the wall.
     let best=[0,0,0];const base=foot(g,(f.x0+f.x1)/2)
     for(let y=base+2.7;y<Math.min(f.y1-.3,base+5.4);y+=.1){
       const r=Math.floor((y-g.y0)/CELL);if(r<2||r>=g.h-2)continue
       let from=-1;for(let c=0;c<=g.w;c++){let ok=c<g.w;if(ok)for(const q of [r-2,r-1,r,r+1,r+2]){const o=q*g.w+c;if(!(wall>>g.what[o]&1)||Math.abs(g.depth[o])>.012||g.used[o]||!g.seen[o])ok=false}
         if(ok){if(from<0)from=c}else if(from>=0){if(c-from>best[0]+6)best=[c-from,from,y];from=-1}}
     }
-    if(best[0]*CELL>2.2){
-      const x0=g.x0+best[1]*CELL+.14,x1=Math.min(x0+14,g.x0+(best[1]+best[0])*CELL-.14),y=best[2],parts:Part[]=[['wire',(x0+x1)/2,y,0,[x1-x0,1,1],ink]]
-      if(house(33)<.5)parts.push(['wire',(x0+x1)/2,y-.026,0,[x1-x0,1,1],0xbdbab0])
-      for(let x=x0+.3;x<x1-.1;x+=.75)parts.push(['wire-clip',x,y-.01])
-      if(Array.from({length:Math.ceil((x1-x0)*2)+1},(_,k)=>Math.min(x1,x0+k*.5)).every(x=>solid(g,x,y))&&did('wire',put(g,parts))){
-        claim(g,x0-.05,x1+.05,y-.06,y+.06)
-        const end=house(34)<.5?x0-.02:x1+.02;if(bare(g,end-.1,end+.1,y-.14,y-.08,{on:wall}))void 0
+    if(best[0]*CELL>2.8){
+      const y=best[2],parts:Part[]=[],free=[g.x0+best[1]*CELL,Math.min(f.x1,g.x0+(best[1]+best[0])*CELL)]
+      // Where the line stops on either side, and whether it needs a hole there.
+      const stop=[0,1].map(k=>{
+        const s=k?1:-1,edge=k?f.x1:f.x0,pipe=g.pipes.find(p=>(p.x-free[k])*s>-.05&&(p.x-free[k])*s<.3&&p.y0<y-.2&&p.y1>y+.2)
+        if(Math.abs(free[k]-edge)<.09&&!solid(g,edge+.12*s,y)&&!solid(g,edge+.3*s,y))return {x:edge,hole:false}
+        if(pipe)return {x:pipe.x,hole:false}
+        return {x:free[k]-.18*s,hole:true}
+      })
+      let [x0,x1]=stop.map(v=>v.x);const whole=!stop[0].hole&&!stop[1].hole
+      if(x1-x0>14){if(stop[0].hole){x0=x1-14}else{x1=x0+14;stop[1].hole=true}}
+      parts.push(['wire',(x0+x1)/2,y,0,[x1-x0,1,1],ink])
+      if(stop[0].hole)parts.push(['wire-in-left',x0,y,0,[1,1,1],ink]);if(stop[1].hole)parts.push(['wire-in-right',x1,y,0,[1,1,1],ink])
+      if(whole&&x1-x0<14.01&&house(33)<.4)parts.push(['wire',(x0+x1)/2,y-.026,0,[x1-x0,1,1],0xbdbab0])
+      for(let x=x0+.3;x<x1-.12;x+=.75)parts.push(['wire-clip',x,y-.01])
+      if(Array.from({length:Math.ceil((x1-x0-.1)*8)+1},(_,k)=>Math.min(x1-.05,x0+.05+k*.125)).every(x=>solid(g,x,y))&&(!stop[0].hole||solid(g,x0-.13,y-.03))&&(!stop[1].hole||solid(g,x1+.13,y-.03))&&did('wire',put(g,parts))){
+        claim(g,x0-.16,x1+.16,y-.08,y+.06)
         const jx=house(34)<.5?x0+.25:x1-.25;if(bare(g,jx-.1,jx+.1,y-.22,y-.07,{on:wall})&&did('junction',put(g,[['junction',jx,y-.145,0,[1,1,1],0xc9c8c0]]))){claim(g,jx-.1,jx+.1,y-.22,y-.05)
           // Down to the cabinet, if the wall is free all the way.
           const floor=foot(g,jx),to=floor+1.72;if(bare(g,jx-.34,jx+.34,floor+.72,floor+1.64,{on:wall})&&bare(g,jx-.05,jx+.05,to-.1,y-.22,{on:wall})&&did('cabinet',put(g,[['cabinet',jx,floor+1.18,0,[1,1,1],choose([0xa7aaa6,0x8d918e,0xbcb9ab],house(36)),print.volts],['wire-up',jx,(to-.1+y-.22)/2,0,[1,y-.22-to+.12,1],ink]])))claim(g,jx-.36,jx+.36,floor+.7,y)}
@@ -721,7 +633,7 @@ function wires(g:Grid,house:(k:number)=>number,proud:boolean,hist:boolean,paint:
       let end=x;while(end<f.x1-.2&&bare(g,end,end+.1,y-.06,y+.06,{on:wall}))end+=.1
       if(end-x<1.5)continue
       const gas=0xc9a32f,length=end-x-.2,parts:Part[]=[['gas-box',x,floor+.63,0,[1,1,1],0xbfc1ba,print.gas],['gas-pipe-up',x,(floor+.86+y-.08)/2,0,[1,y-.08-floor-.86,1],gas],['gas-bend',x,y,0,[1,-1,1],gas],['gas-pipe',x+.08+length/2,y,0,[length,1,1],gas]]
-      for(let q=x+.5;q<end-.25;q+=1.3)parts.push(['gas-hold',q,y]);if(did('gas',put(g,parts)))claim(g,x-.25,end,floor+.3,y+.1)
+      for(let q=x+.5;q<end-.25;q+=1.3)parts.push(['gas-hold',q,y]);parts.push(['gas-in',x+.08+length,y,0,[1,1,1],gas]);if(did('gas',put(g,parts)))claim(g,x-.25,end,floor+.3,y+.1)
       break}
   }
 }
@@ -764,7 +676,7 @@ console.log([...used].sort((a,b)=>b[1]-a[1]).map(([n,k])=>n+' '+k).join(', '));c
 const BLOCK=16,blocks=new Map<string,Place[]>();for(const p of places){const key=[p.x,p.y,p.z].map(v=>Math.floor(v/BLOCK)).join(' ');blocks.has(key)?blocks.get(key)!.push(p):blocks.set(key,[p])}
 const chunks:Buffer[]=[];let length=0;const store=(b:Buffer)=>{const at=length;chunks.push(b);length+=b.length;return at}
 const shape=(s:(typeof pieces)[0]['near']|undefined)=>s&&{vertices:s.vertices,indices:s.index.length,at:store(Buffer.concat([s.data,Buffer.from(s.index.buffer)]))}
-const models=pieces.map((p,k)=>({name:p.name,cast:p.cast,stretch:stretches[k],near:shape(p.near),far:shape(p.far)}))
+const models=pieces.map((p,k)=>({name:p.name,cast:p.cast,stretch:stretches[k],near:shape(p.near),mid:shape(p.mid),far:shape(p.far)}))
 const cellsOut=[...blocks].map(([key,list])=>{
   const b=Buffer.alloc(list.length*36)
   list.forEach((p,k)=>{const o=k*36;b.writeFloatLE(p.x,o);b.writeFloatLE(p.y,o+4);b.writeFloatLE(p.z,o+8);b.writeFloatLE(Math.atan2(p.nx,p.nz),o+12);p.s.forEach((v,j)=>b.writeFloatLE(v,o+16+j*4));p.ink.forEach((v,j)=>b.writeUInt8(Math.round(Math.min(1,Math.max(0,v))*255),o+28+j));b.writeUInt8(Math.min(255,Math.max(0,Math.round((p.y-p.floor)*8))),o+31);b.writeUInt16LE(p.piece,o+32);b.writeUInt16LE(Math.max(0,p.slot),o+34)})

@@ -86,7 +86,7 @@ function garden(m:Builder,s:ShopFace,x:number,y:number,d:number,rng:Rand){
 
 // A cloth strip follows the cable or rail, then falls in shallow folds.
 // Each row can narrow or split to form a hem, a sleeve or a trouser leg.
-export function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:number,h:number,
+function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:number,h:number,
   color:number,kind:'towel'|'shirt'|'jeans',rng:Rand){
   const phase=rng()*6.28,sway=(rng()-.5)*.076
   const pt=(u:number,v:number)=>{

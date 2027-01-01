@@ -5,11 +5,13 @@
 import {readFileSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {PANE,blank,isFacade,picture} from './facades.mts'
 
 const baked=join(dirname(dirname(fileURLToPath(import.meta.url))),'baked'),index=JSON.parse(readFileSync(join(baked,'city.json'),'utf8'))
 type V=number[]
 // ---- the city, by squares of 2 m ------------------------------------------------
-interface Tri {p:Float64Array;sort:string}
+/** `photo` is the kind of a flat facade, `uv` where its corners are on the picture. */
+interface Tri {p:Float64Array;sort:string;photo?:number;uv?:V}
 const grid=new Map<number,Tri[]>(),key=(a:number,b:number)=>a*100003+b
 function read(file:string,site:boolean){
   const b=readFileSync(join(baked,file)),n=b.readUInt32LE(4),head=JSON.parse(b.toString('utf8',8,8+n)),at=8+n,o=head.origin
@@ -17,11 +19,12 @@ function read(file:string,site:boolean){
     const look=index.materials[part.material];if(['tree','paint','water'].includes(look.role)||site&&part.lod!==0)continue
     const from=at+part.at,faces=from+part.vertices*28,spots:(V|undefined)[]=part.instances?Array.from({length:part.instances.length/16},(_,k)=>part.instances.slice(k*16,k*16+16)):[undefined]
     for(const m of spots)for(let j=0;j<part.indices;j+=3){
-      const p=new Float64Array(9);let kind=0
-      for(let c=0;c<3;c++){const v=from+b.readUInt32LE(faces+(j+c)*4)*28;let x=b.readFloatLE(v),y=b.readFloatLE(v+4),z=b.readFloatLE(v+8);kind=b.readUInt8(v+15)
+      const p=new Float64Array(9),uv:V=[];let kind=0
+      for(let c=0;c<3;c++){const v=from+b.readUInt32LE(faces+(j+c)*4)*28;let x=b.readFloatLE(v),y=b.readFloatLE(v+4),z=b.readFloatLE(v+8);kind=b.readUInt8(v+15);uv.push(b.readFloatLE(v+20),b.readFloatLE(v+24))
         if(m)[x,y,z]=[m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];p[c*3]=x+o[0];p[c*3+1]=y+o[1];p[c*3+2]=z+o[2]}
       const sort=look.role==='ground'||look.role==='street'?'ground':site?look.role==='finish'&&look.finish===1?'pane':'wall':kind===31?'sign':kind>=56&&kind<=63?'door':kind===102?'old unit':kind===65?'metal':'wall'
-      const t={p,sort},x0=Math.min(p[0],p[3],p[6]),x1=Math.max(p[0],p[3],p[6]),z0=Math.min(p[2],p[5],p[8]),z1=Math.max(p[2],p[5],p[8])
+      const t:Tri={p,sort};if(sort==='wall'&&!site&&look.role==='building'&&isFacade(kind)&&!blank(kind)){t.photo=kind;t.uv=uv}
+      const x0=Math.min(p[0],p[3],p[6]),x1=Math.max(p[0],p[3],p[6]),z0=Math.min(p[2],p[5],p[8]),z1=Math.max(p[2],p[5],p[8])
       if(x1-x0>300||z1-z0>300)continue
       for(let a=Math.floor(x0/2);a<=Math.floor(x1/2);a++)for(let c=Math.floor(z0/2);c<=Math.floor(z1/2);c++){const k=key(a,c),l=grid.get(k);l?l.push(t):grid.set(k,[t])}
     }
@@ -32,7 +35,7 @@ for(const l of index.landmarks)if(l.near)read(`landmarks/${l.id}.zsc`,true)
 
 // ---- the things -----------------------------------------------------------------------
 const raw=readFileSync(join(baked,'fronts.zsc')),top=8+raw.readUInt32LE(4),head=JSON.parse(raw.toString('utf8',8,top)),data=raw.subarray(top)
-const shapes=head.pieces.map((p:any)=>Array.from({length:p.near.vertices},(_,j)=>{const o=p.near.at+j*32;return [data.readFloatLE(o),data.readFloatLE(o+4),data.readFloatLE(o+8),data.readInt8(o+28)/2,data.readInt8(o+29)/2,data.readInt8(o+30)/2]}).filter((v,k,all)=>all.findIndex(w=>w.every((q,i)=>Math.abs(q-v[i])<.004))===k))
+const shapes=head.pieces.map((p:any)=>Array.from({length:p.near.vertices},(_,j)=>{const o=p.near.at+j*32;return [data.readFloatLE(o),data.readFloatLE(o+4),data.readFloatLE(o+8),data.readInt8(o+28)/100,data.readInt8(o+29)/100,data.readInt8(o+30)/100]}).filter((v,k,all)=>all.findIndex(w=>w.every((q,i)=>Math.abs(q-v[i])<.004))===k))
 /** Things that belong together and may touch. */
 const family=(n:string)=>/^(sill|block|roller|leaf|bar|rail|handrail|stay)/.test(n)?'window':/^(pipe|clip|shoe|swan|gutter)/.test(n)?'pipe':/^(unit|hose)/.test(n)?'unit':/^(wire|junction|cabinet)/.test(n)?'wire':/^gas/.test(n)?'gas':/^(pull|lever)/.test(n)?'handle':n.replace(/-\d$/,'')
 /** Pieces carried by others of their family rather than by the wall. */
@@ -61,10 +64,13 @@ const around=(t:Thing)=>{const out=new Set<Tri>(),r=Math.hypot(t.hi[0]-t.lo[0],t
 /** Distances along the thing's own way out at which a line through (x, y) meets the city. */
 function pierce(t:Thing,list:Tri[],x:number,y:number){
   const hits:{z:number;sort:string}[]=[]
-  for(const {sort,l} of list as any as {sort:string;l:V}[]){
+  for(const {sort,l,photo,uv} of list as any as {sort:string;l:V;photo?:number;uv?:V}[]){
     const d=(l[3]-l[0])*(l[7]-l[1])-(l[6]-l[0])*(l[4]-l[1]);if(Math.abs(d)<1e-9)continue
     const u=((x-l[0])*(l[7]-l[1])-(l[6]-l[0])*(y-l[1]))/d,v=((l[3]-l[0])*(y-l[1])-(x-l[0])*(l[4]-l[1]))/d
-    if(u<-1e-4||v<-1e-4||u+v>1.0001)continue;hits.push({z:l[2]+u*(l[5]-l[2])+v*(l[8]-l[2]),sort})
+    if(u<-1e-4||v<-1e-4||u+v>1.0001)continue
+    // On a flat facade the picture says what is there.
+    const q=(i:number)=>uv![i]+u*(uv![i+2]-uv![i])+v*(uv![i+4]-uv![i])
+    hits.push({z:l[2]+u*(l[5]-l[2])+v*(l[8]-l[2]),sort:photo&&picture(photo,q(0),q(1))===PANE?'painted pane':sort})
   }
   return hits
 }
@@ -81,7 +87,7 @@ const faults:Record<string,{n:number;by:Record<string,number>;some:string[]}>={}
 const fault=(what:string,t:Thing,why='')=>{const f=faults[what]??={n:0,by:{},some:[]};f.n++;f.by[t.name]=(f.by[t.name]??0)+1;if(f.by[t.name]<4)f.some.push(`${t.name} at ${t.at.map(v=>v.toFixed(2))} ${why}`)}
 const step=+(process.argv[2]??1)
 for(let k=0;k<things.length;k+=step){
-  const t=things[k],list=[...around(t)].map(q=>({sort:q.sort,l:[0,3,6].flatMap(i=>{const x=q.p[i]-t.at[0],z=q.p[i+2]-t.at[2];return [x*t.r[0]+z*t.r[2],q.p[i+1]-t.at[1],x*t.n[0]+z*t.n[2]]})})).filter(({l})=>Math.min(l[0],l[3],l[6])<=t.hi[0]+.02&&Math.max(l[0],l[3],l[6])>=t.lo[0]-.02&&Math.min(l[1],l[4],l[7])<=t.hi[1]+.02&&Math.max(l[1],l[4],l[7])>=t.lo[1]-.02)
+  const t=things[k],list=[...around(t)].map(q=>({...q,l:[0,3,6].flatMap(i=>{const x=q.p[i]-t.at[0],z=q.p[i+2]-t.at[2];return [x*t.r[0]+z*t.r[2],q.p[i+1]-t.at[1],x*t.n[0]+z*t.n[2]]})})).filter(({l})=>Math.min(l[0],l[3],l[6])<=t.hi[0]+.02&&Math.max(l[0],l[3],l[6])>=t.lo[0]-.02&&Math.min(l[1],l[4],l[7])<=t.hi[1]+.02&&Math.max(l[1],l[4],l[7])>=t.lo[1]-.02)
   const others=new Set<Thing>();for(let a=Math.floor((t.c[0]-.2)/2);a<=Math.floor((t.c[0]+.2)/2);a++)for(let c=Math.floor((t.c[2]-.2)/2);c<=Math.floor((t.c[2]+.2)/2);c++)for(const q of near.get(key(a,c))??[])if(q!==t)others.add(q)
   // Carried: by the wall at no more than 15 mm, or by another piece of its own.
   if(hung.test(t.name)){
@@ -104,10 +110,16 @@ for(let k=0;k<things.length;k+=step){
   for(const {sort,l} of list)if(!inOld(l)&&!(sort==='old unit'&&t.family==='unit')&&!(sort==='metal'&&t.family==='pipe')&&through(l,lo,hi)){fault(old?'run through as the old tube inside was':'run through',t,'by '+sort);break}
   // In the way of another.
   for(const q of others)if((q.family!==t.family||t.name.startsWith('unit')&&q.name.startsWith('unit'))&&touch(t,q,.006)){fault('in each other',t,'and '+q.name);break}
-  // Hiding something.
+  // Hiding something, at 5 by 5 points from edge to edge. What belongs on a
+  // window or door is meant to be there, and a pane that lies deep behind a
+  // thing with air between is only behind it.
   if(!['window','handle','flowers'].includes(t.family)){
-    const hits=pierce(t,list as any,(t.lo[0]+t.hi[0])/2,(t.lo[1]+t.hi[1])/2).filter(h=>h.z<t.hi[2]+.01&&h.z>-.5).sort((a,b)=>b.z-a.z)
-    if(hits[0]&&['pane','door','sign'].includes(hits[0].sort)&&hits[0].z>-.3)fault('hides',t,hits[0].sort)
+    const over:Record<string,number>={}
+    for(const u of [.03,.25,.5,.75,.97])for(const v of [.03,.25,.5,.75,.97]){
+      const hit=pierce(t,list as any,t.lo[0]+(t.hi[0]-t.lo[0])*u,t.lo[1]+(t.hi[1]-t.lo[1])*v).filter(h=>h.z<t.hi[2]+.01&&h.z>-.3).sort((a,b)=>b.z-a.z)[0]
+      if(hit&&['pane','painted pane','door','sign'].includes(hit.sort))over[hit.sort]=(over[hit.sort]??0)+1
+    }
+    for(const [sort,n] of Object.entries(over))fault(n>5?'hides':'hides an edge of',t,`${sort} at ${n} of 25 points`)
   }
 }
 console.log(Math.ceil(things.length/step),'things tested')
