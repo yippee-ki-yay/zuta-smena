@@ -98,7 +98,15 @@ Vehicles can still end up in a ring, each waiting for the next to move. After fi
 
 Where a side street joins a slow queue without a light, the queue lets in a driver who has waited over ten seconds.
 
-Some rings with a tram remain, mostly on the bends at Trg Slavija. Over 72 starting positions with trams, rings that lasted more than 12 seconds fell from 24 to 5. Side streets can still wait over two light cycles at Savski trg when the square is full.
+Some rings with a tram remain, mostly on the bends at Trg Slavija. Over 72 starting positions with trams, rings that lasted more than 12 seconds fell from 24 to 6. Side streets can still wait over two light cycles at Savski trg when the square is full.
+
+### Trams on other tracks
+
+In some places trams on two tracks can't pass each other: where the tracks cross or join, and on bends laid close together. When the network loads, `src/trams/interlock.ts` finds these stretches from the spacing of the tracks and how far the sections swing out. Only trams on one of the two tracks can be on such a stretch at a time.
+
+Turns go by who asked first. A tram asks for all the stretches it would still be standing on while waiting for the next one, and then moves up as they become free. It loses its turn while it is held up before getting there, and another tram may go first if it stands further back. A tram also stops at once if it is about to touch another.
+
+`tests/tram-interlock.test.ts` sends trams of both types through every stretch from both sides. It also checks that no poses clash outside them.
 
 ## Beogradska tram clearance
 

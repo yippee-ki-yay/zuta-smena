@@ -43,7 +43,7 @@ export class Standoffs {
   private due=0
   private bodies:Body[]=[]
   private people:readonly Pedestrian[]=[]
-  private blocker(a:Agent,cars:Agent[],trams:readonly Tram[]):Agent|Tram|undefined{
+  private blocker(a:Agent,cars:Agent[],trams:Tram[]):Agent|Tram|undefined{
     const reach=lengthOf(a)*.5+5
     const close=cars.filter(b=>b!==a&&b.route&&near(a,b,reach+lengthOf(b)*.5))
     const rails=trams.filter(t=>t.sections.some(b=>near(a,b,reach+5)))
@@ -118,7 +118,7 @@ export class Standoffs {
     path.forEach((q,i)=>{if(separation(a,q)<room)passed=i*.5+1})
     return this.behind(a,p=>path.every(q=>separation(p,q)>=room),other,passed,[])
   }
-  private settle(cars:Agent[],clock:number,trams:readonly Tram[]){
+  private settle(cars:Agent[],clock:number,trams:Tram[]){
     const go=(a:Agent)=>a.route!.speed(clock,a)>1
     // A driver at a red light can still be what stops a tram.
     const waiting=(a:Agent)=>a.stuck>patience&&!!a.route&&!this.moves.has(a)&&
@@ -151,7 +151,7 @@ export class Standoffs {
       }
       for(const m of best??[])this.moves.set(m.car,{...m,until:clock+18})
       // Wedged in on all sides: the tram eases back to give them room.
-      if(!best)for(const t of ring)if(!driver(t)&&t.easeBack(this.bodies,this.bodies[0],this.people))break
+      if(!best)for(const t of ring)if(!driver(t)&&t.easeBack(this.bodies,this.bodies[0],this.people,trams))break
     }
   }
   /** Whether this driver is on the way out of a standoff, past vehicles that stand close by. */

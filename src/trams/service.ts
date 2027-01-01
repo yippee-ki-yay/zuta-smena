@@ -6,6 +6,7 @@ import {fleetDimensions} from '../fleet'
 import type {Agent} from '../traffic'
 import type {VehicleState,Collider} from '../physics'
 import {lightPhase} from '../pavement'
+import type {Stretch} from './interlock'
 import {railDist,type Circuit,type TramNetwork,type Marker,type Schedule} from './network'
 
 export type Type='tatra'|'urbos'
@@ -179,9 +180,14 @@ export class Tram {
     return room
   }
   /** Back up a metre or two to give drivers it is wedged against room to leave. */
-  easeBack(bodies:readonly (MovingShape&XYZ)[],taxi:XYZ,people:readonly XYZ[]){
+  easeBack(bodies:readonly (MovingShape&XYZ)[],taxi:XYZ,people:readonly XYZ[],others:Tram[]=[]){
     if(this.dwell>0||this.backTo!==undefined)return false
-    const range=Math.min(2,4-this.backed)
+    let range=Math.min(2,4-this.backed)
+    // Don't roll back onto track that is another tram's turn.
+    for(const e of this.circuit.shared){
+      const past=-this.length-this.circuit.relative(e.to,this.d)
+      if(past>=0&&past<range&&this.taken(e,others))range=past
+    }
     const back=Math.min(this.roomBehind(range,bodies,b=>b===taxi?.8:.1),this.roomBehind(range,people.map(onFoot),()=>.6))
     if(back<.5)return false
     this.backTo=this.d-back
@@ -447,33 +453,107 @@ export class Tram {
     if(this.speed<1||spacing(a,this.nose)>55)return false
     return following(this.nose,a,this.approach(a,this.speed),false)<this.speed-.7
   }
-  private junction(b:Tram,v:number){
-    if(spacing(this.nose,b.nose)>85||Math.abs(this.nose.y-b.nose.y)>4.1)return v
-    let best=Infinity,own=0,their=0
-    for(const p of this.path){
-      for(const c of b.sections){
-        const x=p.x-c.x,z=p.z-c.z
-        if(x*x+z*z>44||Math.abs(p.y-c.y)>2.9)continue
-        const sin=Math.sin(c.heading),cos=Math.cos(c.heading)
-        const swept=.145+Math.min(.35,Math.abs(Math.sin(c.heading-p.direction))*.92)
-        if(Math.abs(x*cos+z*sin)>(this.width+b.width)/2+swept||Math.abs(x*sin-z*cos)>c.length/2+.73)continue
-        v=Math.min(v,Math.sqrt(Math.max(0,p.range-3.03)*2.77))
-      }
-      for(const q of b.path){
-        const x=p.x-q.x,z=p.z-q.z
-        if(x*x+z*z>7.01||Math.abs(p.y-q.y)>2.9)continue
-        const score=p.range+q.range+.02*(x*x+z*z)
-        if(score<best){best=score;own=p.range;their=q.range}
-      }
+  /** How far it is to the tram in front on the same track. */
+  private tailAhead=Infinity
+  // The stretches it is on or has asked for, and who asked first.
+  private claims=new Map<Stretch,number>()
+  private static asked=0
+  /** Whether some part of the tram is on this stretch of its line. */
+  private over(e:Stretch){
+    const {circuit:c,d}=this
+    return c.relative(e.from,d)<0&&c.relative(e.to,d)>-this.length
+  }
+  /** Who has to clear a stretch before this tram can go there. */
+  private before(e:Stretch,others:Tram[]){
+    const turn=this.claims.get(e)??Infinity
+    return others.filter(t=>t!==this&&t.circuit===e.other.line&&(t.over(e.other)||(t.claims.get(e.other)??Infinity)<turn))
+  }
+  private taken(e:Stretch,others:Tram[]){return this.before(e,others).length>0}
+  /** Whether it stands somewhere that only a tram on another track may use now. */
+  trespasses(others:Tram[]){
+    return this.circuit.shared.some(e=>this.over(e)&&this.taken(e,others))
+  }
+  /** Wait before a stretch that trams on two tracks can't use at once. Turns go
+   * by who asked first. A tram asks for every stretch it would still be standing
+   * on while waiting for the next, all at the same time. So it only ever waits
+   * for trams that asked before it, and they can't all be waiting for each other. */
+  private takeTurns(others:Tram[],v:number){
+    const {circuit:c,d,length,claims}=this
+    const gap=(e:Stretch)=>c.relative(e.from,d)
+    let inside=false
+    for(const e of claims.keys()){
+      if(c.relative(e.to,d)<=-length)claims.delete(e)
+      else if(this.over(e))inside=true
     }
-    if(best===Infinity)return v
-    // Both trams choose the same priority where the two swept paths meet.
-    // A stopped vehicle still occupies its physical footprint, checked above.
-    const aTime=own/Math.max(.92,this.speed),bTime=their/Math.max(.92,b.speed)
-    if((Math.abs(aTime-bTime)<1.06?this.serial>b.serial:aTime>bTime)&&b.speed>.24){
-      v=Math.min(v,Math.sqrt(Math.max(0,own-3.32)*2.72))
+    // Held up before getting there: let the others go first.
+    const idle=!inside&&this.speed<.1&&(v<.3||this.dwell>0)
+    if(idle)claims.clear()
+    const reach=3+this.speed*.5+this.speed*this.speed/2.4
+    const ahead:Stretch[]=[]
+    for(const e of c.shared){
+      if(this.over(e)){if(!claims.has(e))claims.set(e,++Tram.asked)}
+      else if(gap(e)>=0&&gap(e)<reach+150)ahead.push(e)
+    }
+    if(idle)return v
+    ahead.sort((a,b)=>gap(a)-gap(b))
+    let end=-Infinity
+    for(const e of claims.keys())end=Math.max(end,c.relative(e.to,d))
+    let turn=0
+    for(const e of ahead){
+      if(gap(e)>reach&&gap(e)-end>length+2)break
+      end=Math.max(end,c.relative(e.to,d))
+      if(claims.has(e))continue
+      // Whoever is in front on the same track goes first.
+      if(this.tailAhead<gap(e)&&!claims.size)break
+      turn||=++Tram.asked
+      let since=turn
+      // Someone behind on the same track may have asked already. They can't pass.
+      for(const t of others)if(t!==this)for(const [f,asked] of t.claims)
+        if(asked<since&&f.other.line===e.other.line&&f.other.from<=e.other.to&&f.other.to>=e.other.from&&t.circuit.relative(f.from,t.d)>gap(e))since=asked
+      claims.set(e,since)
+    }
+    const asked=ahead.filter(e=>claims.has(e))
+    for(const e of asked){
+      if(gap(e)>reach)break
+      const [other]=this.before(e,others)
+      if(!other)continue
+      // Go first if whoever asked earlier is standing some way off, and nothing
+      // else is in the way either.
+      const earlier=asked.flatMap(f=>this.before(f,others).map(t=>({t,f})))
+      if(earlier.every(({t,f})=>t.speed<.5&&!t.over(f.other)&&t.circuit.relative(f.other.from,t.d)>6)){
+        const first=Math.min(...earlier.map(({t,f})=>t.claims.get(f.other)!))-.001
+        for(const f of asked)claims.set(f,Math.min(claims.get(f)!,first))
+        break
+      }
+      this.heldBy=other.sections[0]
+      return Math.min(v,Math.sqrt(2.4*Math.max(0,gap(e)-.5)))
     }
     return v
+  }
+  /** Keep behind a tram whose last section is on the track ahead. */
+  private trail(b:Tram,v:number){
+    if(spacing(this.nose,b.nose)>125)return v
+    let gap=Infinity
+    if(b.circuit===this.circuit){
+      const d=this.circuit.relative(b.d,this.d)
+      if(d>0)gap=d-b.length
+    }else{
+      const tail=b.circuit.at(b.d-b.length),h=b.sections[b.sections.length-1].heading
+      let best=.9
+      const near=(p:XYZ,range:number,direction:number)=>{
+        if(Math.abs(p.y-tail.y)>2.6||Math.cos(direction-h)<.7)return
+        const x=tail.x-p.x,z=tail.z-p.z
+        const along=x*Math.sin(direction)-z*Math.cos(direction),lat=Math.abs(x*Math.cos(direction)+z*Math.sin(direction))
+        if(Math.abs(along)<1.1&&lat<best){best=lat;gap=range+along}
+      }
+      near(this.nose,0,this.nose.heading)
+      for(const p of this.path)near(p,p.range,p.direction)
+    }
+    this.tailAhead=Math.min(this.tailAhead,gap)
+    const safe=Math.sqrt(.6*b.speed*b.speed+2.4*Math.max(0,gap-2.2))
+    if(safe>=v)return v
+    if(safe<.2)this.heldBy=b.sections[b.sections.length-1]
+    return safe
   }
   private check(roadUsers:TramCar[],player:Driver,other:Tram[],limit:number){
     this.reserve()
@@ -491,14 +571,14 @@ export class Tram {
       v=following(this.nose,car,this.approach(car,v),false)
       if(v<.2&&v<free)this.heldBy=car
     }
+    this.tailAhead=Infinity
     for(const tram of other){
       if(tram===this)continue
-      v=this.junction(tram,v)
-      for(const section of tram.sections)v=following(this.nose,section,this.approach(section,v),tram.serial<this.serial)
+      v=this.trail(tram,v)
     }
     v=this.standClear(player,v)
     for(const car of roadUsers)if(!car.parked)v=this.standClear(car,v)
-    return v
+    return this.takeTurns(other,v)
   }
   /** Stop for someone standing where a section is about to swing, while there
    * is still space for them to get out. */
@@ -591,7 +671,7 @@ export class Tram {
       this.backed=Math.max(0,this.backed-this.speed*dt)
       if(this.d>=this.circuit.length)this.d-=this.circuit.length
       this.pose()
-      if(dt>0&&this.speed>0&&this.tailBlocked(roadUsers,player)){
+      if(dt>0&&this.speed>0&&(this.tailBlocked(roadUsers,player)||others.some(t=>t!==this&&this.tailBlocked(t.sections,player)))){
         this.d=prior;this.speed=this.target=this.delay=0;this.brake=true
         this.pose()
       }
@@ -640,7 +720,7 @@ export class TramService {
       const t=new Tram(this.serial+1,type,circuit,d)
       if(t.blocked(s,6)||cars.some(a=>t.blocked(a,1.25)||a.speed>3&&spacing(a,p)<46&&
         t.blocked({...a,x:a.x+a.vx*1.52,z:a.z+a.vz*1.52},1.57)))continue
-      if(t.sections.some(b=>Math.abs(b.pitch)>.13||dist(s,b)<19))continue
+      if(t.sections.some(b=>Math.abs(b.pitch)>.13||dist(s,b)<19)||t.trespasses(this.vehicles))continue
       this.vehicles.push(t);this.serial++
       t.start(cars,s,clock,this.vehicles)
     }

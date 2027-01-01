@@ -1,4 +1,5 @@
 import {signalAxis} from '../signals'
+import {interlock,type Stretch} from './interlock'
 import {Buckets,clamp,dist,heading,mix,type XYZ,type XZ,type Roads} from '../geo'
 
 type PathData=[id:number, flags:number, points:number[]]
@@ -91,6 +92,8 @@ export class Circuit {
   events:Marker[]=[]
   changes:number[]=[]
   services:Schedule[]=[]
+  /** Where trams on this line and on another track have to take turns. */
+  shared:Stretch[]=[]
   constructor(paths:RailPoint[][],pair:Direction[],road:Roads,counter:number){
     for(const [id,ref,dest,ways,stops] of pair){
       const start=this.line.length
@@ -206,6 +209,7 @@ export class TramNetwork {
         this.seeds.insert({circuit:c,d},p.x,p.z)
       }
     }
+    interlock(this.loops)
     for(const [u,v,label,code,refs,island] of stops){
       const x=u*.01,z=v*.01
       this.stops.push({x,z,label,code,refs,island})
