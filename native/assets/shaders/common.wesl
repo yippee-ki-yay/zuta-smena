@@ -5,6 +5,7 @@ import bevy_pbr::render::mesh_view_bindings::view;
 import bevy_pbr::render::pbr_types::pbr_input_new;
 import bevy_pbr::render::mesh_bindings::mesh;
 import bevy_render::globals::Globals;
+import super::gloss::Sheen;
 
 struct Settings {
     /// World x and z of the tile's north west corner.
@@ -19,6 +20,8 @@ struct Settings {
     clock: f32,
     /// Unit vector toward the sun.
     sun: vec3<f32>,
+    /// What the window panes mirror.
+    sheen: Sheen,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -72,6 +75,8 @@ struct Surface {
     graded: bool,
     /// Whole number from the mesh (`c`).
     kind: f32,
+    /// Landmark glass: number of its pane from 1, see `rooms.rs`. 0 has none.
+    pane: f32,
     /// Mesh uv (`tex`) and its screen derivatives.
     tex: vec2<f32>,
     tex_dx: vec2<f32>,
@@ -98,6 +103,7 @@ fn start(in: VertexOutput) -> Surface {
     s.shine = 1.0;
     s.graded = false;
     s.kind = floor(in.uv_b.x + 0.5);
+    s.pane = floor(in.uv_b.y + 0.5);
     s.tex = in.uv;
     s.tex_dx = dpdx(in.uv);
     s.tex_dy = dpdy(in.uv);

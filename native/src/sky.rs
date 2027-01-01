@@ -254,6 +254,7 @@ pub fn follow_mood(
         settings.rain = mood.rain;
         settings.night = mood.night;
         settings.sun = to_sun;
+        settings.sheen = crate::gloss::Sheen::of(&mood);
     }
 }
 
