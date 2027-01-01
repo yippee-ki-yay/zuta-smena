@@ -322,7 +322,7 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
     var axis = 3.3;
     if skin >= 0 { axis = SKIN_AXIS[skin]; }
     let opening = smoothstep(0.7, 0.93, relief.a);
-    let back = 0.13 * (1.0 - smoothstep(0.02, 0.05, pixel(s)));
+    let back = 0.11 * (1.0 - smoothstep(0.02, 0.05, pixel(s)));
     var jamb = 0.0;
     var under = 0.0;
     var sunlit = 1.0;
@@ -379,9 +379,11 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
             sheet = mix(sheet, vec3<f32>(0.0, 0.26 * fade * (slat - 0.5), 0.52), shut);
         }
     }
-    if skin >= 0 { weather(s, skin, bay, v, cover, open, &paint, &sheet); }
-    paint = mix(paint * sunlit, tint * mix(0.5, 0.26, under), jamb);
+    // The side of the recess is the wall itself, out of the light. Iron bars
+    // stand before it.
+    paint *= sunlit * mix(1.0, mix(0.72, 0.42, under), jamb);
     sheet = mix(sheet, vec3(0.0, 0.0, 0.85), jamb);
+    if skin >= 0 { weather(s, skin, bay, v, cover, max(open, jamb), &paint, &sheet); }
     // Bars and blinds are rougher than the glass behind them.
     let glazing = open * (1.0 - jamb) * (1.0 - smoothstep(0.22, 0.42, sheet.z));
     let count = max(KIT_WINDOWS[family], 3.0);

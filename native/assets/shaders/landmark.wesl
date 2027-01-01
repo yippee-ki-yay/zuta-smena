@@ -335,8 +335,12 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
     if kind == 1.0 && plain { kind = 2.0; }
     p.bay.z = max(hash, 0.004);
     p.bay.w = pattern(vec2(hash * 91.7, 3.0));
-    let whole = lit_whole(p, base);
-    let light = occupied(p, along);
+    var whole = vec4(0.0);
+    var light = vec2(0.0);
+    if night > 0.01 {
+        whole = lit_whole(p, base);
+        light = occupied(p, along);
+    }
     let tone = mix(vec3(1.0, 0.6, 0.28), vec3(0.78, 0.88, 1.0), smoothstep(0.62, 0.95, light.y));
     let lamps = Lamps(light.x * night, tone);
     var seen: Behind;

@@ -56,6 +56,19 @@ fn to_wall(n: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return vec3(d.x * n.z - d.
 /// The share that a double pane mirrors.
 fn glance(facing: f32) -> f32 { return 0.125 + 0.78 * pow(1.0 - saturate(facing), 5.0); }
 
+/// Sky, clouds and the sun.
+fn heaven(at: vec2<f32>, r: vec3<f32>, sun: f32) -> vec3<f32> {
+    let sheen = settings.sheen;
+    let up = max(r.y, 0.0);
+    let cloud = r.xz / (up + 0.22) * 1.5 + at * 0.01;
+    let puff = smoothstep(1.0 - sheen.wall.w, 1.35 - sheen.wall.w, 0.65 * drift(cloud) + 0.35 * drift(cloud * 2.7));
+    let sky = mix(mix(sheen.low.rgb, sheen.high.rgb, sqrt(up)), sheen.low.rgb * 1.12, puff * 0.75);
+    // A blaze in a few windows, low in the evening.
+    let gold = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.93, 0.82), smoothstep(0.12, 0.5, settings.sun.y));
+    let clear = (1.0 - settings.rain) * step(0.001, settings.sun.y);
+    return sky + gold * clear * (34.0 * smoothstep(0.9990, 0.9998, sun) + 1.2 * smoothstep(0.97, 1.0, sun));
+}
+
 /// The far side of the street in a pane, seen along `r`, z away from the house.
 /// `at`: place along the wall, and height above the street.
 fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
@@ -65,42 +78,45 @@ fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
     let high = at.y + r.y * t;
     let on = at.x + r.x * t;
     let wide = 0.35 + px * 1.5 + 0.012 * t;
-    var sky = mix(sheen.low.rgb, sheen.high.rgb, sqrt(max(r.y, 0.0)));
-    let cloud = vec2(r.x, r.z) / (max(r.y, 0.0) + 0.22) * 1.5 + at * 0.01;
-    let puff = smoothstep(1.0 - sheen.wall.w, 1.35 - sheen.wall.w, 0.65 * drift(cloud) + 0.35 * drift(cloud * 2.7));
-    sky = mix(sky, sheen.low.rgb * 1.12, puff * 0.75);
-    // The sun itself: a blaze in a few windows, low in the evening.
-    let gold = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.93, 0.82), smoothstep(0.12, 0.5, settings.sun.y));
-    let clear = (1.0 - settings.rain) * step(0.001, settings.sun.y);
-    sky += gold * clear * (34.0 * smoothstep(0.9990, 0.9998, sun) + 1.2 * smoothstep(0.97, 1.0, sun));
-
-    // Houses with a skyline and rows of windows.
+    if px > 0.3 {
+        // From afar a pane is one colour: sky above the roofs, houses below.
+        let low = mix(sheen.wall.rgb * 0.75 + vec3(0.03, 0.02, 0.01) * night, sheen.low.rgb * 0.2, 0.2);
+        return mix(low, mix(sheen.low.rgb, sheen.high.rgb, sqrt(max(r.y, 0.0))), smoothstep(10.0, 22.0, high));
+    }
     let plot = floor(on / 17.0);
-    let part = fract(on / 17.0);
     let height = 11.0 + 10.0 * chance(vec2(plot, 3.0));
     let open = max(smoothstep(height - wide, height + wide, high), smoothstep(70.0, 190.0, abs(r.x) * t));
-    let sharp = 1.0 - smoothstep(0.5, 1.5, wide);
-    let cell = vec2(on / 2.9, high / 3.2);
-    let hole = smoothstep(0.36, 0.46, fract(cell.x)) * smoothstep(0.34, 0.44, fract(cell.y)) * smoothstep(0.02, 0.06, part);
-    var house = sheen.wall.rgb * (0.6 + 0.8 * chance(vec2(plot, 9.0)));
-    house = mix(house, sheen.high.rgb * 0.35, mix(0.22, hole * 0.8, sharp));
-    house += vec3(1.0, 0.6, 0.3) * night * 0.5 * mix(0.06, hole * step(0.72, chance(floor(cell) + plot)), sharp);
-    house += vec3(1.0, 0.8, 0.55) * night * 0.35 * (1.0 - smoothstep(2.6, 3.8, high)) * step(0.35, chance(vec2(plot, 5.0)));
-    var seen = mix(house, sky, open);
+    var seen = vec3(0.0);
+    if open > 0.01 { seen = open * heaven(at, r, sun); }
+    if open < 0.99 {
+        // Houses with rows of windows.
+        let sharp = 1.0 - smoothstep(0.5, 1.5, wide);
+        let cell = vec2(on / 2.9, high / 3.2);
+        let hole = smoothstep(0.36, 0.46, fract(cell.x)) * smoothstep(0.34, 0.44, fract(cell.y)) * smoothstep(0.02, 0.06, fract(on / 17.0));
+        let look = chance(vec2(plot, 9.0));
+        var house = mix(sheen.wall.rgb * (0.6 + 0.8 * look), sheen.high.rgb * 0.35, mix(0.22, hole * 0.8, sharp));
+        if night > 0.01 {
+            house += vec3(1.0, 0.6, 0.3) * night * 0.5 * mix(0.06, hole * step(0.72, chance(floor(cell) + plot)), sharp);
+            house += vec3(1.0, 0.8, 0.55) * night * 0.35 * (1.0 - smoothstep(2.6, 3.8, high)) * step(0.2, fract(look * 7.3));
+        }
+        seen += house * (1.0 - open);
+    }
 
     // Crowns along the kerb, with gaps.
     let b = 8.0 / max(r.z, 0.04);
     let crown = vec2((at.x + r.x * b) / 3.6, (at.y + r.y * b) / 3.0);
-    let leaves = 0.6 * drift(crown) + 0.4 * drift(crown * 2.7) - 0.17 * abs(crown.y - 1.9);
-    let tree = smoothstep(0.34 - 0.08 - 0.01 * b, 0.34 + 0.08 + 0.01 * b, leaves) * smoothstep(0.7, 1.1, crown.y)
-        * (1.0 - smoothstep(40.0, 90.0, b));
-    let leaf = mix(sheen.wall.rgb * vec3(0.36, 0.44, 0.2), sheen.low.rgb * vec3(0.12, 0.16, 0.06), 0.5);
-    seen = mix(seen, leaf * (0.5 + 0.9 * drift(crown * 4.1 + 5.0)), tree * 0.9);
+    let there = smoothstep(0.7, 1.1, crown.y) * (1.0 - smoothstep(3.6, 4.0, crown.y)) * (1.0 - smoothstep(40.0, 90.0, b));
+    if there > 0.01 {
+        let fine = drift(crown * 2.7);
+        let leaves = 0.6 * drift(crown) + 0.4 * fine - 0.17 * abs(crown.y - 1.9);
+        let leaf = mix(sheen.wall.rgb * vec3(0.36, 0.44, 0.2), sheen.low.rgb * vec3(0.12, 0.16, 0.06), 0.5);
+        seen = mix(seen, leaf * (0.5 + 0.9 * fine), there * 0.9 * smoothstep(0.26 - 0.01 * b, 0.42 + 0.01 * b, leaves));
+    }
 
     // The roadway below the horizon, with a row of parked cars before it.
     let road = sheen.low.rgb * mix(0.14, 0.3, sheen.low.w);
     seen = mix(road, seen, smoothstep(-wide, wide, high));
-    let car = 1.1 + 0.35 * sin(on * 1.37) + 0.2 * drift(vec2(on * 0.5, 1.0));
+    let car = 1.15 + 0.3 * sin(on * 1.37) + 0.15 * sin(on * 0.61);
     return mix(seen, sheen.wall.rgb * 0.22, (1.0 - smoothstep(car - 0.3, car + 0.3, high)) * smoothstep(0.1, 0.4, high) * 0.7);
 }
 
@@ -327,6 +343,22 @@ fn shop(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, trade: f32, lamp
             let pack = goods * goods;
             color = mix(vec3(dot(pack, vec3(0.3, 0.6, 0.1))), pack, 0.55) * vec3(1.25, 1.1, 0.95);
             glow = color * 1.1;
+        } else {
+            // Boards to the hip, and a framed picture of the goods.
+            let plank = 0.8 + 0.25 * chance(vec2(floor(hit.z / 0.14), h.x));
+            let wood = mix(vec3(0.17, 0.095, 0.05), vec3(0.1, 0.12, 0.11), step(0.75, h.y)) * mix(1.0, plank, 1.0 - smoothstep(0.03, 0.08, w));
+            let low = 1.0 - smoothstep(1.05 - w, 1.05 + w, hit.y);
+            color = mix(pale, wood, low);
+            glow = mix(glow, wood, low);
+            let f = (hit.zy - vec2(0.3, 1.35)) / vec2(0.62, 0.85);
+            let framed = block(f, vec2(0.0), vec2(1.0), w * 1.4);
+            if framed > 0.0 {
+                let st = vec2(mix(crop.x, crop.y, 0.25 + 0.3 * saturate(f.x)), 660.0 - mix(crop.w, crop.z, saturate(f.y))) / 660.0;
+                let art = textureSampleLevel(facade_color, repeat_sampler, st, sheet, log2(max(w * 210.0, 1.0))).rgb * 1.2;
+                let rim = block(f, vec2(0.07, 0.05), vec2(0.93, 0.95), w * 1.4);
+                color = mix(color, mix(vec3(0.06, 0.045, 0.035), art, rim), framed);
+                glow = mix(glow, mix(vec3(0.06, 0.045, 0.035), art, rim), framed);
+            }
         }
         color *= 0.8;
     }
@@ -407,7 +439,8 @@ fn glaze(s: ptr<function, Surface>, n: vec3<f32>, b: Behind, tint: vec3<f32>, ed
     // Hung a little askew, and drawn glass is wavy.
     let lean = (seeds(hash).xy - 0.5) * 0.045;
     let calm = 1.0 - smoothstep(0.03, 0.15, px);
-    let wave = finish_at(14, at * 0.31 + hash * 7.0, vec2(px * 0.31, 0.0), vec2(0.0, px * 0.31));
+    var wave = vec3(0.0, 0.0, 0.44);
+    if calm > 0.0 { wave = finish_at(14, at * 0.31 + hash * 7.0, vec2(px * 0.31, 0.0), vec2(0.0, px * 0.31)); }
     let tip = lean + wave.xy * 0.02 * calm;
     let side = vec3(n.z, 0.0, -n.x);
     let m = normalize(n + side * tip.x + vec3(0.0, tip.y, 0.0));
