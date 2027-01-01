@@ -306,11 +306,9 @@ fn live(
     let sway = Quat::from_euler(EulerRot::YXZ, (yaw + idle.y) * free, (lean.z * 2.2 + idle.x) * free, (lean.x * 3.2 + idle.z) * free);
     let nod = Quat::from_euler(EulerRot::XYZ, 0.041 * inhale - 0.026 * out, 0.042 * out, -0.009 * inhale + 0.014 * out);
 
-    let now = moment(&figure, lean * free, breath, sway, nod);
-    let fresh = std::mem::take(&mut m.fresh);
-    let was: Vec<_> = m.data[..MOMENT].to_vec();
-    m.data[MOMENT..2 * MOMENT].copy_from_slice(if fresh { &now } else { &was });
-    m.data[..MOMENT].copy_from_slice(&now);
+    m.data.copy_within(..MOMENT, MOMENT);
+    moment(&mut m.data, &figure, lean * free, breath, sway, nod);
+    if std::mem::take(&mut m.fresh) { m.data.copy_within(..MOMENT, MOMENT) }
     m.ash = if m.man.smoking.shed { 1. } else { (m.ash - dt * 0.054).max(0.) };
     let t = m.clock;
     let heat = 0.915 + 0.18 * (3.19 * t).sin() + 0.093 * (13.25 * t).sin() + 0.084 * (5.12 * t + 2.).sin() + inhale * (2.22 + 0.21 * (9.2 * t).cos());
@@ -327,8 +325,7 @@ fn live(
     }
 }
 
-fn moment(f: &Figure, lean: Vec3, breath: f32, sway: Quat, nod: Quat) -> Vec<[f32; 4]> {
-    let mut d = vec![[0f32; 4]; MOMENT];
+fn moment(d: &mut [[f32; 4]], f: &Figure, lean: Vec3, breath: f32, sway: Quat, nod: Quat) {
     (d[0], d[1], d[2]) = (lean.extend(breath).to_array(), sway.to_array(), nod.to_array());
     for (k, hand) in f.hands.iter().enumerate() {
         let row = HANDS + k * 4;
@@ -347,7 +344,6 @@ fn moment(f: &Figure, lean: Vec3, breath: f32, sway: Quat, nod: Quat) -> Vec<[f3
             (d[row], d[row + 1], d[row + 2]) = (r.centre.extend(arm::STATIONS[j]).to_array(), r.side.extend(0.).to_array(), r.up.extend(0.).to_array());
         }
     }
-    d
 }
 
 #[cfg(test)]
@@ -359,6 +355,7 @@ mod tests {
     fn hands_move_as_in_the_web_game() {
         let want: Vec<Vec<f32>> = serde_json::from_str(include_str!("driver/golden.json")).unwrap();
         let mut man = Driver::new(hands().grips);
+        man.shut = 0.;
         for i in 0..1050 {
             let t = i as f32 / 60.;
             if i == 679 { man.radio(0.6) }

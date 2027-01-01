@@ -2,7 +2,7 @@
 // (src/driver.rs), this bends the skin, dresses it and paints it. Materials
 // follow src/driver/{anatomy,coachwork,watch-dial,cigarette}.ts.
 import super::cabin::shelter;
-import super::gloss::{Sheen, around};
+import super::gloss::{Sheen, around, drift};
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 @if(DEFERRED_PREPASS) import bevy_pbr::render::mesh_view_bindings::view;
@@ -47,6 +47,8 @@ const DIAL: i32 = 11;
 const PAPER: i32 = 12;
 const TROUSERS: i32 = 13;
 
+/// The skin where arm and shoulder meet, which neither picture shows the same.
+const SHOULDER = vec3<f32>(0.545, 0.219, 0.104);
 const LIPS = vec3<f32>(-0.344, 1.048, 0.024);
 const NECK = vec3<f32>(-0.344, 0.964, 0.151);
 
@@ -78,24 +80,42 @@ struct Varyings {
 
 fn rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
-/// Where a shoulder and an arm come this close they flow together.
-const FILLET: f32 = 0.05;
-fn join(gap: f32) -> f32 {
-    // `gap` is in shoulder radii of 9 cm.
-    let h = max(FILLET - abs(gap) * 0.09, 0.0);
-    return h * h / (4.0 * FILLET);
+/// Shoulder and arm are two bodies that flow into one skin where they are this
+/// close. Each works out how far to swell, so that both lie on that skin.
+const FLOW: f32 = 0.085;
+fn flow(a: f32, b: f32) -> f32 {
+    let h = max(FLOW - abs(a - b), 0.0) / FLOW;
+    return min(a, b) - h * h * FLOW * 0.25;
 }
+const CAP = vec3<f32>(0.088, 0.091, 0.09);
 /// A point seen from the middle of the shoulder's cap, 1 on its surface.
 fn cap(p: vec3<f32>, side: u32) -> vec3<f32> {
-    return (p - vec3(-0.344 + select(-0.177, 0.177, side == 1u), 0.884, 0.151)) / vec3(0.088, 0.091, 0.09);
+    return (p - vec3(-0.344 + select(-0.177, 0.177, side == 1u), 0.884, 0.151)) / CAP;
 }
-/// Not in the cabin's own view, where the arms start beside the eye.
+fn cap_gap(p: vec3<f32>, side: u32) -> f32 { return (length(cap(p, side)) - 1.0) * 0.09; }
+/// From the middle of the upper arm to a point, and how far that is off the skin.
+fn arm_gap(moment: u32, p: vec3<f32>, side: u32) -> vec4<f32> {
+    let row = moment + ARMS + side * ARM;
+    let first = frame[row + 5u].xyz;
+    let whole = frame[row + 17u].xyz - first;
+    let t = clamp(dot(p - first, whole) / dot(whole, whole), 0.0, 1.5);
+    let off = p - first - whole * t;
+    return vec4(off, length(off) - mix(0.076, 0.071, t));
+}
+/// Not in the cabin's own view, where the arms start behind the eye.
 fn joined(moment: u32, side: u32) -> f32 {
-    return 1.0 - smoothstep(0.7, 1.1, length(cap(frame[moment + ARMS + side * ARM + 5u].xyz, side)));
+    return 1.0 - smoothstep(0.30, 0.38, frame[moment + ARMS + side * ARM + 5u].z);
+}
+/// What lies under the other skin sinks back, so that only one of them shows.
+fn on_top(gap: f32) -> f32 { return smoothstep(-0.045, -0.016, gap); }
+fn towards(off: vec3<f32>, way: vec3<f32>, arm: f32, cap: f32) -> vec3<f32> {
+    let share = clamp(0.5 + 0.5 * (arm - cap) / FLOW, 0.0, 1.0);
+    return normalize(mix(normalize(off), way, share));
 }
 
 /// Chest, shoulders and head of the seated body.
-struct Placed { at: vec3<f32>, normal: vec3<f32> }
+/// `seam` is 1 where shoulder and arm meet.
+struct Placed { at: vec3<f32>, normal: vec3<f32>, seam: f32 }
 fn lean(moment: u32, y: f32) -> vec3<f32> {
     return frame[moment].xyz * smoothstep(0.58, 1.06, y);
 }
@@ -109,23 +129,27 @@ fn seated(moment: u32, start: vec3<f32>, way: vec3<f32>, head: f32) -> Placed {
     // The ribs rise and the belly comes forward.
     let chest = smoothstep(0.635, 0.866, start.y) * (1.0 - head);
     p += vec3(0.0, 0.0042, -0.0034) * breath * chest;
-    p.z -= 0.0035 * breath * smoothstep(0.58, 0.68, start.y) * smoothstep(0.84, 0.72, start.y) * smoothstep(0.1, 0.0, start.z);
+    p.z -= 0.0035 * breath * smoothstep(0.58, 0.68, start.y) * (1.0 - smoothstep(0.72, 0.84, start.y)) * (1.0 - smoothstep(0.0, 0.1, start.z));
     var n = mix(way, rotate(sway, way), head);
     let side = u32(start.x > -0.344);
+    var seam = 0.0;
     if head == 0.0 && start.y < 1.0 {
-        // The same swelling as in `arm_at`, from the side of the body.
-        let row = moment + ARMS + side * ARM;
-        let first = frame[row + 5u].xyz;
-        let whole = frame[row + 17u].xyz - first;
-        let t = clamp(dot(start - first, whole) / dot(whole, whole), 0.0, 1.5);
-        let off = start - first - whole * t;
-        let gap = (length(off) - mix(0.076, 0.068, t)) / 0.09;
-        let share = joined(moment, side) * smoothstep(0.125, 0.165, abs(start.x + 0.344));
-        p += way * join(gap) * share;
-        let k = max(FILLET - abs(gap) * 0.09, 0.0) / (2.0 * FILLET) * share;
-        n = normalize(mix(n, off / max(length(off), 1e-4), k));
+        let share = joined(moment, side) * smoothstep(0.06, 0.11, abs(start.x + 0.344));
+        let first = arm_gap(moment, start, side).w;
+        if share > 0.0 && first < FLOW {
+            var swell = 0.0;
+            for (var k = 0; k < 4; k++) { swell -= flow(swell, arm_gap(moment, start + way * swell, side).w); }
+            swell = clamp(swell, 0.0, 0.04) * on_top(first) * share;
+            // His shadow falls from the bare body, or the shoulder would draw a
+            // dark line on the arm where the two meet.
+            @if(!DEFERRED_PREPASS) { swell = 0.0; }
+            p += way * swell;
+            let arm = arm_gap(moment, start + way * swell, side);
+            n = normalize(mix(n, towards(arm.xyz, way, arm.w, swell), share * (1.0 - smoothstep(0.4, 1.0, abs(arm.w - swell) / FLOW))));
+            seam = share * (1.0 - smoothstep(0.0, 0.065, arm.w - swell));
+        }
     }
-    return Placed(p + lean(moment, start.y), n);
+    return Placed(p + lean(moment, start.y), n, seam);
 }
 
 fn cast_point(v: u32, pose: u32) -> vec3<f32> { return bitcast<vec3<f32>>(poses[pose * corners() + v].xyz); }
@@ -202,13 +226,15 @@ fn arm_at(moment: u32, side: u32, j: u32, i: u32) -> vec3<f32> {
             p += (wide * a.x + high * a.y) * (0.9985 / r - 1.0) * (1.0 - smoothstep(width, width + 0.018, z));
         }
     }
-    if t < 0.75 {
-        // The arm flows into the shoulder, which swells by the same amount.
+    if t < 0.95 {
         let out = normalize(across * q.x + up * q.y);
-        p += out * join(length(cap(p, side)) - 1.0) * joined(moment, side);
+        let first = cap_gap(p, side);
+        var swell = 0.0;
+        for (var k = 0; k < 4; k++) { swell -= flow(swell, cap_gap(p + out * swell, side)); }
+        p += out * clamp(swell, 0.0, 0.04) * on_top(first) * joined(moment, side);
     }
     // The shoulder goes with the body, the elbow stays where the hand needs it.
-    return p + lean(moment, p.y) * (1.0 - smoothstep(0.0, 0.85, t));
+    return p + lean(moment, p.y) * (1.0 - smoothstep(0.4, 0.95, t));
 }
 fn arm_normal(moment: u32, side: u32, j: u32, i: u32) -> vec3<f32> {
     let along = arm_at(moment, side, min(j + 1u, RINGS - 1u), i) - arm_at(moment, side, max(j, 1u) - 1u, i);
@@ -224,14 +250,24 @@ fn limb(moment: u32, v: Vertex, detail: vec2<f32>, finish: i32) -> vec3<f32> {
     if finish == PAPER { p.y -= max(0.0, p.y - 0.07285) * frame[2u * MOMENT].w * 0.92; }
     return frame[row].xyz + rotate(frame[row + 1u], p);
 }
-fn limb_normal(v: Vertex, detail: vec2<f32>, finish: i32) -> vec3<f32> {
+/// How close a corner of the arm is to the shoulder.
+fn arm_seam(at: vec3<f32>, v: Vertex) -> f32 {
+    let side = u32(v.position.y);
+    if v.position.x >= f32(12u * SIDES) { return 0.0; }
+    return joined(0u, side) * (1.0 - smoothstep(0.0, 0.065, cap_gap(at - lean(0u, at.y), side)));
+}
+fn limb_normal(v: Vertex, detail: vec2<f32>, finish: i32, at: vec3<f32>, seam: f32) -> vec3<f32> {
     if finish == HAND { return hand_normal(0u, u32(v.position.y), u32(v.position.x)); }
     if finish == FOREARM {
         let side = u32(v.position.y);
         let j = u32(v.position.x) / SIDES;
         let i = u32(v.position.x) % SIDES;
         if j == RINGS - 1u { return hand_normal(0u, side, poses[9u * corners() + (side * RINGS + j) * SIDES + i].z); }
-        return arm_normal(0u, side, j, i);
+        let skin = arm_normal(0u, side, j, i);
+        if seam == 0.0 { return skin; }
+        let p = at - lean(0u, at.y);
+        let arm = arm_gap(0u, p, side);
+        return normalize(mix(skin, towards(arm.xyz, normalize(cap(p, side) / CAP), arm.w, cap_gap(p, side)), seam));
     }
     return rotate(frame[THINGS + 2u * u32(detail.y) + 1u], v.normal);
 }
@@ -240,7 +276,7 @@ fn limb_normal(v: Vertex, detail: vec2<f32>, finish: i32) -> vec3<f32> {
 fn vertex(v: Vertex) -> Varyings {
     var out: Varyings;
     let finish = i32(floor(v.color.a + 0.02));
-    var now = Placed(v.position, v.normal);
+    var now = Placed(v.position, v.normal, 0.0);
     @if(LIMBS) { now.at = limb(0u, v, v.detail, finish); }
     @else {
         let head = saturate((v.color.a - f32(finish)) / 0.9);
@@ -252,7 +288,8 @@ fn vertex(v: Vertex) -> Varyings {
         var was = v.position;
         @if(LIMBS) {
             was = limb(MOMENT, v, v.detail, finish);
-            now.normal = limb_normal(v, v.detail, finish);
+            if finish == FOREARM { now.seam = arm_seam(now.at, v); }
+            now.normal = limb_normal(v, v.detail, finish, now.at, now.seam);
         }
         @else {
             if finish != TROUSERS { was = seated(MOMENT, v.position, v.normal, head).at; }
@@ -264,9 +301,9 @@ fn vertex(v: Vertex) -> Varyings {
         out.rest = v.position;
         out.rest_normal = v.normal;
         out.color = v.color.rgb;
-        out.uv = vec4(v.uv, 0.0, 0.0);
+        out.uv = vec4(v.uv, now.seam, 0.0);
         @if(LIMBS) {
-            out.uv = vec4(v.uv, v.detail);
+            if finish != FOREARM { out.uv = vec4(v.uv, v.detail); }
             if finish == HAND {
                 out.rest = cast_point(u32(v.position.x), 0u);
                 out.rest_normal = cast_normal(u32(v.position.x), 0u);
@@ -314,7 +351,7 @@ fn baton(at: vec2<f32>, turn: f32, a: f32, b: f32, width: f32, tip: f32, soft: f
     let way = vec2(sin(turn * 6.28318), cos(turn * 6.28318));
     let along = dot(at, way);
     let wide = 0.5 * mix(width, tip, saturate((along - a) / (b - a)));
-    return smoothstep(soft, -soft, max(abs(at.x * way.y - at.y * way.x) - wide, max(a - along, along - b)));
+    return 1.0 - smoothstep(-soft, soft, max(abs(at.x * way.y - at.y * way.x) - wide, max(a - along, along - b)));
 }
 fn watch_face(uv: vec2<f32>, blur: f32, seconds: f32, night: f32) -> vec3<f32> {
     let at = (uv - 0.5) * 320.0;
@@ -337,7 +374,7 @@ fn watch_face(uv: vec2<f32>, blur: f32, seconds: f32, night: f32) -> vec3<f32> {
     c = mix(c, steel, baton(at, m, -24.0, 124.0, 10.0, 6.0, soft));
     c = mix(c, lume, baton(at, m, 22.0, 117.0, 5.0, 3.0, soft));
     c = mix(c, vec3(0.8, 0.095, 0.045), baton(at, seconds / 60.0, -34.0, 132.0, 2.6, 2.6, soft));
-    return mix(c, steel, smoothstep(8.0 + soft, 8.0 - soft, length(at)));
+    return mix(c, steel, 1.0 - smoothstep(8.0 - soft, 8.0 + soft, length(at)));
 }
 
 @if(DEFERRED_PREPASS)
@@ -375,12 +412,12 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             let texel = vec2(1.0 / 1024.0, 1.0 / 1536.0);
             let east = textureSampleGrad(portrait, repeat_sampler, uv + vec2(texel.x, 0.0), uv_dx, uv_dy).rgb;
             let south = textureSampleGrad(portrait, repeat_sampler, uv + vec2(0.0, texel.y), uv_dx, uv_dy).rgb;
-            let grey = smoothstep(0.55, 0.25, (max(paint.r, paint.g) - paint.b) / max(paint.r, 0.02));
-            let dark = smoothstep(0.34, 0.05, paint.r);
+            let grey = 1.0 - smoothstep(0.25, 0.55, (max(paint.r, paint.g) - paint.b) / max(paint.r, 0.02));
+            let dark = 1.0 - smoothstep(0.05, 0.34, paint.r);
             let hair = max(grey, dark);
             let pores = weave(3, 13.889, in.rest, in.rest_normal, dx, dy);
             let close = 1.0 - smoothstep(0.0012, 0.006, blur.x + blur.y);
-            color *= paint * (1.0 + pores.hollow * 0.3 * (1.0 - hair));
+            color = mix(color * paint, SHOULDER, in.uv.z) * (1.0 + pores.hollow * 0.3 * (1.0 - hair));
             let bump = vec2(luma(east) - luma(paint), luma(south) - luma(paint)) * close * mix(0.35, 1.5, hair);
             let along = bump.x * uv_dx.x * 1024.0 + bump.y * uv_dx.y * 1536.0;
             let down = bump.x * uv_dy.x * 1024.0 + bump.y * uv_dy.y * 1536.0;
@@ -391,23 +428,27 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             n = normalize(n - grad * inverseSqrt(1.0 + 2.0 * dot(grad, grad)));
             n = tilt(n, pores.slope * 0.119 * (1.0 - hair), dx, dy, world_dx, world_dy);
             // Nose, forehead and scalp are a little oily.
-            let oily = smoothstep(1.09, 1.19, in.rest.y) * smoothstep(0.12, -0.02, in.rest.z);
-            rough = mix(0.53 - 0.11 * oily, 0.78, hair) + pores.rough * 0.34;
+            let oily = smoothstep(1.09, 1.19, in.rest.y) * (1.0 - smoothstep(-0.02, 0.12, in.rest.z));
+            rough = mix(0.55 - 0.13 * oily, 0.78, hair) + pores.rough * 0.34;
             shine = mix(0.8, 0.3, hair);
             skin = 1.0 - hair;
         }
         case HAND, FOREARM: {
             let paint = textureSampleGrad(arms, repeat_sampler, uv, uv_dx, uv_dy).rgb;
             var share = 1.0;
-            // The arm's own colours darken toward its hidden end. Here it joins the shoulder.
-            if in.finish == FOREARM { color = mix(vec3(0.635, 0.264, 0.124), color, smoothstep(0.37, 0.425, uv.y)); }
+            if in.finish == FOREARM {
+                color = mix(SHOULDER, color, smoothstep(0.33, 0.50, uv.y));
+                // The hair thins out above the elbow instead of ending there.
+                let thin = (drift(uv * vec2(90.0, 50.0)) - 0.5) * 0.09;
+                share = smoothstep(0.455, 0.66, uv.y + thin);
+            }
             if in.finish == HAND { share = in.uv.z * (1.0 - 0.86 * in.uv.w); }
             color *= mix(vec3(1.0), paint, share);
             let pores = weave(3, 13.889, in.rest, in.rest_normal, dx, dy);
             let nail = select(0.0, in.uv.w, in.finish == HAND);
             color *= 1.0 + pores.hollow * 0.3 * (1.0 - nail);
             n = tilt(n, pores.slope * 0.119 * (1.0 - nail), dx, dy, world_dx, world_dy);
-            rough = mix(0.58 + pores.rough * 0.34, 0.3, nail);
+            rough = mix(0.55 + pores.rough * 0.34, 0.3, nail);
             shine = 0.8;
             skin = 1.0 - 0.5 * nail;
         }
@@ -417,17 +458,23 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             let facing = saturate(dot(n, to_eye));
             let r = to_car * reflect(-to_eye, n);
             // The roof cuts off the sky, the screen in front lets the street in.
-            let open = smoothstep(0.62, 0.38, r.y) * smoothstep(0.35, -0.2, r.z + 0.4 * (1.0 - abs(r.x)));
+            let open = (1.0 - smoothstep(0.38, 0.62, r.y)) * (1.0 - smoothstep(-0.2, 0.35, r.z + 0.4 * (1.0 - abs(r.x))));
             let share = 0.2 + 0.7 * pow(1.0 - facing, 4.0);
-            color = mix(vec3(0.004, 0.012, 0.009), vec3(0.03, 0.045, 0.026), smoothstep(0.3, -1.0, high));
+            color = mix(vec3(0.004, 0.012, 0.009), vec3(0.03, 0.045, 0.026), 1.0 - smoothstep(-1.0, 0.3, high));
             glow = around(sheen, r, dot(in.world, car[2].xyz), 0.02) * share * mix(0.06, 1.0, open) * vec3(0.9, 1.0, 0.86);
             rough = 0.12;
             shine = 0.12;
         }
         case GOLD: {
             let brushed = weave(4, 9.0, in.rest, in.rest_normal, dx, dy);
-            color *= vec3(1.1, 1.0, 0.8);
-            rough = 0.24 + 0.2 * brushed.rough;
+            // Metal shows what stands around it, which the engine knows only
+            // for the open street: here mostly the windscreen.
+            let r = to_car * reflect(-to_eye, n);
+            let open = (1.0 - smoothstep(0.45, 0.75, r.y)) * (1.0 - smoothstep(-0.1, 0.5, r.z + 0.3 * (1.0 - abs(r.x))));
+            let street = around(sheen, r, dot(in.world, car[2].xyz), 0.12);
+            glow = (mix(street, vec3(luma(street)), 0.6) * mix(0.08, 0.5, open) + sheen.low.rgb * 0.05) * vec3(0.95, 0.56, 0.17);
+            color = vec3(0.36, 0.2, 0.055);
+            rough = 0.3 + 0.2 * brushed.rough;
             metal = 1.0;
         }
         case HAIR: {
@@ -442,10 +489,13 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             let rib = q.x / 4.6;
             let fine = blur * 100.0;
             let close = 1.0 - smoothstep(0.2, 0.65, fine.x / 4.6);
-            let knit = smoothstep(8.5, 10.0, q.y);
+            let knit = smoothstep(8.5, 10.0, q.y) * smoothstep(0.575, 0.58, in.rest.y);
             let wale = cos(6.283185 * rib);
             let stitch = cos(6.283185 * (q.y / 1.9 + 0.5 * floor(rib))) * (1.0 - smoothstep(0.25, 0.6, fine.y / 1.9));
-            let seam = 1.0 - smoothstep(0.35, 0.75 + fine.y, min(abs(q.y - 8.8), abs(q.y - 6.9)));
+            // Armholes and hem are turned in and sewn twice.
+            let low = (in.rest.y - 0.5628) * 1000.0;
+            let thread = min(min(abs(q.y - 8.8), abs(q.y - 6.9)), min(abs(low - 13.0), abs(low - 16.0)));
+            let seam = 1.0 - smoothstep(0.35, 0.75 + fine.y, thread);
             color *= (1.0 + (0.17 * wale + 0.05 * stitch) * close * knit - 0.05 * knit) * (1.0 - 0.3 * seam);
             n = tilt(n, vec3(sin(6.283185 * rib) * 0.0005 * close * knit, 0.0, 0.0), vec3(uv_dx * 100.0, 0.0), vec3(uv_dy * 100.0, 0.0), world_dx, world_dy);
             // Worn thin over the belly, a little of the skin shows.
@@ -482,10 +532,10 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             // Cork with a gold ring, paper, the char line and the coal.
             let high = uv.y;
             let soft = blur.y + 0.002;
-            let cork = smoothstep(0.314 + soft, 0.314 - soft, high);
+            let cork = 1.0 - smoothstep(0.314 - soft, 0.314 + soft, high);
             let fleck = weave(1, 40.0, in.rest, in.rest_normal, dx, dy);
             color *= mix(vec3(0.9), vec3(0.6, 0.245, 0.063) * (1.0 + 1.6 * fleck.hollow), cork);
-            color = mix(color, vec3(0.75, 0.5, 0.2), smoothstep(0.005 + soft, 0.003, abs(high - 0.3)));
+            color = mix(color, vec3(0.75, 0.5, 0.2), 1.0 - smoothstep(0.003, 0.005 + soft, abs(high - 0.3)));
             let hot = in.uv.z;
             glow = vec3(1.63, 0.161, 0.009) * lights.z * hot * hot * 1.6;
             rough = 0.86;
@@ -517,6 +567,12 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
         n = normalize(mix(n, smooth_n, 0.25));
         let coal = in.cab - (frame[THINGS + 2u].xyz + rotate(frame[THINGS + 3u], vec3(0.0, 0.0725, 0.0)));
         glow += color * vec3(0.167, 0.029, 0.007) * lights.z * (0.2 + 0.8 * lights.y) / (1.0 + 1260.0 * dot(coal, coal));
+    }
+    if metal == 0.0 && in.finish != DIAL && in.finish != LENS {
+        // What seats, trim and the street throw back, a little more from the panes.
+        let grey = vec3(luma(sheen.low.rgb));
+        let panes = 0.72 + 0.3 * max(-cab_n.z, 0.0) + 0.3 * abs(cab_n.x) + 0.12 * cab_n.y;
+        glow += color * mix(grey, sheen.low.rgb, 0.5) * vec3(1.06, 1.0, 0.9) * mix(0.03, 0.115, smoothstep(0.3, 1.0, in.cab.y)) * panes * (1.0 + 0.35 * skin);
     }
     if in.finish != DIAL && in.finish != LENS {
         // At night the street lamps come in from the left and the dials from ahead.

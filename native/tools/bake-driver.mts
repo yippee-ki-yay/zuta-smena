@@ -76,8 +76,63 @@ export async function driver(array:Write,raw:Picture){
   console.log('driver',count,'corners a hand',near.length/3,'triangles near',far.length/3,'far')
 
   const portrait=await raw('yugo/driver.webp'),arms=await raw('yugo/forearms.webp',undefined,true)
-  array('driver/portrait',[portrait.data],portrait.w,true,portrait.h)
-  array('driver/arms',[arms.data],arms.w,true)
+  array('../driver/portrait',[portrait.data],portrait.w,true,portrait.h)
+  array('../driver/arms',[arms.data],arms.w,true)
   const grain=gunzipSync(readFileSync(join(root,'public/yugo/surfaces.bin.gz'))),n=128*128*4
-  array('driver/grain',Array.from({length:8},(_,k)=>new Uint8Array(grain.subarray(k*n,(k+1)*n))),128,false)
+  array('../driver/grain',Array.from({length:8},(_,k)=>new Uint8Array(grain.subarray(k*n,(k+1)*n))),128,false)
+}
+
+/** His model is rounded to whole millimetres, which shows where it is thinnest:
+ * the hem of the vest is torn into teeth and the rims of his glasses are
+ * angular. Here the hem is cut straight and the rims are bent anew. A corner
+ * is 12 numbers: place, normal, colour with the finish, coordinates. */
+export function tidy(buf:Buffer,corners:number[]){
+  type Point=[number,number,number]
+  const f=Array.from(new Float32Array(buf.buffer,buf.byteOffset,buf.length/4)),finish=(i:number)=>Math.floor(f[i*12+9]+.02)
+  const at=(i:number)=>f.slice(i*12,i*12+3) as Point,key=(i:number)=>at(i).map(v=>v.toFixed(4)).join()
+  /** The open edges of one finish, as closed rings of places. */
+  const edges=(want:number)=>{
+    const uses=new Map<string,number>(),next=new Map<string,string[]>(),place=new Map<string,Point>()
+    for(let t=0;t<corners.length;t+=3){
+      const tri=corners.slice(t,t+3);if(finish(tri[0])!==want)continue
+      const k=tri.map(key);tri.forEach((i,j)=>place.set(k[j],at(i)))
+      k.forEach((a,j)=>{const b=k[(j+1)%3],e=a<b?a+'|'+b:b+'|'+a;uses.set(e,(uses.get(e)??0)+1)})
+    }
+    for(const [e,n] of uses)if(n===1){const [a,b]=e.split('|');next.set(a,[...next.get(a)??[],b]);next.set(b,[...next.get(b)??[],a])}
+    const seen=new Set<string>(),rings:Point[][]=[]
+    for(const first of next.keys()){
+      const ring:Point[]=[];let now:string|undefined=first
+      while(now&&!seen.has(now)){seen.add(now);ring.push(place.get(now)!);now=next.get(now)!.find(k=>!seen.has(k))}
+      if(ring.length>2)rings.push(ring)
+    }
+    return rings
+  }
+  const hem=new Set(edges(4).flat().filter(p=>p[1]<.58).map(p=>p.map(v=>v.toFixed(4)).join()))
+  for(let i=0;i<f.length/12;i++)if(hem.has(key(i)))f[i*12+1]=.5628
+
+  const minus=(a:Point,b:Point)=>a.map((v,k)=>v-b[k]) as Point,unit=(a:Point)=>{const l=Math.hypot(...a);return a.map(v=>v/l) as Point}
+  const cross=(a:Point,b:Point):Point=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+  const rims=edges(1).map(ring=>{
+    for(let pass=0;pass<6;pass++)ring=ring.map((p,i)=>p.map((v,k)=>v/2+(ring.at(i-1)![k]+ring[(i+1)%ring.length][k])/4) as Point)
+    return ring
+  })
+  const gold=Array.from({length:f.length/12},(_,i)=>i).filter(i=>finish(i)===2),colour=f.slice(gold[0]*12+6,gold[0]*12+10)
+  const worn=new Set(gold.filter(i=>rims.flat().some(p=>Math.hypot(...minus(at(i),p))<.0027)))
+  const kept:number[]=[]
+  for(let t=0;t<corners.length;t+=3)if(!corners.slice(t,t+3).every(i=>worn.has(i)))kept.push(...corners.slice(t,t+3))
+  const SIDES=8,THICK=.00155
+  for(const ring of rims){
+    const first=f.length/12,n=ring.length,middle=ring.reduce((m,p)=>m.map((v,k)=>v+p[k]/n) as Point,[0,0,0] as Point)
+    ring.forEach((p,i)=>{
+      const along=unit(minus(ring[(i+1)%n],ring.at(i-1)!)),side=unit(cross(along,cross(minus(p,middle),along))),up=cross(along,side)
+      for(let s=0;s<SIDES;s++){
+        const [a,b]=[Math.cos(s/SIDES*2*Math.PI),Math.sin(s/SIDES*2*Math.PI)],out=side.map((v,k)=>v*a+up[k]*b)
+        f.push(...p.map((v,k)=>v+out[k]*THICK),...out,...colour,0,0)
+        const [j,r]=[(i+1)%n,(s+1)%SIDES],c=(i:number,s:number)=>first+i*SIDES+s
+        kept.push(c(i,s),c(j,r),c(j,s),c(i,s),c(i,r),c(j,r))
+      }
+    })
+  }
+  console.log('driver',hem.size,'corners on the hem',rims.map(r=>r.length).join('+'),'on the rims',worn.size,'replaced')
+  return {buf:Buffer.from(new Float32Array(f).buffer),corners:kept}
 }

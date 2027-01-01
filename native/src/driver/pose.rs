@@ -216,7 +216,7 @@ impl Smoking {
         if t >= DONE { self.finish(true) }
     }
 }
-fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, _]: [f32; 5], cabin: bool) {
+fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, _]: [f32; 5], cabin: bool, shut: f32) {
     if draw + flick <= 0. { return }
     let total = (draw + flick).min(1.);
     let window = flick / (draw + flick);
@@ -241,7 +241,7 @@ fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, _]: [f32; 5
     if window > 0. {
         // The flick turns about the wrist.
         let hinge = carpus(&limb.hand).0 - limb.hand.at;
-        goal = goal.lerp(Vec3::new(-0.654 - 0.007 * snap, 0.944 - 0.002 * snap, 0.018 - 0.002 * snap) - hinge, window);
+        goal = goal.lerp(Vec3::new(shut - 0.654 - 0.007 * snap, 0.944 - 0.002 * snap, 0.018 - 0.002 * snap) - hinge, window);
         goal.z -= transfer * 0.008 + arc(window) * 0.024;
     }
     let over = arc(reach) * (1. - window);
@@ -282,6 +282,9 @@ pub struct Driver {
     pub lever: Quat,
     pub volume: f32,
     pub handbrake: f32,
+    /// How far he keeps the ash away from his window. The web game winds the
+    /// window down for him, here it stays shut.
+    pub shut: f32,
     lean: (f32, f32),
     was: (f32, f32),
     gear: i32,
@@ -305,7 +308,7 @@ impl Driver {
         let lean = gate(1);
         Self {
             left: Limb::new(-1.), right: Limb::new(1.), grips, smoking: Smoking { delay: 6.6, ..default() }, column: 0.,
-            lever: Quat::from_euler(EulerRot::XYZ, lean.0, 0., lean.1), volume: 0., handbrake: 0., lean, was: lean, gear: 1, now: None, next: None,
+            lever: Quat::from_euler(EulerRot::XYZ, lean.0, 0., lean.1), volume: 0., handbrake: 0., shut: 0.102, lean, was: lean, gear: 1, now: None, next: None,
             elapsed: 0., knob: [0.; 4], held: 0., push: 0., stroke: 0.234, brake: 0., brake_hold: 0., brake_reach: 0.,
         }
     }
@@ -371,7 +374,7 @@ impl Driver {
         let can = !left_queued && !self.left.busy();
         self.right.steer(dt, delta, angle, right_busy && !wait_left, can, left_queued);
         self.left.press(self.push);
-        smoke(&mut self.left, &self.grips, self.smoking.now, s.cabin);
+        smoke(&mut self.left, &self.grips, self.smoking.now, s.cabin, self.shut);
         if self.brake_reach > 0. {
             self.pull_brake();
         } else if let Some(act) = self.now.filter(|_| !wait_left || self.elapsed > 0.) {

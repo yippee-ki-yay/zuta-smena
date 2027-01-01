@@ -5,7 +5,7 @@ import {root} from './browser.mts'
 import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import sharp from 'sharp'
-import {driver} from './bake-driver.mts'
+import {driver,tidy} from './bake-driver.mts'
 
 const out=join(root,'native/baked'),pub=join(root,'public')
 mkdirSync(join(out,'textures'),{recursive:true});mkdirSync(join(out,'cars'),{recursive:true})
@@ -28,7 +28,7 @@ function array(name:string,layers:Uint8Array[],side:number,srgb:boolean,tall=sid
   const mips=Math.floor(Math.log2(Math.max(side,tall)))+1,parts:Uint8Array[]=[new Uint8Array(new Uint32Array([0x3154535a,side,tall,layers.length,mips,+srgb]).buffer)]
   for(const first of layers){let p=first,w=side,h=tall
     for(let m=0;m<mips;m++){parts.push(p);if(m<mips-1){p=half(p,w,h,srgb);w=Math.max(1,w>>1);h=Math.max(1,h>>1)}}}
-  writeFileSync(join(out,name.includes('/')?'':'textures',name+'.zst1'),Buffer.concat(parts))
+  writeFileSync(join(out,'textures',name+'.zst1'),Buffer.concat(parts))
   console.log(name,side+'x'+tall,layers.length,'layers')
 }
 const raw=async(file:string,side?:number,flip=false)=>{
@@ -83,7 +83,7 @@ for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars
     const g=c.geometry,p=g.attributes.position,n=g.attributes.normal,col=g.attributes.color,uv=g.attributes.uv,skin=c.name==='Driver'?g.attributes.uv1:null,m=c.material,count=p.count
     // Every part keeps its own pivot: wheels, needles and doors turn on it.
     const turn=new T.Quaternion(),scale=new T.Vector3(),at=new T.Vector3();c.matrixWorld.decompose(at,turn,scale)
-    const buf=Buffer.alloc(count*48)
+    let buf=Buffer.alloc(count*48),corners=Array.from(g.index.array as ArrayLike<number>)
     for(let i=0;i<count;i++){
       const o=i*48,q=[p.getX(i)*scale.x,p.getY(i)*scale.y,p.getZ(i)*scale.z]
       q.forEach((v,k)=>buf.writeFloatLE(v,o+k*4));[n.getX(i),n.getY(i),n.getZ(i)].forEach((v,k)=>buf.writeFloatLE(v,o+12+k*4))
@@ -95,10 +95,11 @@ for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars
       const where=skin??uv
       buf.writeFloatLE(where?where.getX(i):0,o+40);buf.writeFloatLE(where?where.getY(i):0,o+44)
     }
-    const idx=Buffer.from(Uint32Array.from(g.index.array).buffer)
-    meshes.push({name:c.name,material:m.name,vertices:count,indices:g.index.count,at:size,pos:at.toArray(),turn:turn.toArray(),
+    if(skin)({buf,corners}=tidy(buf,corners))
+    const idx=Buffer.from(Uint32Array.from(corners).buffer)
+    meshes.push({name:c.name,material:m.name,vertices:buf.length/48,indices:corners.length,at:size,pos:at.toArray(),turn:turn.toArray(),
       color:m.color.toArray(),roughness:m.roughness,metalness:m.metalness,emissive:m.emissive.toArray(),clearcoat:m.clearcoat??0,clearcoatRoughness:m.clearcoatRoughness??0,opacity:m.opacity,transparent:m.transparent,double:m.side===T.DoubleSide})
-    chunks.push(buf,idx);size+=buf.length+idx.length;tris+=g.index.count/3
+    chunks.push(buf,idx);size+=buf.length+idx.length;tris+=corners.length/3
   })
   const text=Buffer.from(JSON.stringify({meshes})),pad=(4-text.length%4)%4,top=Buffer.alloc(8);top.writeUInt32LE(0x3152435a,0);top.writeUInt32LE(text.length+pad,4)
   writeFileSync(join(out,'cars',id+'.zcr'),Buffer.concat([top,text,Buffer.alloc(pad,32),...chunks]))

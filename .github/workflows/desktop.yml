@@ -70,6 +70,11 @@ jobs:
       - name: Test what moves
         working-directory: native/sim
         run: cargo test --release --target-dir ../target/sim
+      # The hands of the driver against the web game's. One system is enough.
+      - if: runner.os == 'Linux'
+        name: Test the game
+        working-directory: native
+        run: cargo test --release
       - name: Pack
         run: sh native/tools/pack.sh
       # An archive keeps the program executable, a plain upload does not.
