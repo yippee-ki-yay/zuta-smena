@@ -5,7 +5,7 @@ import super::common::{
     SCAN_STONE, SCAN_TILES, finish_at, scan, unpack_surface, modulo, room_seed, seconds
 };
 import bevy_pbr::render::mesh_view_bindings::view;
-import super::window::{Behind, Lamps, to_wall, home, glaze};
+import super::window::{Behind, Lamps, to_wall, home, chamber, far_room, through_cloth, seeds, within, glaze};
 
 // ---- tables ----------------------------------------------------------------
 // Printed from src/quarters/families.ts and src/novi/families.ts. Kits come in
@@ -60,6 +60,21 @@ const BW_PANEL = array<vec3<f32>, 12>(
     vec3<f32>(0.0782, 0.0704, 0.0595), vec3<f32>(0.0273, 0.0262, 0.0252), vec3<f32>(0.1144, 0.1046, 0.0908)
 );
 
+/// Windows in the photographed styles, in 480ths of a sheet, which shows 9 m
+/// of wall and two storeys. Left edge of the first, step to the next, width,
+/// and what the middle one has more on each side.
+const PHOTO_COLUMNS = array<vec4<f32>, 12>(
+    vec4(52.0, 151.5, 73.0, 0.0), vec4(55.0, 155.0, 73.0, 0.0), vec4(52.0, 154.0, 72.0, 0.0), vec4(44.0, 155.5, 91.0, 0.0),
+    vec4(31.0, 159.5, 99.0, 0.0), vec4(27.0, 164.0, 106.0, 0.0), vec4(25.0, 161.5, 107.0, 0.0), vec4(15.0, 170.5, 110.0, 24.0),
+    vec4(3.0, 96.0, 86.0, 0.0), vec4(7.0, 68.3, 60.0, 0.0), vec4(50.0, 480.0, 382.0, 0.0), vec4(78.0, 235.0, 95.0, 0.0)
+);
+/// Sill and head of the lower storey, then of the upper.
+const PHOTO_ROWS = array<vec4<f32>, 12>(
+    vec4(38.0, 180.0, 278.0, 413.0), vec4(36.0, 182.0, 295.0, 423.0), vec4(20.0, 155.0, 268.0, 418.0), vec4(13.0, 155.0, 267.0, 425.0),
+    vec4(43.0, 191.0, 285.0, 434.0), vec4(75.0, 195.0, 305.0, 424.0), vec4(75.0, 207.0, 300.0, 430.0), vec4(70.0, 213.0, 300.0, 440.0),
+    vec4(5.0, 193.0, 245.0, 422.0), vec4(83.0, 208.0, 297.0, 420.0), vec4(20.0, 193.0, 255.0, 420.0), vec4(45.0, 190.0, 302.0, 437.0)
+);
+
 /// What a facade returns: colour, tangent normal XY with roughness, share of glass.
 struct Facade {
     paint: vec3<f32>,
@@ -85,23 +100,40 @@ fn inward(s: ptr<function, Surface>) -> vec3<f32> {
     return r;
 }
 
-/// The glass in a photographed or painted wall. Called last: `own` and the
-/// colour of the surface are what the picture shows there, `share` how much of
-/// that stays in front of the room, 1 for shops, whose picture is the room.
-fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>, office: bool) {
+/// The tenants of a window: their own number, and how their lamps are.
+struct Tenant {
+    hash: f32,
+    lamps: Lamps,
+    lean: f32,
+}
+fn tenant(s: ptr<function, Surface>, n: vec3<f32>, room: vec2<f32>, office: bool) -> Tenant {
+    // Houses share their sheets but not their tenants.
+    let house = floor(dot((*s).world, n) * 0.5 + 0.25);
+    let seed = room_seed(room + vec2(house * 3.0, house));
+    let cool = smoothstep(0.62, 0.95, seed.y + select(0.0, 0.3, office));
+    let bright = smoothstep(0.52, 0.92, seed.x) * (0.55 + 0.45 * seed.z) * settings.night;
+    return Tenant(fract(seed.x * 3.7 + seed.z), Lamps(bright, mix(vec3(1.0, 0.6, 0.28), vec3(0.78, 0.88, 1.0), cool)), fract(seed.x + seed.y * 7.0));
+}
+/// The normal on the side that is looked at: some walls are drawn from both.
+fn toward(s: ptr<function, Surface>) -> vec3<f32> {
     let n = (*s).normal;
+    return select(n, -n, dot(n, view.world_position - (*s).world) < 0.0);
+}
+
+/// The glass in a painted wall. Called last: `own` and the colour of the
+/// surface are what the picture shows there, `share` how much of that stays in
+/// front of the room, 1 for shops, whose picture is the room.
+fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>) {
+    let n = toward(s);
     if f.glazing < 0.01 || abs(n.y) > 0.3 { return; }
     let px = pixel(s);
     let wall = vec2(dot((*s).world, vec3(n.z, 0.0, -n.x)), max((*s).tex.y * 6.1, 1.0));
-    // Houses share their sheets but not their tenants.
-    let house = floor(dot((*s).world, n) * 0.5 + 0.25);
-    let seed = room_seed(f.room + vec2(house * 3.0, house));
+    let who = tenant(s, (*s).normal, f.room, false);
+    let lamps = who.lamps;
     var behind = Behind((*s).color, own);
     if share < 1.0 {
-        let cool = smoothstep(0.62, 0.95, seed.y + select(0.0, 0.3, office));
-        let lamps = Lamps(smoothstep(0.52, 0.92, seed.x) * (0.55 + 0.45 * seed.z) * settings.night, mix(vec3(1.0, 0.6, 0.28), vec3(0.78, 0.88, 1.0), cool));
         let dist = max(distance((*s).world, view.world_position), 0.05);
-        behind = home(f.at, f.size, inward(s), fract(seed.x * 3.7 + seed.z), lamps, 0.0, px, dist);
+        behind = home(f.at, f.size, inward(s), who.hash, lamps, 0.0, px, dist);
         // Curtains in the picture hang before the room and let some light out.
         let veil = smoothstep(0.03, 0.2, dot((*s).color, vec3(0.25, 0.63, 0.12)));
         behind.own = mix(behind.own, lamps.tone * lamps.bright * (0.1 + 0.9 * veil) * 0.55, share);
@@ -109,7 +141,7 @@ fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>, o
     }
     var pane = *s;
     pane.emissive = vec3(0.0);
-    glaze(&pane, n, behind, vec3(0.97, 1.0, 0.99), 1.0, wall, fract(seed.x + seed.y * 7.0), px);
+    glaze(&pane, n, behind, vec3(0.97, 1.0, 0.99), 1.0, wall, who.lean, 0.045, px);
     (*s).color = mix((*s).color, pane.color, f.glazing);
     (*s).emissive = mix((*s).emissive, pane.emissive, f.glazing);
     (*s).rough = mix((*s).rough, pane.rough, f.glazing);
@@ -117,17 +149,77 @@ fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>, o
     (*s).slope *= 1.0 - f.glazing;
     (*s).metal *= 1.0 - f.glazing;
 }
-/// Bays of the photographed styles, from 0.
-fn photo_window(s: ptr<function, Surface>, style: f32, f: ptr<function, Facade>) {
-    var bays = 3.0;
-    if style == 8.0 { bays = 5.0; }
-    else if style == 9.0 { bays = 7.0; }
-    else if style == 10.0 { bays = 1.0; }
-    else if style == 11.0 { bays = 2.0; }
-    let grid = (*s).tex * vec2(bays, 2.0);
-    (*f).room = floor(grid) + vec2(bays * 13.0, 0.0);
-    (*f).size = vec2(9.0 / bays, 2.0);
-    (*f).at = vec2(fract(grid.x), fract(grid.y) * 1.6 - 0.3) * (*f).size;
+/// The windows of a photographed house, styles from 0. The picture keeps its
+/// own frames, bars, curtains and flowers; where it shows dark glass one looks
+/// into a room, and after dark its curtains let the lamp through. `paint` is
+/// the picture before any tint.
+fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
+    let n = toward(s);
+    if abs(n.y) > 0.3 { return; }
+    let px = pixel(s);
+    // The opening that is nearest, in metres from its corner.
+    let columns = PHOTO_COLUMNS[style];
+    let rows = PHOTO_ROWS[style];
+    let tex = (*s).tex;
+    let spot = fract(tex) * 480.0;
+    let count = floor((480.0 - columns.x) / columns.y + 0.4);
+    let column = clamp(round((spot.x - columns.x - 0.5 * columns.z) / columns.y), 0.0, count - 1.0);
+    let grow = select(0.0, columns.w, column == 1.0);
+    let upper = spot.y > 0.5 * (rows.y + rows.z);
+    let storey = select(rows.xy, rows.zw, upper);
+    let metre = vec2(9.0, 6.1) / 480.0;
+    let size = vec2(columns.z + 2.0 * grow, storey.y - storey.x) * metre;
+    let at = (spot - vec2(columns.x + column * columns.y - grow, storey.x)) * metre;
+    let soft = max(px, 0.02);
+    let hole = within(at.x, 0.0, size.x, soft) * within(at.y, 0.0, size.y, soft);
+    // Smooth pixels elsewhere are ledges and shaded plaster, not glass.
+    (*s).rough = max((*s).rough, 0.6 * (1.0 - hole));
+    if hole < 0.01 { return; }
+
+    // White and brown things are frames, shutters, blinds and flowers. What is
+    // grey and lighter than the glass is cloth. The last office style is all sky.
+    let light = dot(paint, vec3(0.25, 0.63, 0.12));
+    var hue = paint;
+    if px < 0.03 {
+        // Single dark pixels say little about wood or glass: ask their neighbours.
+        let cell = vec2(f32(style % 2), 1.0 - f32((style % 4) / 2));
+        hue = textureSampleLevel(facade_color, repeat_sampler, (mix(vec2(0.007, 0.009), vec2(0.993, 0.991), fract(tex)) + cell) * 0.5, style / 4, 2.0).rgb;
+    }
+    let brown = smoothstep(1.1, 1.45, hue.r / max(hue.b, 0.004)) * smoothstep(0.004, 0.02, light);
+    var solid = max(brown, smoothstep(0.44, 0.6, light));
+    var cloth = smoothstep(0.05, 0.16, light);
+    if style == 8 { cloth = 0.3; solid = 0.0; }
+    else if style == 10 { cloth *= 0.5; solid = brown; }
+    else {
+        // Every window has a rim, and the brown ones a post: too dark to tell by colour.
+        let rim = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
+        solid = max(solid, 1.0 - smoothstep(0.055 - soft, 0.055 + soft, rim));
+        if style == 3 { solid = max(solid, within(at.x, 0.5 * size.x - 0.06, 0.5 * size.x + 0.06, soft)); }
+    }
+    let glass = hole * (1.0 - solid);
+    if glass < 0.01 { return; }
+    let who = tenant(s, (*s).normal, vec2(floor(tex.x) * count + column, floor(tex.y) * 2.0 + select(0.0, 1.0, upper)), style == 8 || style == 9);
+    let lamps = who.lamps;
+    var behind = far_room(lamps);
+    var glow = 0.45;
+    let fade = smoothstep(0.035, 0.09, px);
+    if fade < 1.0 {
+        let room = chamber(at, size, inward(s), seeds(who.hash), lamps, px, max(distance((*s).world, view.world_position), 0.05));
+        behind = Behind(room.lit, room.own);
+        glow = mix(through_cloth(at, room.bulb), 0.45, fade);
+    }
+    behind.lit = mix(behind.lit, (*s).color, 0.35 + 0.65 * cloth);
+    behind.own = mix(behind.own, lamps.tone * lamps.bright * (0.1 + 2.0 * min(light, 0.28)) * glow, cloth);
+    var pane = *s;
+    pane.emissive = vec3(0.0);
+    let wall = vec2(dot((*s).world, vec3(n.z, 0.0, -n.x)), max(tex.y * 6.1, 1.0));
+    glaze(&pane, n, behind, vec3(0.97, 1.0, 0.99), 1.0, wall, who.lean, select(0.045, 0.014, style == 8), px);
+    (*s).color = mix((*s).color, pane.color, glass);
+    (*s).emissive = mix((*s).emissive, pane.emissive, glass);
+    (*s).rough = mix((*s).rough, pane.rough, glass);
+    (*s).shine = mix((*s).shine, pane.shine, glass);
+    (*s).slope *= 1.0 - glass;
+    (*s).metal *= 1.0 - glass;
 }
 
 /// Shop windows. The case stays dark at its edges, the lamps, lettering and
@@ -338,10 +430,13 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
         relief = textureSampleGrad(city_surface, repeat_sampler, q, 17 + bank, dx, dy);
         jamb = opening * (1.0 - smoothstep(0.55, 0.9, relief.a));
         let sun = to_wall((*s).normal, -settings.sun);
-        if sun.z > 0.03 {
-            let thrown = clamp(-sun.xy / sun.z, vec2(-4.0), vec2(4.0)) * scale;
+        if sun.z > 0.03 && settings.sun.y > 0.0 {
+            let thrown = clamp(-sun.xy / sun.z, vec2(-1.2), vec2(1.2)) * scale;
             let shade = textureSampleGrad(city_surface, repeat_sampler, q + thrown * 0.5, 17 + bank, dx, dy).a;
-            sunlit = mix(1.0, mix(0.42, 1.0, smoothstep(0.55, 0.9, shade)), smoothstep(0.03, 0.25, sun.z));
+            // Weak, since nothing here knows whether the house is in the shade of
+            // another, and none at night or in the rain.
+            let strong = 0.25 * smoothstep(0.03, 0.25, sun.z) * smoothstep(0.0, 0.1, settings.sun.y) * (1.0 - settings.rain);
+            sunlit = 1.0 - strong * (1.0 - smoothstep(0.5, 0.97, shade));
         }
     }
     var paint = textureSampleGrad(facade_color, repeat_sampler, q, 8 + bank, dx, dy).rgb;
@@ -500,15 +595,11 @@ fn shade_building(s: ptr<function, Surface>) {
     if c > 0.5 && c < 12.5 {
         let style = c - 1.0;
         let cell = vec2<f32>(modulo(style, 2.0), 1.0 - floor(modulo(style, 4.0) * 0.5));
-        var f = sample_panel(s, i32(floor(style * 0.25)), vec2<f32>(2.0), cell);
+        let f = sample_panel(s, i32(floor(style * 0.25)), vec2<f32>(2.0), cell);
         patina = f.paint;
         sheet = f.sheet;
-        let glazing = 1.0 - smoothstep(0.25, 0.57, sheet.z);
-        photo_window(s, style, &f);
-        f.glazing = glazing;
-        glass = f;
-        share = 0.62;
-        patina *= mix(1.18, 0.84, glazing);
+        shown = f.paint;
+        patina *= mix(1.18, 0.84, 1.0 - smoothstep(0.25, 0.57, sheet.z));
     } else if c == 15.0 || c == 29.0 {
         patina = 0.47 + scan(SCAN_STONE, tex, dx, dy) * 3.07;
         sheet = finish_at(8, tex, dx, dy);
@@ -630,5 +721,6 @@ fn shade_building(s: ptr<function, Surface>) {
     (*s).rough = clamp(sheet.z * (1.0 - damp * 0.49), 0.094, 1.0);
     (*s).slope = sheet.xy * (1.0 - damp * 0.36);
     (*s).color *= patina * (1.0 - damp * 0.21);
-    put_glass(s, glass, share, shown, c == 9.0 || c == 10.0);
+    if c > 0.5 && c < 12.5 { photo_glass(s, i32(c) - 1, shown); }
+    else { put_glass(s, glass, share, shown); }
 }

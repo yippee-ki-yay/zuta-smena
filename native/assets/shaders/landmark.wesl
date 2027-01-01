@@ -15,7 +15,7 @@ import super::common::{
     Surface, settings, sites, repeat_sampler, clamp_sampler, finishes, local_map,
     SCAN_CRACKED, seconds, finish_at, scan, modulo
 };
-import super::window::{Behind, Lamps, pane, to_wall, home, shop, hall, casement, glaze};
+import super::window::{Behind, Lamps, Pane, pane, to_wall, home, office, shop, hall, casement, glaze};
 
 struct Site {
     /// `modelLocal`, metres from the foot of the site. Sites are not turned.
@@ -296,7 +296,13 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
         (*s).emissive += lit_whole(p, base).rgb * night * 2.4;
         return;
     }
-    let n = normalize(vec3(p.normal.x, 0.0, p.normal.z));
+    var n = normalize(vec3(p.normal.x, 0.0, p.normal.z));
+    var g: Pane;
+    if (*s).pane > 0.5 {
+        g = pane(u32(floor(sites[(*s).tag & 65535u].w / 128.0)) + u32((*s).pane) - 1u);
+        // Flat, also where the wall bends.
+        n = g.out;
+    }
     var r = to_wall(n, away / dist);
     r.z = max(r.z, 0.02);
     let along = p.local.x * n.z - p.local.z * n.x;
@@ -310,27 +316,26 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
     var alone = false;
     let plain = p.scheme > 2.5 && p.scheme < 6.5;
     if (*s).pane > 0.5 {
-        let number = u32(floor(sites[(*s).tag & 65535u].w / 128.0)) + u32((*s).pane) - 1u;
-        let g = pane(number);
         let place = vec2(along, p.local.y) - g.at;
         q = vec2(along, p.local.y) - g.foot;
         size = g.window;
         kind = g.kind;
         hash = g.hash;
         own_hash = fract(g.hash + (g.at.x - g.foot.x) * 3.17 + (g.at.y - g.foot.y) * 1.31);
+        if kind > 29.5 { own_hash = fract(hash + g.at.x * 3.17); }
         let rim = min(place, g.size - place);
         edge = min(rim.x, rim.y);
         alone = g.size.x > g.window.x - 0.02 && g.size.y > g.window.y - 0.02 && size.x > 0.8 && size.y > 1.0 && (kind == 0.0 || kind == 2.0);
     } else {
-        // A wall of glass: partitions and ceilings behind it, not in it.
+        // A wall of glass in one sheet: offices by the storey.
         let low = p.local.y < 4.2 && p.scheme < 2.5;
-        let pitch = vec2(select(select(3.82, 4.9, p.scheme == 2.0), 6.4, low), 3.46);
+        let pitch = vec2(select(12.0, 6.4, low), 3.46);
         let cell = vec2(along, p.local.y + 0.27) / pitch;
         q = fract(cell) * pitch;
         size = pitch;
-        kind = select(0.0, 1.0, low);
+        kind = select(30.0, 1.0, low);
         hash = pattern(floor(cell) + floor(n.xz * 5.0) * 7.1 + floor(spot.local.xz * 0.001));
-        own_hash = hash;
+        own_hash = fract(hash + 0.37 * floor(along / 1.5));
     }
     if kind == 1.0 && plain { kind = 2.0; }
     p.bay.z = max(hash, 0.004);
@@ -344,12 +349,14 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
     let tone = mix(vec3(1.0, 0.6, 0.28), vec3(0.78, 0.88, 1.0), smoothstep(0.62, 0.95, light.y));
     let lamps = Lamps(light.x * night, tone);
     var seen: Behind;
-    if kind > 2.5 || kind == 1.0 { seen = shop(q, size, r, hash, kind - 3.0, lamps, px, dist); }
+    if kind > 30.5 { seen = Behind(vec3(0.03), vec3(0.0)); }
+    else if kind > 29.5 { seen = office(vec2(along, q.y + select(0.0, 0.85, size.y < 2.4)), max(size.y + select(0.0, 0.85, size.y < 2.4), 2.6), r, hash, own_hash, lamps, px, dist); }
+    else if kind > 2.5 || kind == 1.0 { seen = shop(q, size, r, hash, kind - 3.0, lamps, px, dist); }
     else if kind == 2.0 { seen = hall(q, size, r, hash, lamps, px, dist); }
     else { seen = home(q, size, r, hash, lamps, select(0.0, 0.2, (*s).pane > 0.5), px, dist); }
     if whole.a > 0.5 { seen.own = whole.rgb * night * 2.4; }
     seen.lit += coat * 0.5;
-    glaze(s, n, seen, tint, edge, vec2(p.world.x * n.z - p.world.z * n.x, max(p.local.y, 0.5)), own_hash, px);
+    glaze(s, n, seen, tint, edge, vec2(p.world.x * n.z - p.world.z * n.x, max(p.local.y, 0.5)), own_hash, select(0.045, 0.014, kind > 29.5), px);
     if alone {
         // All frames of a house are painted alike.
         let paint = pattern(floor((p.world - p.local).xz) * 0.37);

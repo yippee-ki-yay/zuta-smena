@@ -17,15 +17,18 @@ struct Pane {
     /// The same of the whole window, all panes together.
     foot: vec2<f32>,
     window: vec2<f32>,
-    /// 0 a home, 1 a shop, 2 a hall, 3 and more a shop that sells `kind - 3`.
+    /// 0 a home, 1 a shop, 2 a hall, 3 and more a shop that sells `kind - 3`,
+    /// 30 an office in a wall of glass, 31 glass with nothing behind it.
     kind: f32,
     hash: f32,
+    /// Where the pane looks, level.
+    out: vec3<f32>,
 }
 fn pane(number: u32) -> Pane {
     let a = sites[number * 3u];
     let b = sites[number * 3u + 1u];
-    let c = sites[number * 3u + 2u].x;
-    return Pane(a.xy, a.zw, b.xy, b.zw, floor(c), fract(c));
+    let c = sites[number * 3u + 2u];
+    return Pane(a.xy, a.zw, b.xy, b.zw, floor(c.x), fract(c.x), vec3(c.y, 0.0, c.z));
 }
 
 /// What is seen behind the glass: what daylight falls on, as albedo, and what
@@ -54,7 +57,7 @@ fn to_wall(n: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return vec3(d.x * n.z - d.
 // ---- the street in the glass -----------------------------------------------
 
 /// The share that a double pane mirrors.
-fn glance(facing: f32) -> f32 { return 0.125 + 0.78 * pow(1.0 - saturate(facing), 5.0); }
+fn glance(facing: f32) -> f32 { return 0.13 + 0.77 * pow(1.0 - saturate(facing), 5.0); }
 
 /// Sky, clouds and the sun.
 fn heaven(at: vec2<f32>, r: vec3<f32>, sun: f32) -> vec3<f32> {
@@ -70,19 +73,21 @@ fn heaven(at: vec2<f32>, r: vec3<f32>, sun: f32) -> vec3<f32> {
 }
 
 /// The far side of the street in a pane, seen along `r`, z away from the house.
-/// `at`: place along the wall, and height above the street.
-fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
+/// `at`: place along the wall, and height above the street. `share` of it will
+/// be seen: a lit room at night drowns what is fine in it.
+fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32, share: f32) -> vec3<f32> {
     let sheen = settings.sheen;
     let night = sheen.high.w;
     let t = 15.0 / max(r.z, 0.04);
     let high = at.y + r.y * t;
     let on = at.x + r.x * t;
     let wide = 0.35 + px * 1.5 + 0.012 * t;
-    if px > 0.3 {
+    if px > 0.16 {
         // From afar a pane is one colour: sky above the roofs, houses below.
         let low = mix(sheen.wall.rgb * 0.75 + vec3(0.03, 0.02, 0.01) * night, sheen.low.rgb * 0.2, 0.2);
         return mix(low, mix(sheen.low.rgb, sheen.high.rgb, sqrt(max(r.y, 0.0))), smoothstep(10.0, 22.0, high));
     }
+    let clear = max(1.0 - night, smoothstep(0.17, 0.24, share));
     let plot = floor(on / 17.0);
     let height = 11.0 + 10.0 * chance(vec2(plot, 3.0));
     let open = max(smoothstep(height - wide, height + wide, high), smoothstep(70.0, 190.0, abs(r.x) * t));
@@ -90,7 +95,7 @@ fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
     if open > 0.01 { seen = open * heaven(at, r, sun); }
     if open < 0.99 {
         // Houses with rows of windows.
-        let sharp = 1.0 - smoothstep(0.5, 1.5, wide);
+        let sharp = (1.0 - smoothstep(0.5, 1.5, wide)) * clear;
         let cell = vec2(on / 2.9, high / 3.2);
         let hole = smoothstep(0.36, 0.46, fract(cell.x)) * smoothstep(0.34, 0.44, fract(cell.y)) * smoothstep(0.02, 0.06, fract(on / 17.0));
         let look = chance(vec2(plot, 9.0));
@@ -105,7 +110,7 @@ fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
     // Crowns along the kerb, with gaps.
     let b = 8.0 / max(r.z, 0.04);
     let crown = vec2((at.x + r.x * b) / 3.6, (at.y + r.y * b) / 3.0);
-    let there = smoothstep(0.7, 1.1, crown.y) * (1.0 - smoothstep(3.6, 4.0, crown.y)) * (1.0 - smoothstep(40.0, 90.0, b));
+    let there = smoothstep(0.7, 1.1, crown.y) * (1.0 - smoothstep(3.6, 4.0, crown.y)) * (1.0 - smoothstep(40.0, 90.0, b)) * clear;
     if there > 0.01 {
         let fine = drift(crown * 2.7);
         let leaves = 0.6 * drift(crown) + 0.4 * fine - 0.17 * abs(crown.y - 1.9);
@@ -122,11 +127,24 @@ fn street(at: vec2<f32>, r: vec3<f32>, sun: f32, px: f32) -> vec3<f32> {
 
 // ---- homes -----------------------------------------------------------------
 
-/// A living room, a kitchen or a bedroom behind curtains. `q` is the place in
-/// the window of this `size`, `r` the ray into the house, `h` the household.
-/// `wall` is how thick the wall is, `px` a pixel on the glass, `dist` the way to the eye.
-fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wall: f32, px: f32, dist: f32) -> Behind {
-    let h = seeds(hash);
+/// A room without its curtains.
+struct Room {
+    lit: vec3<f32>,
+    own: vec3<f32>,
+    /// The lamps as they are, a television instead of them in some.
+    tone: vec3<f32>,
+    bright: f32,
+    /// The lamp, in metres from the corner of the window.
+    bulb: vec3<f32>,
+    fade: f32,
+}
+/// What is left of a room too small to see.
+fn far_room(lamps: Lamps) -> Behind { return Behind(vec3(0.055, 0.053, 0.05), lamps.tone * lamps.bright * 0.3); }
+
+/// A living room, a kitchen or a bedroom. `q` is the place in the window of
+/// this `size`, `r` the ray into the house, `h` the household, `px` a pixel on
+/// the glass, `dist` the way to the eye.
+fn chamber(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, h: vec3<f32>, lamps: Lamps, px: f32, dist: f32) -> Room {
     let k = seeds(h.z);
     var tone = lamps.tone;
     var bright = lamps.bright;
@@ -138,12 +156,10 @@ fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wa
         tone = vec3(0.34, 0.55, 1.0);
         bright *= 0.42 * (0.7 + 0.5 * mix(chance(vec2(show, h.y)), chance(vec2(show + 1.0, h.y)), cut));
     }
-    // What is left of a room too small to see.
-    let plain = Behind(vec3(0.075, 0.073, 0.068), tone * bright * 0.34);
-    let fade = smoothstep(0.05, 0.14, px);
-    if fade >= 1.0 { return plain; }
+    let plain = far_room(Lamps(bright, tone));
+    let fade = smoothstep(0.035, 0.09, px);
+    if fade >= 1.0 { return Room(plain.lit, plain.own, tone, bright, vec3(0.0), fade); }
 
-    let slant = r.xy / r.z;
     let sill = select(0.85, 0.1, size.y > 2.05);
     let room = vec3(max(size.x + 1.5, 3.4), max(sill + size.y + 0.35, 2.75), 3.3 + 1.7 * h.z);
     let p = vec3(q.x + (room.x - size.x) * mix(0.3, 0.7, h.y), q.y + sill, 0.0);
@@ -203,36 +219,57 @@ fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wa
         far = mix(hit, f, thing);
     }
     let gap = bulb - far;
-    var lit = color * (0.055 + 0.26 * exp(-far.z * 0.7));
+    var lit = color * (0.03 + 0.15 * exp(-far.z * 0.7));
     var own = color * tone * bright * (1.9 / (0.9 + dot(gap, gap)));
     // The lamp hangs in the middle; a ray passes it at this distance.
     let aim = bulb - p;
     let near_by = length(aim - r * dot(aim, r));
-    let shade = (1.0 - smoothstep(0.17, 0.17 + w, near_by)) * (1.0 - screen);
+    let shade = (1.0 - smoothstep(0.14, 0.14 + w, near_by)) * (1.0 - screen);
     own = mix(own, tone * (1.5 * bright), shade * step(0.05, bright));
     own += tone * bright * 0.2 * exp(-near_by * near_by * 7.0) * (1.0 - screen);
-    lit = mix(lit, vec3(0.16), shade);
+    lit = mix(lit, lit * 0.6 + 0.045, shade);
+    return Room(mix(lit, plain.lit, fade), mix(own, plain.own, fade), tone, bright, aim + vec3(q, 0.0), fade);
+}
 
-    // Curtains hang where the wall ends. Most people here have white nets.
+/// Cloth in the window lets the lamp through: a pool of light round it, dark
+/// towards the sides and the sill.
+fn through_cloth(c: vec2<f32>, bulb: vec3<f32>) -> f32 {
+    let off = (c - bulb.xy) * vec2(1.0, 0.8);
+    return 0.16 + 1.05 / (1.0 + 1.1 * dot(off, off));
+}
+
+/// The same room behind curtains. `wall` is how thick the wall is.
+fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wall: f32, px: f32, dist: f32) -> Behind {
+    let h = seeds(hash);
+    let k = seeds(h.z);
+    let inside = chamber(q, size, r, h, lamps, px, dist);
+    let fade = inside.fade;
+    if fade >= 1.0 { return Behind(inside.lit, inside.own); }
+    var lit = inside.lit;
+    var own = inside.own;
+    let slant = r.xy / r.z;
+
+    // Curtains hang where the wall ends.
     let c = q + slant * (wall + 0.06);
     let blur = max(px, 0.002);
-    let fold = mix(0.5 + 0.5 * sin(c.x * 52.0 + 2.2 * sin(c.x * 11.0 + h.x * 20.0)), 0.5, smoothstep(0.02, 0.07, blur));
+    let pleat = 24.0 + 34.0 * k.y;
+    let fold = mix(0.5 + 0.5 * sin(c.x * pleat + 2.6 * sin(c.x * 7.0 + h.x * 20.0)), 0.5, smoothstep(0.02, 0.07, blur));
     let from_side = min(c.x, size.x - c.x);
     let from_top = size.y - c.y;
     var cloth = 0.0;
-    var stuff = vec3(0.66, 0.65, 0.61);
-    if h.x < 0.56 {
-        // Nets, drawn or with a gap in the middle.
-        let gap_at = mix(size.x * (0.35 + 0.3 * k.y), size.x, step(0.42, k.z));
-        let half = select(0.0, 0.1 + 0.3 * k.x, k.z < 0.42);
-        cloth = (0.66 + 0.2 * fold) * smoothstep(half - blur, half + 0.02 + blur, abs(c.x - gap_at) + select(0.0, 1.0, k.z >= 0.42));
-        stuff *= 0.72 + 0.34 * fold;
-    } else if h.x < 0.74 {
+    var stuff = vec3(0.6, 0.59, 0.55) * (0.6 + 0.5 * k.x);
+    if h.x < 0.32 {
+        // Nets, thin or thick, drawn or with a gap in the middle.
+        let gap_at = mix(size.x * (0.35 + 0.3 * k.y), size.x, step(0.5, k.z));
+        let half = select(0.0, 0.12 + 0.35 * k.x, k.z < 0.5);
+        cloth = (0.36 + 0.4 * h.z + 0.16 * fold) * smoothstep(half - blur, half + 0.02 + blur, abs(c.x - gap_at) + select(0.0, 1.0, k.z >= 0.5));
+        stuff *= 0.84 + 0.24 * fold;
+    } else if h.x < 0.48 {
         // A roller blind part of the way down.
         let drop = size.y * (0.15 + 0.7 * k.y);
         cloth = 0.96 * smoothstep(-blur, blur, drop - from_top);
         stuff = mix(vec3(0.58, 0.52, 0.4), vec3(0.5, 0.52, 0.52), step(0.5, k.x)) * (1.0 - 0.3 * within(from_top, drop - 0.035, drop, blur));
-    } else if h.x < 0.85 {
+    } else if h.x < 0.56 {
         // Slats of a Venetian blind.
         let slat = fract(c.y / 0.05);
         cloth = mix(0.62, smoothstep(0.25, 0.4, slat) * 0.95, 1.0 - smoothstep(0.012, 0.035, blur)) * smoothstep(-blur, blur, size.y * (0.4 + 0.6 * k.y) - from_top);
@@ -246,15 +283,18 @@ fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wa
         stuff = mix(stuff, dye * (0.55 + 0.6 * fold), drape);
         cloth = max(cloth, drape);
     }
-    lit = mix(lit * (1.0 - 0.45 * cloth), stuff * 0.62, cloth);
-    own = mix(own, stuff * tone * bright * (0.72 + 0.25 * smoothstep(0.0, size.y, c.y)), cloth);
+    lit = mix(lit * (1.0 - 0.45 * cloth), stuff * 0.4, cloth);
+    // A plant or the back of a chair stands between the lamp and the cloth.
+    let hump = (c.x - size.x * (0.2 + 0.6 * h.y)) / (0.16 + 0.3 * k.z);
+    let dark = 0.45 * step(0.35, h.y) * (1.0 - smoothstep(-0.1, 0.06, c.y - size.y * 0.42 * exp(-hump * hump)));
+    own = mix(own, stuff * inside.tone * inside.bright * 1.15 * through_cloth(c, inside.bulb) * (1.0 - dark), cloth);
     // Flower pots on the sill.
     if h.y > 0.62 && size.y < 2.1 {
         let s = q + slant * wall * 0.6;
         let pot = (s.x - size.x * (0.25 + 0.5 * k.x)) / 0.11;
         let clay = step(abs(pot), 0.8) * (1.0 - smoothstep(0.12, 0.12 + blur, s.y));
-        let sway = drift(vec2(s.x, s.y) * 17.0 + h.x * 30.0);
-        let leaf = smoothstep(0.0, 0.12 + blur * 3.0, sway - 0.16 * abs(pot) - 1.4 * abs(s.y - 0.25)) * (1.0 - smoothstep(0.01, 0.03, blur) * 0.5);
+        let sway = 0.5 * drift(vec2(s.x + 0.4 * s.y, s.y * 0.7) * 24.0 + h.x * 30.0) + 0.5 * drift(vec2(s.x - 0.5 * s.y, s.y * 0.6) * 52.0 + h.x * 30.0);
+        let leaf = smoothstep(-0.03, 0.2 + blur * 3.0, sway - 0.13 * abs(pot) - 1.5 * abs(s.y - 0.24)) * (1.0 - smoothstep(0.01, 0.03, blur) * 0.5);
         lit = mix(lit, vec3(0.3, 0.12, 0.06), clay);
         lit = mix(lit, vec3(0.032, 0.056, 0.018) * (0.4 + 1.2 * sway), leaf);
         own *= 1.0 - 0.85 * max(clay, leaf);
@@ -264,8 +304,55 @@ fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wa
         let e = q + slant * wall;
         let inner = within(e.x, 0.0, size.x, blur) * within(e.y, 0.0, size.y, blur);
         lit = mix(vec3(0.3, 0.29, 0.27) * select(0.55, 1.0, e.y < 0.0), lit, inner);
-        own = mix(vec3(0.3, 0.29, 0.27) * tone * bright * 0.6, own, inner);
+        own = mix(vec3(0.3, 0.29, 0.27) * inside.tone * inside.bright * 0.6, own, inner);
     }
+    let plain = far_room(Lamps(inside.bright, inside.tone));
+    return Behind(mix(lit, plain.lit, fade), mix(own, plain.own, fade));
+}
+
+/// A floor of offices behind a wall of glass. `q`: along the wall, and above
+/// the floor. One ceiling for the whole storey, which `hash` stands for;
+/// `own_hash` is the pane's, for its blind.
+fn office(q: vec2<f32>, top: f32, r: vec3<f32>, hash: f32, own_hash: f32, lamps: Lamps, px: f32, dist: f32) -> Behind {
+    let plain = Behind(vec3(0.05), lamps.tone * lamps.bright * 0.26);
+    let fade = smoothstep(0.035, 0.1, px);
+    if fade >= 1.0 { return plain; }
+    let h = seeds(hash);
+    let one = seeds(own_hash);
+    let deep = 6.5 + 3.0 * h.z;
+    let back = deep / r.z;
+    let up = select(-q.y, top - q.y, r.y > 0.0) / select(min(r.y, -1e-4), max(r.y, 1e-4), r.y > 0.0);
+    let t = max(min(back, up), 0.0);
+    let hit = vec3(q, 0.0) + r * t;
+    let w = max(px * (1.0 + t / dist), 0.01) * 1.5;
+    var color = vec3(0.42, 0.41, 0.39);
+    var glow = 0.34;
+    if t < back {
+        if r.y > 0.0 {
+            // Rows of tubes along the front.
+            let tube = within(fract(hit.z / 2.2 + 0.3) * 2.2, 0.95, 1.2, w) * within(fract(hit.x / 1.8 + h.x) * 1.8, 0.15, 1.5, w);
+            color = vec3(0.6);
+            glow = 0.42 + 2.2 * tube;
+        } else {
+            color = vec3(0.1, 0.1, 0.11);
+            glow = 0.5;
+        }
+    } else {
+        // Cupboards and doors along the back.
+        let cell = hit.x / 1.15 + h.y * 9.0;
+        color *= mix(1.0, 0.6 + 0.5 * chance(vec2(floor(cell), h.x)), step(hit.y, 2.05) * (1.0 - smoothstep(0.1, 0.4, w)));
+    }
+    // Desks near the glass.
+    let f = q + r.xy * (1.3 / r.z);
+    let desk = step(1.3, hit.z) * max(block(vec2(fract(f.x / 2.3 + h.y) * 2.3, f.y), vec2(0.2, 0.0), vec2(1.9, 0.76), w), block(vec2(fract(f.x / 2.3 + h.y) * 2.3, f.y), vec2(0.75, 0.7), vec2(1.3, 1.16), w));
+    color = mix(color, vec3(0.045, 0.045, 0.05), desk);
+    glow = mix(glow, 0.5, desk);
+    var lit = color * (0.05 + 0.2 * exp(-hit.z * 0.5));
+    var own = color * lamps.tone * lamps.bright * glow * 1.5;
+    // A few have let the blind down.
+    let blind = 0.9 * step(0.74, one.x) * smoothstep(-px, px, q.y - top * (0.35 + 0.5 * one.y));
+    lit = mix(lit, vec3(0.17, 0.165, 0.155), blind);
+    own = mix(own, vec3(0.24) * lamps.tone * lamps.bright, blind);
     return Behind(mix(lit, plain.lit, fade), mix(own, plain.own, fade));
 }
 
@@ -431,13 +518,13 @@ fn casement(q: vec2<f32>, size: vec2<f32>, px: f32) -> f32 {
 
 /// A pane over what is behind it. `edge` is how far the frame is, in metres,
 /// `at` the place along the wall and above the street, `tint` the glass,
-/// `hash` its own, for the way it leans. Everything ends up in the glow: the
+/// `hash` its own, for the way it leans, by `askew`. Everything ends up in the glow: the
 /// engine's sky would mirror through roofs and balconies, and its search for
 /// mirrored things costs more than this.
-fn glaze(s: ptr<function, Surface>, n: vec3<f32>, b: Behind, tint: vec3<f32>, edge: f32, at: vec2<f32>, hash: f32, px: f32) {
+fn glaze(s: ptr<function, Surface>, n: vec3<f32>, b: Behind, tint: vec3<f32>, edge: f32, at: vec2<f32>, hash: f32, askew: f32, px: f32) {
     let to_eye = normalize(view.world_position - (*s).world);
     // Hung a little askew, and drawn glass is wavy.
-    let lean = (seeds(hash).xy - 0.5) * 0.045;
+    let lean = (seeds(hash).xy - 0.5) * askew;
     let calm = 1.0 - smoothstep(0.03, 0.15, px);
     var wave = vec3(0.0, 0.0, 0.44);
     if calm > 0.0 { wave = finish_at(14, at * 0.31 + hash * 7.0, vec2(px * 0.31, 0.0), vec2(0.0, px * 0.31)); }
@@ -448,8 +535,8 @@ fn glaze(s: ptr<function, Surface>, n: vec3<f32>, b: Behind, tint: vec3<f32>, ed
     var ray = reflect(-to_eye, m);
     ray += n * max(0.0, 0.02 - dot(ray, n));
     let out = vec3(dot(ray, side), ray.y, dot(ray, n));
-    let mirrored = street(at, out, dot(ray, settings.sun), px);
     let share = glance(facing);
+    let mirrored = street(at, out, dot(ray, settings.sun), px, share);
     // Dust gathers at the rim and dulls the light that falls on it.
     let near_rim = 1.0 - smoothstep(0.0, 0.14, edge);
     let dust = 0.012 + 0.05 * near_rim * saturate(wave.z * 1.6) * calm;
