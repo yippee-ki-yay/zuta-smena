@@ -38,7 +38,8 @@ struct Settings {
 /// 20 landmark finishes.
 @group(constants::MATERIAL_BIND_GROUP) @binding(8) var finishes: texture_2d_array<f32>;
 /// Landmarks by number: x, y, z of the foot and the light scheme. All of them
-/// share one material, so they are drawn together.
+/// share one material, so they are drawn together. The second half holds the
+/// pavement of each as a plane, see src/edges.rs.
 @group(constants::MATERIAL_BIND_GROUP) @binding(9) var<storage, read> sites: array<vec4<f32>>;
 
 const SCAN_ASPHALT: i32 = 0;   // clean_asphalt_diff, "asphalt" in the GLSL
@@ -82,6 +83,12 @@ struct Surface {
     world_dy: vec3<f32>,
     /// Geometric normal in world space, not flipped for back faces (`worldN`).
     normal: vec3<f32>,
+    /// Place on a rectangle and what it is made of, see masonry.wesl.
+    edge: vec2<f32>,
+    edge_dx: vec2<f32>,
+    edge_dy: vec2<f32>,
+    edge_flat: bool,
+    made: f32,
     /// The piece's own number: tint of a tree, site and finish of a landmark.
     tag: u32,
 }
@@ -106,6 +113,12 @@ fn start(in: VertexOutput) -> Surface {
     s.world_dy = dpdy(in.world_position.xyz);
     s.normal = normalize(in.world_normal);
     s.uv = s.tex;
+    s.edge = vec2(in.uv_b.y, in.color.a);
+    s.edge_dx = dpdx(s.edge);
+    s.edge_dy = dpdy(s.edge);
+    let turn = abs(dpdx(in.world_normal)) + abs(dpdy(in.world_normal));
+    s.edge_flat = max(turn.x, max(turn.y, turn.z)) < 1e-4;
+    s.made = floor((in.uv_b.x - s.kind) * 10.0 + 0.5);
     return s;
 }
 

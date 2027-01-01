@@ -14,6 +14,7 @@ import super::common::{
     Surface, settings, sites, repeat_sampler, clamp_sampler, facade_color, finishes, local_map,
     SCAN_CRACKED, seconds, finish_at, scan, modulo
 };
+import super::masonry::{wall_of, rim, round_off, weathered, painted, wooden, blocks, board_marked, sprayed, lantern};
 
 struct Site {
     /// `modelLocal`, metres from the foot of the site. Sites are not turned.
@@ -29,6 +30,10 @@ struct Site {
     scheme: f32,
     /// 1 a pool, 2 a pool with lamps under water.
     basin: f32,
+    /// 0 looked after, 1 falling apart.
+    age: f32,
+    /// Metres above the pavement, which falls along the front.
+    high: f32,
 }
 
 // A decorrelated cell hash avoids repeated horizontal stripes.
@@ -249,6 +254,49 @@ fn floodlight(p: Site, base: vec3<f32>) -> vec3<f32> {
 fn dress_wall(s: ptr<function, Surface>, p: Site, tint: vec3<f32>) {
     let rain = settings.rain;
     let kind = p.kind;
+    let r = rim(s);
+    let w = wall_of(s, p.local, p.high, p.age);
+    if kind < 9.5 {
+        // Render, stone and brick, all in metres. One picture is 9.6 m wide.
+        (*s).slope = vec2(0.0);
+        if kind == 0.0 && (*s).made == 1.0 {
+            round_off(s, w, r, 0.005);
+            painted(s, w, r);
+            return;
+        }
+        if kind == 0.0 && (*s).made == 2.0 {
+            round_off(s, w, r, 0.006);
+            wooden(s, w, r);
+            return;
+        }
+        let q = (*s).tex * 9.6;
+        var rough = 0.86;
+        if kind == 2.0 { blocks(s, w, q, vec2(1.2, 0.6), 0.5, 0.008, 0.022); }
+        else if kind == 9.0 { blocks(s, w, q, vec2(0.6), 0.0, 0.006, 0.01); }
+        else if kind == 3.0 { blocks(s, w, q, vec2(0.3, 0.6), 0.5, 0.006, 0.01); }
+        else if kind == 4.0 { blocks(s, w, q, vec2(1.2, 0.6), 0.5, 0.01, 0.014); }
+        else if kind == 6.0 { blocks(s, w, q, vec2(0.3, 0.075), 0.5, 0.009, 0.006); }
+        else if kind == 0.0 && p.age < 0.2 && p.local.y > -1.0 && abs(p.normal.y) < 0.3 && max(r.sides.x + r.sides.y, r.ends.x + r.ends.y) > 2.0 {
+            let c = (*s).color;
+            let high = max(c.r, max(c.g, c.b));
+            // Grey and unpainted: bare concrete on the newer houses.
+            if high - min(c.r, min(c.g, c.b)) < high * 0.14 && high < 0.42 { board_marked(s, w); }
+        }
+        if kind == 5.0 || kind == 7.0 { rough = 0.5; }
+        else if kind == 2.0 || kind == 3.0 || kind == 9.0 { rough = 0.74; }
+        var age = p.age;
+        // Dressed stone keeps its face.
+        if kind != 0.0 { age = min(age * 0.8, 0.54); }
+        var coat = w;
+        coat.age = age;
+        round_off(s, w, r, select(0.014, 0.01, kind != 0.0));
+        var color = (*s).color;
+        weathered(s, coat, r, 1.0, &color, &rough);
+        if kind == 0.0 || kind == 9.0 { sprayed(s, w, r, 0.05 + 0.2 * p.age, 0.75, 1.7, &color, 1.0); }
+        (*s).color = color;
+        (*s).rough = rough;
+        return;
+    }
     let st = (*s).tex;
     let dx = (*s).tex_dx;
     let dy = (*s).tex_dy;
@@ -256,53 +304,36 @@ fn dress_wall(s: ptr<function, Surface>, p: Site, tint: vec3<f32>) {
     var color = (*s).color;
     let grit = finish_at(8, st * 2.1, dx * 2.1, dy * 2.1);
     var relief = grit.xy * 0.44;
-    // Joint widths and offsets follow the dressed stone courses in runtime.ts.
-    // Fade the bevel once its whole width is smaller than a pixel.
-    if kind == 2.0 || kind == 3.0 || kind == 4.0 || kind == 9.0 {
-        let stone = vec2(select(select(64.0, 32.0, kind == 9.0), 16.0, kind == 3.0), 32.0);
-        var q = st * 512.0;
-        let aa = fw * 512.0;
-        if kind != 9.0 { q.x += modulo(floor(q.y / 32.0), 2.0) * stone.x * 0.5; }
-        let shifted = q - 0.5 + stone * 0.5;
-        let edge = shifted - stone * floor(shifted / stone) - stone * 0.5;
-        relief -= sign(edge) * 0.235 * (1.0 - smoothstep(vec2(0.34), vec2(1.97), abs(edge)))
-            * (1.0 - smoothstep(vec2(0.85), vec2(3.0), aa));
-    }
     let exposure = rain * (0.17 + 0.83 * max(0.0, p.normal.y));
-    if kind > 9.5 {
-        // Ribs, tiles, boards and joints take their relief from the image itself.
-        let texel = 0.7 / 512.0;
-        let plant = picture(kind, st, dx, dy);
-        let near = 1.0 - smoothstep(1.0, 3.4, max(fw.x, fw.y) * 512.0);
-        // Only nearby surfaces pay for the two extra samples.
-        if near > 0.02 {
-            relief = relief * 0.5 + near * 1.15 * vec2(
-                plant.g - picture(kind, st + vec2(texel, 0.0), dx, dy).g,
-                plant.g - picture(kind, st + vec2(0.0, texel), dx, dy).g);
-        }
-        if kind == 16.0 { relief = vec2(0.0); }
-        if kind == 18.0 {
-            // The baked colour belongs to the petals. Leaves keep their own green.
-            color = mix(vec3(0.13, 0.27, 0.07) * plant.g, tint * plant.r, smoothstep(0.3, 0.7, plant.b));
-        }
+    // Ribs, tiles, boards and joints take their relief from the image itself.
+    let texel = 0.7 / 512.0;
+    let plant = picture(kind, st, dx, dy);
+    let near = 1.0 - smoothstep(1.0, 3.4, max(fw.x, fw.y) * 512.0);
+    // Only nearby surfaces pay for the two extra samples.
+    if near > 0.02 {
+        relief = relief * 0.5 + near * 1.15 * vec2(
+            plant.g - picture(kind, st + vec2(texel, 0.0), dx, dy).g,
+            plant.g - picture(kind, st + vec2(0.0, texel), dx, dy).g);
+    }
+    if kind == 16.0 { relief = vec2(0.0); }
+    if kind == 18.0 {
+        // The baked colour belongs to the petals. Leaves keep their own green.
+        color = mix(vec3(0.13, 0.27, 0.07) * plant.g, tint * plant.r, smoothstep(0.3, 0.7, plant.b));
     }
     (*s).uv = st;
     (*s).slope = relief * (1.0 - 0.4 * exposure);
-    let glaze = select(0.0, 0.34, kind == 5.0 || kind == 7.0);
-    var rough = clamp((grit.z - glaze) * (1.0 - 0.45 * exposure), 0.16, 0.99);
+    var rough = clamp(grit.z * (1.0 - 0.45 * exposure), 0.16, 0.99);
     // Stock behind a shop window keeps the sheen of the pane.
     if kind == 16.0 { rough = 0.14; }
     else if kind == 10.0 { rough *= 0.74; }
     color *= 1.0 - 0.225 * exposure;
-    // Rain drags soot down porous walls. The pavement splash zone dries slowly.
-    if kind == 0.0 || kind == 2.0 || kind == 3.0 {
-        let vertical = 1.0 - abs(p.normal.y);
-        let splash = 1.0 - smoothstep(0.24, 1.67, p.local.y);
-        let drag = vec2(0.527, 0.13);
-        let grime = 1.0 - smoothstep(0.124, 0.284, scan(SCAN_CRACKED, st * drag, dx * drag, dy * drag).r);
-        let stain = vertical * grime * (0.122 + 0.242 * splash + 0.074 * rain);
-        color *= 1.0 - stain * vec3(0.88, 0.965, 1.0);
-        rough = clamp(rough + 0.059 * grime - 0.197 * rain * stain, 0.13, 0.991);
+    if kind == 10.0 || kind == 12.0 || kind == 17.0 || kind == 11.0 {
+        // Sheet, boards, tiles and awnings: dust and runs, but never brick.
+        var coat = w;
+        coat.age = min(p.age, 0.5);
+        coat.high = 9.0;
+        weathered(s, coat, r, 0.7, &color, &rough);
+        round_off(s, w, r, 0.006);
     }
     (*s).color = color;
     (*s).rough = rough;
@@ -350,7 +381,8 @@ fn dress_glass(s: ptr<function, Surface>, p: Site, pool: bool) {
 
 fn shade_landmark(s: ptr<function, Surface>) {
     let night = settings.night;
-    let site = sites[(*s).tag & 65535u];
+    let number = (*s).tag & 65535u;
+    let site = sites[number];
     let code = floor(site.w + 0.5);
     var p: Site;
     p.world = (*s).world;
@@ -359,12 +391,23 @@ fn shade_landmark(s: ptr<function, Surface>) {
     p.bay = vec4((*s).tex, (*s).alpha, (*s).kind / 255.0);
     p.kind = f32((*s).tag >> 16u);
     p.scheme = modulo(code, 32.0);
-    p.basin = floor(code / 32.0);
+    p.basin = modulo(floor(code / 32.0), 4.0);
+    p.age = floor(code / 128.0) / 7.0;
+    let plane = sites[number + arrayLength(&sites) / 2u];
+    p.high = p.local.y - dot(plane.xyz, vec3(p.local.xz, 1.0));
 
     if p.kind == 8.0 {
         // `luminaire`. West 65's light lines and letters are only switched on after dark.
         (*s).rough = 0.36;
         let base = (*s).color;
+        if (*s).made == 3.0 {
+            let r = rim(s);
+            let w = wall_of(s, p.local, 9.0, 0.3);
+            let shine = lantern(s, r, w.px);
+            (*s).color = mix(vec3(0.02, 0.02, 0.022), base * 0.55, min(shine, 1.0));
+            (*s).emissive += base * shine * (0.2 + night * 2.3);
+            return;
+        }
         let dusk = p.scheme > 8.5 && !(p.scheme == 10.0 && p.local.y > 11.6);
         (*s).emissive += base * select(0.84 + night * 1.36, 0.12 + night * 2.1, dusk);
         let tint = max(max(base.r, base.g), base.b) - min(min(base.r, base.g), base.b);
@@ -382,7 +425,12 @@ fn shade_landmark(s: ptr<function, Surface>) {
         return;
     }
     let tint = (*s).color;
-    (*s).color = tint * picture(p.kind, (*s).tex, (*s).tex_dx, (*s).tex_dy);
+    if p.kind == 0.0 {
+        // Plain render: the grain comes later, its picture was mostly white.
+        (*s).color = tint * 0.906;
+    } else {
+        (*s).color = tint * picture(p.kind, (*s).tex, (*s).tex_dx, (*s).tex_dy);
+    }
     dress_wall(s, p, tint);
     if night > 0.01 { (*s).emissive += floodlight(p, (*s).color); }
 }
