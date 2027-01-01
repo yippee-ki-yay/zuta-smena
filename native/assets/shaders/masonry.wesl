@@ -18,6 +18,10 @@ const PAINT: i32 = 22;
 /// Sixteen tags: line, outline.
 const TAGS: i32 = 23;
 
+/// Reflections in the picture start below this roughness, see sky.rs. Dark boards
+/// showed them as black blotches, and whole wet fronts would pay for them.
+const DULL: f32 = 0.59;
+
 /// A place on a wall in metres, and the two ways along it.
 struct Wall {
     at: vec2<f32>,
@@ -241,7 +245,7 @@ fn weathered(s: ptr<function, Surface>, w: Wall, r: Rim, cover: f32, paint: ptr<
         let splash = upright * (1.0 - smoothstep(0.1, 0.55 + 0.5 * here.r, w.high));
         let wet = rain * (1.0 - under) * clamp(level + splash + upright * (0.16 + 0.75 * run * (0.35 + 0.65 * drip) + 0.4 * tail), 0.0, 1.0);
         color *= 1.0 - 0.42 * wet * cover;
-        (*rough) = mix(*rough, 0.46, wet * 0.75 * cover);
+        (*rough) = mix(*rough, DULL, wet * 0.75 * cover);
     }
     bend(s, (w.across * lean.x + w.up * lean.y) * cover);
     *paint = mix(*paint, color, cover);
@@ -267,7 +271,7 @@ fn painted(s: ptr<function, Surface>, w: Wall, r: Rim) {
     let under = smoothstep(0.2, 0.7, -n.y);
     let wet = settings.rain * (1.0 - under);
     (*s).color = color * (1.0 - 0.12 * wet);
-    (*s).rough = clamp(0.47 + 0.05 * skin.b + 0.25 * dust + 0.2 * chip - 0.17 * wet, 0.2, 0.9);
+    (*s).rough = clamp(0.62 + 0.05 * skin.b + 0.25 * dust + 0.2 * chip - 0.1 * wet, DULL, 0.9);
     (*s).slope = vec2(0.0);
     // Nothing tells the sky from the balcony above, so the shine stays low.
     (*s).shine = 0.72;
@@ -292,7 +296,7 @@ fn wooden(s: ptr<function, Surface>, w: Wall, r: Rim) {
     let worn = (0.25 + 0.75 * w.age) * (0.45 * (1.0 - smoothstep(0.05, 0.9, w.high)) * skin.b + skin.a * near * 0.6);
     color = mix(color, vec3(0.17, 0.14, 0.11), clamp(worn, 0.0, 0.6));
     (*s).color = color * (1.0 - 0.15 * settings.rain);
-    (*s).rough = clamp(0.5 + 0.3 * worn + 0.16 * (grain - 0.4) - 0.12 * settings.rain, 0.25, 0.9);
+    (*s).rough = clamp(0.64 + 0.3 * worn + 0.16 * (grain - 0.4) - 0.1 * settings.rain, DULL, 0.9);
     (*s).slope = vec2(0.0);
     (*s).shine = 0.75;
 }
