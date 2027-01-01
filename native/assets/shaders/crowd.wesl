@@ -116,6 +116,8 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
                 p.y += face.w * 0.009;
                 p.z += (abs(p.x) - abs(start.x)) * 0.21;
             }
+            // The iris has a round pupil painted on, the modelled one is a slit in the colour of the hair.
+            p.z += select(0.0, 0.006, pupil);
             p.y = mix(p.y, 1.6352, face.y * select(0.95, 0.85, lash && !pupil));
         }
         if part == MOUTH {
