@@ -392,7 +392,7 @@ fn draw(
     eye: Single<&Transform, With<Eye>>,
     mut parts: Query<Part, Without<Eye>>,
     mut tags: Query<&mut MeshTag>,
-    mood: Res<Mood>,
+    (mood, sun): (Res<Mood>, Single<&GlobalTransform, With<Sun>>),
 ) {
     let stage = &mut *stage;
     stage.frame += 1;
@@ -505,6 +505,9 @@ fn draw(
         if let Ok((mut t, mut mesh, mut seen, _)) = parts.get_mut(stage.stand_ins[slot]) {
             if level < 2 {
                 *t = place;
+                // The coarse body would stick out of the fine one here and there
+                // and scratch its cloth with shadow: it keeps behind it.
+                if fine.is_some() { t.translation += sun.forward() * 0.035 }
                 let shape = &stage.shapes[first + level + 1];
                 if mesh.0 != shape.0 { mesh.0 = shape.0.clone() }
                 seen.set_if_neq(Visibility::Visible);

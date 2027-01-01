@@ -498,7 +498,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let gx = (mx.rg * 2.0 - 1.0) * w.x;
     let gy = (my.rg * 2.0 - 1.0) * w.y;
     let gz = (mz.rg * 2.0 - 1.0) * w.z;
-    relief += vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w * (1.0 - 0.5 * hair - 0.45 * fabric);
+    relief += vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w * (1.0 - 0.5 * hair - 0.6 * fabric);
 
     if garb == TOP || garb == SLEEVE || garb == TROUSERS || garb == CUFF || garb == COLLAR || garb == LAPEL {
         let crease = folds(at, garb, in.flex.xyz, pixel);

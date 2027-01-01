@@ -121,12 +121,13 @@ function bind(part:number,p:V,own:[number,number,number]):[number,number,number]
     if(y>.2)return [a+1,a,ramp(.435,.585,y)]
     return [a+2,a+1,own[0]===own[1]?0:ramp(.06,.14,y)]
   }
-  if(y>1.3&&abs(x)>.09&&(part===TOP||part===SHIRT)){const c=shoulder(p);return [CHEST,L_BICEP+s,1-c]}
+  if(y>1.3&&abs(x)>.09&&(part===TOP||part===SHIRT)){const c=mix(1,collar(p),ramp(1.335,1.395,y));return [CHEST,L_BICEP+s,1-c]}
   return [HIPS,CHEST,ramp(.97,1.3,y)]
 }
 /** How much of a point follows the chest and not the arm. The same for the
  * body and the sleeve where they meet, or they would part. */
-const shoulder=([x,y]:V)=>{const top=1-ramp(.112,.2,abs(x));return mix(abs(x)>.17?0:1,top,ramp(1.335,1.395,y))}
+const collar=([x,y]:V)=>max(1-ramp(.112,.2,abs(x)),.92*ramp(1.375,1.43,y))
+const shoulder=(p:V)=>mix(0,collar(p),ramp(1.335,1.395,p[1]))
 const ridge=(v:number)=>{const s=.5+.5*sin(v);return s*s*s}
 /** Folds that are there in any pose, metres outward. */
 function folds(part:number,p:V,a:number){
@@ -141,7 +142,7 @@ function folds(part:number,p:V,a:number){
   }
   const waist=ramp(1.22,1.05,y)*ramp(.91,.95,y),pit=exp(-(((abs(x)-.15)/.045)**2+((y-1.33)/.07)**2))
   const back=ramp(-.02,.05,p[2])
-  return .0052*waist*(ridge(y*88+1.6*sin(a*2)+1.1*cos(a*5))-.3)+.0042*pit*(ridge((y-1.3)*75+abs(x)*90)-.3)
+  return .0052*waist*(ridge(y*88+1.6*sin(a*2)+1.1*cos(a*5))-.3)+.0016*pit*(ridge((y-1.3)*45+abs(x)*55)-.3)
     +.0026*back*ramp(1.0,1.1,y)*ramp(1.44,1.3,y)*(ridge(y*41+4*cos(a*2))-.3)
 }
 class Fine extends Body{
@@ -193,6 +194,9 @@ function clothes(mesh:Mesh,female:boolean){
         // The end of the sleeve stays tucked in under the body's cloth.
         const k=ramp(1.3,1.37,p[1])*ramp(.1,.125,abs(p[0]))*ramp(1.452,1.44,p[1])*(own[0]>=L_BICEP?ramp(0,.012,trunk(p)):1)
         if(shoulders(p)>-.03)p=lerp(p,settle(shoulders,p,8),k)
+        // What is under the body's cloth goes deep enough never to show.
+        const deep=(q:V)=>trunk([abs(q[0]),q[1],q[2]])
+        if(own[0]>=L_BICEP&&deep(p)<.002)for(let n=0;n<4&&deep(p)>-.014;n++)p=add(p,slope(deep,p),-.5*(deep(p)+.016))
       }
       // The lower sleeve reaches a little way up inside the upper one, so that
       // no light shows through the elbow.
