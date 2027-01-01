@@ -185,7 +185,8 @@ fn costume(data: &mut [f32], who: &str) {
             // The veil hangs where long hair would.
             for (slots, hex) in [(&[F::Top, F::Shirt, F::Shoe][..], 0xf7f2ea), (&[F::Trousers, F::Cuff], 0xf4eee4), (&[F::Belt], 0xe9d9c4), (&[F::Hair], 0x3a271d),
                 (&[F::LongHair], 0xfbf8f2), (&[F::Lips], 0xb0303a), (&[F::Earrings], 0xf3e6c8)] { dye(data, slots, hex) }
-            hide(data, &[F::Sleeve, F::TiedHair, F::Glasses, F::Lens]);
+            dye(data, &[F::TiedHair], 0x3a271d);
+            hide(data, &[F::Sleeve, F::Glasses, F::Lens]);
         }
         "lana" => {
             for (slots, hex) in [(&[F::Top, F::Sleeve][..], 0xc6f03c), (&[F::Shirt], 0x1c1c22), (&[F::Hoodie], 0xb4dc30), (&[F::Trousers, F::Cuff], 0x23232b),

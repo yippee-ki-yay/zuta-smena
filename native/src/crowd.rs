@@ -84,7 +84,7 @@ const PATCHES: usize = PEOPLE + ROW * CAPACITY;
 /// What only the taxi's rider has: two bones for the hands now and a frame ago,
 /// and how the face looks.
 const OWN: usize = PATCHES + CAPACITY * 9;
-const TOTAL: usize = OWN + 16;
+const TOTAL: usize = OWN + 18;
 /// Metres to where the rider is drawn as finely as they can be.
 const CLOSE: f32 = 17.;
 const _: () = assert!(JOINTS * 2 + FABRICS == ROW);
@@ -100,15 +100,18 @@ const TILT: MeshVertexAttribute = MeshVertexAttribute::new("RiderNormal", 0x5a53
 const BEND: MeshVertexAttribute = MeshVertexAttribute::new("RiderBend", 0x5a53_0005, VertexFormat::Float32x4);
 const MARK: MeshVertexAttribute = MeshVertexAttribute::new("RiderMark", 0x5a53_0006, VertexFormat::Snorm16x4);
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Near(bool);
-impl From<&People> for Near { fn from(p: &People) -> Self { Near(p.near) } }
+/// Who a material is for. What has holes, or is seen from both sides, is drawn
+/// apart from the rest of the rider: the graphics chip sorts out hidden pixels
+/// early only where a shader can not throw them away.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Cut { Street, Solid, Loose }
+impl From<&People> for Cut { fn from(p: &People) -> Self { p.cut } }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-#[bind_group_data(Near)]
+#[bind_group_data(Cut)]
 pub struct People {
-    /// The taxi's own rider, who has more corners and a shader to themselves.
-    near: bool,
+    /// The taxi's own rider has more corners and a shader to themselves.
+    cut: Cut,
     #[storage(0, read_only)]
     crowd: Handle<ShaderBuffer>,
     #[texture(1, dimension = "2d_array")]
@@ -128,7 +131,7 @@ impl Material for People {
     ) -> Result<(), SpecializedMeshPipelineError> {
         // The engine also prepares a forward pipeline, which nobody draws with.
         if descriptor.vertex.shader_defs.contains(&"PREPASS_PIPELINE".into()) {
-            if key.bind_group_data.0 {
+            if key.bind_group_data != Cut::Street {
                 descriptor.vertex.buffers = vec![layout.0.get_layout(&[
                     Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
                     TILT.at_shader_location(1),
@@ -138,9 +141,12 @@ impl Material for People {
                     MARK.at_shader_location(5),
                 ])?];
                 descriptor.vertex.shader = RIDER.get().unwrap().clone();
-                if let Some(f) = &mut descriptor.fragment { f.shader = RIDER.get().unwrap().clone() }
-                // Locks of hair are seen from both sides.
-                descriptor.primitive.cull_mode = None;
+                let loose = key.bind_group_data == Cut::Loose;
+                if let Some(f) = &mut descriptor.fragment {
+                    f.shader = RIDER.get().unwrap().clone();
+                    if loose { f.shader_defs.push("LOOSE".into()) }
+                }
+                descriptor.primitive.cull_mode = if loose { None } else { Some(Face::Back) };
                 return Ok(());
             }
             descriptor.vertex.buffers = vec![layout.0.get_layout(&[
@@ -194,6 +200,44 @@ struct Body { vertices: usize, indices: usize, at: usize }
 /// The place someone keeps for as long as they are in the picture.
 struct Seat { slot: usize, frame: u64, bones: [[f32; 4]; JOINTS] }
 type Shape = (Handle<Mesh>, usize);
+struct Cloth { corners: Vec<[u8; 52]>, index: Vec<u32> }
+impl Cloth {
+    fn cut(&self, look: &Look, loose: bool) -> Mesh {
+        // The kinds of tools/rider.mts.
+        const STRAND: i32 = 3;
+        const BELT: i32 = 4;
+        const VEIL: i32 = 5;
+        const CAP: i32 = 6;
+        let color = |f: Fabric| &look.colors[f as usize * 4..f as usize * 4 + 4];
+        let long = color(Fabric::LongHair);
+        let veiled = long[3] > 0. && long[..3].iter().all(|c| *c > 0.8);
+        let wears = |k: u32| {
+            let v = &self.corners[k as usize];
+            let (part, kind) = (v[23] as usize, (i16::from_le_bytes([v[18], v[19]]) as f32 / 32767. * 16.).round() as i32);
+            let hole = (STRAND..=CAP).contains(&kind) || part == Fabric::Glasses as usize || part == Fabric::Lens as usize;
+            let worn = match kind { BELT => true, VEIL => veiled, STRAND if part == Fabric::LongHair as usize && veiled => false, _ => look.colors[part * 4 + 3] > 0. };
+            hole == loose && worn
+        };
+        let (mut renamed, mut corners, mut index) = (vec![u32::MAX; self.corners.len()], Vec::new(), Vec::new());
+        for t in self.index.chunks_exact(3).filter(|t| wears(t[0])) {
+            for &k in t {
+                let to = &mut renamed[k as usize];
+                if *to == u32::MAX { *to = corners.len() as u32; corners.push(self.corners[k as usize]) }
+                index.push(*to);
+            }
+        }
+        let float = |v: &[u8; 52], o: usize| f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]);
+        let wide = |o: usize| VertexAttributeValues::Snorm16x4(corners.iter().map(|v| [0, 2, 4, 6].map(|k| i16::from_le_bytes([v[o + k], v[o + k + 1]]))).collect());
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.iter().map(|v| [0, 4, 8].map(|o| float(v, o))).collect::<Vec<_>>())
+            .with_inserted_attribute(TILT, wide(12))
+            .with_inserted_attribute(RIG, VertexAttributeValues::Uint8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[20 + k])).collect()))
+            .with_inserted_attribute(SWELL, VertexAttributeValues::Snorm8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[24 + k] as i8)).collect()))
+            .with_inserted_attribute(BEND, corners.iter().map(|v| [28, 32, 36, 40].map(|o| float(v, o))).collect::<Vec<_>>())
+            .with_inserted_attribute(MARK, wide(44))
+            .with_inserted_indices(Indices::U32(index))
+    }
+}
 #[derive(Resource)]
 struct Stage {
     buffer: Handle<ShaderBuffer>,
@@ -201,9 +245,12 @@ struct Stage {
     /// By sex, then distance.
     shapes: Vec<Shape>,
     bodies: Vec<Entity>,
-    /// The rider's fine body by sex, and the one that stands in the picture.
-    fine: Vec<Shape>,
-    star: Entity,
+    /// The rider's fine body by sex, as baked. Two meshes are cut from it for
+    /// each rider, with only what they wear: one solid, one of hair and net.
+    fine: Vec<Cloth>,
+    dressed: u64,
+    star: [Entity; 2],
+    cuts: [Handle<People>; 2],
     /// The rider's hands a frame ago, and whose they were.
     hands: (u64, u64, [[f32; 4]; 6]),
     stand_ins: Vec<Entity>,
@@ -284,18 +331,9 @@ fn setup(
         (meshes.add(mesh), b.indices / 3)
     }).collect::<Vec<_>>();
     let fine = file.riders.iter().map(|b| {
-        let corners = || data[b.at..b.at + b.vertices * 52].chunks_exact(52);
-        let wide = |o: usize| VertexAttributeValues::Snorm16x4(corners().map(|v| [0, 2, 4, 6].map(|k| i16::from_le_bytes([v[o + k], v[o + k + 1]]))).collect());
-        let mesh = empty()
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners().map(|v| [0, 4, 8].map(|o| float(&v[o..o + 4]))).collect::<Vec<_>>())
-            .with_inserted_attribute(TILT, wide(12))
-            .with_inserted_attribute(RIG, VertexAttributeValues::Uint8x4(corners().map(|v| [0, 1, 2, 3].map(|k| v[20 + k])).collect()))
-            .with_inserted_attribute(SWELL, VertexAttributeValues::Snorm8x4(corners().map(|v| [0, 1, 2, 3].map(|k| v[24 + k] as i8)).collect()))
-            .with_inserted_attribute(BEND, corners().map(|v| [28, 32, 36, 40].map(|o| float(&v[o..o + 4]))).collect::<Vec<_>>())
-            .with_inserted_attribute(MARK, wide(44))
-            .with_inserted_indices(index(b, 52));
-        (meshes.add(mesh), b.indices / 3)
-    }).collect::<Vec<Shape>>();
+        let Indices::U32(list) = index(b, 52) else { unreachable!() };
+        Cloth { corners: data[b.at..b.at + b.vertices * 52].chunks_exact(52).map(|v| v.try_into().unwrap()).collect(), index: list }
+    }).collect::<Vec<_>>();
     let gear = file.gear.iter().map(|b| {
         let floats: Vec<f32> = data[b.at..b.at + b.vertices * 48].chunks_exact(4).map(float).collect();
         let v = || floats.chunks_exact(12);
@@ -310,17 +348,18 @@ fn setup(
 
     let buffer = buffers.add(ShaderBuffer::new(vec![[0f32; 4]; TOTAL], RenderAssetUsages::RENDER_WORLD));
     let cloths = images.add(picture("cloth.zst1", ImageAddressMode::Repeat, 1));
-    let look = people.add(People { near: false, crowd: buffer.clone(), cloths: cloths.clone() });
-    let star = commands.spawn((
-        Mesh3d(fine[0].0.clone()),
-        MeshMaterial3d(people.add(People { near: true, crowd: buffer.clone(), cloths })),
+    let look = people.add(People { cut: Cut::Street, crowd: buffer.clone(), cloths: cloths.clone() });
+    let cuts = [Cut::Solid, Cut::Loose].map(|cut| people.add(People { cut, crowd: buffer.clone(), cloths: cloths.clone() }));
+    let star = cuts.clone().map(|cut| commands.spawn((
+        Mesh3d::default(),
+        MeshMaterial3d(cut),
         MeshTag::new(0),
         Transform::default(),
         Visibility::Hidden,
         NoFrustumCulling,
         NotShadowCaster,
         Weight("people", 0),
-    )).id();
+    )).id());
     let mut pool = |stand_in: bool| (0..CAPACITY).map(|slot| {
         let mut e = commands.spawn((
             Mesh3d(shapes[0].0.clone()),
@@ -362,7 +401,9 @@ fn setup(
         shapes,
         bodies,
         fine,
+        dressed: 0,
         star,
+        cuts,
         hands: default(),
         stand_ins,
         seats: default(),
@@ -389,6 +430,7 @@ fn draw(
     crowd: Res<Crowd>,
     mut stage: ResMut<Stage>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    (mut meshes, mut wearing): (ResMut<Assets<Mesh>>, Query<&mut MeshMaterial3d<People>>),
     eye: Single<&Transform, With<Eye>>,
     mut parts: Query<Part, Without<Eye>>,
     mut tags: Query<&mut MeshTag>,
@@ -401,6 +443,8 @@ fn draw(
     let mut data = vec![[0f32; 4]; TOTAL];
     data[0][0] = crowd.wet as f32;
     data[1..=stage.finishes.len()].copy_from_slice(&stage.finishes);
+    // The glint in an eye is as bright as the sky it comes from.
+    data[OWN + 14] = [1., if mood.ev < 4. { 0.2 } else { 1. - 0.55 * mood.night }, (now % 64) as f32, mood.night];
     let mut patch = PATCHES;
     let mut close = false;
 
@@ -482,19 +526,35 @@ fn draw(
             own[..6].copy_from_slice(&hands);
             own[6..12].copy_from_slice(&was);
             own[12] = [r.face.mouth, r.face.blink, r.face.gaze.x, r.face.gaze.y];
-            // The glint in an eye is as bright as the sky it comes from.
             own[13] = [r.face.grip[0], r.face.grip[1], r.aboard, r.belted as u8 as f32];
-            own[14] = [r.shown, if mood.ev < 4. { 0.2 } else { 1. - 0.55 * mood.night }, (now % 64) as f32, mood.night];
+            own[14][0] = r.shown;
             own[15] = eyes(look);
-            if let Ok((mut t, mut mesh, mut seen, weight)) = parts.get_mut(stage.star) {
-                *t = place;
-                let shape = &stage.fine[look.female as usize];
-                if mesh.0 != shape.0 { mesh.0 = shape.0.clone() }
-                seen.set_if_neq(Visibility::Visible);
-                if let Some(mut w) = weight { w.1 = shape.1 }
+            // How far elbow, knee and hip are bent on the left and right, 0
+            // straight to 1 at a right angle: folds gather there.
+            let bent = |a: usize, b: usize| (1. - r.bones[a].matrix3.y_axis.normalize().dot(r.bones[b].matrix3.y_axis.normalize())).clamp(0., 1.);
+            for (k, (arm, leg)) in [(L_BICEP, L_THIGH), (R_BICEP, R_THIGH)].into_iter().enumerate() {
+                own[16 + k] = [bent(arm, arm + 1), bent(leg, leg + 1), bent(HIPS, leg), 0.];
             }
-            if let Ok(mut tag) = tags.get_mut(stage.star) { tag.set_if_neq(MeshTag::new(slot as u32)); }
+            let other = stage.dressed != id;
+            stage.dressed = id;
+            for (k, e) in stage.star.into_iter().enumerate() {
+                let Ok((_, mut mesh, mut seen, weight)) = parts.get_mut(e) else { continue };
+                if other {
+                    let cut = stage.fine[look.female as usize].cut(look, k == 1);
+                    if let Some(mut w) = weight { w.1 = cut.indices().map_or(0, |i| i.len() / 3) }
+                    mesh.0 = meshes.add(cut);
+                }
+                seen.set_if_neq(Visibility::Visible);
+                if let Ok(mut tag) = tags.get_mut(e) { tag.set_if_neq(MeshTag::new(slot as u32)); }
+            }
+            // Only someone who fades away has holes all over.
+            if let Ok(mut m) = wearing.get_mut(stage.star[0]) {
+                let want = &stage.cuts[(r.shown < 1.) as usize];
+                if m.0 != *want { m.0 = want.clone() }
+            }
         }
+        // Also while it is hidden, or its first frame would smear from afar.
+        if rider.is_some() { for e in stage.star { if let Ok((mut t, ..)) = parts.get_mut(e) { *t = place } } }
         if let Ok((mut t, mut mesh, mut seen, weight)) = parts.get_mut(stage.bodies[slot]) {
             *t = place;
             let shape = &stage.shapes[first + level];
@@ -528,7 +588,7 @@ fn draw(
             if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); }
         }
     }
-    if !close && let Ok((_, _, mut seen, _)) = parts.get_mut(stage.star) { seen.set_if_neq(Visibility::Hidden); }
+    if !close { for e in stage.star { if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); } } }
     stage.worn.retain(|_, (e, frame)| {
         let kept = *frame == now;
         if !kept { commands.entity(*e).despawn() }

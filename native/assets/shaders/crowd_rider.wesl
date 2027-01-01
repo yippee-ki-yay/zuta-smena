@@ -2,8 +2,8 @@
 // the street's people, on the finer body of tools/rider.mts: eyes, lips, nails
 // and hairs are painted here, where they lie in the standing pose.
 import super::crowd_data::{
-    crowd, wardrobe, ramp, PEOPLE, ROW, PAST, OWN, SKIN, LIPS, HAIR, TOP, TROUSERS, SLEEVE, CUFF, COLLAR, LAPEL, GLASSES, LENS, BEARD,
-    LONG_HAIR, BUILD, SHAPE, STYLE,
+    crowd, wardrobe, ramp, PEOPLE, ROW, PAST, OWN, SKIN, LIPS, HAIR, TOP, TROUSERS, SLEEVE, CUFF, COLLAR, LAPEL, SHIRT, GLASSES, LENS, BEARD,
+    LONG_HAIR, TIED_HAIR, BUILD, SHAPE, STYLE,
 };
 import super::crowd::{Bone, move_point, tailor, paint, folds, cloths, cloth_sampler};
 import super::cabin::shelter;
@@ -117,11 +117,18 @@ fn skeleton(row: u32, rig: vec4<u32>, side: f32, past: u32) -> Bone {
     return Bone(vec4(rx, to.x - dot(rx, j)), vec4(ry, to.y - dot(ry, j)), vec4(rz, to.z - dot(rz, j)));
 }
 fn rotate(m: Bone, n: vec3<f32>) -> vec3<f32> { return vec3(dot(m.x.xyz, n), dot(m.y.xyz, n), dot(m.z.xyz, n)); }
-/// How far a limb is bent at a joint, 0 straight to 1 at a right angle.
-fn bent(row: u32, a: u32, b: u32) -> f32 {
-    let p = limb(row, a, 0u);
-    let q = limb(row, b, 0u);
-    return saturate(1.0 - dot(normalize(vec3(p.x.y, p.y.y, p.z.y)), normalize(vec3(q.x.y, q.y.y, q.z.y))));
+/// Nine months: a round belly that pushes cloth and belt ahead of it, in z, and
+/// how steeply it does, in x and y.
+struct Belly { at: vec3<f32>, slope: vec2<f32> }
+fn carry(row: u32, p: vec3<f32>, rest: vec3<f32>) -> Belly {
+    if wardrobe(row, BUILD).x <= 1.005 { return Belly(p, vec2(0.0)); }
+    let q = vec2(rest.x / 0.150, (rest.y - 1.105) / select(0.135, 0.165, rest.y < 1.105));
+    let r = dot(q, q);
+    let round = exp(-r * (0.55 + 0.75 * r));
+    let front = ramp(0.05, -0.05, rest.z);
+    let deep = 0.145 * round * front;
+    let steep = -deep * (1.1 + 3.0 * r) * q / vec2(0.150, select(0.135, 0.165, rest.y < 1.105));
+    return Belly(vec3(p.x * (1.0 + 0.24 * round), p.y, p.z - deep), steep);
 }
 fn veiled(row: u32) -> bool {
     let c = wardrobe(row, LONG_HAIR);
@@ -150,18 +157,16 @@ fn vertex(v: Vertex) -> Varyings {
     var n = v.normal.xyz;
     var rig = v.rig;
     if kind >= FACE && kind != BELT { rig.x = HEAD; }
+    if kind == BELT { rig.w = TOP; }
     var p = tailor(v.position, row, rig, v.swell.xyz, vec4(0.0));
     // Both halves of a sleeve are as loose as each other where they meet.
     if part == SLEEVE { p += v.swell.xyz * wardrobe(row, BUILD).z * 0.34 * ramp(0.99, 1.12, p.y); }
-    if wardrobe(row, BUILD).x > 1.005 && kind == 0u && v.rig.x <= CHEST {
-        // Nine months: rounder than any belly on the street.
-        let up = v.position.y - 1.1;
-        p.z -= 0.13 * exp(-up * up / 0.019 - v.position.x * v.position.x / 0.03) * ramp(0.03, -0.04, v.position.z);
+    if kind == BELT || (kind == 0u && v.rig.x <= CHEST && part != SHIRT) {
+        let round = carry(row, p, v.position);
+        p = round.at;
+        n = normalize(n + n.z * vec3(round.slope, 0.0));
     }
-    if kind == BELT {
-        let build = wardrobe(row, BUILD);
-        p = v.position - vec3(0.0, 0.0, (build.z + 0.055 * build.x + 0.07 * step(1.005, build.x)) * sin(3.14159 * v.mark.y));
-    } else if kind == HAND {
+    if kind == HAND {
         let g = select(grip.y, grip.x, side > 0.0);
         p += v.bend.xyz * g;
         let c = cos(v.bend.w * g);
@@ -175,11 +180,16 @@ fn vertex(v: Vertex) -> Varyings {
     }
     var at = p;
     var was = p;
-    if kind != BELT {
-        let pose = skeleton(row, v.rig, side, 0u);
-        at = move_point(pose, p);
-        was = move_point(skeleton(row, v.rig, side, PAST), p);
-        n = rotate(pose, n);
+    let pose = skeleton(row, v.rig, side, 0u);
+    at = move_point(pose, p);
+    was = move_point(skeleton(row, v.rig, side, PAST), p);
+    n = rotate(pose, n);
+    if kind == BELT {
+        // Past shoulder and hip it runs straight to where the car holds it.
+        // On the way it bulges over the hip.
+        let bulge = n * 0.11 * v.mark.w * (1.0 - v.mark.w);
+        at = mix(at, v.bend.xyz, v.mark.w) + bulge;
+        was = mix(was, v.bend.xyz, v.mark.w) + bulge;
     }
     let world = (get_world_from_local(v.instance) * vec4(at, 1.0)).xyz;
     out.clip = position_world_to_clip(world);
@@ -195,8 +205,7 @@ fn vertex(v: Vertex) -> Varyings {
     out.instance = v.instance;
     // Aboard, this frame is that of the car.
     out.color = vec4(tint.rgb, mix(1.0, min(1.0, 1.5 * shelter(at, normalize(n))), grip.z));
-    let far = select(0u, 1u, side > 0.0);
-    out.flex = vec4(bent(row, L_BICEP + far * 2u, L_BICEP + 1u + far * 2u), bent(row, L_THIGH + far * 3u, L_THIGH + 1u + far * 3u), bent(row, HIPS, L_THIGH + far * 3u), v.swell.w);
+    out.flex = vec4(crowd[OWN + select(16u, 17u, side > 0.0)].xyz, v.swell.w);
     out.finish = crowd[1u + part];
     if part == TOP || part == SLEEVE || part == COLLAR || part == LAPEL {
         let style = wardrobe(row, STYLE);
@@ -271,10 +280,10 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
     if at.z > -0.03 { return out; }
 
     // ---- brows ----
-    let way = (u - 0.0095) / 0.0455;
+    let way = (u - 0.0095) / 0.0405;
     if way > -0.1 && way < 1.1 && abs(at.y - 1.657) < 0.014 {
         let middle = 1.6535 + 0.0078 * sin(way * 2.3) - 0.0032 * way * way;
-        let thick = mix(0.0032, 0.0028, female) * (0.45 + 1.1 * ramp(1.15, 0.25, way)) * ramp(-0.08, 0.1, way);
+        let thick = mix(0.0032, 0.0028, female) * (0.45 + 1.1 * ramp(1.15, 0.25, way)) * ramp(-0.08, 0.1, way) * ramp(1.08, 0.72, way);
         let off = (at.y - middle) / max(thick, 1e-4);
         let hairs = mist(vec2(u * 0.9 + (at.y - middle) * mix(-0.9, 0.9, saturate(way * 2.0)), 3.0) * vec2(1900.0, 1.0) + vec2(0.0, off * 0.8));
         let cover = ramp(1.25, 0.35, abs(off) + 0.55 * (hairs - 0.5)) * mix(0.62 + 0.38 * hairs, 0.8, ramp(0.0004, 0.0012, pixel));
@@ -370,10 +379,12 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
     }
     if inside > 0.0 {
         let across = abs(fract(at.x / 0.0074) - 0.5) * 2.0;
-        let teeth = ramp(0.42, 0.34, mark.x) * ramp(0.95, 0.75, k);
+        // The biting edge of the upper teeth, a little round on each.
+        let edge = 0.30 - 0.05 * across * across - 0.10 * k * k;
+        let teeth = ramp(edge + 0.05, edge, mark.x) * ramp(0.03, 0.07, mark.x) * ramp(0.9, 0.6, k);
         let tongue = ramp(0.66, 0.85, mark.x);
         var hollow = mix(vec3(0.03, 0.006, 0.005), vec3(0.26, 0.07, 0.06), tongue * 0.8);
-        hollow = mix(hollow, vec3(0.6, 0.56, 0.48) * (1.0 - 0.45 * ramp(0.82, 1.0, across)) * (1.0 - 0.6 * k), teeth);
+        hollow = mix(hollow, vec3(0.42, 0.385, 0.32) * (1.0 - 0.7 * ramp(0.78, 1.0, across)) * (1.0 - 0.75 * k) * ramp(0.02, 0.16, mark.x), teeth);
         out.color = mix(out.color, hollow, inside);
         out.rough = mix(out.rough, 0.35, inside);
         out.shine = mix(out.shine, 0.5, inside);
@@ -398,7 +409,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let pixel = 0.5 * (length(world_dx) + length(world_dy));
     let world = crowd[OWN + 14u];
     let luck = sieve(in.clip.xy);
-    if luck > world.x { discard; }
+    @if(LOOSE) { if luck > world.x { discard; } }
 
     let layer = i32(in.finish.x + 0.5);
     let skin = f32(layer == 0);
@@ -434,7 +445,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
             let hairs = smoothstep(half + 0.5 * wide, half - 0.5 * wide, abs(f));
             var cover = mix(hairs, saturate(half * 1.7), smoothstep(0.6, 1.4, wide));
             cover *= ramp(0.0, 0.07, in.mark.y) * ramp(1.04, 0.85, abs(across));
-            if cover < luck * 0.94 + 0.03 { discard; }
+            @if(LOOSE) { if cover < luck * 0.94 + 0.03 { discard; } }
             let seen = 1.0 - smoothstep(0.4, 1.2, wide);
             look.color *= mix(1.0, 0.66 + 0.66 * id, 0.4 + 0.6 * seen) * (1.0 + 0.14 * in.mark.y) * (0.85 + 0.3 * (in.mark.z * 0.5 + 0.5));
             look.color *= mix(1.0, 0.7 + 0.3 * smoothstep(0.5, 0.1, abs(f)), seen);
@@ -446,11 +457,22 @@ fn fragment(in: Varyings) -> FragmentOutput {
             let about = atan2(at.x, -at.z);
             var run = vec2(about * 170.0 + 5.0 * sin(at.y * 60.0 + about * 3.0), at.y * 34.0 + 2.0 * about);
             if kind == BUN { run = vec2((in.mark.x * 3.0 + in.mark.y * 1.3) * 26.0, in.mark.x * 7.0); }
+            if !beard && wardrobe(in.row, TIED_HAIR).a > 0.0 {
+                // Combed back: every hair runs to the knot.
+                run = vec2(atan2(at.x, at.y - 1.645) * 120.0 + 3.0 * sin(at.z * 45.0), at.z * 26.0);
+            }
+            let parted = !beard && crowd[OWN + 15u].x > 0.5 && wardrobe(in.row, LONG_HAIR).a > 0.0 && !veiled(in.row);
+            if parted {
+                // From the parting down to both sides, and a little back.
+                let down = abs(atan2(at.x + 0.018, at.y - 1.62));
+                run = vec2(at.z * 190.0 - down * 11.0 + 2.0 * sin(down * 5.0), down * 5.0 + 20.0 * step(at.x, -0.018));
+            }
             if beard { run = vec2(about * 130.0 + 4.0 * sin(at.y * 210.0), at.y * 260.0 + about * 30.0); }
             let strand = mist(run);
             let fine = mist(run * vec2(2.3, 1.0) + 17.0);
-            let edge = in.mark.x - (0.25 + 0.5 * strand) * select(0.5, 0.75, beard);
-            if kind == CAP && smoothstep(-0.2, 0.25, edge) < luck * 0.9 + 0.05 { discard; }
+            var edge = in.mark.x - (0.25 + 0.5 * strand) * select(0.5, 0.75, beard);
+            if parted { edge = in.mark.x - 0.5 * mist(vec2(run.x * 0.5, run.y * 6.0)); }
+            @if(LOOSE) { if kind == CAP && smoothstep(-0.2, 0.25, edge) < luck * 0.9 + 0.05 { discard; } }
             let seen = 1.0 - smoothstep(0.0008, 0.003, pixel);
             look.color *= mix(0.9, 0.55 + 0.5 * strand + 0.3 * fine, seen);
             look.rough = 0.5 + 0.15 * fine;
@@ -458,7 +480,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
         } else if kind == VEIL {
             // Net: half of it lets the eye through.
             let hem = ramp(0.955, 0.965, in.mark.y) + ramp(0.955, 0.965, abs(in.mark.x));
-            if luck > 0.62 + 0.3 * ramp(0.2, 0.0, in.mark.y) + hem { discard; }
+            @if(LOOSE) { if luck > 0.5 + 0.3 * ramp(0.12, 0.0, in.mark.y) + hem { discard; } }
             look.rough = 0.85;
             look.shine = 0.4;
         } else {
@@ -477,12 +499,26 @@ fn fragment(in: Varyings) -> FragmentOutput {
     } else if fabric > 0.0 || garb == TOP || garb == SLEEVE {
         look.color = paint(look.color, in.row, garb, at, in.rest_normal, abs(dx) + abs(dy), style);
     }
-    if (garb == GLASSES && at.z < -0.09) || garb == LENS {
+    if garb == TOP && wardrobe(in.row, LAPEL).a > 0.0 && at.z < 0.0 && at.y > 1.2 && style.x > 0.5 && style.x < 2.5 {
+        // Lapels, sewn to a collar with a notch between them.
+        let open = select(0.026 + 0.03 * smoothstep(1.24, 1.47, at.y), (at.y - 1.205) * 0.285, style.x < 1.5);
+        let notch = at.y - 1.398 - 0.35 * (abs(at.x) - open - 0.03);
+        let broad = select(0.004 + 0.044 * ramp(1.2, 1.37, at.y), 0.034, notch > 0.0);
+        let off = abs(at.x) - open - broad;
+        let soft = 0.0007 + 0.5 * pixel;
+        let on = smoothstep(soft, -soft, off) * step(open, abs(at.x));
+        look.color = mix(look.color, wardrobe(in.row, LAPEL).rgb * in.flex.w, on);
+        let rim = off / (0.0014 + pixel);
+        let gap = notch / (0.0009 + 0.5 * pixel);
+        look.color *= (1.0 - 0.5 * exp(-(rim - 0.6) * (rim - 0.6))) * (1.0 - 0.45 * exp(-gap * gap) * on);
+        relief.x -= sign(at.x) * 0.8 * exp(-rim * rim);
+    }
+    @if(LOOSE) { if (garb == GLASSES && at.z < -0.09) || garb == LENS {
         // A wire rim with glass in it, which is half there.
         let r = length((vec2(abs(at.x), at.y) - vec2(0.036, 1.638)) / vec2(0.031, 0.022));
         if garb == GLASSES && abs(at.x) > 0.0085 && r < 0.86 { discard; }
         if garb == LENS && (r > 0.9 || luck > 0.42) { discard; }
-    }
+    } }
 
     // ---- cloth, pores and hide, from the street's own pictures ----
     let scale = vec3(1.0, 1.0 - 0.72 * hair, 1.0) * mix(12.0, 9.0, fabric) * (1.0 + skin);
@@ -561,7 +597,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
         // Light spreads under the skin and evens out small hollows.
         let round = normalize((at - vec3(0.0, 1.615, -0.02)) * vec3(1.0, 0.8, 1.0));
         let head = limb(in.row, HEAD, 0u);
-        n = normalize(mix(n, normalize(mesh_normal_local_to_world(rotate(head, round), in.instance)), 0.5));
+        n = normalize(mix(n, normalize(mesh_normal_local_to_world(rotate(head, round), in.instance)), 0.3));
     }
     if look.ball > 0.0 {
         let head = limb(in.row, HEAD, 0u);
@@ -577,6 +613,10 @@ fn fragment(in: Varyings) -> FragmentOutput {
     }
     let facing = dot(n, to_eye);
     if facing < 0.06 { n = normalize(n + to_eye * (0.06 - facing)); }
+    // No cloth is as white as paint, and skin in the low sun would burn out.
+    let light = dot(look.color, vec3(0.3, 0.55, 0.15));
+    look.color *= mix(vec3(1.0), vec3(0.78, 0.70, 0.66), skin * ramp(0.12, 0.45, light) * (1.0 - look.ball));
+    look.color *= mix(1.0, 0.56, ramp(0.2, 0.9, light) * (1.0 - look.ball));
     // The little sky that gets in is not that blue: seats, roof and skin
     // throw it about.
     look.color *= mix(mix(vec3(1.12, 1.0, 0.84), vec3(1.05, 1.04, 0.97), skin), vec3(1.0), ramp(0.2, 0.95, sky));
@@ -594,7 +634,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     // the dials do. None of it would reach a face from the sky alone.
     let aboard = crowd[OWN + 13u].z;
     let ahead = 0.5 + 0.5 * dot(in.rest_normal, vec3(0.0, -0.35, -0.94));
-    let fill = aboard * (1.0 - 0.6 * look.ball) * mix(vec3(0.17, 0.155, 0.14) * world.y, vec3(0.16, 0.135, 0.10) * ahead * ahead, world.w);
+    let fill = aboard * ramp(0.98, 0.55, sky) * (1.0 - 0.6 * look.ball) * mix(vec3(0.17, 0.155, 0.14) * world.y, vec3(0.16, 0.135, 0.10) * ahead * ahead, world.w);
     pbr.material.emissive = vec4(look.glow + look.color * (fill + skin * (1.0 - look.ball) * vec3(0.04, 0.012, 0.006) * world.y * sky), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;

@@ -9,7 +9,7 @@ import {Body,torso,leg,arm,face} from '../../src/people/model.ts'
 const HIPS=0,CHEST=1,HEAD=2,L_THIGH=3,L_BICEP=9,L_HAND=13
 const SKIN=0,NOSE=1,HAIR=3,TOP=6,TROUSERS=7,SLEEVE=11,LONG_HAIR=27,TIED_HAIR=28,BEARD=19,SHIRT=20,COLLAR=32,CUFF=38,LAPEL=33,HOODIE=13,BELT=24
 /** Worn or carried in the street only, or modelled better below. */
-const LEFT_OUT=new Set([SKIN,NOSE,2,HAIR,4,5,LONG_HAIR,TIED_HAIR,BEARD,42,14,15,21,22,26,31,39,40,41,44,45])
+const LEFT_OUT=new Set([LAPEL,SKIN,NOSE,2,HAIR,4,5,LONG_HAIR,TIED_HAIR,BEARD,42,14,15,21,22,26,31,39,40,41,44,45])
 /** What the shader does with a corner. */
 export const KIND={cloth:0,hand:1,head:2,strand:3,belt:4,veil:5,cap:6,ear:7,bun:8}
 
@@ -113,7 +113,7 @@ function bind(part:number,p:V,own:[number,number,number]):[number,number,number]
     const A=L_BICEP+s,B=A+1
     if(y<.905)return [B,L_HAND+s/2,part===SKIN?ramp(.875,.84,y):0]
     if(y<1.25)return [B,A,ramp(1.055,1.185,y)]
-    return [A,CHEST,shoulder(p)]
+    return [A,CHEST,0]
   }
   if(limb>=L_THIGH||own[1]>=L_THIGH){
     const a=L_THIGH+(x<0?0:3)
@@ -121,50 +121,39 @@ function bind(part:number,p:V,own:[number,number,number]):[number,number,number]
     if(y>.2)return [a+1,a,ramp(.435,.585,y)]
     return [a+2,a+1,own[0]===own[1]?0:ramp(.06,.14,y)]
   }
-  if(y>1.3&&abs(x)>.09&&(part===TOP||part===SHIRT)){const c=mix(1,collar(p),ramp(1.335,1.395,y));return [CHEST,L_BICEP+s,1-c]}
-  return [HIPS,CHEST,ramp(.97,1.3,y)]
+  return [HIPS,CHEST,ramp(.97,1.24,y)]
 }
-/** How much of a point follows the chest and not the arm. The same for the
- * body and the sleeve where they meet, or they would part. */
-const collar=([x,y]:V)=>max(1-ramp(.112,.2,abs(x)),.92*ramp(1.375,1.43,y))
-const shoulder=(p:V)=>mix(0,collar(p),ramp(1.335,1.395,p[1]))
 const ridge=(v:number)=>{const s=.5+.5*sin(v);return s*s*s}
 /** Folds that are there in any pose, metres outward. */
-function folds(part:number,p:V,a:number){
+function folds(part:number,p:V,a:number,limb:number){
   const [x,y]=p,s=sign(x)
   if(part===TROUSERS){
     const knee=exp(-(((y-.5)/.09)**2)),ankle=exp(-(((y-.15)/.07)**2)),hip=exp(-(((y-.86)/.06)**2))
     return (.0042*knee+.0015)*(ridge(y*96+2.1*sin(a+s)+.8*sin(a*3))-.3)+.0044*ankle*(ridge(y*150+1.3*sin(a*2+s))-.3)+.003*hip*(ridge(y*80-a*3*s)-.3)
   }
-  if(abs(x)>.17){
-    const elbow=exp(-(((y-1.115)/.075)**2)),wrist=exp(-(((y-.93)/.05)**2)),arm=ramp(1.4,1.3,y)
-    return arm*((.0042*elbow+.0011)*(ridge(y*120+1.9*sin(a*s+.5)+.7*sin(a*3))-.3)+.0034*wrist*(ridge(y*165+1.2*sin(a*2))-.3)+.002*(ridge(y*46+a*2*s)-.3))
-  }
+  const elbow=exp(-(((y-1.115)/.075)**2)),wrist=exp(-(((y-.93)/.05)**2)),arm=ramp(1.4,1.3,y)
+  const sleeve=arm*((.0042*elbow+.0011)*(ridge(y*120+1.9*sin(a*s+.5)+.7*sin(a*3))-.3)+.0034*wrist*(ridge(y*165+1.2*sin(a*2))-.3)+.002*(ridge(y*46+a*2*s)-.3))
   const waist=ramp(1.22,1.05,y)*ramp(.91,.95,y),pit=exp(-(((abs(x)-.15)/.045)**2+((y-1.33)/.07)**2))
   const back=ramp(-.02,.05,p[2])
-  return .0052*waist*(ridge(y*88+1.6*sin(a*2)+1.1*cos(a*5))-.3)+.0016*pit*(ridge((y-1.3)*45+abs(x)*55)-.3)
-    +.0026*back*ramp(1.0,1.1,y)*ramp(1.44,1.3,y)*(ridge(y*41+4*cos(a*2))-.3)
+  return mix(.0052*waist*(ridge(y*88+1.6*sin(a*2)+1.1*cos(a*5))-.3)+.0016*pit*(ridge((y-1.3)*45+abs(x)*55)-.3)
+    +.0026*back*ramp(1.0,1.1,y)*ramp(1.44,1.3,y)*(ridge(y*41+4*cos(a*2))-.3),sleeve,limb)
 }
 class Fine extends Body{
   shadeOf:number[]=[]
+  top:{p:any[];edit:any}[]=[]
   constructor(public allow:(slot:number)=>boolean){super(0)}
   override loft(p:any[],slot:number,skin:any,segments=12,edit?:any){
     if(!this.allow(slot))return
+    // Body and sleeves of the top are sewn together in shirt().
+    if(slot===TOP){this.top.push({p,edit});return}
     // Blocks stay blocks.
     if(segments===4)return super.loft(p,slot,skin,segments,edit)
-    const big=slot===TOP||slot===TROUSERS||slot===SLEEVE,rows=big?3:2,around=big?2:1.5
+    const big=slot===TOP||slot===TROUSERS||slot===SLEEVE,rows=big?3:slot===COLLAR?4:2,around=big?2:slot===COLLAR?3:1.5
     const full=p.map(([y,r,d,x=0,z=0,ao=1]:number[])=>[y,r,d,x,z,ao]),dense:any[]=[]
     const n=(full.length-1)*rows
     for(let i=0;i<=n;i++){const v=spline(full,i/n);v[1]=max(v[1],.001);v[2]=max(v[2],.001);dense.push(v)}
     super.loft(dense,slot,skin,Math.round(segments*around),edit&&((x:number,y:number,z:number,a:number,j:number)=>edit(x,y,z,a,j/rows)))
   }
-}
-/** How far outside an upright body a point is, by its rows of half widths. */
-const upright=(rows:number[][]):Field=>([x,y,z])=>{
-  let i=1;while(i<rows.length-1&&rows[i][0]<y)i++
-  const a=rows[i-1],b=rows[i],t=clamp((y-a[0])/(b[0]-a[0])),[r,d,cx,cz]=[1,2,3,4].map(k=>mix(a[k]??0,b[k]??0,t))
-  const k=hypot((x-cx)/r,(z-cz)/d)
-  return max((k-1)*min(r,d)*(.55+.45*k/max(k,1)),y-rows[rows.length-1][0])
 }
 function clothes(mesh:Mesh,female:boolean){
   const from=mesh.corners.length
@@ -174,14 +163,7 @@ function clothes(mesh:Mesh,female:boolean){
   // Bare forearms, the hands come later.
   const bare=new Fine(slot=>slot===SKIN)
   for(const s of [-1,1])arm(bare,s,female)
-  const w=female?.8:.93,x0=female?.205:.221
-  // The shoulder is one piece of cloth: body and sleeve both lie on the
-  // surface that flows from one to the other.
-  const trunk=upright(female?
-    [[1.22,.15,.113],[1.3,.16,.116],[1.345,.162,.112],[1.392,.162,.104,0,.002],[1.424,.151,.094,0,.005],[1.447,.124,.082,0,.008],[1.468,.091,.071,0,.007],[1.487,.067,.062,0,.006]]:
-    [[1.22,.171,.122],[1.32,.179,.123],[1.365,.182,.12],[1.402,.18,.112,0,.003],[1.43,.166,.1,0,.007],[1.452,.136,.085,0,.01],[1.471,.099,.074,0,.008],[1.488,.073,.065,0,.006]])
-  const limb=upright([[1.117,.051*w,.058*w,x0,.015],[1.208,.054*w,.061*w,x0*.986,.011],[1.254,.056*w,.065*w,x0*.968,.004],[1.346,.055*w,.067*w,x0*.922,.001],[1.39,.054*w,.066*w,x0*.866,.002],[1.417,.044*w,.057*w,x0*.8,.004],[1.431,.016*w,.026*w,x0*.72,.006]])
-  const shoulders:Field=([x,y,z])=>{const q:V=[abs(x),y,z];return smin(trunk(q),limb(q),.002+.05*ramp(1.31,1.4,y))}
+  const x0=female?.205:.221
   for(const [b,hands] of [[body,false],[bare,true]] as const){
     const base=mesh.corners.length,v=b.vertices,loose=new Set<number>(),ends=new Map<number,number>()
     for(let i=0;i<b.shade.length;i++){const k=b.rig[i*4+3];ends.set(k,max(ends.get(k)??0,v[i*3+1]))}
@@ -190,17 +172,11 @@ function clothes(mesh:Mesh,female:boolean){
       const part=b.rig[i*4+3],own=[b.rig[i*4],b.rig[i*4+1],b.rig[i*4+2]] as [number,number,number]
       // The street's hands and the flat end of its arm.
       if(hands&&(own[0]===own[1]||p[1]<.872))loose.add(i)
-      if(part===TOP&&p[1]>1.3&&p[1]<1.452&&abs(p[0])>.1){
-        // The end of the sleeve stays tucked in under the body's cloth.
-        const k=ramp(1.3,1.37,p[1])*ramp(.1,.125,abs(p[0]))*ramp(1.452,1.44,p[1])*(own[0]>=L_BICEP?ramp(0,.012,trunk(p)):1)
-        if(shoulders(p)>-.03)p=lerp(p,settle(shoulders,p,8),k)
-        // What is under the body's cloth goes deep enough never to show.
-        const deep=(q:V)=>trunk([abs(q[0]),q[1],q[2]])
-        if(own[0]>=L_BICEP&&deep(p)<.002)for(let n=0;n<4&&deep(p)>-.014;n++)p=add(p,slope(deep,p),-.5*(deep(p)+.016))
-      }
       // The lower sleeve reaches a little way up inside the upper one, so that
       // no light shows through the elbow.
       if(part===SLEEVE&&p[1]>ends.get(part)!-.002){const s=sign(p[0]);p=[s*x0+(p[0]-s*x0)*.93,p[1]+.014,p[2]*.93]}
+      // The collar's foot is tucked away under the top.
+      if(part===COLLAR){const k=mix(.82,1,ramp(1.455,1.487,p[1]+.034*max(0,-p[2]/.08)**2));p=[p[0]*k,p[1],p[2]*k]}
       const kind=KIND.cloth,rig=bind(part,p,own)
       mesh.put({p,n:[0,1,0],rig,part,kind,shade:part===SLEEVE?.99-.2*max(0,(x0-abs(p[0]))/.05):b.shade[i]/255})
     }
@@ -213,11 +189,11 @@ function clothes(mesh:Mesh,female:boolean){
     for(let i=0;i<b.shade.length;i++){
       const k=b.seams.get(i)??i,c=mesh.corners[base+i],wall=mesh.corners[base+k]
       if(hands)continue
-      if(c.part===TOP||c.part===TROUSERS||c.part===SLEEVE||c.part===CUFF){
-        const cx=c.part===TROUSERS||abs(c.p[0])>.17?sign(c.p[0])*(c.part===TROUSERS?.085:x0):0
-        const a=atan2(c.p[0]-cx,-c.p[2]),f=folds(c.part,c.p,a)
+      if(c.part===TROUSERS||c.part===SLEEVE||c.part===CUFF){
+        const cx=sign(c.p[0])*(c.part===TROUSERS?.085:x0)
+        const a=atan2(c.p[0]-cx,-c.p[2]),f=folds(c.part,c.p,a,1)
         c.bend=[0,0,0,0];c.swell=wall.n
-        ;(c as any).push=f*ramp(.07,.02,0)
+        ;(c as any).push=f
       }
     }
     for(let i=0;i<b.shade.length;i++){
@@ -229,7 +205,120 @@ function clothes(mesh:Mesh,female:boolean){
     mesh.smooth(base)
     for(let i=0;i<b.shade.length;i++)mesh.corners[base+i].swell=mesh.corners[base+(b.seams.get(i)??i)].n
   }
-  return from
+  const cloth=shirt(mesh,body.top,x0)
+  return cloth
+}
+/** Body and upper sleeves of the top in one piece. The sleeve grows out of a
+ * hole in the side of the body, so nothing can come apart when the arm moves. */
+function shirt(mesh:Mesh,[trunk,...arms]:{p:any[];edit:any}[],x0:number){
+  const n=80,base=mesh.corners.length,from=mesh.index.length,spots:{p:V;arm:number;limb:number;side:number;a:number;shade:number}[]=[]
+  const through=(p:any[],k:number)=>{const full=p.map(([y,r,d,x=0,z=0,ao=1]:number[])=>[y,r,d,x,z,ao]),m=(full.length-1)*k;return Array.from({length:m+1},(_,i)=>spline(full,i/m))}
+  // Closest where the cloth is hollow, between shoulder and neck: a few wide
+  // faces would cast slanting shadows on each other there.
+  const rows=[...through(trunk.p.slice(0,-4),3).slice(0,-1),...through(trunk.p.slice(-5),5)],at=(j:number,i:number)=>j*n+(i+n)%n
+  rows.forEach(([y,r,d,x,z,ao],j)=>{for(let i=0;i<n;i++){
+    const a=i/n*2*PI,[u,v,w,t=1]=trunk.edit(x+sin(a)*r,y,z-cos(a)*d,a,min(j/3,11))
+    // The street's neckline drops over two fingers' height, which folds the
+    // cloth into a step. Here it has longer.
+    const low=v+.034*max(0,cos(a))**2*(clamp((y-1.43)/.05)-ramp(1.395,1.487,y))
+    spots.push({p:[u,low,w],arm:0,limb:0,side:sign(u),a,shade:clamp(ao*t)})
+  }})
+  const faces:[number,number,number][]=[],rims:[number[],V][]=[],seam:[V,V][]=[]
+  const quad=(a:number,b:number,c:number,d:number)=>faces.push([a,b,c],[a,c,d])
+  const hole=(j:number,i:number)=>{
+    const y=(rows[j][0]+rows[j+1][0])/2,k=min(abs(i+.5-n/4),abs(i+.5-n*3/4))
+    return hypot(k/n*10,(y-1.366)/.069)<1
+  }
+  // How far the seam goes along with the arm: little on top, near the neck.
+  const hold=(p:V)=>mix(.5,.14,ramp(1.385,1.43,p[1]))
+  const edges=new Map<number,number>()
+  for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++){
+    const q=[at(j,i),at(j+1,i),at(j+1,i+1),at(j,i+1)]
+    if(!hole(j,i)){quad(q[0],q[1],q[2],q[3]);continue}
+    // The edge of the hole, in the order of its faces.
+    if(!hole(j,(i+n-1)%n))edges.set(q[0],q[1])
+    if(!hole(j+1,i))edges.set(q[1],q[2])
+    if(!hole(j,(i+1)%n))edges.set(q[2],q[3])
+    if(!hole(j-1,i))edges.set(q[3],q[0])
+  }
+  rims.push([Array.from({length:n},(_,i)=>at(0,i)),[0,1,0]],[Array.from({length:n},(_,i)=>at(rows.length-1,n-i)),[0,-1,0]])
+  for(const s of [-1,1]){
+    const first=[...edges.keys()].find(k=>sign(spots[k].p[0])===s)!,loop=[first]
+    for(let k=edges.get(first)!;k!==first;k=edges.get(k)!)loop.push(k)
+    seam.push(...loop.map((k,i):[V,V]=>[spots[k].p,spots[loop[(i+1)%loop.length]].p]))
+    // Inside of the arm below, outside above.
+    const turn=loop.map(k=>{const [,y,z]=spots[k].p;return atan2(z/.07,-(y-1.366)/.069)})
+    const tube=through(arms[0].p.filter(([y]:number[])=>y<1.3),4).map(r=>[r[0],r[1],r[2],abs(r[3]),r[4]])
+    const ring=([y,r,d,x,z]:number[])=>turn.map(t=>[s*(x-cos(t)*r),y,z+sin(t)*d] as V)
+    let last:number[]=[]
+    const put=(line:V[],arm:(i:number)=>number,y:number)=>{
+      const now=line.map((p,i)=>{spots.push({p,arm:arm(i),limb:1,side:s,a:atan2(p[0]-s*x0,-p[2]),shade:.99-.2*max(0,-cos(turn[i])*-1)*ramp(1.38,1.3,y)});return spots.length-1})
+      sew(last,now);last=now
+    }
+    const sew=(a:number[],b:number[])=>{for(let i=0;i<a.length;i++){const k=(i+1)%a.length;quad(a[i],b[i],b[k],a[k])}}
+    tube.forEach((r,j)=>{put(ring(r),()=>1,r[0]);if(!j)rims.push([last,[0,1,0]])})
+    const low=ring(tube[tube.length-1]),steps=9
+    for(let j=1;j<steps;j++){
+      const t=j/steps,u=1-t
+      put(low.map((p,i)=>{
+        const q=spots[loop[i]].p,out=ramp(-.2,1,-cos(turn[i])),c:V=[p[0]+s*.012*out,mix(p[1],q[1],.9),p[2]]
+        return add(add([p[0]*u*u,p[1]*u*u,p[2]*u*u],c,2*u*t),q,t*t)
+      }),i=>mix(1,hold(spots[loop[i]].p),ramp(0,1,t)),1.3)
+    }
+    sew(last,loop)
+  }
+  const near=spots.map(({p})=>{let d=9;for(const [a,b] of seam){const e=sub(b,a);d=min(d,len(sub(p,add(a,e,clamp(dot(sub(p,a),e)/dot(e,e))))))}return d})
+  spots.forEach((v,i)=>{if(!v.limb)v.arm=hold(v.p)*ramp(.06,0,near[i])})
+  // Ease the line where they meet.
+  const beside=spots.map(()=>new Set<number>())
+  for(const t of faces)for(let k=0;k<3;k++){beside[t[k]].add(t[(k+1)%3]);beside[t[(k+1)%3]].add(t[k])}
+  for(let pass=0;pass<24;pass++){
+    const old=spots.map(v=>v.p),arm=spots.map(v=>v.arm)
+    spots.forEach((v,i)=>{
+      const w=max(.6*ramp(.05,.008,near[i]),v.limb?0:.4*ramp(1.405,1.425,v.p[1])*ramp(rows[rows.length-1][0]-.002,rows[rows.length-1][0]-.012,v.p[1]+.034*max(0,cos(v.a))**2)),easy=.7*ramp(.13,.08,near[i])*(v.limb?ramp(1.27,1.31,v.p[1]):1);if(easy<=0)return
+      let m:V=[0,0,0],r=0;for(const k of beside[i]){m=add(m,old[k],1/beside[i].size);r+=arm[k]/beside[i].size}
+      if(pass<14)v.p=lerp(v.p,m,w);v.arm=mix(v.arm,r,easy)
+    })
+  }
+  // The neck of the top and its collar stay together.
+  for(const v of spots)v.arm*=ramp(.07,.118,abs(v.p[0]))
+  for(const {p,arm,limb,side,shade} of spots){
+    const A=L_BICEP+(side<0?0:2),low=p[1]<1.25&&limb>0&&arm>.98
+    mesh.put({p,n:[0,1,0],part:TOP,kind:KIND.cloth,shade,rig:low?[A+1,A,ramp(1.055,1.185,p[1])]:arm>.004?[CHEST,A,arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])]})
+  }
+  for(const [a,b,c] of faces)mesh.tri(base+a,base+b,base+c)
+  mesh.smooth(base)
+  spots.forEach((v,i)=>{
+    const c=mesh.corners[base+i],f=folds(TOP,c.p,v.limb?v.a:atan2(c.p[0],-c.p[2]),ramp(.155,.19,abs(c.p[0])))*(v.limb?1:ramp(.905,.93,c.p[1])*.999+.001)
+    c.p=add(c.p,c.n,f);c.shade=clamp(c.shade!*(1+f*38))
+  })
+  mesh.smooth(base)
+  // Every hem turns in, so that no edge is as thin as paper.
+  for(const [rim,way] of rims){
+    let a=rim.map(k=>base+k)
+    for(const [deep,up] of [[.0035,-.001],[.006,.014]]){
+      const b=a.map((k,i)=>{const c=mesh.corners[base+rim[i]];return mesh.put({...c,p:add(add(c.p,c.n,-deep),way,up),shade:c.shade!*.7})})
+      for(let i=0;i<a.length;i++){const k=(i+1)%a.length;mesh.tri(a[i],a[k],b[k]);mesh.tri(a[i],b[k],b[i])}
+      a=b
+    }
+  }
+  const end=mesh.corners.length;mesh.smooth(base+spots.length,end)
+  for(let i=base;i<end;i++)mesh.corners[i].swell=mesh.corners[i].n
+  return mesh.index.slice(from)
+}
+/** Where a ray first meets some of the triangles. */
+function ray(mesh:Mesh,list:number[],o:V,d:V){
+  let best:{t:number;p:V;n:V;arm:number}|undefined
+  for(let i=0;i<list.length;i+=3){
+    const [a,b,c]=[0,1,2].map(k=>mesh.corners[list[i+k]]),e=sub(b.p,a.p),f=sub(c.p,a.p),h=cross(d,f),q=dot(e,h)
+    if(abs(q)<1e-12)continue
+    const s=sub(o,a.p),u=dot(s,h)/q;if(u<0||u>1)continue
+    const g=cross(s,e),v=dot(d,g)/q;if(v<0||u+v>1)continue
+    const t=dot(f,g)/q;if(t<0||best&&t>=best.t)continue
+    const arm=(c:Corner)=>c.rig[1]>=L_BICEP?c.rig[2]:0
+    best={t,p:add(o,d,t),n:unit(add(add(add([0,0,0],a.n,1-u-v),b.n,u),c.n,v)),arm:arm(a)*(1-u-v)+arm(b)*u+arm(c)*v}
+  }
+  return best
 }
 
 // ---- the head -------------------------------------------------------------------
@@ -486,8 +575,9 @@ function hands(mesh:Mesh,female:boolean){
     const m=40,rows:number[][]=[]
     const from=mesh.corners.length
     const spots:V[][]=[]
-    for(let j=0;j<=26;j++){
-      const d=j<25?mix(-.032,.0815,j/24):.0825,tight=j>=24?[.8,.4,.03][j-24]:1
+    for(let j=0;j<=29;j++){
+      // The wrist goes on a little way up inside the forearm.
+      const k=j-3,d=k<0?[-.078,-.06,-.05][j]:k<25?mix(-.04,.0815,k/24):.0825,tight=k>=24?[.8,.4,.03][k-24]:k<-1?.9:1
       spots.push(Array.from({length:m},(_,i)=>{
         const a=i/m*2*PI,dir:V=[cos(a),0,sin(a)],o:V=[0,min(d,.081),-.002]
         let t=.07
@@ -498,7 +588,7 @@ function hands(mesh:Mesh,female:boolean){
     // Even out the corners between the fingers and at the thumb.
     for(let pass=0;pass<10;pass++){
       const old=spots.map(l=>l.slice())
-      for(let j=6;j<24;j++)for(let i=0;i<m;i++){
+      for(let j=9;j<27;j++)for(let i=0;i<m;i++){
         let c:V=[0,0,0];for(const q of [old[j-1][i],old[j+1][i],old[j][(i+1)%m],old[j][(i+m-1)%m]])c=add(c,q,.25)
         spots[j][i]=settle(field,lerp(old[j][i],c,.5),2)
       }
@@ -542,12 +632,12 @@ function hair(mesh:Mesh,female:boolean,f:Field){
   const rng=dice(female?7719:4421)
   // Neck, shoulders and chest, which long hair lies on.
   const body:Field=p=>smin(f(p),min(ball(p,[0,1.37,.012],[.185,.088,.105]),ball(p,[0,1.25,.0],[.17,.2,.118])),.02)
-  const lock=(root:V,part:number,long:number,wide:number,layer:number,way:(p:V,v:number)=>V,lift:number,steps=14,loose=0)=>{
+  const lock=(root:V,part:number,long:number,wide:number,layer:number,way:(p:V,v:number)=>V,lift:number,steps=14,loose=0,rise=0)=>{
     let p=settle(f,root,12)
     const scalp=p,path:V[]=[],outs:V[]=[],step=long/steps
     let last:V=[0,0,0]
     for(let i=0;i<=steps;i++){
-      const v=i/steps,n=unit(slope(body,p)),high=lift*ramp(0,.16,v)+.0008+loose*v*v
+      const v=i/steps,n=unit(slope(body,p)),high=lift*mix(rise,1,ramp(0,.16,v))+.0008+loose*v*v
       // Stay above whatever is below.
       const d=body(p),far=high+.003+.07*ramp(1.668,1.615,p[1])
       if(d<high)p=add(p,n,high-d);else if(d>far)p=add(p,n,(far-d)*.9)
@@ -587,7 +677,7 @@ function hair(mesh:Mesh,female:boolean,f:Field){
           const out=ramp(1.72,1.755,p[1])
           return unit(add(add([s*(.5+1.7*out),-1+.5*out,.08*(1-t)+1.1*face+.1*out],wave(p,ph),.8),[0,0,p[1]<1.56&&p[2]<.02?.35:0]))
         }
-        lock(top,LONG_HAIR,mix(.43,.38,t)*(.9+.17*rng()),.0125+.005*rng(),layer/2,fall,.0075+.0045*layer,18,.004*rng())
+        lock(top,LONG_HAIR,mix(.43,.38,t)*(.9+.17*rng()),.0125+.005*rng(),layer/2,fall,mix(.0062,.0075+.0045*layer,ramp(.02,.4,t)),18,.004*rng(),.75)
       }
     }
     // From the crown over the back.
@@ -597,9 +687,18 @@ function hair(mesh:Mesh,female:boolean,f:Field){
     }
     // Combed back into a knot.
     const knot:V=[0,1.668,.108]
-    for(let i=0;i<84;i++){
-      const a=(i/84*2-1)*2.9,y=hairline(a,true)+.004+(i%3)*.016*rng(),root=from(a,y),to=len(sub(knot,root))
-      lock(root,TIED_HAIR,to*1.16,.0105,.45+.5*rng(),(p,v)=>{const g=unit(sub(knot,p));return unit(add(g,[0,.75*(1-v)*ramp(1.75,1.69,p[1]),0]))},.0052+.002*(i%3)*.5,12)
+    for(let layer=0;layer<2;layer++)for(let i=0;i<96;i++){
+      const a=((i+.5*layer)/96*2-1)*2.9,y=hairline(a,true)-.003+.006*rng()+layer*.022*rng(),root=from(a,y),to=len(sub(knot,root)),ph=rng()*6
+      // Fuller over the crown than at the temples, and never quite in line.
+      lock(root,TIED_HAIR,to*1.17,.0082+.003*rng(),.25+.75*rng(),(p,v)=>{
+        const g=unit(sub(knot,p))
+        return unit(add(add(g,[0,.8*(1-v)*ramp(1.75,1.69,p[1]),0]),[sin(ph+p[2]*40),cos(ph*2+p[2]*33),0],.1))
+      },.0035+.0022*layer+.0035*rng()+.005*ramp(1.1,.2,abs(a)),13)
+    }
+    // Short hairs that the comb missed, at the temples, the ears and the nape.
+    for(let i=0;i<46;i++){
+      const s=i%2?1:-1,a=s*(i<20?mix(.55,1.5,rng()):i<30?mix(0,.5,rng()):mix(1.9,3,rng())),ph=rng()*6,y=hairline(a,true)
+      lock(from(a,y+.002),TIED_HAIR,i<20?.028+.03*rng():.014+.014*rng(),.0026,.7,(p,v)=>unit(i<30&&i>=20?[.6*sin(ph),.5,.7]:[.35*sin(ph+v*3)+s*.15,-1+1.1*(1-v),.55]),.0012,7,.006*rng())
     }
     const rows:number[][]=[],start=mesh.corners.length
     for(let j=0;j<=18;j++){
@@ -613,20 +712,22 @@ function hair(mesh:Mesh,female:boolean,f:Field){
     }
     mesh.weave(rows);mesh.smooth(start)
     // The bride's veil, from the crown down the back.
-    const veil:number[][]=[],v0=mesh.corners.length
-    for(let j=0;j<=34;j++){
-      const v=j/34,row:number[]=[]
-      for(let i=0;i<=44;i++){
-        const u=i/44*2-1,a=PI+u*mix(1.15,1.75,ramp(.1,.45,v))
-        const y=1.772-.5*v,k=ramp(0,.2,v)
-        let p:V=[sin(a)*mix(.02,.102,k)*(1+.5*ramp(.3,1,v)),y,.02-cos(a)*mix(.03,.105,k)*(1+.28*ramp(.35,1,v))]
-        const fold=.006*ramp(.1,.5,v)*sin(u*19+1.5*sin(v*4))
-        const g=unit(slope(body,p)),d=body(p),high=.019+.006*v+fold;if(d<high)p=add(p,g,high-d)
-        else p=add(p,g,fold)
-        row.push(mesh.put({p,n:g,rig:p[1]<1.5?[HEAD,CHEST,.8*ramp(1.52,1.4,p[1])]:[HEAD,HEAD,0],part:LONG_HAIR,kind:KIND.veil,mark:[u,v,0,0]}))
+    // It is pinned on a comb behind the crown and falls from there.
+    const veil:number[][]=[],v0=mesh.corners.length,lines=Array.from({length:45},(_,i)=>{
+      const u=i/44*2-1,b=u*1.25,line:V[]=[]
+      let p=settle(f,[sin(b)*.1,1.668+cos(b)*.11,.035],20)
+      for(let j=0;j<=34;j++){
+        const v=j/34,g=unit(slope(body,p)),high=.0105+.012*ramp(0,.3,v)+.005*ramp(.1,.5,v)*sin(u*19+1.5*sin(v*4)),d=body(p)
+        line.push(d<high?add(p,g,high-d):p)
+        const down:V=unit([sin(b)*.22*ramp(.05,.4,v),-.25-1.2*ramp(0,.25,v),.9*ramp(.45,.0,v)])
+        p=add(d<high?add(p,g,high-d):p,down,.5/34)
       }
-      veil.push(row)
-    }
+      return line
+    })
+    for(let j=0;j<=34;j++)veil.push(lines.map((line,i)=>{
+      const p=line[j],v=j/34
+      return mesh.put({p,n:[0,1,0],rig:p[1]<1.5?[HEAD,CHEST,.8*ramp(1.52,1.4,p[1])]:[HEAD,HEAD,0],part:LONG_HAIR,kind:KIND.veil,mark:[i/44*2-1,v,0,0]})
+    }))
     mesh.weave(veil,false,true);mesh.smooth(v0)
   }else{
     // Short, combed aside from a parting, and a longer top for some.
@@ -647,29 +748,53 @@ function hair(mesh:Mesh,female:boolean,f:Field){
   }
 }
 
-/** The belt over shoulder and lap, where it lies in the car. */
-function belt(mesh:Mesh){
-  const shoulder=[[.625,1.069,.416],[.585,1.055,.3],[.53,1.035,.17],[.475,.985,.075],[.425,.915,.01],[.365,.83,-.028],[.285,.725,-.035],[.2,.635,-.005],[.147,.6,.035],[.12,.53,.1]]
-  const lap=[[.15,.612,.04],[.205,.632,-.025],[.27,.645,-.058],[.35,.65,-.07],[.43,.645,-.06],[.5,.62,-.025],[.55,.56,.06],[.584,.445,.196]]
-  for(const [knots,side] of [[shoulder,[-.019,.014,-.005]],[lap,[0,.022,-.008]]] as [number[][],V][]){
-    const rows:number[][]=[],n=46,from=mesh.corners.length
-    for(let i=0;i<=n;i++){
-      const p=spline(knots,i/n) as V
-      // It lies on a slim chest; the picture lets it out for coats and bellies.
-      p[2]+=.05*Math.sin(PI*i/n)**.7
-      rows.push([-1,-.9,0,.9,1].map(u=>mesh.put({p:add(add(p,side,u),[0,0,abs(u)===1?.0016:0]),n:[0,0,-1],rig:[0,0,0],part:14,kind:KIND.belt,mark:[u,i/n,0,0]})))
-    }
-    mesh.weave(rows,false,true);mesh.smooth(from)
+/** The belt over shoulder and lap. What lies on the clothes is measured on them
+ * and moves with the body. The rest runs straight to where the car holds it. */
+function belt(mesh:Mesh,cloth:number[]){
+  const wide=[-1,-.9,0,.9,1],half=.0225
+  const strap=(n:number,lie:number,way:(t:number)=>{at:V;out:V;side:V},ends:[V,V][])=>{
+    const from=mesh.corners.length,lines=wide.map(u=>{
+      const line=Array.from({length:n+1},(_,i)=>{
+        const {at,out,side}=way(i/n),to=add(at,side,u*half),hit=ray(mesh,cloth,add(to,out,.5),[-out[0],-out[1],-out[2]])
+        return {p:add(hit?.p??to,out,lie),n:hit?.n??out,out,arm:hit?.arm??0}
+      })
+      // Pulled tight it spans hollows.
+      for(let pass=0;pass<500;pass++)for(let i=1;i<n;i++){
+        const c=line[i],m=lerp(line[i-1].p,line[i+1].p,.5),lift=dot(sub(m,c.p),c.out)
+        if(lift>0)c.p=add(c.p,c.out,lift)
+      }
+      return line
+    })
+    const rows:number[][]=[],steps=9
+    const row=(i:number,to?:[V,V],t=0)=>rows.push(wide.map((u,k)=>{
+      const c=lines[k][i],flat=lines[2][i],p=add(c.p,c.out,abs(u)===1?-.22*lie:.5*max(0,dot(sub(flat.p,c.p),c.out)))
+      return mesh.put({p,n:unit(add(c.n,c.out)),swell:c.n,rig:p[1]>1.24?[CHEST,L_BICEP+2,c.arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])],part:14,kind:KIND.belt,
+        bend:to?[...add(to[0],to[1],u),0]:[0,0,0,0],mark:[u,rows.length/80,0,t]})
+    }))
+    for(let j=steps;j>0;j--)row(0,ends[0],j/steps)
+    for(let i=0;i<=n;i++)row(i)
+    for(let j=1;j<=steps;j++)row(n,ends[1],j/steps)
+    mesh.weave(rows,false,true)
+    return from
   }
+  const away=unit([.45,-.267,0])
+  strap(44,.016,t=>{
+    const tip=mix(-.25,PI/2,ramp(0,.3,t))
+    return {at:[mix(.108,-.15,t),mix(1.39,1.0,t),-.01],out:unit([.1*(1-t),cos(tip),-sin(tip)]),side:t<.12?[1,0,0]:unit(lerp([1,0,0],away,ramp(.12,.35,t)))}
+  },[[[.625,1.069,.416],[.019,-.014,.005]],[[.099,.5,.144],[.006,.02,.004]]])
+  strap(40,.026,t=>{
+    const a=(t*2-1)*1.5
+    return {at:[0,1.045-.03*a*a/2.25,0],out:[sin(a),0,-cos(a)],side:[0,1,0]}
+  },[[[.099,.5,.144],[0,.022,-.004]],[[.584,.445,.196],[0,.022,-.008]]])
 }
 
 export function rider(female:boolean){
   const mesh=new Mesh()
-  clothes(mesh,female)
+  const cloth=clothes(mesh,female)
   const marks:[string,number][]=[['clothes',mesh.index.length/3]]
   const {f}=head(mesh,female);marks.push(['head',mesh.index.length/3])
   hands(mesh,female);marks.push(['hands',mesh.index.length/3])
   hair(mesh,female,f);marks.push(['hair',mesh.index.length/3])
-  belt(mesh)
+  belt(mesh,cloth)
   return {mesh,marks}
 }

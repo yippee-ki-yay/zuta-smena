@@ -23,6 +23,7 @@ const SKIN: u32 = 0u;
 const NOSE: u32 = 1u;
 const LIPS: u32 = 2u;
 const HAIR: u32 = 3u;
+const EYES: u32 = 4u;
 const WHITES: u32 = 5u;
 const TOP: u32 = 6u;
 const TROUSERS: u32 = 7u;

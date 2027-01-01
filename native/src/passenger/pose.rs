@@ -51,6 +51,8 @@ pub struct Act {
     pub grip: [f32; 2],
     /// Where the head is turned on its own.
     pub turned: f32,
+    /// How far the left and right hands lie on the thighs.
+    rest: [f32; 2],
     seated: f32, breathe: f32, clock: f32, w: f32, h: f32,
 }
 const SIDES: [(usize, f32); 2] = [(0, -1.), (1, 1.)];
@@ -59,7 +61,7 @@ impl Act {
         self.h = if l.female { l.scale.clamp(0.907, 0.973) } else { l.scale.clamp(0.937, 1.017) } as f32;
         self.w = self.h * l.width.clamp(0.936, 1.051) as f32;
     }
-    pub fn begin(&mut self, t: f32) { (self.clock, self.breathe, self.seated) = (t, (1.91 * t).sin() + 0.31 * (t * 1.147).sin(), 0.); self.grip = [0.12, 0.12] }
+    pub fn begin(&mut self, t: f32) { (self.clock, self.breathe, self.seated) = (t, (1.91 * t).sin() + 0.31 * (t * 1.147).sin(), 0.); self.grip = [0.12, 0.12]; self.rest = [0., 0.] }
     #[allow(clippy::too_many_arguments)]
     pub fn walk(&mut self, at: Vec2, yaw: f32, distance: f32, speed: f32, gaze: f32, hail: f32, floor: Floor) {
         let (h, w, b, t) = (self.h, self.w, self.breathe, self.clock);
@@ -172,9 +174,10 @@ impl Act {
         self.gaze = self.gaze.slerp(euler(-0.05 + 0.024 * b + 0.05 * talk * speech + nod, look, -0.043 * talk * speech + 0.014 * b + roll), k);
         self.turned = look * k;
         for (j, s) in SIDES {
-            self.grip[j] = mix(self.grip[j], 0.27 + 0.05 * (0.43 * t + s).sin(), k);
+            self.grip[j] = mix(self.grip[j], 0.1 + 0.04 * (0.43 * t + s).sin(), k);
+            self.rest[j] = k * if s < 0. { 1. - 0.9 * talk } else { 1. };
             let x = 0.347 + s * 0.096;
-            self.feet[j].blend(v(x, 0.419, -0.362 + s * 0.01), v(s * 0.136, 0.061, -1.), euler(0.294, -s * 0.084, 0.), k);
+            self.feet[j].blend(v(x, 0.419, -0.362 + s * 0.01), v(s * 0.085, 0.061, -1.), euler(0.294, -s * 0.084, 0.), k);
             let mut hand = v(x + 0.013 * s, 0.792 - 0.003 * b, -0.138 + 0.009 * s);
             if s < 0. { hand += v(-0.013, 0.044 + 0.026 * (4.11 * t).sin(), -0.021) * talk }
             self.arms[j].blend(hand, v(0.253 * s, -0.89, 0.714), euler(1.47, 0.167 * s, -0.107 * s) * euler(0., 1.317 * s, 0.), k);
@@ -189,7 +192,7 @@ impl Act {
         })
     }
     /// The bones for these targets, in the frame they are in.
-    pub fn solve(&self, l: &Look) -> Bones {
+    pub fn solve(&mut self, l: &Look) -> Bones {
         let mut m = [Affine3A::IDENTITY; BONES];
         let (hips, waist, neck) = (v(0., 0.938, 0.), v(0., 1.086, 0.), v(0., 1.518, -0.014));
         let set = |joint: Vec3, at: Vec3, q: Quat, h: f32| Affine3A::from_scale_rotation_translation(v(self.w, h, self.h), q, at) * Affine3A::from_translation(-joint);
@@ -218,6 +221,20 @@ impl Act {
             let ankle = v(s * leg, 0.089, 0.);
             let end = limb(&mut m, thigh, HIPS, [v(s * leg, 0.938, 0.), v(s * leg, 0.51, 0.), ankle], &self.feet[j]);
             m[thigh + 2] = set(ankle, end, self.feet[j].q, self.h);
+            if self.rest[j] > 0. {
+                // The palm lies on the cloth of the thigh, across it and a
+                // little inward, so that the fingers bend over its side.
+                let loose = l.colors[46 * 4 + 1];
+                let on = m[thigh].transform_point3(v(s * (leg - 0.004), 0.655, -0.083 - loose));
+                let up = (on - m[thigh].transform_point3(v(s * leg, 0.655, 0.))).normalize();
+                let knee = m[thigh].transform_vector3(Vec3::NEG_Y).normalize();
+                let ahead = (Quat::from_axis_angle(up, s * 0.5) * knee - up * 0.1).normalize();
+                let x = (up - ahead * up.dot(ahead)).normalize() * s;
+                let q = Quat::from_mat3(&bevy::math::Mat3::from_cols(x, -ahead, x.cross(-ahead)));
+                let k = self.rest[j];
+                self.arms[j].at = self.arms[j].at.lerp(on + up * 0.019 - ahead * 0.062, k);
+                self.arms[j].q = self.arms[j].q.slerp(q, k);
+            }
             limb(&mut m, bicep, CHEST, [v(s * arm * 0.868, 1.414, 0.), v(s * arm, 1.12, 0.014), v(s * arm, 0.85, -0.057)], &self.arms[j]);
         }
         m
