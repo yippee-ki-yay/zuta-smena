@@ -15,7 +15,7 @@ import super::common::{
     Surface, settings, sites, repeat_sampler, clamp_sampler, finishes, local_map,
     SCAN_CRACKED, seconds, finish_at, scan, modulo
 };
-import super::window::{Behind, Lamps, pane, to_wall, home, shop, hall, glaze};
+import super::window::{Behind, Lamps, pane, to_wall, home, shop, hall, casement, glaze};
 
 struct Site {
     /// `modelLocal`, metres from the foot of the site. Sites are not turned.
@@ -307,17 +307,20 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
     var edge = 1.0;
     var hash = 0.0;
     var own_hash = 0.0;
+    var alone = false;
     let plain = p.scheme > 2.5 && p.scheme < 6.5;
     if (*s).pane > 0.5 {
         let number = u32(floor(sites[(*s).tag & 65535u].w / 128.0)) + u32((*s).pane) - 1u;
         let g = pane(number);
-        q = g.at + p.bay.xy * g.size;
+        let place = vec2(along, p.local.y) - g.at;
+        q = vec2(along, p.local.y) - g.foot;
         size = g.window;
         kind = g.kind;
         hash = g.hash;
-        own_hash = fract(g.hash + g.at.x * 3.17 + g.at.y * 1.31);
-        let rim = min(p.bay.xy, 1.0 - p.bay.xy) * g.size;
+        own_hash = fract(g.hash + (g.at.x - g.foot.x) * 3.17 + (g.at.y - g.foot.y) * 1.31);
+        let rim = min(place, g.size - place);
         edge = min(rim.x, rim.y);
+        alone = g.size.x > g.window.x - 0.02 && g.size.y > g.window.y - 0.02 && size.x > 0.8 && size.y > 1.0 && (kind == 0.0 || kind == 2.0);
     } else {
         // A wall of glass: partitions and ceilings behind it, not in it.
         let low = p.local.y < 4.2 && p.scheme < 2.5;
@@ -343,6 +346,14 @@ fn look_in(s: ptr<function, Surface>, spot: Site) {
     if whole.a > 0.5 { seen.own = whole.rgb * night * 2.4; }
     seen.lit += coat * 0.5;
     glaze(s, n, seen, tint, edge, vec2(p.world.x * n.z - p.world.z * n.x, max(p.local.y, 0.5)), own_hash, px);
+    if alone {
+        // All frames of a house are painted alike.
+        let paint = pattern(floor((p.world - p.local).xz) * 0.37);
+        let wood = casement(q, size, px);
+        let coat = select(select(vec3(0.58, 0.56, 0.5), vec3(0.11, 0.07, 0.045), paint > 0.55), vec3(0.16, 0.17, 0.17), paint > 0.8);
+        (*s).color = mix((*s).color, coat, wood);
+        (*s).emissive *= 1.0 - wood;
+    }
 }
 
 fn shade_landmark(s: ptr<function, Surface>) {

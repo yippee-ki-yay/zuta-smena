@@ -175,6 +175,23 @@ fn sample_panel(s: ptr<function, Surface>, layer: i32, tiling: vec2<f32>, cell: 
     return f;
 }
 
+/// A photographed shop front whose goods stand some way behind the glass.
+fn shop_panel(s: ptr<function, Surface>, layer: i32, cell: vec2<f32>) -> Facade {
+    var f = sample_panel(s, layer, vec2<f32>(2.0, 4.0), cell);
+    f.glazing = 1.0 - smoothstep(0.25, 0.57, f.sheet.z);
+    let back = 0.4 * (1.0 - smoothstep(0.015, 0.04, pixel(s)));
+    if f.glazing > 0.01 && back > 0.001 {
+        let r = inward(s);
+        let tex = (*s).tex;
+        let corner = floor(tex);
+        (*s).tex = corner + clamp(tex - corner + clamp(r.xy / r.z, vec2(-2.5), vec2(2.5)) * back / vec2(5.2, 3.1), vec2(0.0), vec2(0.999));
+        let g = sample_panel(s, layer, vec2<f32>(2.0, 4.0), cell);
+        (*s).tex = tex;
+        f.paint = mix(f.paint, g.paint, f.glazing * (1.0 - smoothstep(0.25, 0.57, g.sheet.z)));
+    }
+    return f;
+}
+
 // ---- Novi Beograd slabs and the old quarters -------------------------------
 fn cloudy(p: vec2<f32>) -> f32 {
     let i = floor(p);
@@ -496,13 +513,12 @@ fn shade_building(s: ptr<function, Surface>) {
     } else if c >= 17.0 && c <= 24.0 {
         let i = c - 17.0;
         let cell = vec2<f32>(modulo(i, 2.0), 3.0 - floor(i / 2.0));
-        let f = sample_panel(s, 3, vec2<f32>(2.0, 4.0), cell);
+        let f = shop_panel(s, 3, cell);
         patina = f.paint;
         sheet = f.sheet;
         let light = display_light(s, patina, night * 0.65 + 0.12, c);
         (*s).emissive += light;
         glass = f;
-        glass.glazing = 1.0 - smoothstep(0.25, 0.57, sheet.z);
         share = 1.0;
         shown = light;
     } else if c >= NOVI && c < NOVI + KITS {
@@ -529,13 +545,12 @@ fn shade_building(s: ptr<function, Surface>) {
     } else if c >= 32.0 && c <= 55.0 {
         let i = modulo(c - 32.0, 8.0);
         let cell = vec2<f32>(modulo(i, 2.0), 3.0 - floor(i / 2.0));
-        let f = sample_panel(s, i32(floor(c * 0.125)), vec2<f32>(2.0, 4.0), cell);
+        let f = shop_panel(s, i32(floor(c * 0.125)), cell);
         patina = f.paint;
         sheet = f.sheet;
         let light = display_light(s, patina, 0.19 + night * 0.86, c);
         (*s).emissive += light;
         glass = f;
-        glass.glazing = 1.0 - smoothstep(0.25, 0.57, sheet.z);
         share = 1.0;
         shown = light;
     } else if c >= 56.0 && c <= 63.0 {

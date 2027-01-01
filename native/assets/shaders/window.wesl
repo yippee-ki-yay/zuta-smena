@@ -11,21 +11,21 @@ import super::gloss::{chance, drift};
 
 /// A pane of a landmark, written by `rooms.rs`.
 struct Pane {
-    /// Left and bottom of the pane within its window, and its size.
+    /// Left and bottom of the pane on its wall, and its size.
     at: vec2<f32>,
     size: vec2<f32>,
-    /// Size of the whole window, all panes together.
+    /// The same of the whole window, all panes together.
+    foot: vec2<f32>,
     window: vec2<f32>,
     /// 0 a home, 1 a shop, 2 a hall, 3 and more a shop that sells `kind - 3`.
     kind: f32,
     hash: f32,
-    /// Height of the window above the foot of the site.
-    low: f32,
 }
 fn pane(number: u32) -> Pane {
-    let a = sites[number * 2u];
-    let b = sites[number * 2u + 1u];
-    return Pane(a.xy, a.zw, b.xy, floor(b.z), fract(b.z), b.w);
+    let a = sites[number * 3u];
+    let b = sites[number * 3u + 1u];
+    let c = sites[number * 3u + 2u].x;
+    return Pane(a.xy, a.zw, b.xy, b.zw, floor(c), fract(c));
 }
 
 /// What is seen behind the glass: what daylight falls on, as albedo, and what
@@ -54,7 +54,7 @@ fn to_wall(n: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return vec3(d.x * n.z - d.
 // ---- the street in the glass -----------------------------------------------
 
 /// The share that a double pane mirrors.
-fn glance(facing: f32) -> f32 { return 0.085 + 0.8 * pow(1.0 - saturate(facing), 5.0); }
+fn glance(facing: f32) -> f32 { return 0.125 + 0.78 * pow(1.0 - saturate(facing), 5.0); }
 
 /// The far side of the street in a pane, seen along `r`, z away from the house.
 /// `at`: place along the wall, and height above the street.
@@ -240,7 +240,7 @@ fn home(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, wa
         let sway = drift(vec2(s.x, s.y) * 17.0 + h.x * 30.0);
         let leaf = smoothstep(0.0, 0.12 + blur * 3.0, sway - 0.16 * abs(pot) - 1.4 * abs(s.y - 0.25)) * (1.0 - smoothstep(0.01, 0.03, blur) * 0.5);
         lit = mix(lit, vec3(0.3, 0.12, 0.06), clay);
-        lit = mix(lit, vec3(0.05, 0.1, 0.03) * (0.6 + sway), leaf);
+        lit = mix(lit, vec3(0.032, 0.056, 0.018) * (0.4 + 1.2 * sway), leaf);
         own *= 1.0 - 0.85 * max(clay, leaf);
     }
     // The wall is as thick as an arm is long: its sides catch the daylight.
@@ -291,14 +291,16 @@ fn shop(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, trade: f32, lamp
     var glow = vec3(0.0);
     if t >= back {
         // The picture in its true size, every second one turned round.
-        let real = vec2(crop.y - crop.x, crop.w - crop.z) * 0.0186;
+        let tall = (crop.w - crop.z) * 0.0186;
+        let grown = clamp(room.y / tall, 1.0, 1.35);
+        let real = vec2((crop.y - crop.x) * 0.0186, tall) * grown;
         let spare = 1.0 - room.x / real.x;
         var u = hit.x / real.x + select(0.5 * spare, spare * h.z, spare > 0.0);
         let turn = floor(u);
         u = fract(u);
         if fract(turn * 0.5 + step(0.5, h.y) * 0.5) > 0.25 { u = 1.0 - u; }
         let st = vec2(mix(crop.x, crop.y, u), 660.0 - mix(crop.w, crop.z, saturate(hit.y / real.y))) / 660.0;
-        color = textureSampleLevel(facade_color, repeat_sampler, st, sheet, log2(max(w * 102.0, 1.0))).rgb * 1.35;
+        color = textureSampleLevel(facade_color, repeat_sampler, st, sheet, log2(max(w * 102.0 / grown, 1.0))).rgb * 1.35;
         glow = color * (1.0 + 1.6 * smoothstep(0.35, 0.95, max(color.r, max(color.g, color.b))));
         // The wall above it, lit from below.
         let over = smoothstep(real.y - w, real.y + w, hit.y);
@@ -327,6 +329,15 @@ fn shop(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, trade: f32, lamp
             glow = color * 1.1;
         }
         color *= 0.8;
+    }
+    // High rooms have lamps hanging in a row.
+    if room.y > 3.3 && 0.6 < hit.z {
+        let f = p + r * (0.6 / r.z);
+        let globe = length(vec2((fract(f.x / 1.3) - 0.5) * 1.3, f.y - min(room.y - 0.7, 3.15)));
+        let cord = within(fract(f.x / 1.3) * 1.3, 0.643, 0.657, max(w, 0.008)) * step(min(room.y - 0.7, 3.15), f.y) * (1.0 - smoothstep(0.01, 0.03, w));
+        let ball = 1.0 - smoothstep(0.13, 0.13 + w * 1.5, globe);
+        glow = mix(glow * (1.0 - 0.8 * cord), vec3(1.5), ball) + 0.25 * exp(-globe * globe * 9.0);
+        color *= 1.0 - max(0.8 * cord, 0.5 * ball);
     }
     // A kerb of light and shade where the sides meet.
     let corner = min(hit.xy, room.xy - hit.xy);
@@ -372,6 +383,16 @@ fn hall(q: vec2<f32>, size: vec2<f32>, r: vec3<f32>, hash: f32, lamps: Lamps, px
     let near_by = length(aim - r * dot(aim, r));
     let own = color * tone * on * (1.5 / (0.8 + dot(gap, gap))) + tone * on * 1.6 * (1.0 - smoothstep(0.1, 0.1 + w, near_by));
     return Behind(mix(color * (0.05 + 0.3 * exp(-hit.z * 0.7)), vec3(0.06), fade), mix(own, tone * on * 0.25, fade));
+}
+
+/// How much of a pixel is the wooden frame of a window that was modelled as one
+/// bare sheet of glass: a rim, and bars between casements.
+fn casement(q: vec2<f32>, size: vec2<f32>, px: f32) -> f32 {
+    let w = max(px, 0.003);
+    let leaf = size.x / max(1.0, round(size.x / 0.72));
+    let bar = abs(fract(q.x / leaf + 0.5) - 0.5) * leaf;
+    let over = select(99.0, abs(q.y - size.y * 0.72), size.y > 1.7);
+    return 1.0 - saturate((min(min(bar, over) - 0.004, min(q.y, size.y - q.y)) - 0.05) / w + 0.5);
 }
 
 // ---- the pane itself -------------------------------------------------------

@@ -1,11 +1,10 @@
-//! The rooms behind the glass of landmarks. The baked glass knows the place in
-//! each pane only. Here the panes of one window, or of one shop front, are found
+//! The rooms behind the glass of landmarks. Here the panes of one window, or of one shop front, are found
 //! and get one room, so that it goes on behind the glazing bars.
 use bevy::math::{Vec3, Vec4};
 use std::collections::HashMap;
 
 /// Numbers in the storage buffer for each pane, see `Pane` in `window.wesl`.
-pub const SIZE: usize = 2;
+pub const SIZE: usize = 3;
 /// Wider windows get a second room, in metres.
 const HOME: f32 = 4.2;
 const SHOP: f32 = 7.5;
@@ -30,6 +29,7 @@ struct Pane {
     d: f32,
     out: Vec3,
     hash: u8,
+    whole: bool,
 }
 
 fn find(link: &mut [usize], mut i: usize) -> usize {
@@ -57,20 +57,28 @@ pub fn survey(data: &[u8], vertices: usize, index: &[u32], origin: Vec3, book: &
     let mut of = vec![0.; vertices];
     let first = book.len() / SIZE;
     for v in 0..vertices {
-        // Alpha 0: glass without single panes.
-        if data[v * 28 + 19] == 0 { continue }
         let out = Vec3::from([12, 13, 14].map(|o| data[v * 28 + o] as i8 as f32 / 127.)).normalize_or_zero();
         let flat = out.with_y(0.).normalize_or_zero();
         let p = Vec3::new(float(v, 0), float(v, 4), float(v, 8));
         let (u, d) = (p.x * flat.z - p.z * flat.x, p.dot(flat));
         let root = find(&mut link, v);
         let k = *number.entry(root).or_insert_with(|| {
-            panes.push(Pane { l: u, b: p.y, r: u, t: p.y, d, out: flat, hash: data[v * 28 + 19] });
+            panes.push(Pane { l: u, b: p.y, r: u, t: p.y, d, out: flat, hash: data[v * 28 + 19], whole: true });
             panes.len() - 1
         });
         let pane = &mut panes[k];
         (pane.l, pane.r, pane.b, pane.t) = (pane.l.min(u), pane.r.max(u), pane.b.min(p.y), pane.t.max(p.y));
-        of[v] = (first + k + 1) as f32;
+        pane.whole &= flat.dot(pane.out) > 0.995 && out.y.abs() < 0.3;
+        of[v] = (k + 1) as f32;
+    }
+    // Bent glass and whole curtain walls have no single panes.
+    for p in &mut panes {
+        p.whole &= (0.24..9.).contains(&(p.r - p.l)) && (0.31..HIGH).contains(&(p.t - p.b));
+        // The baked number of a room, or one from its place.
+        if p.hash == 0 { p.hash = ((p.l * 2.).round() * 73. + (p.b * 2.).round() * 151. + (p.d * 2.).round() * 37.).rem_euclid(255.) as u8 + 1 }
+    }
+    for n in &mut of {
+        *n = if *n > 0. && panes[*n as usize - 1].whole { *n + first as f32 } else { 0. };
     }
 
     // Panes side by side, then those above one another, as in a tall shop front
@@ -78,7 +86,7 @@ pub fn survey(data: &[u8], vertices: usize, index: &[u32], origin: Vec3, book: &
     let mut whole = panes.clone();
     let mut link: Vec<usize> = (0..panes.len()).collect();
     let side = |p: &Pane| ((p.out.x * 24.).round() as i32, (p.out.z * 24.).round() as i32);
-    let mut order: Vec<usize> = (0..panes.len()).collect();
+    let mut order: Vec<usize> = (0..panes.len()).filter(|k| panes[*k].whole).collect();
     order.sort_by(|a, b| side(&panes[*a]).cmp(&side(&panes[*b])).then(panes[*a].l.total_cmp(&panes[*b].l)));
     for upward in [false, true] {
         for (n, &i) in order.iter().enumerate() {
@@ -99,24 +107,44 @@ pub fn survey(data: &[u8], vertices: usize, index: &[u32], origin: Vec3, book: &
                 if !joined || a == b { continue }
                 let (x, y) = (whole[a], whole[b]);
                 let sum = Pane { l: x.l.min(y.l), r: x.r.max(y.r), b: x.b.min(y.b), t: x.t.max(y.t), ..x };
-                if sum.r - sum.l > if low { SHOP } else { HOME } || sum.t - sum.b > if low { HIGH } else { TALL } { continue }
+                if sum.r - sum.l > if low { SHOP + if upward { 3. } else { 0. } } else { HOME } || sum.t - sum.b > if low { HIGH } else { TALL } { continue }
                 whole[a] = sum;
                 link[b] = a;
             }
         }
     }
-    // At street level: nothing else below it in the same wall.
-    let mut columns: HashMap<(i32, i32, i32), f32> = HashMap::new();
+    // Lights above the sign of a shop belong to the shop.
+    let mut shops: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
     let cells = |p: &Pane| (p.l / 1.5).floor() as i32..=(p.r / 1.5).floor() as i32;
-    for p in &panes {
+    let roots: Vec<usize> = (0..panes.len()).filter(|k| link[*k] == *k && panes[*k].whole).collect();
+    for &k in &roots {
+        let w = whole[k];
+        if w.b < 1.6 && w.t - w.b > 1.75 && w.r - w.l > 1.55 {
+            for c in cells(&w) { shops.entry((side(&w).0, side(&w).1, c)).or_default().push(k) }
+        }
+    }
+    for &k in &roots {
+        let w = whole[k];
+        if w.t - w.b > 1.8 || w.b < 1.6 { continue }
+        let near = cells(&w).flat_map(|c| shops.get(&(side(&w).0, side(&w).1, c)).into_iter().flatten()).copied().find(|s| {
+            let s = whole[*s];
+            (s.d - w.d).abs() < 0.6 && (-0.1..0.8).contains(&(w.b - s.t)) && w.r.min(s.r) - w.l.max(s.l) > 0.5 * (w.r - w.l)
+        });
+        if let Some(s) = near {
+            link[k] = s;
+            whole[s] = Pane { l: whole[s].l.min(w.l), r: whole[s].r.max(w.r), t: whole[s].t.max(w.t), ..whole[s] };
+        }
+    }
+    // At street level: nothing else below it in the same wall.
+    let mut columns: HashMap<(i32, i32, i32), Vec<(f32, f32)>> = HashMap::new();
+    for p in panes.iter().filter(|p| p.whole) {
         for c in cells(p) {
-            let low = columns.entry((side(p).0, side(p).1, c)).or_insert(f32::MAX);
-            *low = low.min(p.b);
+            columns.entry((side(p).0, side(p).1, c)).or_default().push((p.d, p.b));
         }
     }
     for (k, p) in panes.iter().enumerate() {
         let w = whole[find(&mut link, k)];
-        let low = cells(&w).all(|c| columns.get(&(side(&w).0, side(&w).1, c)).is_none_or(|b| *b > w.b - 0.6)) && w.b < 5.;
+        let low = cells(&w).all(|c| columns.get(&(side(&w).0, side(&w).1, c)).is_none_or(|all| all.iter().all(|(d, b)| (d - w.d).abs() > 1.5 || *b > w.b - 0.6))) && w.b < 5.;
         let (wide, high) = (w.r - w.l, w.t - w.b);
         // A home, a shop, or a hall behind a glazed door.
         let mut kind = if !low || high < 1.75 { 0. } else if wide > 1.55 { 1. } else { 2. };
@@ -127,8 +155,9 @@ pub fn survey(data: &[u8], vertices: usize, index: &[u32], origin: Vec3, book: &
         }
         // One room, one hash, whichever pane one looks through.
         let hash = (w.hash as f32 + 0.5) / 256.;
-        book.push(Vec4::new(p.l - w.l, p.b - w.b, p.r - p.l, p.t - p.b));
-        book.push(Vec4::new(wide, high, kind + hash, w.b));
+        book.push(Vec4::new(p.l, p.b, p.r - p.l, p.t - p.b));
+        book.push(Vec4::new(w.l, w.b, wide, high));
+        book.push(Vec4::new(kind + hash, 0., 0., 0.));
     }
     of
 }
@@ -153,8 +182,8 @@ mod tests {
         let mut book = vec![];
         let of = survey(&data, 12, &index, Vec3::ZERO, &mut book);
         assert_eq!((of[0], of[4], of[8]), (1., 2., 3.));
-        assert!((book[1].x - 1.48).abs() < 1e-3 && book[1] == book[3]);
-        assert!((book[2].x - 0.78).abs() < 1e-3);
-        assert!((book[5].x - 0.7).abs() < 1e-3 && book[5].z != book[3].z);
+        assert!((book[1].z - 1.48).abs() < 1e-3 && book[1] == book[4]);
+        assert!((book[3].x - 0.78).abs() < 1e-3);
+        assert!((book[7].z - 0.7).abs() < 1e-3 && book[8].x != book[5].x);
     }
 }
