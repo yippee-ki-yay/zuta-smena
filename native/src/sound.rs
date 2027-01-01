@@ -19,7 +19,7 @@ use zuta_sim::{
     roads::profiles::{branko_roof, is_in_tunnel},
     sound::{
         bank::Bank,
-        levels::Ear,
+        levels::{Ear, breathe},
         mixer::{Desk, FRAMES, Mixer},
     },
 };
@@ -102,6 +102,7 @@ fn listen(
     town: Res<Town>,
     view: Res<View>,
     mood: Res<Mood>,
+    (switches, grip, mut clicks): (Res<crate::switches::Switches>, Res<crate::driver::Grip>, Local<crate::switches::Clicks>),
     sound: ResMut<Sound>,
 ) {
     let Sound { desk, ear } = sound.into_inner();
@@ -112,5 +113,8 @@ fn listen(
     }
     // A tunnel and the slab of Brankov most keep the rain off.
     let rain = if is_in_tunnel(&town.roads, s.x, s.y, s.z) { 0. } else { mood.rain as f64 * (1. - branko_roof(s.x, s.y, s.z, 0.)) };
-    ear.listen(time.delta_secs_f64(), s, view.cabin, rain, &mut desk.lock().unwrap());
+    let mut desk = desk.lock().unwrap();
+    ear.listen(time.delta_secs_f64(), s, view.cabin, rain, &mut desk);
+    clicks.listen(&switches, grip.shed, view.cabin, &mut desk);
+    breathe(grip.lungs[0] as f64, grip.lungs[1] as f64, view.cabin, &mut desk);
 }

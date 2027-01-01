@@ -272,8 +272,9 @@ mod tests {
             .init_resource::<fleet::Fleet>()
             .init_resource::<fleet::StreetClock>()
             .init_resource::<Crowd>()
+            .init_resource::<crate::switches::Switches>()
             .add_systems(Startup, (drive::load, open).chain())
-            .add_systems(Update, drive::drive)
+            .add_systems(Update, (crate::switches::press, drive::drive).chain())
             .add_systems(Last, close);
         crate::street::plugin(&mut app);
         app.world_mut().spawn((drive::Yugo, Transform::default()));
@@ -345,6 +346,16 @@ mod tests {
         press(&mut app, Enter);
         press(&mut app, KeyK);
         assert!(app.world().resource::<Work>().radio);
+        // The stalk and the headlights. The same key again switches off.
+        let signal = |app: &App| app.world().resource::<crate::switches::Switches>().gear.signal;
+        for (key, way) in [(KeyCode::Comma, -1), (KeyCode::Period, 1), (KeyCode::Slash, 2), (KeyCode::Slash, 0)] {
+            press(&mut app, key);
+            assert_eq!(signal(&app), way);
+        }
+        for on in [true, false] {
+            press(&mut app, KeyCode::KeyL);
+            assert_eq!(app.world().resource::<crate::switches::Switches>().lit(&Mood::named("day")), on);
+        }
         drop(app);
         let _ = std::fs::remove_dir_all(&home);
 
@@ -367,7 +378,7 @@ mod tests {
         // A write-off, with neither a life nor the money: back to the third ride.
         app.world_mut().resource_mut::<Work>().shift.drown();
         seconds(&mut app, 0.1);
-        assert_eq!(stage(&app), Duty::Wrecked);
+        assert_eq!((stage(&app), signal(&app)), (Duty::Wrecked, 2));
         press(&mut app, Enter);
         assert_eq!(stage(&app), Duty::Wrecked, "not before the wreck has settled");
         seconds(&mut app, 2.);
@@ -376,6 +387,8 @@ mod tests {
         assert_eq!(stage(&app), Duty::Offer);
         let book = &app.world().resource::<Work>().shift.book;
         assert_eq!((book.rides, book.condition()), (3, 100));
+        seconds(&mut app, 0.1);
+        assert_eq!(signal(&app), 0, "the hazard lights go off with the wreck");
 
         // The window closes. The next start goes on from there.
         app.world_mut().write_message(AppExit::Success);

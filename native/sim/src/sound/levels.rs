@@ -141,6 +141,14 @@ pub fn brake_sound(s: &VehicleState) -> BrakeSound {
 /// Seconds the wipers take over the glass and back, at the slowest.
 const SWEEP: f64 = 1.54;
 
+/// The driver at his cigarette: a narrow hiss as he draws, a lower and softer
+/// one as he blows out. Both 0 to 1.
+pub fn breathe(inhale: f64, breath: f64, cabin: bool, desk: &mut Desk) {
+    let voice = desk.bed(Bed::Breath);
+    voice.level = if cabin { 1. } else { 0.105 } * (0.103 * inhale + 0.169 * breath);
+    voice.hz = 795. + 907. * inhale + 316. * breath;
+}
+
 /// What must be remembered from one frame to the next.
 #[derive(Default)]
 pub struct Ear {

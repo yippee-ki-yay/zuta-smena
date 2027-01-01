@@ -167,6 +167,8 @@ fn same_drive(web: &Heard, mut p: Physics, frames: &[f64], count: usize, wet: f6
         let dt = frames[i % frames.len()];
         let s = p.step(dt, &input(i), 0., ground, near);
         ear.listen(dt, s, i % 2000 >= 1000, wet * f64::max(0., (i as f64 / 500.).sin()), &mut desk);
+        let lungs = f64::sin(i as f64 / 90.);
+        breathe(f64::max(0., lungs), f64::max(0., -lungs), i % 2000 >= 1000, &mut desk);
         for h in &desk.hits {
             let ours = [i as f64, GOLDEN.reels.iter().position(|r| *r == format!("{:?}", h.reel)).unwrap() as f64, h.level, h.rate, h.pan, h.delay];
             let theirs = hits.next().unwrap_or_else(|| panic!("{}: {h:?} at frame {i} is not on the web", web.name));
