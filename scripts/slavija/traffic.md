@@ -96,6 +96,8 @@ The last section of a tram swings out on a bend long after the cab has passed. D
 
 Vehicles can still end up in a ring, each waiting for the next to move. After five seconds `src/traffic/standoff.ts` looks for such rings and lets one member out. A driver who can creep forwards without getting closer to anyone does so. Otherwise one backs up, by at most eight metres, until the other can pass, together with anyone queued right behind. Nobody backs up towards a person on foot. Buses only do it if nobody else can. If all the drivers around a tram are wedged in, the tram backs up by up to two metres. Driving on does not count as a way out when a light is red.
 
+A tram that has stood against the waiting taxi for five seconds backs up too, by at most six metres, until the taxi has half a metre of room on its way ahead. It only does so if that much space is free behind it, and once for each place the taxi stands. If the tram's own way ahead opens the gap after closing in by a few millimetres, it simply goes on.
+
 Where a side street joins a slow queue without a light, the queue lets in a driver who has waited over ten seconds.
 
 Some rings with a tram remain, mostly on the bends at Trg Slavija. Over 72 starting positions with trams, rings that lasted more than 12 seconds fell from 24 to 6. Side streets can still wait over two light cycles at Savski trg when the square is full.

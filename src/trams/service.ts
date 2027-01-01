@@ -179,23 +179,46 @@ export class Tram {
     }
     return room
   }
-  /** Back up a metre or two to give drivers it is wedged against room to leave. */
-  easeBack(bodies:readonly (MovingShape&XYZ)[],taxi:XYZ,people:readonly XYZ[],others:Tram[]=[]){
+  /** Back up a metre or two to give drivers it is wedged against room to leave,
+   * or all of `need` metres and not at all if that doesn't fit. */
+  easeBack(bodies:readonly (MovingShape&XYZ)[],taxi:XYZ,people:readonly XYZ[],others:Tram[]=[],need=0,gap=.1){
     if(this.dwell>0||this.backTo!==undefined)return false
-    let range=Math.min(2,4-this.backed)
+    let range=need||Math.min(2,4-this.backed)
     // Don't roll back onto track that is another tram's turn.
     for(const e of this.circuit.shared){
       const past=-this.length-this.circuit.relative(e.to,this.d)
       if(past>=0&&past<range&&this.taken(e,others))range=past
     }
-    const back=Math.min(this.roomBehind(range,bodies,b=>b===taxi?.8:.1),this.roomBehind(range,people.map(onFoot),()=>.6))
-    if(back<.5)return false
+    const back=Math.min(this.roomBehind(range,bodies,b=>b===taxi?.8:gap),this.roomBehind(range,people.map(onFoot),()=>.6))
+    if(back<Math.max(.5,need))return false
     this.backTo=this.d-back
     return true
   }
+  /** Seconds it still waits for the taxi to drive off after backing up, and
+   * where the taxi stood then. It only makes room once for the same spot. */
+  private giveWay=0
+  private gaveWay?:XYZ
+  /** Back up for a taxi that stands so close that neither of the two can go on,
+   * just far enough to open the way in front of it. Stay put if that won't do. */
+  makeWay(bodies:readonly (MovingShape&XYZ)[],taxi:MovingShape&XYZ,people:readonly XYZ[],others:Tram[]){
+    if(this.gaveWay&&dist(taxi,this.gaveWay)<1)return false
+    const sections=this.sections.map(s=>({...s})),s=Math.sin(taxi.heading),c=Math.cos(taxi.heading)
+    const path=[0,.75,1.5,2.25,3].map(d=>({...taxi,x:taxi.x+s*d,z:taxi.z-c*d}))
+    for(let d=.5;d<=6;d+=.5){
+      this.pose(this.d-d,sections)
+      if(path.some(p=>sections.some(b=>separation(b,p)<.5)))continue
+      if(!this.easeBack(bodies,taxi,people,others,d,.3))return false
+      this.gaveWay={x:taxi.x,y:taxi.y,z:taxi.z}
+      this.giveWay=8
+      return true
+    }
+    return false
+  }
   /** Stop backing up as soon as anyone walks or drives up behind. */
-  watchBehind(taxi:MovingShape&XYZ,people:readonly XYZ[]){
-    if(this.backTo!==undefined&&this.roomBehind(.5,[taxi,...people.map(onFoot)],b=>b===taxi?.8:.6)<.5)this.backTo=this.d
+  watchBehind(taxi:MovingShape&XYZ,people:readonly XYZ[],cars:readonly (MovingShape&XYZ)[]=[]){
+    if(this.backTo===undefined)return
+    if(this.roomBehind(.5,[taxi,...people.map(onFoot)],b=>b===taxi?.8:.6)<.5||
+      this.giveWay>0&&this.roomBehind(.5,cars,()=>.3)<.5)this.backTo=this.d
   }
   rail():RailPath{
     const {x,y,z}=this.nose,{length,width,speed}=this
@@ -608,6 +631,18 @@ export class Tram {
     }
     return v
   }
+  /** Whether the section clears the standing taxi after a few millimetres of
+   * closing in, so that going on is what gives it room. */
+  private opensUp(i:number,taxi:Driver,gap:number){
+    const sections=this.sections.map(s=>({...s}))
+    let room=gap
+    for(let d=.1;d<=1.01;d+=.1){
+      this.pose(this.d+d,sections)
+      room=separation(sections[i],taxi)
+      if(room<.004)return false
+    }
+    return room>.2
+  }
   // Last-resort stop if traffic cuts into a moving section's path between
   // planning ticks. A moving taxi remains a dynamic contact in the physics world.
   private tailBlocked(roadUsers:readonly (TramCar|Section)[],player:Driver){
@@ -619,7 +654,7 @@ export class Tram {
         const b=this.sections[i]
         if(Math.abs(car.x-b.x)>13||Math.abs(car.z-b.z)>13||Math.abs(car.y-b.y)>2.6)continue
         const gap=separation(b,car)
-        if(gap<.018&&gap<separation(this.previous[i],car)-1e-5){
+        if(gap<.018&&gap<separation(this.previous[i],car)-1e-5&&!(car===player&&this.opensUp(i,player,gap))){
           this.heldBy=car
           return true
         }
@@ -654,6 +689,10 @@ export class Tram {
         if(this.d<0)this.d+=this.circuit.length
         this.pose()
       }
+    }else if(this.giveWay>0){
+      this.speed=this.target=this.delay=0;this.brake=true
+      const near=this.sections.some(b=>spacing(b,player)<b.length*.5+4)
+      this.giveWay=near?this.giveWay-dt:0
     }else{
       if(this.delay<=0){
         this.target=this.check(roadUsers,player,others,this.plan(clock))

@@ -166,14 +166,16 @@ export class Standoffs {
     if(clock>=this.due||clock<this.due-2){
       this.due=clock+.9
       for(const [a,until] of this.tried)if(clock>until)this.tried.delete(a)
-      if(cars.some(a=>a.route&&a.stuck>patience)){
+      const pinned=Math.abs(player.speed)<.5?trams.filter(t=>t.heldBy===player&&t.stalledTime>patience):[]
+      if(pinned.length||cars.some(a=>a.route&&a.stuck>patience)){
         this.bodies=[player as unknown as Body,...cars,...service?.sections??[]]
         this.people=people
+        for(const t of pinned)t.makeWay(this.bodies,this.bodies[0],people,trams)
         this.settle(cars,clock,trams)
         this.bodies=[]
       }
     }
-    for(const t of trams)t.watchBehind(player as unknown as Body,people)
+    for(const t of trams)t.watchBehind(player as unknown as Body,people,cars)
     for(const [a,m] of this.moves){
       const at=driver(m.other)?m.other.route?.s:m.other.d,left=a.route?Math.abs(a.route.s-m.to):0
       const there=a.route?m.back?a.route.s<=m.to+.05:a.route.s>=m.to-.05:true

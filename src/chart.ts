@@ -283,6 +283,11 @@ export class Chart {
     this.markers=[]
     if(this.selection&&showPin)boxes.push([this.px(this.selection.x),this.pz(this.selection.z)-14,17,20])
     if(this.future&&showEnd)boxes.push([this.px(this.future.destination.x),this.pz(this.future.destination.z),13,13])
+    // Reserve space for the terminal pin before placing the airport label.
+    if(!this.selection||dist(airport,this.selection)>=15){
+      const x=this.px(airport.x),z=this.pz(airport.z)
+      if(block(x,z,12,12))this.markers.push({x,z,value:airport})
+    }
     c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'
     const label=(title:string,x:number,z:number,size:number,bold:number,col:string,bg:string)=>{
       c.font=font(size,bold);c.lineWidth=3.4;c.strokeStyle=bg;c.strokeText(title,x,z);c.fillStyle=col;c.fillText(title,x,z)
@@ -305,7 +310,7 @@ export class Chart {
         const width=c.measureText(title).width*.5+2
         const cx=clamp(u,this.left+width+7,w-width-10)
         // At phone scale a 34 px shift can swap neighbouring districts.
-        const offsets=i<9||major?(small?[0,-6,6,-12,12,16,-16]:[0,-18,18,-34,34]):[0]
+        const offsets=n===airport.title?[0,24,-24]:i<9||major?(small?[0,-6,6,-12,12,16,-16]:[0,-18,18,-34,34]):[0]
         if(Math.abs(cx-u)>(small?32:4))continue
         for(const off of offsets)if(block(cx,v+off,width,size*.57)){
           label(title,cx,v+off,size,bold,old?big?'#b9bdc0':'#a2a7abe8':big?'#f6f7ec':'#d3dce3e8',old?'#26292ce8':'#152731e8')
@@ -320,7 +325,7 @@ export class Chart {
     const featured=['Kalemegdan','Genex','Most na Adi','Hram Svetog Save','Hotel Srbija','Ada Mall','Blok 45','Bogoslovija','Sava centar',
       'Astronomska opservatorija','Cvetkova pijaca','Pijaca Mirijevo','OŠ Dragojlo Dudić','Pijaca Kaluđerica','Gardoš','Stadion Zemun','TC Stadion','TC Banjica','Košutnjak','Spomen-park Jajinci','Petlovo brdo']
     for(const d of mapDestinations){
-      if(this.selection&&dist(d,this.selection)<15||s<.041||s<.134&&!featured.includes(d.title))continue
+      if(d===airport||this.selection&&dist(d,this.selection)<15||s<.033||s<.134&&!featured.includes(d.title))continue
       const x=this.px(d.x),z=this.pz(d.z)
       if(!block(x,z,12,12))continue
       this.markers.push({x,z,value:d})
@@ -364,6 +369,15 @@ export class Chart {
       }
       fill(c,x,z,12,'#172532');fill(c,x,z,10.5,'#fbe1cd')
       fill(c,x,z,9,'#ce4c20')
+      if(m.value===airport){
+        c.save();c.translate(x,z);c.rotate(.52)
+        c.fillStyle='#fff';c.beginPath()
+        c.moveTo(0,-7);c.lineTo(1.1,-5);c.lineTo(1.1,-2);c.lineTo(6,1);c.lineTo(6,2)
+        c.lineTo(1,1);c.lineTo(1,4);c.lineTo(2.5,6);c.lineTo(-2.5,6);c.lineTo(-1,4)
+        c.lineTo(-1,1);c.lineTo(-6,2);c.lineTo(-6,1);c.lineTo(-1.1,-2);c.lineTo(-1.1,-5)
+        c.closePath();c.fill();c.restore()
+        continue
+      }
       c.fillStyle='#fff';c.fillRect(x-4,z+3.5,8,1.35)
       for(let i=-1;i<=1;i++)c.fillRect(x+i*2.85-.65,z-1.26,1.3,3.75)
       c.beginPath();c.moveTo(x-5.1,z-2);c.lineTo(x,z-5.05);c.lineTo(x+5.1,z-2);c.fill()
