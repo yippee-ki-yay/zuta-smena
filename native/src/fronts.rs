@@ -235,3 +235,29 @@ fn follow(
         *state = State::Shown(all.collect());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_block_joins_into_sound_meshes() {
+        let bytes = std::fs::read(city::baked().join("fronts.zsc")).unwrap();
+        let n = 8 + u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+        let parts = Parts { head: serde_json::from_slice(&bytes[8..n]).unwrap(), data: bytes[n..].to_vec() };
+        let (began, mut slowest, mut some) = (std::time::Instant::now(), 0., 0);
+        for i in 0..parts.head.blocks.len() {
+            for fine in [true, false] {
+                let start = began.elapsed().as_secs_f32();
+                for mesh in join(&parts, i, fine).into_iter().flatten() {
+                    let corners = mesh.count_vertices() as u32;
+                    assert!(mesh.indices().unwrap().iter().all(|i| (i as u32) < corners));
+                    some += 1;
+                }
+                slowest = f32::max(slowest, began.elapsed().as_secs_f32() - start);
+            }
+        }
+        println!("{some} meshes in {:.1} s, the slowest block {:.1} ms", began.elapsed().as_secs_f32(), slowest * 1000.);
+        assert!(some > 0);
+    }
+}
