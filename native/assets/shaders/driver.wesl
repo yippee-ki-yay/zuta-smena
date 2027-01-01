@@ -2,8 +2,8 @@
 // (src/driver.rs), this bends the skin, dresses it and paints it. Materials
 // follow src/driver/{anatomy,coachwork,watch-dial,cigarette}.ts.
 import super::cabin::shelter;
-import super::gloss::{Sheen, around, drift};
-import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world};
+import super::gloss::{Sheen, around, drift, passed};
+import bevy_pbr::render::mesh_functions::{get_tag, get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 @if(DEFERRED_PREPASS) import bevy_pbr::render::mesh_view_bindings::view;
 @if(DEFERRED_PREPASS) import bevy_pbr::render::pbr_types::pbr_input_new;
@@ -403,6 +403,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
     var shine = 1.0;
     var skin = 0.0;
     let car = get_world_from_local(in.instance);
+    let along = passed(get_tag(in.instance), in.cab.z);
     let to_car = transpose(mat3x3(car[0].xyz, car[1].xyz, car[2].xyz));
 
     switch in.finish {
@@ -461,7 +462,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             let open = (1.0 - smoothstep(0.38, 0.62, r.y)) * (1.0 - smoothstep(-0.2, 0.35, r.z + 0.4 * (1.0 - abs(r.x))));
             let share = 0.2 + 0.7 * pow(1.0 - facing, 4.0);
             color = mix(vec3(0.004, 0.012, 0.009), vec3(0.03, 0.045, 0.026), 1.0 - smoothstep(-1.0, 0.3, high));
-            glow = around(sheen, r, dot(in.world, car[2].xyz), 0.02) * share * mix(0.06, 1.0, open) * vec3(0.9, 1.0, 0.86);
+            glow = around(sheen, r, along, 0.02) * share * mix(0.06, 1.0, open) * vec3(0.9, 1.0, 0.86);
             rough = 0.12;
             shine = 0.12;
         }
@@ -471,7 +472,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> FragmentOutput 
             // for the open street: here mostly the windscreen.
             let r = to_car * reflect(-to_eye, n);
             let open = (1.0 - smoothstep(0.45, 0.75, r.y)) * (1.0 - smoothstep(-0.1, 0.5, r.z + 0.3 * (1.0 - abs(r.x))));
-            let street = around(sheen, r, dot(in.world, car[2].xyz), 0.12);
+            let street = around(sheen, r, along, 0.12);
             glow = (mix(street, vec3(luma(street)), 0.6) * mix(0.08, 0.5, open) + sheen.low.rgb * 0.05) * vec3(0.95, 0.56, 0.17);
             color = vec3(0.36, 0.2, 0.055);
             rough = 0.3 + 0.2 * brushed.rough;

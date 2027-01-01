@@ -199,6 +199,8 @@ fn vertex(v: Vertex) -> Varyings {
     out.rest = v.position;
     out.rest_normal = v.normal.xyz;
     out.mark = v.mark;
+    // The belt is drawn across from the door to the buckle.
+    if kind == BELT { out.mark.w = at.x - mix(0.66, 0.06, grip.w); }
     out.row = row;
     out.part = part;
     out.kind = kind;
@@ -233,6 +235,9 @@ fn sieve(at: vec2<f32>) -> f32 {
     let p = at + 5.588238 * crowd[OWN + 14u].z;
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
+
+/// A soft line, 1 in its middle. `pow` may not take what is below 0.
+fn bump(x: f32) -> f32 { return exp(-x * x); }
 
 /// What a painted place looks like.
 struct Look {
@@ -332,7 +337,7 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         var ball = mix(mix(white, iris, disc), vec3(0.003), disc * pupil);
         ball *= mix(0.34, 1.0, smoothstep(0.0, 0.0036, top - ey)) * mix(0.72, 1.0, smoothstep(0.0, 0.0012, ey - low));
         // The moist edge of the lower lid.
-        let brim = exp(-pow((ey - low) / 0.0006, 2.0)) * within * (1.0 - life.y);
+        let brim = bump((ey - low) / 0.0006) * within * (1.0 - life.y);
         out.color = mix(out.color, ball, open);
         out.color = mix(out.color, skin * vec3(0.95, 0.68, 0.64), 0.6 * brim);
         let glint = ramp(0.0011 + sharp, 0.0005, length(q - vec2(-0.0017 * side, 0.0021))) + 0.35 * ramp(0.0009 + sharp, 0.0003, length(q - vec2(0.0019 * side, -0.0020)));
@@ -348,7 +353,7 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         let each = ramp(0.5, 0.12, abs(fract(sweep) - 0.5) * 1.3 + 0.25 * saturate(over / 0.0045));
         let reach = mix(0.0022, 0.0046, female) * (0.6 + 0.55 * ramp(-0.8, 0.9, t)) * (0.75 + 0.5 * hash(vec2(floor(sweep), 4.0)));
         let hairs = step(0.0, over) * ramp(reach, reach * 0.35, over) * mix(each, 0.4, ramp(0.0003, 0.0007, pixel)) * ramp(1.25, 1.0, abs(t));
-        let under = exp(-pow((ey - low + 0.0006) / 0.0006, 2.0)) * ramp(1.1, 0.9, abs(t)) * mix(0.28, 0.45, female);
+        let under = bump((ey - low + 0.0006) / 0.0006) * ramp(1.1, 0.9, abs(t)) * mix(0.28, 0.45, female);
         let dark = saturate(max(edge * 0.94, hairs * mix(0.4, 0.8, female)) + under * (1.0 - brim));
         out.color = mix(out.color, lash, dark);
         out.glow *= 1.0 - dark;
@@ -361,12 +366,16 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
     let inside = mark.z * step(0.02, mark.x) * step(mark.x, 0.985) * ramp(0.01, 0.06, life.x);
     if k < 1.25 && abs(at.y - SEAM) < 0.014 {
         let shape = pow(max(0.0, 1.0 - k * k), 0.62);
-        let bow = 0.0012 * exp(-pow(u / 0.0026, 2.0)) - 0.0007 * exp(-pow((u - 0.0055) / 0.003, 2.0));
+        let bow = 0.0012 * bump(u / 0.0026) - 0.0007 * bump((u - 0.0055) / 0.003);
         let high = line + mix(0.0056, 0.0066, female) * shape - bow;
         let deep = line - mix(0.0074, 0.0088, female) * shape;
         let soft = mix(0.0012, 0.0006, female) + pixel;
         let cover = smoothstep(-soft, soft, min(high - at.y, at.y - deep)) * step(k, 1.0);
-        let lip = mix(wardrobe(row, LIPS).rgb, skin * vec3(0.86, 0.56, 0.52), mix(0.55, 0.15, female));
+        // Lipstick is a red with blue in it. Bare lips are brown, and close to the
+        // skin: any darker and the glare on the windscreen turns them purple.
+        let paint = wardrobe(row, LIPS).rgb;
+        let bare = select(0.7, 0.15, paint.b > paint.g);
+        let lip = mix(paint, skin * vec3(0.90, 0.60, 0.53), mix(0.55, bare, female));
         let creases = mist(vec2(at.x * 900.0, at.y * 120.0));
         out.color = mix(out.color, lip * (0.84 + 0.26 * creases), cover * 0.92);
         out.rough = mix(out.rough, mix(0.44, 0.33, female) + 0.1 * creases, cover);
@@ -382,8 +391,10 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         // The biting edge of the upper teeth, a little round on each.
         let edge = 0.30 - 0.05 * across * across - 0.10 * k * k;
         let teeth = ramp(edge + 0.05, edge, mark.x) * ramp(0.03, 0.07, mark.x) * ramp(0.9, 0.6, k);
-        let tongue = ramp(0.66, 0.85, mark.x);
-        var hollow = mix(vec3(0.03, 0.006, 0.005), vec3(0.26, 0.07, 0.06), tongue * 0.8);
+        // Seen from the side, most of an open mouth is the wet inside of the
+        // lower lip.
+        let tongue = ramp(0.5, 0.8, mark.x);
+        var hollow = mix(vec3(0.06, 0.014, 0.010), vec3(0.40, 0.13, 0.10), tongue * 0.9);
         hollow = mix(hollow, vec3(0.42, 0.385, 0.32) * (1.0 - 0.7 * ramp(0.78, 1.0, across)) * (1.0 - 0.75 * k) * ramp(0.02, 0.16, mark.x), teeth);
         out.color = mix(out.color, hollow, inside);
         out.rough = mix(out.rough, 0.35, inside);
@@ -485,6 +496,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
             look.shine = 0.4;
         } else {
             // The belt: ribs along it, sewn edges.
+            @if(LOOSE) { if in.mark.w < 0.0 { discard; } }
             let rib = abs(fract(across * 9.0) - 0.5) * 2.0;
             look.color *= 0.8 + 0.4 * rib;
             look.color *= 1.0 - 0.35 * ramp(0.05, 0.02, abs(abs(across) - 0.84));
@@ -568,7 +580,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     } else if kind == HAND {
         // Knuckles, creases, and nails.
         let back = in.mark.z;
-        let joints = exp(-pow((in.mark.w - 0.47) / 0.045, 2.0)) + 0.8 * exp(-pow((in.mark.w - 0.77) / 0.035, 2.0));
+        let joints = bump((in.mark.w - 0.47) / 0.045) + 0.8 * bump((in.mark.w - 0.77) / 0.035);
         look.color *= mix(vec3(1.0), vec3(1.05, 0.83, 0.79), saturate(0.55 * joints * step(0.01, in.mark.w) + 0.6 * ramp(0.8, 1.0, in.mark.w)));
         let lines = sin(in.mark.w * 210.0) * joints * ramp(0.0014, 0.0004, pixel);
         look.color *= 1.0 - 0.1 * max(0.0, lines) * ramp(0.1, 0.5, abs(back));

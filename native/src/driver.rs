@@ -14,7 +14,7 @@ use bevy::{
     light::NotShadowCaster,
     material::OpaqueRendererMethod,
     math::Vec3A,
-    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    mesh::{Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
@@ -216,12 +216,13 @@ fn setup(
 fn dress(mut commands: Commands, seated: Res<Seated>, bits: Query<(Entity, &Bit, &ChildOf), Added<Bit>>) {
     for (e, bit, car) in &bits {
         if bit.name != "Driver" && bit.name != "Knees" { continue }
-        commands.entity(e).insert(MeshMaterial3d(seated.look.clone()));
+        commands.entity(e).insert((MeshMaterial3d(seated.look.clone()), MeshTag::new(0)));
         if bit.name != "Driver" { continue }
         commands.spawn((
             Limbs,
             Mesh3d(seated.shapes[0].0.clone()),
             MeshMaterial3d(seated.look.clone()),
+            MeshTag::new(0),
             Weight("driver", seated.shapes[0].1),
             // Wherever the hands can go.
             Aabb { center: Vec3A::new(-0.3, 0.75, -0.05), half_extents: Vec3A::new(0.5, 0.45, 0.6) },

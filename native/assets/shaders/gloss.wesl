@@ -21,6 +21,11 @@ fn drift(p: vec2<f32>) -> f32 {
     return mix(mix(chance(i), chance(i + vec2(1.0, 0.0)), k.x), mix(chance(i + vec2(0.0, 1.0)), chance(i + vec2(1.0)), k.x), k.y);
 }
 
+/// Where on that street a spot on the taxi is, `z` metres behind its middle. The
+/// taxi's parts carry the metres driven in their tag, see `trim.rs`: a place in
+/// the world would race past while the car turns.
+fn passed(tag: u32, z: f32) -> f32 { return z - bitcast<f32>(tag); }
+
 /// Colour seen along `r`, in the directions of the car: x to the side, z along
 /// the street. `along` is where the car is on that street, in metres.
 fn around(sheen: Sheen, r: vec3<f32>, along: f32, blur: f32) -> vec3<f32> {

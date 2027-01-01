@@ -5,9 +5,9 @@
 // too coarse for grain half a millimetre wide.
 import bevy_pbr::prepass::io::{VertexOutput, FragmentOutput};
 import bevy_pbr::deferred::functions::deferred_output;
-import bevy_pbr::render::{pbr_fragment::pbr_input_from_standard_material, mesh_functions::get_world_from_local, mesh_view_bindings::view};
+import bevy_pbr::render::{pbr_fragment::pbr_input_from_standard_material, mesh_functions::{get_world_from_local, get_tag}, mesh_view_bindings::view};
 import super::trim_types::Trim;
-import super::gloss::{avenue, drift, chance, lacquer};
+import super::gloss::{avenue, drift, chance, lacquer, passed};
 import super::cabin::{shelter, indoors, hearth};
 import super::rearview::rear;
 
@@ -90,8 +90,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let flat_normal = pbr.N * axes;
     let eye = pbr.V * axes;
     let w = sides(flat_normal);
-    // The body of the car stays level with the car; wheels and doors turn.
-    let along = dot(in.world_position.xyz, axes[2]);
+    let along = passed(get_tag(in.instance_index), p.z);
 
     var color = pbr.material.base_color.rgb;
     var glow = trim.glow.rgb;
@@ -288,7 +287,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
                 let border = smoothstep(0.71, 1.0, max(abs(d.x), abs(d.y)));
                 let hot = exp(-4.6 * r2);
                 let bowl = exp(-33.0 * (r2 - 0.52) * (r2 - 0.52));
-                let ribs = cos(p.y * 392.699) * (1.0 - smoothstep(0.003, 0.011, fwidth(p.y)));
+                let ribs = cos(p.y * 392.699) * (1.0 - smoothstep(0.003, 0.011, abs(dx.y) + abs(dy.y)));
                 let lens = 0.93 + 0.27 * grid + 0.17 * ribs;
                 let share = (0.26 + 4.8 * hot + 0.85 * bowl) * lens * (1.0 - 0.68 * border);
                 let plastic = color;
@@ -438,7 +437,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         coated *= 1.0 - inside;
         if kind != FACE && kind != DISPLAY && night > 0.3 {
             // Street lamps sweep through as the taxi passes them.
-            let lamp = exp(-pow((fract((along + 0.5 * p.z) / 26.0) - 0.5) * 9.0, 2.0));
+            let gap = (fract((along + 0.5 * p.z) / 26.0) - 0.5) * 9.0;
+            let lamp = exp(-gap * gap);
             glow += color * vec3(1.0, 0.72, 0.42) * 0.05 * night * lamp * smoothstep(0.35, 1.0, p.y) * (0.5 + 0.5 * abs(n.x));
         }
     }

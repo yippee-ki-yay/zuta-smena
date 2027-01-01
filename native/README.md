@@ -75,6 +75,8 @@ come only from the streets that are.
 - `src/` loads the city, lights it and moves the camera. `street.rs` hands the
   taxi, the traffic and the people to each other every frame, `fleet.rs` draws up
   to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
+  Within 17 m the taxi's own rider has a finer body, which `tools/rider.mts` models
+  and `crowd_rider.wesl` gives eyes, lips, hair and a belt.
 - `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
   the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
   drives a few fares from call to receipt and back from a wreck.
@@ -85,6 +87,9 @@ come only from the streets that are.
 - `trim.rs` is the one material of the taxi, from paint to seat cloth, and moves
   its wipers. `car.rs` puts the car together, with dials that `bake-art.mts cars`
   draws with the web game's own code.
+- `driver.rs` is the driver: how he breathes and leans, and in `driver/` what his
+  hands and arms do at the wheel, the gear lever, the horn and the radio. A test
+  compares his hands with the web game's. `driver.wesl` bends and paints him.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings
@@ -92,6 +97,8 @@ come only from the streets that are.
 `ZS_WORK=pickup`, `boarding:1.3`, `riding:6`, `receipt` or `wrecked` with `--shot`
 plays the first fare up to there, `ZS_CAST=nigel` with another rider, and
 `ZS_EYE=car,3.6,1.7,-1.8,0.9,0.8,0.4` puts the camera beside the taxi.
+`ZS_HANDS=shift:0.4` holds the driver still that many seconds into something:
+`turn`, `shift`, `horn`, `brake`, `radio` or `smoke`. A number turns the wheel.
 
 ```bash
 cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1

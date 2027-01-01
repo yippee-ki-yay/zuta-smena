@@ -2,9 +2,9 @@
 // is behind them, more at a slant; from inside one sees dust, the dashboard
 // in the windscreen, and rain with the arcs of the wipers in it.
 // From src/driver/coachwork.ts and src/wipers.ts.
-import bevy_pbr::render::{forward_io::VertexOutput, mesh_functions::get_world_from_local, mesh_view_bindings::{view, globals}};
+import bevy_pbr::render::{forward_io::VertexOutput, mesh_functions::{get_world_from_local, get_tag}, mesh_view_bindings::{view, globals}};
 import super::trim_types::Trim;
-import super::gloss::{avenue, drift};
+import super::gloss::{avenue, drift, passed};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> trim: Trim;
 
@@ -72,7 +72,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let night = sheen.high.w;
     let world = get_world_from_local(in.instance_index);
     let axes = mat3x3(normalize(world[0].xyz), normalize(world[1].xyz), normalize(world[2].xyz));
-    let along = dot(in.world_position.xyz, axes[2]);
+    let along = passed(get_tag(in.instance_index), p.z);
     let to_eye = view.world_position - in.world_position.xyz;
     let far = length(to_eye);
     let eye = (to_eye / far) * axes;
@@ -84,7 +84,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let bought = trim.glow.w > 0.5;
     let side = abs(out.x) > 0.66;
     let hatch = !side && p.z > 0.6;
-    let pixel = max(length(fwidth(here)) * 0.7, 1e-5);
+    let spread = fwidth(here);
+    let pixel = max(length(spread) * 0.7, 1e-5);
 
     // Side panes are bowed a few millimetres, which bends the street in them.
     if side { n = normalize(n + vec3(0.0, 0.12 * (p.y - 1.098), 0.12 * (p.z - select(-0.058, 0.865, p.z > 0.42)))); }
@@ -121,7 +122,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             let x = abs(p.x) / (0.721 - 0.108 * h);
             tint = mix(tint, 0.955, smoothstep(0.91, 1.0, max(x / 0.88, abs(h - 0.505) / 0.423)));
             let wire = abs(fract(h * 11.0) - 0.5);
-            let wide = fwidth(h) * 11.0;
+            let wide = spread.y / 0.454 * 11.0;
             tint += 0.22 * (1.0 - smoothstep(0.03, 0.03 + wide, wire)) * (1.0 - smoothstep(0.25, 0.8, wide)) * step(x, 0.84) * step(abs(h - 0.5), 0.38);
         }
         if !side && !hatch { tint += 0.45 * smoothstep(1.235, 1.285, p.y); }

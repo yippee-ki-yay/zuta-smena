@@ -5,7 +5,7 @@ use crate::trim::{self, Blade, Cloth, Trim};
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, MeshTag, PrimitiveTopology},
     material::OpaqueRendererMethod,
     prelude::*,
 };
@@ -126,7 +126,7 @@ pub fn spawn(
         if let Some(kind) = kind {
             let mut finish = cloth.cut(look, kind, rest.translation, id != "yugo");
             if part == "Speed" || part == "Tach" { finish.extension.facts.glow = Vec4::new(0.9, 0.13, 0.04, 0.) }
-            bit.insert(MeshMaterial3d(trims.add(finish)));
+            bit.insert((MeshMaterial3d(trims.add(finish)), MeshTag::new(0)));
         } else if part != "Driver" && part != "Knees" {
             // Those two are dressed in `driver.rs`.
             bit.insert(MeshMaterial3d(materials.add(look)));
@@ -171,6 +171,7 @@ fn dials(commands: &mut Commands, meshes: &mut Assets<Mesh>, trims: &mut Assets<
             rest,
             Bit { name: name.into(), rest },
             MeshMaterial3d(trims.add(finish)),
+            MeshTag::new(0),
             NotShadowCaster,
             ChildOf(root),
         ));

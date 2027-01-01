@@ -29,7 +29,7 @@ pub struct Fare {
     stage: Option<Duty>,
     seen: bool,
     act: Act,
-    elapsed: f32, clock: f32, talk: f32, speak: f32, mouth: Option<f32>, stare: Vec2, lean: f32, nod: f32, last_heading: f32, face: f32, hail: f32,
+    elapsed: f32, clock: f32, talk: f32, speak: f32, mouth: Option<f32>, stare: Vec2, lean: f32, nod: f32, last_heading: f32, face: f32, hail: f32, belt: f32,
     wait: Vec3, preferred: Vec3, avoided: bool,
     route: CabPath,
     approach: f32, pending: f32, along: f32, turn: f32, exit: Transform, pickup_yaw: f32, post: f32, distance: f32, last: Vec3,
@@ -416,6 +416,8 @@ impl Fare {
             match r.stage { Duty::Boarding => self.boarding(dt, p), Duty::Riding => self.seated(dt, p, r.cast), _ => self.leaving(p) }
             p.car
         };
+        let strapped = match r.stage { Duty::Riding => true, Duty::Boarding => self.elapsed > 3.1, Duty::Leaving => reverse_time(self.elapsed) > 3.1, _ => false };
+        self.belt = (self.belt + dt / if strapped { 0.35 } else { -0.35 }).clamp(0., 1.);
         self.last_heading = p.s.heading as f32;
         Some(at)
     }
@@ -431,11 +433,10 @@ pub fn step(dt: f32, town: &Town, taxi: &Taxi, work: &Work, fare: &mut Fare, cro
     let request = work.shift.passenger();
     crowd.rider = fare.step(dt, &place, request.as_ref()).map(|at| {
         let bones = fare.act.solve(&fare.look);
-        let t = match fare.stage { Some(Duty::Leaving) => reverse_time(fare.elapsed), _ => fare.elapsed };
         let inside = matches!(fare.stage, Some(Duty::Boarding | Duty::Riding | Duty::Leaving)) && fare.post == 0.;
         Rider {
             id: (1 << 60) + fare.body, look: fare.look.clone(), at, bones, hands: fare.act.hands(&fare.look, &bones),
-            face: fare.face(dt), aboard: inside as u8 as f32, belted: inside && (fare.stage == Some(Duty::Riding) || t > 3.439), shown: 1. - ease(4.74, 5.861, fare.post),
+            face: fare.face(dt), aboard: inside as u8 as f32, belted: ease(0., 1., fare.belt), shown: 1. - ease(4.74, 5.861, fare.post),
         }
     });
 }

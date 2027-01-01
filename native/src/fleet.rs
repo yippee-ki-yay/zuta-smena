@@ -247,8 +247,7 @@ fn models(meshes: &mut Assets<Mesh>) -> Vec<Kind> {
         .collect()
 }
 
-/// A picture with its mips, written by `bake-fleet.mts`.
-/// Read a picture with all its sizes from the baked files.
+/// A picture with its mips, from the baked files.
 pub fn picture(name: &str, mode: ImageAddressMode, anisotropy_clamp: u16) -> Image {
     let bytes = std::fs::read(baked().join(name)).expect(name);
     let n: Vec<u32> = bytes[..24].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();

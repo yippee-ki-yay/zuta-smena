@@ -1,9 +1,10 @@
 //! What every part of the taxi is made of: one material for paint, chrome,
 //! rubber, lamps, seats and dashboard, see `trim.wesl`, and for the panes,
 //! see `pane.wesl`. And the wipers, which keep the panes clear.
-use crate::{drive::Taxi, fleet::picture, gloss::Sheen, sky::Mood};
+use crate::{driver::Man, drive::Taxi, fleet::picture, gloss::Sheen, sky::Mood};
 use bevy::{
     image::ImageAddressMode,
+    mesh::MeshTag,
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
@@ -85,11 +86,20 @@ impl Cloth {
 
 pub fn plugin(app: &mut App) {
     app.add_plugins(MaterialPlugin::<Trim>::default())
-        .add_systems(Update, (follow.after(crate::sky::follow_mood), sweep.after(crate::drive::drive)));
+        .add_systems(Update, (follow.after(crate::sky::follow_mood), sweep.after(crate::drive::drive), roll.after(crate::drive::drive)));
 }
 fn follow(mood: Res<Mood>, mut trims: ResMut<Assets<Trim>>) {
     if !mood.is_changed() { return }
     for (_, m) in trims.iter_mut() { m.extension.facts.sheen = Sheen::of(&mood) }
+}
+
+/// The street in mirrors and paint goes by as the taxi drives. The metres lie in
+/// the tag of each part: a change to the materials would bind them all anew.
+#[allow(clippy::type_complexity)]
+fn roll(time: Res<Time>, taxi: Res<Taxi>, mut gone: Local<f64>, mut parts: Query<&mut MeshTag, Or<(With<MeshMaterial3d<Trim>>, With<MeshMaterial3d<Man>>)>>) {
+    // Houses, lamps, trees and lane marks all start over after 2574 m.
+    *gone = (*gone + taxi.state.speed * time.delta_secs_f64()).rem_euclid(2574.);
+    for mut part in &mut parts { part.set_if_neq(MeshTag::new((*gone as f32).to_bits())); }
 }
 
 /// A wiper arm. Its axle stands on the rake of the pane, and it leans so that

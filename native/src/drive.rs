@@ -382,7 +382,7 @@ pub fn animate(
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
     mut tails: Query<&mut SpotLight, (With<TailGlow>, Without<Beam>)>,
     mut last: Local<Option<(bool, bool, bool, bool)>>,
-    mut shown: Local<Option<[i32; 4]>>,
+    (mut shown, mut beat, time): (Local<Option<[i32; 4]>>, Local<i32>, Res<Time>),
 ) {
     let s = &taxi.state;
     let lit = mood.night > 0.3 || mood.rain > 0.3;
@@ -392,7 +392,12 @@ pub fn animate(
     let state = (lit, s.braking, s.gear < 0, work.shift.free());
     let relight = last.replace(state) != Some(state) || mood.is_changed();
     let sign = if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 };
-    let figures = [(s.speed.abs() * 3.6).round() as i32, s.gear as i32, taxi.input.handbrake as i32, (4. - s.speed.abs() * 1.4).clamp(0., 4.) as i32];
+    // The display counts a few times a second, or the antialiasing would show
+    // one number through the next.
+    let now = (time.elapsed_secs() * 4.4) as i32;
+    let speed = match *shown { Some([speed, ..]) if *beat == now => speed, _ => (s.speed.abs() * 3.6).round() as i32 };
+    *beat = now;
+    let figures = [speed, s.gear as i32, taxi.input.handbrake as i32, (4. - s.speed.abs() * 1.4).clamp(0., 4.) as i32];
     let changed = shown.replace(figures) != Some(figures);
     for (bit, mut place, look) in &mut bits {
         // What the display shows, the brake lamp, and wheels that blur as they turn.

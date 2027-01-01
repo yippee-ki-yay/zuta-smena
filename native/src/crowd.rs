@@ -53,7 +53,8 @@ pub struct Rider {
     pub face: Features,
     /// 1 when the frame is that of the car, whose roof keeps the sky out.
     pub aboard: f32,
-    pub belted: bool,
+    /// How far the belt is drawn across, 0 to 1.
+    pub belted: f32,
     /// 1 there, 0 gone.
     pub shown: f32,
 }
@@ -226,17 +227,20 @@ impl Cloth {
                 index.push(*to);
             }
         }
-        let float = |v: &[u8; 52], o: usize| f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]);
-        let wide = |o: usize| VertexAttributeValues::Snorm16x4(corners.iter().map(|v| [0, 2, 4, 6].map(|k| i16::from_le_bytes([v[o + k], v[o + k + 1]]))).collect());
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.iter().map(|v| [0, 4, 8].map(|o| float(v, o))).collect::<Vec<_>>())
-            .with_inserted_attribute(TILT, wide(12))
-            .with_inserted_attribute(RIG, VertexAttributeValues::Uint8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[20 + k])).collect()))
-            .with_inserted_attribute(SWELL, VertexAttributeValues::Snorm8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[24 + k] as i8)).collect()))
-            .with_inserted_attribute(BEND, corners.iter().map(|v| [28, 32, 36, 40].map(|o| float(v, o))).collect::<Vec<_>>())
-            .with_inserted_attribute(MARK, wide(44))
-            .with_inserted_indices(Indices::U32(index))
+        sew(&corners, index)
     }
+}
+fn sew(corners: &[[u8; 52]], index: Vec<u32>) -> Mesh {
+    let float = |v: &[u8; 52], o: usize| f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]);
+    let wide = |o: usize| VertexAttributeValues::Snorm16x4(corners.iter().map(|v| [0, 2, 4, 6].map(|k| i16::from_le_bytes([v[o + k], v[o + k + 1]]))).collect());
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.iter().map(|v| [0, 4, 8].map(|o| float(v, o))).collect::<Vec<_>>())
+        .with_inserted_attribute(TILT, wide(12))
+        .with_inserted_attribute(RIG, VertexAttributeValues::Uint8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[20 + k])).collect()))
+        .with_inserted_attribute(SWELL, VertexAttributeValues::Snorm8x4(corners.iter().map(|v| [0, 1, 2, 3].map(|k| v[24 + k] as i8)).collect()))
+        .with_inserted_attribute(BEND, corners.iter().map(|v| [28, 32, 36, 40].map(|o| float(v, o))).collect::<Vec<_>>())
+        .with_inserted_attribute(MARK, wide(44))
+        .with_inserted_indices(Indices::U32(index))
 }
 #[derive(Resource)]
 struct Stage {
@@ -350,12 +354,15 @@ fn setup(
     let cloths = images.add(picture("cloth.zst1", ImageAddressMode::Repeat, 1));
     let look = people.add(People { cut: Cut::Street, crowd: buffer.clone(), cloths: cloths.clone() });
     let cuts = [Cut::Solid, Cut::Loose].map(|cut| people.add(People { cut, crowd: buffer.clone(), cloths: cloths.clone() }));
+    // Until the first rider comes, a triangle of no size has the graphics chip
+    // get their shaders ready.
+    let speck = meshes.add(sew(&fine[0].corners[..1], vec![0, 0, 0]));
     let star = cuts.clone().map(|cut| commands.spawn((
-        Mesh3d::default(),
+        Mesh3d(speck.clone()),
         MeshMaterial3d(cut),
         MeshTag::new(0),
         Transform::default(),
-        Visibility::Hidden,
+        Visibility::Visible,
         NoFrustumCulling,
         NotShadowCaster,
         Weight("people", 0),
@@ -526,7 +533,7 @@ fn draw(
             own[..6].copy_from_slice(&hands);
             own[6..12].copy_from_slice(&was);
             own[12] = [r.face.mouth, r.face.blink, r.face.gaze.x, r.face.gaze.y];
-            own[13] = [r.face.grip[0], r.face.grip[1], r.aboard, r.belted as u8 as f32];
+            own[13] = [r.face.grip[0], r.face.grip[1], r.aboard, r.belted];
             own[14][0] = r.shown;
             own[15] = eyes(look);
             // How far elbow, knee and hip are bent on the left and right, 0
@@ -588,7 +595,7 @@ fn draw(
             if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); }
         }
     }
-    if !close { for e in stage.star { if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); } } }
+    if !close && stage.dressed > 0 { for e in stage.star { if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); } } }
     stage.worn.retain(|_, (e, frame)| {
         let kept = *frame == now;
         if !kept { commands.entity(*e).despawn() }
