@@ -9,6 +9,7 @@ mod drive;
 mod driver;
 mod edges;
 mod fleet;
+mod fronts;
 mod gloss;
 mod grove;
 mod hud;
@@ -143,7 +144,7 @@ fn main() {
     let mut mood = sky::Mood::named(&args.time);
     mood.rain = args.rain;
     app.insert_resource(args.quality).add_plugins(air::AirPlugin);
-    app.insert_resource(args).add_plugins((fleet::plugin, crowd::plugin, street::plugin, mirror::plugin, rearview::plugin));
+    app.insert_resource(args).add_plugins((fleet::plugin, fronts::plugin, crowd::plugin, street::plugin, mirror::plugin, rearview::plugin));
     app.insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)

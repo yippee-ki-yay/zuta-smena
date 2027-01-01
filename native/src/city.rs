@@ -1,8 +1,9 @@
 //! Reads the baked city: tiles, landmarks, shared pieces and picture arrays.
+pub use crate::material::CityMaterial;
 use crate::{
     edges,
     marks::{self, Mark},
-    material::{CityMaterial, Role, Settings},
+    material::{Role, Settings},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -137,6 +138,9 @@ pub struct Lights {
 }
 #[derive(Resource, Default)]
 pub struct Trees(pub Vec<Tree>);
+/// The city's material with nothing of its own, for those who add more.
+#[derive(Resource)]
+pub struct Blank(pub CityMaterial);
 /// How many triangles a piece has, and what it belongs to. For the picture log.
 #[derive(Component)]
 pub struct Weight(pub &'static str, pub usize);
@@ -268,7 +272,7 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, pa
 const WIDE: f32 = 80.;
 
 /// Store a mesh in 24 bytes a corner rather than 56.
-fn pack(m: &mut Mesh, wide: bool, repeats: bool) {
+pub fn pack(m: &mut Mesh, wide: bool, repeats: bool) {
     let mut how = MeshCompressionArgs::regular();
     how.compress_attributes.set(MeshAttributeCompressionFlags::COMPRESS_POSITION, !wide);
     how.compress_attributes.set(MeshAttributeCompressionFlags::COMPRESS_UV0, !repeats);
@@ -333,7 +337,7 @@ fn array(name: &str) -> Image {
     }
     image
 }
-fn picture(path: &Path, srgb: bool, mode: ImageAddressMode) -> Image {
+pub fn picture(path: &Path, srgb: bool, mode: ImageAddressMode) -> Image {
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let ext = path.extension().unwrap().to_str().unwrap();
     let mut image = Image::from_buffer(
@@ -718,6 +722,7 @@ pub fn load(
             }
         }
     }
+    commands.insert_resource(Blank(blank));
     commands.insert_resource(lights);
     commands.insert_resource(trees);
 }

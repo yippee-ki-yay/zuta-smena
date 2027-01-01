@@ -91,7 +91,7 @@ const CLOSE: f32 = 17.;
 const _: () = assert!(JOINTS * 2 + FABRICS == ROW);
 /// Shadow maps draw stand-ins on this layer, the next simpler model. The
 /// lights look at it, the camera does not.
-const STAND_INS: usize = 1;
+pub const STAND_INS: usize = 1;
 
 const WAY: MeshVertexAttribute = MeshVertexAttribute::new("CrowdNormal", 0x5a53_0001, VertexFormat::Snorm8x4);
 const RIG: MeshVertexAttribute = MeshVertexAttribute::new("CrowdRig", 0x5a53_0002, VertexFormat::Uint8x4);

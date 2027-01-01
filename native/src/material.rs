@@ -22,6 +22,8 @@ pub enum Role {
     Water,
     Landmark,
     Tree,
+    /// The small things of `fronts.rs`.
+    Fitting,
 }
 
 impl Role {
@@ -34,6 +36,7 @@ impl Role {
             Role::Water => "ROLE_WATER",
             Role::Landmark => "ROLE_LANDMARK",
             Role::Tree => "ROLE_TREE",
+            Role::Fitting => "ROLE_FITTING",
         }
     }
 }
@@ -50,6 +53,8 @@ pub struct Settings {
     pub clock: f32,
     /// 1 at the light quality level: fewer pictures for a wall.
     pub plain: f32,
+    /// 1 when `fronts.rs` has real things for those painted on facades.
+    pub fitted: f32,
     /// Unit vector toward the sun.
     pub sun: Vec3,
     /// What the window panes mirror.

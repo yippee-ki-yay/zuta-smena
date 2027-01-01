@@ -14,7 +14,7 @@ export interface ApartmentFace extends ShopFace {
 interface Layout {
   bays:number[][];rows:number[][];divisions?:number
 }
-const layouts:Record<number,Layout>={
+export const layouts:Record<number,Layout>={
   0:{bays:[[45,114],[182,251],[319,388]],rows:[[275,401,315],[64,185,104]]},
   1:{bays:[[46,115],[188,257],[330,399]],rows:[[270,402,316],[51,168,98]]},
   2:{bays:[[45,112],[184,251],[324,391]],rows:[[295,418,332],[58,194,100]]},

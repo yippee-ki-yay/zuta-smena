@@ -118,7 +118,7 @@ function fabric(m:Builder,s:ShopFace,x:number,y:(x:number)=>number,d:number,w:nu
   }
 }
 
-function clothesline(m:Builder,s:ShopFace,l:number,r:number,rail:number,reach:number,rng:Rand){
+export function clothesline(m:Builder,s:ShopFace,l:number,r:number,rail:number,reach:number,rng:Rand){
   const span=r-l,mid=(l+r)/2,d=reach-.136
   const p=(x:number,y:number,z:number)=>shopPoint(s,x,y,z)
   const height=(x:number)=>rail+.84+.116*((x-mid)*2/span)**2

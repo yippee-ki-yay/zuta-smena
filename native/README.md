@@ -24,6 +24,7 @@ sh native/tools/bake-sound.sh
 node --import tsx native/tools/bake-walks.mts   # footways, after bake.mts
 node --import tsx native/tools/bake-fleet.mts   # cars
 node --import tsx native/tools/bake-crowd.mts   # people
+node --import tsx native/tools/bake-fronts.mts   # small things on houses, after bake.mts, 4 minutes
 # Then, in native/
 cargo run --release
 ```
@@ -93,6 +94,15 @@ come only from the streets that are.
 - `marks.rs` finds while loading what the baked houses do not say: edges, paint and
   wood, columns, what hangs over a wall. `masonry.wesl` weathers them with it, using
   four pictures from `tools/masonry.mts`; `edges.rs` knows ages and pavements.
+- `fronts.rs` puts the small things on the house fronts: sills, shutter boxes,
+  pipes, outdoor units, lamps, plates. `front-pieces.mts` models each once and
+  `bake-fronts.mts` finds bare wall for them, so nothing hangs over a window or a
+  door; `check-fronts.mts` tests all of them against the baked city. The game joins
+  those near the camera into a few meshes, in full to 20 m, with fewer corners to
+  30 m and plain to 88 m, which fade in and out. Only the plain ones throw shadows.
+  Where real things stand, `stickers.wesl` takes the painted outdoor units and bars
+  off the facade pictures; `facades.mts` knows what those pictures show where.
+  `--without fronts` leaves the real things out and the painted ones in.
 - `trim.rs` is the one material of the taxi, from paint to seat cloth, and moves
   its wipers. `car.rs` puts the car together, with dials that `bake-art.mts cars`
   draws with the web game's own code.

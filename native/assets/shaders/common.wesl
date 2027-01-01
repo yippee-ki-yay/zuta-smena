@@ -20,6 +20,8 @@ struct Settings {
     clock: f32,
     /// 1 at the light quality level: fewer pictures for a wall.
     plain: f32,
+    /// 1 when real things stand where facades have painted ones, see stickers.wesl.
+    fitted: f32,
     /// Unit vector toward the sun.
     sun: vec3<f32>,
     /// What the window panes mirror.

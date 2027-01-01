@@ -5,6 +5,7 @@ import super::common::{
     SCAN_STONE, SCAN_TILES, finish_at, scan, unpack_surface, modulo, room_seed, seconds
 };
 import super::masonry::{Wall, Rim, wall_of, rim, round_off, weathered, painted, sprayed};
+import super::stickers::{unstuck, painted_iron};
 import bevy_pbr::render::mesh_view_bindings::view;
 import super::window::{Behind, Lamps, to_wall, home, chamber, far_room, through_cloth, seeds, within, glaze};
 
@@ -329,7 +330,7 @@ fn ground_floor(
         let bar = abs(fract(metre / 0.13) - 0.5);
         let w = metre_width / 0.13;
         let rail = abs(fract(v * 5.0) - 0.5);
-        let iron = max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
+        let iron = painted_iron((*s).world) * max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
         *paint = mix(*paint, vec3<f32>(0.16, 0.165, 0.16), 0.92 * iron);
         (*sheet).z = mix((*sheet).z, 0.6, iron);
     }
@@ -347,7 +348,7 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
     var row = -1.0;
     if skin >= 0 { row = SKIN_ROW[skin]; }
     if row < 0.0 { row = step(0.5, room_seed(bay + vec2<f32>(k * 7.0, 3.0)).y); }
-    var at = vec2<f32>(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5);
+    var at = unstuck(vec2<f32>(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5), family, bay, (*s).world);
     let cell = vec2<f32>(modulo(k, 2.0), 1.0 - floor(modulo(k, 4.0) * 0.5));
     var q = (mix(vec2<f32>(0.002), vec2<f32>(0.998), at) + cell) / 2.0;
     let dx = (*s).tex_dx / 2.0;
@@ -369,7 +370,7 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
         under = step(0.0, shift.y);
         v = clamp(v + shift.y * 2.0, 0.0, 1.0);
         tex = vec2(tex.x + shift.x, (storey + v) * 0.5);
-        at = vec2(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5);
+        at = unstuck(vec2(fract(tex.x), (row + clamp(v, 0.004, 0.996)) * 0.5), family, bay, (*s).world);
         q = (mix(vec2(0.002), vec2(0.998), at) + cell) / 2.0;
         relief = textureSampleGrad(city_surface, repeat_sampler, q, 17 + bank, dx, dy);
         jamb = opening * (1.0 - smoothstep(0.55, 0.9, relief.a));
