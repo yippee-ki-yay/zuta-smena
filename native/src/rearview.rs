@@ -115,8 +115,8 @@ pub struct Mirrors {
     real: f32,
     /// Pictures drawn so far.
     drawn: u32,
-    /// How the taxi stood at the last one.
-    stood: Quat,
+    /// Where the taxi faced at the last one.
+    faced: Vec3,
 }
 
 pub fn plugin(app: &mut App) {
@@ -241,8 +241,8 @@ fn look(
     if draw {
         m.frame = 0;
         m.drawn += 1;
-        let swing = if fresh { 0. } else { m.stood.angle_between(taxi.rotation).min(0.08) };
-        m.stood = taxi.rotation;
+        let swing = if fresh { 0. } else { m.faced.distance(*taxi.forward()).min(0.08) };
+        m.faced = *taxi.forward();
         let (turn, wide, near) = if close < 2.8 { frame(at, swing, GLASS.iter().filter(seen)) } else { frame(Vec3::new(-0.344, 1.105, 0.232), 0., GLASS.iter()) };
         *place = Transform::from_translation(PLACE).with_rotation(turn);
         *lens = Projection::Perspective(PerspectiveProjection { fov: 2. * wide.y.atan(), aspect_ratio: wide.x / wide.y, near, far: FAR, ..default() });
