@@ -257,9 +257,46 @@ fn vertex(v: Vertex) -> Varyings {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var cloths: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var cloth_sampler: sampler;
 
+/// Folds of cloth in the standing pose: which way they slope, and how much
+/// lighter or darker they are. `flex` tells how far elbow, knee and hip are
+/// bent, which gathers the cloth there. `pixel` is metres to a pixel.
+fn crease(p: vec3<f32>, garb: u32, flex: vec3<f32>) -> f32 {
+    let u = abs(p.x);
+    let side = sign(p.x);
+    let drift = 1.7 * sin(p.y * 23.0 + p.z * 31.0 + side * 2.0) + 1.1 * sin(u * 47.0 - p.y * 11.0);
+    if garb == TROUSERS || garb == CUFF {
+        let knee = (p.y - 0.5) / 0.085;
+        let hip = (p.y - 0.865) / 0.075;
+        let hem = (p.y - 0.14) / 0.06;
+        return 0.0036 * exp(-knee * knee) * (0.3 + flex.y) * sin(p.y * 165.0 + drift + p.z * 34.0)
+            + 0.0044 * exp(-hip * hip) * (0.2 + flex.z) * sin(p.y * 118.0 - u * 74.0 + drift)
+            + 0.0022 * exp(-hem * hem) * sin(p.y * 190.0 + drift)
+            + 0.0009 * sin(p.y * 61.0 + p.z * 43.0 + drift);
+    }
+    if u > 0.17 || garb == SLEEVE {
+        let elbow = (p.y - 1.115) / 0.075;
+        let wrist = (p.y - 0.92) / 0.05;
+        return 0.0036 * exp(-elbow * elbow) * (0.3 + flex.x) * sin(p.y * 172.0 - p.z * 46.0 + drift)
+            + 0.0022 * exp(-wrist * wrist) * sin(p.y * 205.0 + p.z * 30.0 + drift)
+            + 0.0011 * sin(p.y * 74.0 + p.z * 52.0 + drift);
+    }
+    let waist = (p.y - 1.03) / 0.11;
+    let pit = vec2(u - 0.145, p.y - 1.325) / vec2(0.05, 0.075);
+    return 0.0038 * exp(-waist * waist) * (0.25 + flex.z) * sin(p.y * 112.0 + 1.6 * drift + p.x * 9.0)
+        + 0.0024 * exp(-dot(pit, pit)) * sin(p.y * 55.0 + u * 70.0 + drift)
+        + 0.0008 * sin(p.y * 52.0 - p.x * 31.0 + drift);
+}
+fn folds(p: vec3<f32>, garb: u32, flex: vec3<f32>, pixel: f32) -> vec4<f32> {
+    let seen = 1.0 - smoothstep(0.003, 0.009, pixel);
+    if seen <= 0.0 { return vec4(0.0); }
+    let h = crease(p, garb, flex);
+    let e = 0.0008;
+    let g = vec3(crease(p + vec3(e, 0.0, 0.0), garb, flex), crease(p + vec3(0.0, e, 0.0), garb, flex), crease(p + vec3(0.0, 0.0, e), garb, flex)) - h;
+    return vec4(g / e, h * 42.0) * seen;
+}
+
 /// Openings, seams and weaves are painted where they lie on the garment at
 /// rest. They stay attached as it moves and add no geometry.
-@if(DEFERRED_PREPASS)
 fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>, wide: vec3<f32>, style_in: vec4<f32>) -> vec3<f32> {
     var cloth = start;
     let style = style_in;
@@ -386,10 +423,14 @@ fn fragment(in: Varyings) -> FragmentOutput {
 
     // Threads and pores tilt the surface the way they run on it.
     var n = normalize(in.normal);
+    var gathered = vec4(0.0);
+    // Folds show on people a few steps away.
+    if garb == TOP || garb == SLEEVE || garb == TROUSERS { gathered = folds(at, garb, vec3(0.25, 0.25, 0.1), 0.5 * (length(world_dx) + length(world_dy))); }
+    color *= 1.0 + gathered.w;
     let gx = (mx.rg * 2.0 - 1.0) * w.x;
     let gy = (my.rg * 2.0 - 1.0) * w.y;
     let gz = (mz.rg * 2.0 - 1.0) * w.z;
-    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w;
+    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w - 0.8 * gathered.xyz;
     let a = cross(world_dy, n);
     let b = cross(n, world_dx);
     let det = dot(world_dx, a);

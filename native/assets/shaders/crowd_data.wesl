@@ -10,6 +10,9 @@ const ROW: u32 = 128u;
 const PAST: u32 = 39u;
 const WARDROBE: u32 = 78u;
 const PATCHES: u32 = PEOPLE + ROW * 176u;
+/// The taxi's own rider: hands now and a frame ago, then
+/// mouth, blink, gaze; grip, aboard, belt; there, glint, frame, night.
+const OWN: u32 = PATCHES + 176u * 9u;
 
 fn wardrobe(row: u32, part: u32) -> vec4<f32> {
     return crowd[PEOPLE + row * ROW + WARDROBE + part];
@@ -20,6 +23,7 @@ const SKIN: u32 = 0u;
 const NOSE: u32 = 1u;
 const LIPS: u32 = 2u;
 const HAIR: u32 = 3u;
+const WHITES: u32 = 5u;
 const TOP: u32 = 6u;
 const TROUSERS: u32 = 7u;
 const ZIP: u32 = 10u;
@@ -27,11 +31,15 @@ const SLEEVE: u32 = 11u;
 const HOODIE: u32 = 13u;
 const BACKPACK: u32 = 14u;
 const BUCKLE: u32 = 15u;
+const GLASSES: u32 = 16u;
+const LENS: u32 = 17u;
+const BEARD: u32 = 19u;
 const SHIRT: u32 = 20u;
 const BAG: u32 = 21u;
 const CHEST_PATCH: u32 = 25u;
 const TAG: u32 = 26u;
 const LONG_HAIR: u32 = 27u;
+const TIED_HAIR: u32 = 28u;
 const PATTERN: u32 = 29u;
 const GLOVE: u32 = 30u;
 const DRAPE: u32 = 31u;

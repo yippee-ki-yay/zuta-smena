@@ -3,7 +3,7 @@
 mod pose;
 
 use crate::{
-    crowd::{Crowd, Rider},
+    crowd::{Crowd, Features, Rider},
     drive::{Taxi, Town, facing},
     work::Work,
 };
@@ -29,7 +29,7 @@ pub struct Fare {
     stage: Option<Duty>,
     seen: bool,
     act: Act,
-    elapsed: f32, clock: f32, talk: f32, lean: f32, nod: f32, last_heading: f32, face: f32, hail: f32,
+    elapsed: f32, clock: f32, talk: f32, speak: f32, mouth: Option<f32>, stare: Vec2, lean: f32, nod: f32, last_heading: f32, face: f32, hail: f32,
     wait: Vec3, preferred: Vec3, avoided: bool,
     route: CabPath,
     approach: f32, pending: f32, along: f32, turn: f32, exit: Transform, pickup_yaw: f32, post: f32, distance: f32, last: Vec3,
@@ -195,7 +195,7 @@ fn costume(data: &mut [f32], who: &str) {
         _ => {
             for (slots, hex) in [(&[F::Top, F::Sleeve, F::Shirt][..], 0xe9a7a0), (&[F::Trousers, F::Cuff], 0x4a5568), (&[F::Hair, F::TiedHair], 0x6b442a)] { dye(data, slots, hex) }
             // Nine months, near enough.
-            data[F::Build as usize * 4] = 1.;
+            data[F::Build as usize * 4] = 1.01;
             hide(data, &[F::LongHair, F::Glasses, F::Lens]);
         }
     }
@@ -375,6 +375,26 @@ impl Fare {
         self.act.walk(Vec2::ZERO, self.face, self.distance, speed, 0., self.hail, &|x, z| p.street(at + Vec3::new(x, 0., z)) - at.y);
         Some(Transform::from_translation(at))
     }
+    /// Lips that talk, lids that blink, and eyes that wander: to the driver in
+    /// talk, else to the road, the dials and the street outside.
+    fn face(&mut self, dt: f32) -> Features {
+        let t = self.clock;
+        let flap = 0.47 + 0.33 * (t * 31.27).sin() + 0.187 * (t * 19.03).sin() + 0.21 * (t * 49.11).sin();
+        // Eyes rest on one thing for a second or so, then jump.
+        let beat = t * 0.78 + 0.35 * (t * 0.37).sin();
+        let luck = |k: f32| ((beat.floor() * 12.9898 + k).sin() * 43758.547).fract().abs();
+        let seated = self.stage == Some(Duty::Riding);
+        let ahead = if seated { -self.act.turned.clamp(-0.6, 0.6) * 0.45 * (1. - self.talk) + 0.12 * self.talk } else { 0. };
+        let still = 1. - 0.65 * self.talk;
+        let target = Vec2::new(ahead + (luck(0.) - 0.5) * 0.75 * still, (luck(3.) - 0.56) * 0.3 * still);
+        self.stare += (target - self.stare) * blend(26., dt);
+        let jump = (target - self.stare).length();
+        let blink = (1. - ((t + (0.428 * t).sin() * 0.64).rem_euclid(3.949) - 0.501).abs() * 11.).max(0.).max((jump * 2.2 - 0.9).clamp(0., 0.6));
+        Features {
+            mouth: self.mouth.unwrap_or(self.speak * flap.clamp(0., 1.)),
+            blink: blink.min(1.), gaze: self.stare, grip: [self.act.grip[1], self.act.grip[0]],
+        }
+    }
     /// One frame. Where the rider's frame is, if they are to be seen.
     fn step(&mut self, dt: f32, p: &Place, request: Option<&Request>) -> Option<Transform> {
         self.door = 0.;
@@ -387,6 +407,8 @@ impl Fare {
         self.seen = !street || flat(self.wait - p.car.translation) < 183.;
         if !self.seen { return None }
         let talk = r.talking as u8 as f32;
+        self.speak += (talk - self.speak) * blend(19., dt);
+        self.mouth = r.mouth.map(|m| m as f32);
         self.talk += (talk - self.talk) * blend(if r.talking { 4.136 } else { 2.59 }, dt);
         self.act.begin(self.clock);
         let at = if street { self.waiting(dt, p, r.cast) } else {
@@ -406,5 +428,13 @@ pub fn step(dt: f32, town: &Town, taxi: &Taxi, work: &Work, fare: &mut Fare, cro
     let car = Transform { translation: Vec3::new(s.x as f32, s.y as f32, s.z as f32), rotation: facing(s), ..default() };
     let place = Place { ground: TaxiGround(&town.roads), car, s };
     let request = work.shift.passenger();
-    crowd.rider = fare.step(dt, &place, request.as_ref()).map(|at| Rider { id: (1 << 60) + fare.body, look: fare.look.clone(), at, bones: fare.act.solve(&fare.look), talking: fare.talk });
+    crowd.rider = fare.step(dt, &place, request.as_ref()).map(|at| {
+        let bones = fare.act.solve(&fare.look);
+        let t = match fare.stage { Some(Duty::Leaving) => reverse_time(fare.elapsed), _ => fare.elapsed };
+        let inside = matches!(fare.stage, Some(Duty::Boarding | Duty::Riding | Duty::Leaving)) && fare.post == 0.;
+        Rider {
+            id: (1 << 60) + fare.body, look: fare.look.clone(), at, bones, hands: fare.act.hands(&fare.look, &bones),
+            face: fare.face(dt), aboard: inside as u8 as f32, belted: inside && (fare.stage == Some(Duty::Riding) || t > 3.439), shown: 1. - ease(4.74, 5.861, fare.post),
+        }
+    });
 }

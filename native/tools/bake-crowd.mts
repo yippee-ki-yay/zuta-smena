@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import * as T from 'three'
 import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {rider} from './rider.mts'
 const {crowdMesh}=await import('../../src/people/model.ts')
 const {outfitMaterial,outfitSurfaces}=await import('../../src/people/surfaces.ts')
 const {DeliveryGear,deliveryPrint}=await import('../../src/people/delivery-gear.ts')
@@ -34,6 +35,13 @@ for(const female of [false,true])for(let lod=0;lod<3;lod++){
   people.push({female,lod,vertices:renamed.size,indices:index.length,at:put(Buffer.concat([b,indices(index)]))})
   console.log(female?'woman':'man','level',lod,renamed.size,'corners',index.length/3,'triangles')
 }
+// ---- the taxi's own rider, drawn much finer: 52 bytes a corner ----------------
+const riders:any[]=[]
+for(const female of [false,true]){
+  const {mesh}=rider(female)
+  riders.push({female,vertices:mesh.corners.length,indices:mesh.index.length,at:put(Buffer.concat([mesh.bytes(),indices(mesh.index)]))})
+  console.log(female?'woman':'man','in the taxi',mesh.corners.length,'corners',mesh.index.length/3,'triangles')
+}
 // ---- how each garment answers light: layer, roughness, metal, relief ----------
 const PARTS=46,dots=new T.BufferGeometry()
 dots.setAttribute('position',new T.BufferAttribute(new Float32Array(PARTS*3),3))
@@ -47,7 +55,7 @@ for(const m of group.children.slice(0,10) as T.InstancedMesh[]){
   gear.push({name:m.name,vertices:p.count,indices:g.index!.count,at:put(Buffer.concat([b,indices([...g.index!.array as any])]))})
   console.log(m.name,p.count,'corners',g.index!.count/3,'triangles')
 }
-const text=Buffer.from(JSON.stringify({people,finishes,gear})),pad=(4-text.length%4)%4,top=Buffer.alloc(8)
+const text=Buffer.from(JSON.stringify({people,riders,finishes,gear})),pad=(4-text.length%4)%4,top=Buffer.alloc(8)
 top.write('ZSP1');top.writeUInt32LE(text.length+pad,4)
 writeFileSync(join(out,'people.zsp'),Buffer.concat([top,text,Buffer.alloc(pad,32),...chunks]))
 
