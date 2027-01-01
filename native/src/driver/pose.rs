@@ -1,10 +1,11 @@
 //! What the driver's hands do: hold and re-grip the wheel, change gear, sound
-//! the horn, turn the radio's knobs, pull the hand brake, smoke.
+//! the horn, turn the radio's knobs, pull the hand brake, work the stalk, smoke.
 //! From src/driver.ts and src/driver/{drag-poses,smoking}.ts, in the car's frame.
 use super::{
     arm::{self, Arm, Joint, carpus},
     smooth,
 };
+use crate::switches::{Button, Switchgear};
 use bevy::prelude::*;
 use std::f32::consts::PI;
 
@@ -132,6 +133,23 @@ impl Limb {
         self.shape(open * (1. - extend), 0., 0., 0.);
         self.hand.mix[6] = extend;
     }
+    /// To the end of the stalk, or to the rockers beside the dials.
+    fn switch(&mut self, e: &Switchgear) {
+        let d = e.reach;
+        if d == 0. { return }
+        let open = self.release(d, 1.);
+        // Round the wheel from outside. The fingers reach behind the rim.
+        let (goal, face) = if e.which == Button::Turn {
+            (Vec3::new(-0.576, 0.7 + e.way * 0.023, -0.314), Quat::from_rotation_y(-0.5))
+        } else {
+            let x = if e.which == Button::Lights { -0.622 } else { -0.57 };
+            (Vec3::new(x, 0.703, -0.358 + 0.011 * (1. - d)), Quat::from_rotation_z(-0.147))
+        };
+        let reach = smooth(d, 0.18, 1.);
+        self.hand.at = self.hand.at.lerp(goal, reach) + Vec3::new(-0.057, 0., 0.041) * arch(reach);
+        self.hand.turn = self.hand.turn.slerp(face, reach);
+        self.shape(open, 0., 0., 0.);
+    }
     fn arm(&mut self, cabin: bool, dt: f32) -> Arm {
         let closed = 1. - self.hand.mix[..7].iter().sum::<f32>();
         self.hand.mix[7] = self.guiding * closed.max(0.);
@@ -165,22 +183,35 @@ pub struct Smoking {
     withdraw: f32,
     last: f32,
     fired: bool,
-    /// Draw, flick, snap, inhale, breath as they were when interrupted.
-    was: [f32; 5],
-    now: [f32; 5],
+    /// Draw, flick, snap, inhale, breath and glance as they were when interrupted.
+    was: [f32; 6],
+    now: [f32; 6],
+    still: bool,
+    /// How far his window is down, 0 to 1.
+    pub window: f32,
     pub shed: bool,
 }
 impl Smoking {
     fn away(&self) -> bool { self.now[0] + self.now[1] > 1e-5 }
     pub fn inhale(&self) -> f32 { self.now[3] }
     pub fn breath(&self) -> f32 { self.now[4] }
+    /// How far he looks out of the window. Only a car at rest lets him.
+    pub fn glance(&self, speed: f32) -> f32 { self.now[5] * (1. - smooth(speed.abs(), 0.18, 1.04)) }
+    pub fn flick(&self) -> f32 { self.now[1] }
     fn finish(&mut self, complete: bool) {
         self.delay = if complete || self.fired { self.cycle += 1; [41., 56., 35., 48., 62., 39., 53.][(self.cycle - 1) % 7] } else { 11.5 };
-        (self.quiet, self.elapsed, self.withdraw, self.abort, self.now, self.fired) = (0., None, 0., 0., [0.; 5], false);
+        (self.quiet, self.elapsed, self.withdraw, self.abort, self.now, self.fired) = (0., None, 0., 0., [0.; 6], false);
     }
     fn update(&mut self, dt: f32, speed: f32, steer: f32, urgent: bool, busy: bool) {
         self.shed = false;
         if dt <= 0. { return }
+        self.gesture(dt, speed, steer, urgent, busy);
+        // He winds the window down ahead of the hand and up after it, a little
+        // slower. It stays down until the hand is clear, whatever happens.
+        let lower = self.elapsed.is_some_and(|t| self.withdraw == 0. && (1.02..4.22).contains(&t) || self.now[1] > 0.037);
+        self.window = (self.window + dt * if lower { 1.32 } else { -1.04 }).clamp(0., 1.);
+    }
+    fn gesture(&mut self, dt: f32, speed: f32, steer: f32, urgent: bool, busy: bool) {
         let v = speed.abs();
         let change = (speed - self.last).abs() / dt;
         self.last = speed;
@@ -188,7 +219,7 @@ impl Smoking {
         self.quiet = if quiet { self.quiet + dt } else { 0. };
         if self.elapsed.is_none() {
             self.delay -= dt;
-            if self.delay <= 0. && self.quiet > if v < 0.35 { 0.85 } else { 2.25 } { self.elapsed = Some(0.) }
+            if self.delay <= 0. && self.quiet > if v < 0.35 { 0.85 } else { 2.25 } { (self.elapsed, self.still) = (Some(0.), v < 0.25) }
         }
         let Some(t) = self.elapsed else { return };
         if self.withdraw == 0. && (urgent || steer.abs() > 0.066 || v > 16.6 || change > 4.) {
@@ -211,12 +242,13 @@ impl Smoking {
             -0.6 * smooth(t, 2.995, 3.205) + 1.6 * smooth(t, 3.205, ASH_AT) - 1.2 * smooth(t, 3.356, 3.506) + 0.2 * smooth(t, 3.506, 3.68),
             smooth(t, 0.846, 1.17) * (1. - smooth(t, 1.804, 2.135)),
             smooth(t, 2.383, 2.695) * (1. - smooth(t, 3.058, 3.837)),
+            if self.still { smooth(t, 2.14, 2.97) * (1. - smooth(t, 3.37, DONE)) } else { 0. },
         ];
         if !self.fired && t >= ASH_AT { (self.now[2], self.shed, self.fired) = (1., true, true) }
         if t >= DONE { self.finish(true) }
     }
 }
-fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, _]: [f32; 5], cabin: bool, shut: f32) {
+fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, ..]: [f32; 6], cabin: bool) {
     if draw + flick <= 0. { return }
     let total = (draw + flick).min(1.);
     let window = flick / (draw + flick);
@@ -241,7 +273,7 @@ fn smoke(limb: &mut Limb, grips: &Grips, [draw, flick, snap, inhale, _]: [f32; 5
     if window > 0. {
         // The flick turns about the wrist.
         let hinge = carpus(&limb.hand).0 - limb.hand.at;
-        goal = goal.lerp(Vec3::new(shut - 0.654 - 0.007 * snap, 0.944 - 0.002 * snap, 0.018 - 0.002 * snap) - hinge, window);
+        goal = goal.lerp(Vec3::new(-0.654 - 0.007 * snap, 0.944 - 0.002 * snap, 0.018 - 0.002 * snap) - hinge, window);
         goal.z -= transfer * 0.008 + arc(window) * 0.024;
     }
     let over = arc(reach) * (1. - window);
@@ -266,6 +298,8 @@ pub struct Asked {
     pub handbrake: bool,
     pub braking: bool,
     pub shifting: bool,
+    /// The main beam is pulled.
+    pub high: bool,
     pub cabin: bool,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -282,9 +316,6 @@ pub struct Driver {
     pub lever: Quat,
     pub volume: f32,
     pub handbrake: f32,
-    /// How far he keeps the ash away from his window. The web game winds the
-    /// window down for him, here it stays shut.
-    pub shut: f32,
     lean: (f32, f32),
     was: (f32, f32),
     gear: i32,
@@ -308,7 +339,7 @@ impl Driver {
         let lean = gate(1);
         Self {
             left: Limb::new(-1.), right: Limb::new(1.), grips, smoking: Smoking { delay: 6.6, ..default() }, column: 0.,
-            lever: Quat::from_euler(EulerRot::XYZ, lean.0, 0., lean.1), volume: 0., handbrake: 0., shut: 0.102, lean, was: lean, gear: 1, now: None, next: None,
+            lever: Quat::from_euler(EulerRot::XYZ, lean.0, 0., lean.1), volume: 0., handbrake: 0., lean, was: lean, gear: 1, now: None, next: None,
             elapsed: 0., knob: [0.; 4], held: 0., push: 0., stroke: 0.234, brake: 0., brake_hold: 0., brake_reach: 0.,
         }
     }
@@ -335,7 +366,7 @@ impl Driver {
     /// The player turned the radio up or off.
     pub fn radio(&mut self, level: f32) { self.request(Act::Volume(level)) }
 
-    pub fn update(&mut self, s: &Asked) -> Figure {
+    pub fn update(&mut self, s: &Asked, e: &mut Switchgear) -> Figure {
         let dt = s.dt.clamp(0., 0.095);
         if s.gear != self.gear {
             self.request(Act::Shift(s.gear));
@@ -351,7 +382,7 @@ impl Driver {
         let delta = angle - self.column;
         self.column = angle;
         self.brake_hold = if s.handbrake { 0.31 } else { (self.brake_hold - dt).max(0.) };
-        let urgent = s.horn || s.handbrake || s.shifting || s.gear < 0 || self.now.is_some() || self.brake > 0.001
+        let urgent = s.horn || e.operating() || s.handbrake || s.shifting || s.gear < 0 || self.now.is_some() || self.brake > 0.001
             || (s.braking && s.speed.abs() > 1.) || delta.abs() > dt * 1.4;
         let busy = self.push > 0.001 || self.held > 0. || self.next.is_some() || angle.abs() > 0.31;
         self.smoking.update(dt, s.speed, s.steer, urgent, busy);
@@ -361,20 +392,22 @@ impl Driver {
         let (wait_right, wait_left) = (self.right.busy(), self.left.busy() || smoking);
         self.brake = (self.brake + if self.brake_hold > 0. { 3.58 } else { -3.19 } * dt).clamp(0., 1.);
         self.handbrake = 0.336 * smooth(self.brake, 0.618, 1.);
-        let free = !wait_right && !smoking;
+        e.update(dt, s.steer, s.speed, s.high, wait_right || smoking || self.push > 0.045 || self.held > 0.);
+        let free = !wait_right && !smoking && e.reach < 0.06;
         if !s.horn && free { self.held = (self.held - dt).max(0.) }
         if self.push == 0. { self.stroke = self.left.horn_time() }
         self.push = (self.push + dt * if self.held > 0. && free { 1. / self.stroke } else { -3.02 }).clamp(0., 1.);
         let goal = if wait_left || self.now.is_some() { 0. } else { self.brake };
         self.brake_reach += (goal - self.brake_reach).clamp(-3.26 * dt, 3.58 * dt);
-        let left_busy = smoking || self.push > 0.;
+        let left_busy = smoking || self.push > 0. || e.reach > 0.01;
         let right_busy = self.now.is_some() || self.brake_reach > 0.1;
-        let (left_queued, right_queued) = (left_busy || self.held > 0., right_busy || self.brake > 0.);
+        let (left_queued, right_queued) = (left_busy || self.held > 0. || e.operating(), right_busy || self.brake > 0.);
         self.left.steer(dt, delta, angle, left_busy && !wait_right, !right_queued && !wait_right, right_queued);
         let can = !left_queued && !self.left.busy();
         self.right.steer(dt, delta, angle, right_busy && !wait_left, can, left_queued);
+        self.left.switch(e);
         self.left.press(self.push);
-        smoke(&mut self.left, &self.grips, self.smoking.now, s.cabin, self.shut);
+        smoke(&mut self.left, &self.grips, self.smoking.now, s.cabin);
         if self.brake_reach > 0. {
             self.pull_brake();
         } else if let Some(act) = self.now.filter(|_| !wait_left || self.elapsed > 0.) {

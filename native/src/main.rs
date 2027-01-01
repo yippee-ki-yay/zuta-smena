@@ -23,6 +23,7 @@ mod shot;
 mod sky;
 mod sound;
 mod street;
+mod switches;
 mod trim;
 mod work;
 
@@ -143,7 +144,7 @@ fn main() {
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
         .init_resource::<city::Lights>()
-        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin, driver::plugin))
+        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin, driver::plugin, switches::plugin))
         .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,

@@ -86,6 +86,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let hatch = !side && p.z > 0.6;
     let spread = fwidth(here);
     let pixel = max(length(spread) * 0.7, 1e-5);
+    // The driver's own pane slides down into his door. In front it follows the
+    // slant of the pillar. See src/driver/driver-window.ts.
+    let lowered = trim.gauge.x;
+    let run = -0.165 - p.z;
+    let bend = max(0.012 - abs(run), 0.0);
+    let lip = 1.296 - p.y - lowered - 1.04 * (max(run, 0.0) + bend * bend / 0.048);
+    let lip_wide = max(fwidth(lip), 1e-5);
+    let sliding = lowered > 0.0 && !bought && out.x < -0.66 && p.z > -0.345 && p.z < 0.43;
+    if sliding && lip < 0.0 { return vec4(0.0); }
 
     // Side panes are bowed a few millimetres, which bends the street in them.
     if side { n = normalize(n + vec3(0.0, 0.12 * (p.y - 1.098), 0.12 * (p.z - select(-0.058, 0.865, p.z > 0.42)))); }
@@ -146,6 +155,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         var at = p.zy;
         if side {
             wind = trim.wipe.w * 0.67;
+            // Drops go down with the glass they hang on.
+            if sliding { at.y += lowered; }
         } else if !hatch {
             let up = vec2(0.708, 0.706);
             let arc = vec4(0.093, 0.421, 1.549, 0.088);
@@ -183,6 +194,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             color = mix(color, seen * 0.8 * a + color * (1.0 - a), step(0.0, a));
             cover = 1.0 - (1.0 - cover) * (1.0 - a * 0.9);
         }
+    }
+    if sliding {
+        // The polished upper edge, 3.6 mm of glass seen along its length, with
+        // a thin shine on the bevel.
+        let edge = saturate(0.5 + (0.0036 - lip) / lip_wide) * min(1.0, 0.0036 / lip_wide);
+        let shine = 1.0 - smoothstep(0.0005, 0.0025 + lip_wide * 0.5, lip);
+        let light = (sheen.low.rgb * 0.7 + sheen.high.rgb * 0.3) * (vec3(0.03, 0.09, 0.08) + vec3(0.25, 0.29, 0.305) * shine);
+        color = mix(color, 0.38 * color + light, edge);
+        cover = mix(cover, 0.87, edge);
     }
     return vec4(color, cover);
 }

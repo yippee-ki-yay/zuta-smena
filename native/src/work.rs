@@ -272,6 +272,7 @@ mod tests {
             .init_resource::<fleet::Fleet>()
             .init_resource::<fleet::StreetClock>()
             .init_resource::<Crowd>()
+            .init_resource::<crate::switches::Switches>()
             .add_systems(Startup, (drive::load, open).chain())
             .add_systems(Update, drive::drive)
             .add_systems(Last, close);

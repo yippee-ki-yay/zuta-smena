@@ -46,7 +46,7 @@ fn live(
     town: Res<Town>,
     taxi: Res<Taxi>,
     mood: Res<Mood>,
-    work: Res<Work>,
+    (work, switches): (Res<Work>, Res<crate::switches::Switches>),
     street: ResMut<Street>,
     mut fleet: ResMut<Fleet>,
     mut crowd: ResMut<Crowd>,
@@ -68,11 +68,11 @@ fn live(
     *settled = work.shift.locked() || *settled && s.speed.abs() <= 2.;
     afoot.clear();
     people.crossing_users(afoot);
-    // The native taxi has no headlight flash or blue light yet.
-    *reply = traffic.update(dt, roads, walls, s, afoot, Signals { horn: work.horn, waiting: *settled, ..default() });
+    // The native taxi has no blue light yet.
+    *reply = traffic.update(dt, roads, walls, s, afoot, Signals { horn: work.horn, flash: switches.flashed(), waiting: *settled, ..default() });
     people.glances.clear();
     people.glances.extend(traffic.cars().iter().enumerate().map(|(i, a)| (a.id, traffic.glance(i))).filter(|g| g.1 != 0.));
-    people.update(dt, roads, walls, s, traffic.cars(), traffic.clock, work.horn, false);
+    people.update(dt, roads, walls, s, traffic.cars(), traffic.clock, work.horn, switches.flashed());
 
     clock.0 = traffic.clock;
     if std::env::var_os("ZS_FLEET").is_none() {

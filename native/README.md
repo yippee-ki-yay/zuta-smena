@@ -46,6 +46,8 @@ after every push that touches `native/`, and keeps the packed games for a week.
 | Shift | nitrous |
 | Enter / Backspace | accept or next fare / skip or cancel |
 | H / K / 9 | horn / radio / Nigel's extra fee (all without sound) |
+| , / . / / | indicate left / right / hazard lights. The same key again switches off, and so does the end of the bend |
+| L / E | headlights, by themselves until you choose / double flash |
 | F | repair, standing still |
 | C | cabin or chase camera |
 | B | look back |
@@ -55,7 +57,8 @@ after every push that touches `native/`, and keeps the packed games for a week.
 | Drag | look around |
 
 A gamepad works too: triggers for the pedals, left stick to steer, Y to accept,
-B to skip, a press on the left stick for the horn.
+B to skip, a press on the left stick for the horn, the D-pad left, right and
+down for the indicators and hazard lights and up for a double flash.
 
 The shift is saved in `~/Library/Application Support/Zuta Smena` on a Mac,
 `%APPDATA%\Zuta Smena` on Windows and `~/.local/share/zuta-smena` on Linux. Pictures
@@ -88,8 +91,11 @@ come only from the streets that are.
   its wipers. `car.rs` puts the car together, with dials that `bake-art.mts cars`
   draws with the web game's own code.
 - `driver.rs` is the driver: how he breathes and leans, and in `driver/` what his
-  hands and arms do at the wheel, the gear lever, the horn and the radio. A test
-  compares his hands with the web game's. `driver.wesl` bends and paints him.
+  hands and arms do at the wheel, the gear lever, the horn and the radio, and how
+  he smokes. A test compares his hands with the web game's. `driver.wesl` bends
+  and paints him, `smoke.wesl` draws his smoke and `pane.wesl` winds his window.
+- `switches.rs` is the stalk and the switches beside the wheel, and the lamps
+  that they light.
 - `assets/shaders/` holds the look of façades, streets, water and trees.
 
 ## Pictures and timings
@@ -98,7 +104,8 @@ come only from the streets that are.
 plays the first fare up to there, `ZS_CAST=nigel` with another rider, and
 `ZS_EYE=car,3.6,1.7,-1.8,0.9,0.8,0.4` puts the camera beside the taxi.
 `ZS_HANDS=shift:0.4` holds the driver still that many seconds into something:
-`turn`, `shift`, `horn`, `brake`, `radio` or `smoke`. A number turns the wheel.
+`turn`, `shift`, `horn`, `brake`, `radio`, `smoke`, `idle` (a smoke standing
+still), `left`, `right`, `hazards`, `lights` or `flash`. A number turns the wheel.
 
 ```bash
 cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1

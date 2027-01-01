@@ -1,6 +1,6 @@
 //! Driving: input, the car's physics on the real roads, its moving parts,
 //! its lights, and the camera behind it.
-use crate::{Args, car::Bit, city::baked, passenger::Fare, sky::{Eye, Mood}, street::Street, trim::Trim, work::Work};
+use crate::{Args, car::Bit, city::baked, passenger::Fare, sky::{Eye, Mood}, street::Street, switches::Switches, trim::Trim, work::Work};
 use bevy::prelude::*;
 use serde::Deserialize;
 use std::{collections::HashMap, f32::consts::PI, sync::Arc};
@@ -376,20 +376,20 @@ pub fn animate(
     mood: Res<Mood>,
     work: Res<Work>,
     fare: Res<Fare>,
-    grip: Res<crate::driver::Grip>,
+    (grip, switches): (Res<crate::driver::Grip>, Res<Switches>),
     mut bits: Query<(&Bit, &mut Transform, Option<&MeshMaterial3d<Trim>>)>,
     mut looks: ResMut<Assets<Trim>>,
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
     mut tails: Query<&mut SpotLight, (With<TailGlow>, Without<Beam>)>,
-    mut last: Local<Option<(bool, bool, bool, bool)>>,
+    mut last: Local<Option<(bool, bool, bool, bool, u32)>>,
     (mut shown, mut beat, time): (Local<Option<[i32; 4]>>, Local<i32>, Res<Time>),
 ) {
     let s = &taxi.state;
-    let lit = mood.night > 0.3 || mood.rain > 0.3;
+    let (lit, beam) = (switches.lit(&mood), switches.beam(&mood));
     let bend = (s.steer as f32).tan();
     let axis = Vec3::new(0., 0.488f32.sin(), 0.488f32.cos());
     let column = Quat::from_axis_angle(axis, grip.column);
-    let state = (lit, s.braking, s.gear < 0, work.shift.free());
+    let state = (lit, s.braking, s.gear < 0, work.shift.free(), beam.to_bits());
     let relight = last.replace(state) != Some(state) || mood.is_changed();
     let sign = if work.shift.free() { 0.78 + 0.72 * mood.night } else { 0.055 };
     // The display counts a few times a second, or the antialiasing would show
@@ -440,7 +440,7 @@ pub fn animate(
                 // Colours as they appear in the picture.
                 let glow = match name {
                     "Stop" => Some(([1., 0.005, 0.001], if s.braking { 5. } else if lit { 1.1 } else { 0.01 })),
-                    "Headlamps" => Some(([1., 0.79, 0.44], if lit { 9. } else { 0.02 })),
+                    "Headlamps" => Some(([1., 0.79, 0.44], if beam > 0. { 9. * beam.min(2.9) } else { 0.02 })),
                     "Reverse" => Some(([1., 0.91, 0.79], if s.gear < 0 { 3. } else { 0. })),
                     "Dials" => Some(([1., 0.47, 0.15], if lit { 0.5 } else { 0.05 })),
                     "SpeedFace" | "TachFace" => Some(([1.; 3], if lit { 0.5 } else { 0.62 })),
@@ -460,9 +460,9 @@ pub fn animate(
         // What the lamps throw on the car itself.
         let spill = Vec4::new(sign, if s.braking { 1. } else if lit { 0.3 } else { 0. }, lit as u32 as f32, if lit { 0.3 + 0.7 * mood.night } else { 0. });
         for (_, m) in looks.iter_mut() { m.extension.facts.spill = spill }
-        for mut beam in &mut beams {
-            beam.intensity = if lit { 260_000. } else { 0. };
-            beam.shadow_maps_enabled = lit;
+        for mut light in &mut beams {
+            light.intensity = 260_000. * beam;
+            light.shadow_maps_enabled = lit;
         }
         for mut tail in &mut tails {
             tail.intensity = if s.braking && lit { 150. } else if lit { 30. } else { 0. };
@@ -487,7 +487,7 @@ pub fn watch(
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     pads: Query<&Gamepad>,
     taxi: Res<Taxi>,
-    town: Res<Town>,
+    (town, grip): (Res<Town>, Res<crate::driver::Grip>),
     mut view: ResMut<View>,
     mut eye: Single<(&mut Transform, &mut Projection), With<Eye>>,
 ) {
@@ -520,9 +520,11 @@ pub fn watch(
     if view.cabin {
         view.orbit = view.orbit.clamp(Vec2::new(-1.84, -0.53), Vec2::new(1.84, 1.09));
         eye.0.translation = car + body * Vec3::from(COCKPIT);
+        // Standing still he watches the ash go out of the window, unless the player looks around.
+        let glance = if view.hold == 0. && !back && view.orbit.length() < 0.095 { grip.glance } else { 0. };
         eye.0.rotation = body
-            * Quat::from_rotation_y(view.orbit.x + if back { PI } else { 0. })
-            * Quat::from_rotation_x(-0.209 - view.orbit.y);
+            * Quat::from_rotation_y(view.orbit.x + 0.493 * glance + if back { PI } else { 0. })
+            * Quat::from_rotation_x(-0.209 - 0.131 * glance - view.orbit.y);
     } else {
         view.orbit.y = view.orbit.y.clamp(-0.16, 0.81);
         let to = s.heading as f32 + if back { PI } else { 0. };
@@ -561,4 +563,4 @@ pub fn watch(
     }
 }
 /// The driver's eyes.
-const COCKPIT: [f32; 3] = [-0.344, 1.105, 0.232];
+pub const COCKPIT: [f32; 3] = [-0.344, 1.105, 0.232];
