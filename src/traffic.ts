@@ -506,10 +506,11 @@ export class Course {
     }
     return {x,z,y,elevated:b.path.seg.elevated}
   }
-  rejoin(car:Agent){
-    // Find the closest point after a low-energy bump. Preserve the exact
-    // displaced pose and steer back over the next eight metres. A spun-out
-    // or badly displaced car stays disabled.
+  rejoin(car:Agent,shaken=false){
+    // Find the closest point after a bump. Preserve the exact displaced pose
+    // and steer back over the next eight metres. A spun-out or badly displaced
+    // car stays disabled. A driver who has had a moment to recover from a
+    // harder knock manages a little more.
     this.correction=undefined
     const span=this.bus?3.7:courier(car.type)?.64:1.9
     for(let i=0;i<4;i++){
@@ -519,7 +520,7 @@ export class Course {
       const dx=car.x-x,dz=car.z-z,turn=delta(h,car.heading)
       const along=dx*Math.sin(h)-dz*Math.cos(h)
       if(Math.abs(along)<.1){
-        if(Math.hypot(dx,dz)>1.32||Math.abs(turn)>.31||this.remaining<10)return false
+        if(Math.hypot(dx,dz)>(shaken?2.6:1.32)||Math.abs(turn)>(shaken?.7:.31)||this.remaining<10)return false
         this.correction={x,z,dx,dz,c:Math.cos(turn)-1,s:Math.sin(turn),until:this.s+span}
         return true
       }
@@ -642,7 +643,8 @@ export class Course {
 }
 export interface Agent extends FleetCar {
   vx:number;vz:number;omega:number;stuck:number;route:Course|null;crashed:boolean;pace:number;target:number;parked:boolean
-  resume?:{route:Course;wait:number}
+  /** `shaken` after a hard hit: the driver first needs to come to a stop. */
+  resume?:{route:Course;wait:number;shaken?:boolean}
   urgentBrake?:boolean
   driver?:Driver
 }
@@ -747,6 +749,9 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
   if(gap<safe)return Math.max(0,Math.min(speed,theirSpeed+1.45*(gap-safe)))
   return Math.min(speed,Math.sqrt(theirSpeed*theirSpeed+Math.max(0,gap-safe)*6.8))
 }
+/** How far from a node the middle of a car at the kerb has to be. */
+const corner=(n:RoadNode,s:Segment)=>
+  n.links.some(l=>l!==s&&l.road.idx>=2&&Math.abs(Math.sin(l.angle-s.angle))>.5)?10:6
 export class Traffic {
   cars:Agent[]=[]
   /** Horns sounded during the last update. They ask nothing of the taxi. */
@@ -1003,12 +1008,14 @@ export class Traffic {
       if(seg.length<minParkingLength||r.idx>6||r.bits&14||r.width>10.7)continue
       const east=oldCity(seg.a.x)
       if(r.idx>(east?4:3)&&!(r.bits&96))continue
+      // A car parked right on a corner shuts the turn for the longer ones.
+      const start=corner(seg.a,seg),end=seg.length-corner(seg.b,seg)
       const rand=random(r.id+seg.i*509),empty=r.idx>3?.55:east?.2:.5
       for(const side of [-1,1]){
         if(!(r.bits&(side===1?32:64))&&((r.bits&128)||rand()<empty))continue
         for(let d=6;d<seg.length-6;d+=5.8){
           const slot=-((r.id%1000000000)*10000+seg.i*200+Math.floor(d)+70*(side+1))
-          if(rand()<.13||this.slots.has(slot))continue
+          if(rand()<.13||this.slots.has(slot)||d<start||d>end)continue
           const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
           // Leave the widening clear for the front and rear overhang of a bus.
           if(widened(seg,pos.x,pos.z)>0)continue
@@ -1099,7 +1106,7 @@ export class Traffic {
         old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
         const d=a.route.s,spin=a.spin
         a.route.place(a,dt)
-        if(dt>0&&a.speed>.001&&closing(a,old,bodies)){
+        if(dt>0&&a.speed>.001&&closing(a,old,bodies,this.junctions.squeezing(a,this.clock))){
           a.route.s=d
           if(a.route.current>0&&a.route.line[a.route.current].d>d)a.route.current--
           a.spin=spin;a.speed=a.target=0;a.braking=true

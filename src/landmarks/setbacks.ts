@@ -132,6 +132,9 @@ const driveways=new Map<number,[start:number,end:number,dx:number,dz:number][]>(
   [268079013,[[9,10,-.86,.09]]],
 ])
 
+/** These walls go by their number in the outline, so nobody may redraw it. */
+export const numbered=new Map([...driveways].map(([id,shifts])=>[id,Math.max(...shifts.flatMap(([a,b])=>[a,b]))]))
+
 export function recessDriveway(id:number,ring:XZ[]){
   const shifts=driveways.get(id)
   if(!shifts)return

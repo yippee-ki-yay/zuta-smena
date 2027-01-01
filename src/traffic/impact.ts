@@ -49,7 +49,11 @@ export function shove(a:Agent,vx:number,vz:number,spin:number,mild:boolean){
   }
   if(mild){
     if(a.route)a.resume={route:a.route,wait:.55}
-  }else a.resume=undefined
+  }else{
+    // The street would stay shut behind a car that can still drive.
+    const route=a.route??a.resume?.route
+    a.resume=route?{route,wait:6,shaken:true}:undefined
+  }
   a.crashed=true;a.route=null;a.braking=true
   a.vx=vx;a.vz=vz;a.omega=spin
 }
@@ -130,7 +134,7 @@ function rebound(a:Agent,gap:()=>number,b?:Nearby){
   const inv=other?1/fleetDimensions[other.type].mass:0
   const impulse=-1.10*closing/(1/m+inv)
   a.vx+=nx*impulse/m;a.vz+=nz*impulse/m
-  if(impulse/m>2.6)a.resume=undefined
+  if(impulse/m>2.6&&!a.resume?.shaken)a.resume=undefined
   if(other&&impulse>30){
     shove(other,other.vx-nx*impulse*inv,other.vz-nz*impulse*inv,other.omega,impulse*inv<2.6)
   }
@@ -180,7 +184,7 @@ export function slide(a:Agent,dt:number,roads:Roads,city:City,bodies:Nearby[],pl
       else a.spin+=h*(a.vx*Math.sin(a.heading)-a.vz*Math.cos(a.heading))/fleetDimensions[a.type].radius
     }
     if(!balance){
-      const damp=Math.exp(-dt*(a.resume?.83:1.63))
+      const damp=Math.exp(-dt*(a.resume&&!a.resume.shaken?.83:1.63))
       a.vx*=damp;a.vz*=damp;a.omega*=Math.exp(-dt*2.25)
     }
     a.speed=a.vx*Math.sin(a.heading)-a.vz*Math.cos(a.heading)
@@ -193,14 +197,16 @@ export function slide(a:Agent,dt:number,roads:Roads,city:City,bodies:Nearby[],pl
     if(Math.hypot(a.vx,a.vz)>.03)return
     balance.held+=dt;a.stuck+=dt
   }
+  const shaken=!!a.resume?.shaken
+  if(shaken&&travel>.0001)return
   if(a.resume&&(a.resume.wait-=dt)<=0){
-    if(balance&&!clearToRide(a,roads,city,bodies,player,people)){
+    if((balance||shaken)&&!clearToRide(a,roads,city,bodies,player,people)){
       a.resume.wait=.35
       return
     }
     const route=a.resume.route
     a.resume=undefined
-    if(route.rejoin(a)){
+    if(route.rejoin(a,shaken)){
       if(balance)balancing.delete(a)
       a.route=route;a.crashed=false;a.stuck=0;a.omega=0
       a.target=a.speed=Math.max(0,a.speed)

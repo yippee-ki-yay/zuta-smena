@@ -5,6 +5,7 @@ import {raw,roads} from './roads'
 import {Buckets,d2Seg,decode,inside,rings,TILE,type RawBuilding,type Segment} from '../src/geo'
 import {innerRoads} from '../src/area'
 import {landmarks} from '../src/landmarks'
+import {numbered} from '../src/landmarks/setbacks'
 import {canopyOutlines} from '../src/novi/stairwells'
 
 // Models of their own, or built open or on legs.
@@ -53,4 +54,16 @@ test('shops and doors still belong to an edge of their house, and passages have 
     if(b[0]<0&&b[9]){arches++;assert.ok(b[9]>=40&&b[2]>b[9]+20)}
   }
   assert.ok(arches>=4,String(arches))
+})
+
+test('every wall that is moved by number still exists in the baked outlines',()=>{
+  const left=new Map(numbered)
+  for(const key of tiles)for(const b of raw('map/b/'+key) as RawBuilding[]){
+    const last=left.get(b[0])
+    if(last===undefined)continue
+    const walls=rings(b[5])[0].length/2
+    assert.ok(walls>last,`house ${b[0]} has ${walls} walls, and number ${last} is moved`)
+    left.delete(b[0])
+  }
+  assert.deepEqual([...left.keys()],[])
 })

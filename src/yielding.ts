@@ -379,13 +379,45 @@ export class Junctions {
   // after its first half metre per second. Otherwise a tangent-only stop
   // immediately resets the launch and the driver inches ahead forever.
   private easing=new WeakMap<Agent,number>()
+  // Drivers who met corner to corner in a crossing would wait for each other
+  // for good. After a while one of them at a time edges past the rest, close
+  // enough to brush a mirror. If that is not enough to undo the knot, the next
+  // turn goes on regardless, until the cars are clear of each other again.
+  private turns=new WeakMap<Agent,{until:number;depth:number}>()
+  /** How far, in metres, this driver may overlap another car just now. */
+  squeezing(a:Agent,clock:number){
+    const t=this.turns.get(a)
+    return t&&clock<t.until?t.depth:0
+  }
+  private takeTurns(cars:Agent[],clock:number){
+    for(const a of cars){
+      if(!a.route)continue
+      const t=this.turns.get(a)
+      if(t&&clock<t.until){
+        const touching=cars.some(b=>b!==a&&b.route&&Math.abs(b.x-a.x)<9&&Math.abs(b.z-a.z)<9&&separation(a,b)<.02)
+        if(touching){
+          // Wedged part of the way through: go on rather than hold up the rest.
+          if(a.stuck>6)t.depth=9
+          // Waiting for a light in there is no reason to keep the turn.
+          if(a.stuck<20)t.until=Math.max(t.until,clock+1)
+        }else if(a.speed>1.6)t.until=clock
+        continue
+      }
+      if(a.stuck<9||t&&clock<t.until+6||a.route.speed(clock,a)<1)continue
+      if(!knotted(a,cars))continue
+      if(cars.some(b=>b!==a&&Math.abs(b.x-a.x)<14&&Math.abs(b.z-a.z)<14&&this.squeezing(b,clock)))continue
+      this.turns.set(a,{until:clock+5,depth:a.stuck<20?.6:9})
+    }
+  }
   // In a tight merge both tangent projections can say "blocked" even
   // though one of the turning vehicles has room to straighten up. Check its
   // whole swept path at walking pace against the other drivers' forecasts.
   private clearToMove(i:number,count:number,clock:number,trams?:TramService){
     const plan=this.plans[i],a=plan.actor
-    if(!('route'in a)||!a.route||plan.goal>.16||a.stuck<1&&(this.easing.get(a)??-1)<clock)return
-    const speed=Math.min(1.52,plan.limit,a.route.speed(clock,a))
+    if(!('route'in a)||!a.route)return
+    const squeeze=this.squeezing(a,clock)
+    if((squeeze?Math.min(plan.goal,plan.limit):plan.goal)>.16||a.stuck<1&&(this.easing.get(a)??-1)<clock)return
+    const speed=Math.min(1.52,squeeze?Infinity:plan.limit,a.route.speed(clock,a))
     if(speed<1||(trams&&trams.safeSpeed(a,speed)<speed))return
     const old=plan.goal
     fill(plan,a,speed)
@@ -399,14 +431,16 @@ export class Junctions {
       const stopped='route'in b.actor&&b.actor.route&&b.actor.stuck>2.1&&
         b.actor.speed<.1&&(this.easing.get(b.actor)??-1)<clock
       for(let t=1;t<times.length;t++){
-        if(!overlap(plan.where[t],stopped?b.where[0]:b.where[t],.127))continue
+        if(!overlap(plan.where[t],stopped?b.where[0]:b.where[t],.127-room(a,b.actor,squeeze)))continue
         fill(plan,a,old)
         return
       }
     }
+    if(squeeze)plan.limit=Infinity
     this.easing.set(a,clock+.48)
   }
   scan(cars:Agent[],player:VehicleState,people:readonly Pedestrian[],clock:number,trams?:TramService){
+    this.takeTurns(cars,clock)
     let n=0
     const add=(a:Agent|VehicleState,v:number)=>{
       const p=this.plans[n]??={actor:a,where:times.map(empty),inside:false,goal:0,rate:0,limit:Infinity,sweep:[],sampled:false,span:0}
@@ -428,6 +462,26 @@ export class Junctions {
   }
 }
 
+/** A car going the same way will move on, unless the two are entangled. */
+const queued=(a:MovingShape,b:MovingShape)=>Math.cos(a.heading-b.heading)>=.95&&separation(a,b)>0
+/** How far a driver undoing a knot may overlap this car. Never one in the same
+ * queue, and never the taxi, a tram or a wreck. */
+const room=(a:MovingShape,b:MovingShape,squeeze:number)=>
+  squeeze&&'route'in b&&b.route&&!queued(a,b)?squeeze:0
+/** Whether a driver is held by others crossing the way ahead rather than by a queue. */
+function knotted(a:Agent,cars:Agent[]){
+  const c=Math.cos(a.heading),s=Math.sin(a.heading)
+  let held=false
+  for(const b of cars){
+    const x=b.x-a.x,z=b.z-a.z
+    if(b===a||b.parked||Math.abs(x)>12||Math.abs(z)>12||Math.abs(b.y-a.y)>2.4)continue
+    const along=s*x-c*z,side=Math.abs(c*x+s*z)
+    if(along<0)continue
+    if(queued(a,b)){if(side<1.6)return false}
+    else if(b.route&&b.stuck>5&&separation(a,b)<2.5)held=true
+  }
+  return held
+}
 export type MovingShape={x:number;z:number;y:number;heading:number;type?:number;width?:number;length?:number}
 export function separation(a:MovingShape,b:MovingShape){
   const x=a.x-b.x,z=a.z-b.z
@@ -457,14 +511,14 @@ export function obstacleGap(a:Pick<Agent,'x'|'y'|'z'|'type'|'heading'>,b:Collide
 }
 // Emergency stop for a cut-in that happened between two planning ticks.
 // Never pin a car in the path of an impact if it is moving out of contact.
-export function closing(a:Agent,old:MovingShape,group:MovingShape[]){
+export function closing(a:Agent,old:MovingShape,group:MovingShape[],squeeze=0){
   for(const b of group){
     if(a===b||Math.abs(b.x-a.x)>13.6||Math.abs(b.z-a.z)>13.6||Math.abs(a.y-b.y)>2.4)continue
     const gap=separation(a,b)
     // At a zipper merge a leader's rear corner can swing slightly toward
     // the car behind. Keep a wider margin for the car still closing in.
     const ahead=(b.x-a.x)*(a.x-old.x)+(b.z-a.z)*(a.z-old.z)
-    if(gap<(ahead>0?.15:.015)&&gap<separation(old,b)-.00001)return true
+    if(gap<(ahead>0?.15:.015)-room(a,b,squeeze)&&gap<separation(old,b)-.00001)return true
   }
   return false
 }
