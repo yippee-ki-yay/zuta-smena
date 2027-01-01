@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation # Arial, for the dials
       - run: npm ci && npm ci --prefix native/tools
       - run: node --import tsx native/tools/bake.mts
       - name: Bake the rest side by side
