@@ -1,5 +1,9 @@
 //! Reads the baked city: tiles, landmarks, shared pieces and picture arrays.
-use crate::material::{CityMaterial, Role, Settings};
+use crate::{
+    edges,
+    marks::{self, Mark},
+    material::{CityMaterial, Role, Settings},
+};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::VisibilityRange,
@@ -95,6 +99,10 @@ struct Part {
     lod: Option<u32>,
     /// Metres beyond which the browser game hides it.
     reach: Option<f32>,
+    #[serde(default)]
+    min: [f32; 3],
+    #[serde(default)]
+    max: [f32; 3],
     species: Option<usize>,
     instances: Option<Vec<f32>>,
 }
@@ -154,30 +162,69 @@ fn split(bytes: &[u8]) -> (Head, &[u8]) {
 /// the shadow maps then only draw the blocks they can see.
 const BLOCK: f32 = 48.;
 
+/// The marks of every mesh of a file. Glass has its own use of the places for
+/// them, and far models have no edges to speak of.
+fn marked(id: &str, parts: &[Part], data: &[u8], looks: &[Look]) -> Vec<Vec<Mark>> {
+    let wall = |p: &Part| matches!(looks[p.material].role.as_str(), "building" | "finish");
+    let near = |p: &&Part| wall(p) && p.lod != Some(1);
+    let pieces: Vec<_> = parts
+        .iter()
+        .filter(near)
+        .map(|p| {
+            let (from, look) = (p.at + p.vertices * 28, &looks[p.material]);
+            marks::Piece {
+                raw: &data[p.at..from],
+                index: data[from..from + p.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect(),
+                finish: if look.role == "building" { -1. } else { look.finish },
+            }
+        })
+        .collect();
+    // Shared pieces all lie at the same place, and have nothing to do with each other.
+    let shared = parts.iter().any(|p| p.instances.is_some());
+    let mut found = pieces.chunks(if shared { 1 } else { pieces.len().max(1) }).flat_map(|p| marks::of(id, p));
+    parts
+        .iter()
+        .map(|p| {
+            if near(&p) {
+                found.next().unwrap()
+            } else if wall(p) && looks[p.material].finish != 1. {
+                vec![marks::NONE; p.vertices]
+            } else {
+                vec![]
+            }
+        })
+        .collect()
+}
+
 /// One mesh, or several when it is big enough to be worth cutting up.
-fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, panes: &[f32]) -> Vec<Mesh> {
+fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, panes: &[f32], marks: &[Mark]) -> Vec<Mesh> {
     let from = part.at + part.vertices * 28;
     let index: Vec<u32> = data[from..from + part.indices * 4]
         .chunks_exact(4)
         .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+        .collect::<Vec<_>>()
+        .chunks_exact(3)
+        .filter(|t| marks.get(t[0] as usize).is_none_or(|m| m.made != marks::GONE))
+        .flatten()
+        .copied()
         .collect();
     let f = |v: u32, o: usize| {
         let at = part.at + v as usize * 28 + o;
         f32::from_le_bytes(data[at..at + 4].try_into().unwrap())
     };
     if part.instances.is_some() || part.species.is_some() || index.len() < 3000 {
-        return vec![mesh(part, data, &index, colours, flip, panes)];
+        return vec![mesh(part, data, &index, colours, flip, panes, marks)];
     }
     let mut blocks: std::collections::BTreeMap<(i32, i32), Vec<u32>> = default();
     for t in index.chunks_exact(3) {
         let mid = |o| (t.iter().map(|v| f(*v, o)).sum::<f32>() / 3. / BLOCK).floor() as i32;
         blocks.entry((mid(0), mid(8))).or_default().extend(t);
     }
-    blocks.values().map(|index| mesh(part, data, index, colours, flip, panes)).collect()
+    blocks.values().map(|index| mesh(part, data, index, colours, flip, panes, marks)).collect()
 }
 
 /// Build a mesh from the listed corners, with only the vertices they use.
-fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, panes: &[f32]) -> Mesh {
+fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, panes: &[f32], marks: &[Mark]) -> Mesh {
     let (mut p, mut q, mut c, mut t, mut k) = (vec![], vec![], vec![], vec![], vec![]);
     let f = |b: &[u8], o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let mut renamed = vec![u32::MAX; part.vertices];
@@ -188,8 +235,10 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, pa
             let v = &data[part.at + old as usize * 28..][..28];
             p.push([f(v, 0), f(v, 4), f(v, 8)]);
             q.push([v[12] as i8 as f32 / 127., v[13] as i8 as f32 / 127., v[14] as i8 as f32 / 127.]);
-            k.push([v[15] as f32, panes.get(old as usize).copied().unwrap_or(0.)]);
-            c.push([v[16], v[17], v[18], v[19]].map(|b| b as f32 / 255.));
+            let old = old as usize;
+            let Mark { at, made } = marks.get(old).copied().unwrap_or(Mark { at: [0., v[19] as f32 / 255.], made: 0 });
+            k.push([v[15] as f32 + made as f32 / 64., panes.get(old).copied().unwrap_or(at[0])]);
+            c.push([v[16] as f32 / 255., v[17] as f32 / 255., v[18] as f32 / 255., at[1]]);
             let y = f(v, 24);
             t.push([f(v, 20), if flip { 1. - y } else { y }]);
         }
@@ -363,6 +412,7 @@ pub fn load(
         /// Panes of landmark glass, see `rooms.rs`.
         book: Vec<Vec4>,
         site: bool,
+        age: u32,
     }
     let mut files: Vec<(PathBuf, bool)> =
         index.tiles.iter().map(|t| (root.join(format!("tiles/{t}.zsc")), false)).collect();
@@ -370,13 +420,16 @@ pub fn load(
     files.extend(
         index.landmarks.iter().map(|l| (root.join(format!("landmarks/{}.zsc", l.id)), true)),
     );
+    // The largest first, or the last thread would be left alone with one.
+    files.sort_by_cached_key(|f| std::cmp::Reverse(f.0.metadata().map_or(0, |m| m.len())));
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(6, |n| n.get().clamp(6, 10));
     let looks = &index.materials;
     let (loaded, arrays) = std::thread::scope(|s| {
         let names = ["surfaces", "facades", "scans", "repairs", "finishes", "leaves"];
         let arrays: Vec<_> =
             names.map(|n| s.spawn(move || array(&format!("{n}.zst1")))).into_iter().collect();
-        let workers: Vec<_> = (0..6)
+        let workers: Vec<_> = (0..threads)
             .map(|_| {
                 s.spawn(|| {
                     let mut mine = vec![];
@@ -386,10 +439,13 @@ pub fn load(
                         let bytes = std::fs::read(path).unwrap();
                         let (head, data) = split(&bytes);
                         let mut book = vec![];
+                        let id = path.file_stem().unwrap().to_str().unwrap();
+                        let marks = marked(id, &head.meshes, data, looks);
                         let meshes = head
                             .meshes
                             .iter()
-                            .map(|p| {
+                            .zip(marks)
+                            .map(|(p, marks)| {
                                 let look = &looks[p.material];
                                 let panes = if look.role == "finish" && look.finish == 1. {
                                     let from = p.at + p.vertices * 28;
@@ -398,10 +454,11 @@ pub fn load(
                                 } else {
                                     vec![]
                                 };
-                                cut(p, data, look.role != "plain" || look.vertex_colors, look.role == "plain", &panes)
+                                cut(p, data, look.role != "plain" || look.vertex_colors, look.role == "plain", &panes, &marks)
                             })
                             .collect();
-                        mine.push(Loaded { head, meshes, book, site: *site });
+                        let age = edges::age(id);
+                        mine.push(Loaded { head, meshes, book, site: *site, age });
                     }
                     mine
                 })
@@ -504,7 +561,9 @@ pub fn load(
     let landmark = city.add(CityMaterial { role: Role::Landmark, ..blank.clone() });
     let mut sites: Vec<Vec4> = vec![];
     let mut books: Vec<Vec4> = vec![];
-    let files = loaded.len().next_multiple_of(crate::rooms::SIZE);
+    // Two entries for each file, then the panes.
+    let files = (2 * loaded.len()).next_multiple_of(crate::rooms::SIZE);
+    let mut plots: Vec<Option<Rect>> = vec![];
     let mut triangles = 0;
     for file in loaded {
         let o = Vec3::from(file.head.origin);
@@ -534,10 +593,17 @@ pub fn load(
         }
         let near = file.head.meshes.iter().any(|p| p.lod == Some(0));
         // Landmarks are lit and weathered by their own place and scheme.
-        let number = sites.len() as u32;
+        let number = plots.len() as u32;
         // The panes of all sites stand behind the sites themselves.
         sites.push(o.extend(file.head.code + crate::rooms::CODES * ((files + books.len()) / crate::rooms::SIZE) as f32));
         books.extend(file.book);
+        // The pavement is filled in by edges.rs.
+        sites.push(Vec4::new(0., 0., 0., file.age as f32));
+        plots.push((file.site && near).then(|| {
+            file.head.meshes.iter().fold(Rect::EMPTY, |r, p| {
+                r.union(Rect::from_corners(Vec2::new(o.x + p.min[0], o.z + p.min[2]), Vec2::new(o.x + p.max[0], o.z + p.max[2])))
+            })
+        }));
         for (part, m) in file.head.meshes.iter().zip(file.meshes) {
             let mut places = vec![];
             match &part.instances {
@@ -592,7 +658,7 @@ pub fn load(
     sites.extend(books);
     // The number of a pane has to fit beside the code.
     assert!(sites.len() < crate::rooms::SIZE << 17, "too many panes");
-    buffers.insert(&blank.sites, ShaderBuffer::from(sites)).unwrap();
+    commands.insert_resource(edges::Plots { sites, plots, buffer: blank.sites.clone() });
     info!(
         "City ready in {:.2} s: {} tiles, {:.2} million triangles, {} lamps, {} shop windows, {} trees",
         began.elapsed().as_secs_f32(),

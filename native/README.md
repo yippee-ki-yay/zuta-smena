@@ -90,6 +90,9 @@ come only from the streets that are.
   time of day; `sky.rs` has the sun, the lamps and the quality levels.
 - `grove.rs` breaks the leaf sprays of nearby trees into small ones, and `gloss.rs`
   gives car paint a street to mirror.
+- `marks.rs` finds while loading what the baked houses do not say: edges, paint and
+  wood, columns, what hangs over a wall. `masonry.wesl` weathers them with it, using
+  four pictures from `tools/masonry.mts`; `edges.rs` knows ages and pavements.
 - `trim.rs` is the one material of the taxi, from paint to seat cloth, and moves
   its wipers. `car.rs` puts the car together, with dials that `bake-art.mts cars`
   draws with the web game's own code.

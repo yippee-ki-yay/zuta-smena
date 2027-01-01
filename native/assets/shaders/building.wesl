@@ -4,6 +4,7 @@ import super::common::{
     Surface, settings, city_surface, repeat_sampler, facade_color, local_map, clamp_sampler,
     SCAN_STONE, SCAN_TILES, finish_at, scan, unpack_surface, modulo, room_seed, seconds
 };
+import super::masonry::{Wall, Rim, wall_of, rim, round_off, weathered, painted, sprayed};
 import bevy_pbr::render::mesh_view_bindings::view;
 import super::window::{Behind, Lamps, to_wall, home, chamber, far_room, through_cloth, seeds, within, glaze};
 
@@ -284,26 +285,14 @@ fn shop_panel(s: ptr<function, Surface>, layer: i32, cell: vec2<f32>) -> Facade 
 }
 
 // ---- Novi Beograd slabs and the old quarters -------------------------------
-fn cloudy(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    var f = fract(p);
-    f *= f * (3.0 - 2.0 * f);
-    return mix(
-        mix(room_seed(i).x, room_seed(i + vec2<f32>(1.0, 0.0)).x, f.x),
-        mix(room_seed(i + vec2<f32>(0.0, 1.0)).x, room_seed(i + vec2<f32>(1.0)).x, f.x),
-        f.y
-    );
-}
-
-/// Weather on render: broad stains, streaks under the eaves, plaster gone from
-/// the foot of the wall, the finish of the ground floor and a few tags.
-fn weather(
+/// The finish of the ground floor. What time does to it is in masonry.wesl.
+fn ground_floor(
     s: ptr<function, Surface>, skin: i32, bay: vec2<f32>, v: f32, cover: f32, open: f32,
     paint: ptr<function, vec3<f32>>, sheet: ptr<function, vec3<f32>>
 ) {
     let block = floor(bay.y / 64.0);
     let level = bay.y - 64.0 * block;
-    let high = (level + v) * 3.05;
+    if level > 0.5 { return; }
     let axis = SKIN_AXIS[skin];
     let metre = fract((*s).tex.x * 3.0) * axis;
     // The wall in metres, with its derivatives.
@@ -311,82 +300,38 @@ fn weather(
     let wall = vec2<f32>(select((*s).world.z, (*s).world.x, facing_z), (*s).world.y);
     let wall_dx = vec2<f32>(select((*s).world_dx.z, (*s).world_dx.x, facing_z), (*s).world_dx.y);
     let wall_dy = vec2<f32>(select((*s).world_dy.z, (*s).world_dy.x, facing_z), (*s).world_dy.y);
-    let wall_width = abs(wall_dx) + abs(wall_dy);
     // Pixel size in metres along the bay, and in storeys.
     let tex_width = abs((*s).tex_dx) + abs((*s).tex_dy);
     let metre_width = tex_width.x * 3.0 * axis;
     let v_width = tex_width.y * 2.0;
 
-    let blot = 0.62 * cloudy(wall * vec2<f32>(0.29, 0.35) + 90.0) + 0.38 * cloudy(wall * vec2<f32>(1.1, 1.3) + 40.0);
-    let run = mix(cloudy(vec2<f32>(wall.x * 4.6, wall.y * 0.23) + 300.0), 0.5, smoothstep(0.12, 0.5, wall_width.x));
-    let soot = SKIN_SOOT[skin] * (0.35 + 0.3 * block);
-    let skinny = max(cover, 0.35 * (1.0 - open));
-    let stain = clamp(soot * (0.75 * smoothstep(0.5, 0.92, run) * smoothstep(0.2, 0.7, blot) + 0.6 * smoothstep(0.38, 0.75, blot)), 0.0, 1.0);
-    *paint *= mix(vec3<f32>(1.0), vec3<f32>(0.66, 0.63, 0.6), stain * skinny);
-    // Splashes from the pavement darken the lowest metre.
-    *paint *= 1.0 - (0.12 + 0.16 * soot) * (1.0 - smoothstep(0.1, 1.5, high)) * skinny;
-    if level > 0.5 && SKIN_LOSS[skin] < 0.3 { return; }
     let grain = scan(SCAN_STONE, wall * 0.37, wall_dx * 0.37, wall_dy * 0.37).r * 5.6;
     let base = SKIN_BASE[skin];
-    if level < 0.5 {
-        if base == 1.0 {
-            // Horizontal joints of the rusticated ground floor.
-            let course = fract(v * 8.0);
-            let w = v_width * 8.0;
-            let joint = (1.0 - smoothstep(0.05, 0.09 + w, course)) * (1.0 - smoothstep(0.3, 0.8, w));
-            *paint *= 1.0 - 0.42 * joint * cover;
-            *paint *= 1.0 - 0.1 * cover;
-        } else if base == 2.0 {
-            let slab = vec2<f32>(metre / 0.62, v * 7.0);
-            let w = vec2<f32>(metre_width / 0.62, v_width * 7.0);
-            let edge = min(fract(slab), 1.0 - fract(slab));
-            let joint = 1.0 - min(smoothstep(0.0, 0.025 + w.x, edge.x), smoothstep(0.0, 0.04 + w.y, edge.y));
-            let stone_tone = mix(vec3<f32>(0.2, 0.18, 0.155), vec3<f32>(0.27, 0.245, 0.205), room_seed(floor(slab) + bay).x) * (0.75 + 0.28 * grain);
-            *paint = mix(*paint, stone_tone * (1.0 - 0.3 * joint * (1.0 - smoothstep(0.2, 0.7, w.x))), cover);
-        }
-        if base > 0.0 {
-            *paint = mix(*paint, vec3<f32>(0.115, 0.11, 0.104) * (0.7 + 0.35 * grain), cover * (1.0 - smoothstep(0.14, 0.146, v)));
-        }
-        if SKIN_BARS[skin] > 0.0 && open > 0.5 && v < 0.9 {
-            let bar = abs(fract(metre / 0.13) - 0.5);
-            let w = metre_width / 0.13;
-            let rail = abs(fract(v * 5.0) - 0.5);
-            let iron = max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
-            *paint = mix(*paint, vec3<f32>(0.16, 0.165, 0.16), 0.92 * iron);
-            (*sheet).z = mix((*sheet).z, 0.6, iron);
-        }
+    if base == 1.0 {
+        // Horizontal joints of the rusticated ground floor.
+        let course = fract(v * 8.0);
+        let w = v_width * 8.0;
+        let joint = (1.0 - smoothstep(0.05, 0.09 + w, course)) * (1.0 - smoothstep(0.3, 0.8, w));
+        *paint *= 1.0 - 0.42 * joint * cover;
+        *paint *= 1.0 - 0.1 * cover;
+    } else if base == 2.0 {
+        let slab = vec2<f32>(metre / 0.62, v * 7.0);
+        let w = vec2<f32>(metre_width / 0.62, v_width * 7.0);
+        let edge = min(fract(slab), 1.0 - fract(slab));
+        let joint = 1.0 - min(smoothstep(0.0, 0.025 + w.x, edge.x), smoothstep(0.0, 0.04 + w.y, edge.y));
+        let stone_tone = mix(vec3<f32>(0.2, 0.18, 0.155), vec3<f32>(0.27, 0.245, 0.205), room_seed(floor(slab) + bay).x) * (0.75 + 0.28 * grain);
+        *paint = mix(*paint, stone_tone * (1.0 - 0.3 * joint * (1.0 - smoothstep(0.2, 0.7, w.x))), cover);
     }
-    // Brick shows where the plaster has fallen, close to the ground first.
-    let loss = SKIN_LOSS[skin] * (0.55 + 0.25 * block) * (1.0 - smoothstep(0.1, 3.4, high)) + 0.1 * SKIN_LOSS[skin];
-    let bare = cover * smoothstep(0.93 - 0.5 * loss, 0.96 - 0.5 * loss, blot + 0.35 * (grain - 1.0)) * step(0.02, loss);
-    if bare > 0.01 {
-        let brick = vec2<f32>(wall.x * 4.0 + 0.5 * modulo(floor(wall.y * 13.0), 2.0), wall.y * 13.0);
-        let edge = min(fract(brick), 1.0 - fract(brick));
-        let mortar = 1.0 - min(smoothstep(0.02, 0.07, edge.x), smoothstep(0.05, 0.16, edge.y));
-        let clay = mix(vec3<f32>(0.25, 0.105, 0.062), vec3<f32>(0.35, 0.165, 0.1), room_seed(floor(brick)).x);
-        let joints = 0.8 * mortar * (1.0 - smoothstep(0.2, 0.6, wall_width.y * 13.0));
-        *paint = mix(*paint, mix(clay, vec3<f32>(0.36, 0.33, 0.29), joints), bare);
-        (*sheet).z = mix((*sheet).z, 0.95, bare);
+    if base > 0.0 {
+        *paint = mix(*paint, vec3<f32>(0.115, 0.11, 0.104) * (0.7 + 0.35 * grain), cover * (1.0 - smoothstep(0.14, 0.146, v)));
     }
-    // One bay in seven carries a tag. It is a drawing on the last sheet.
-    let mark = room_seed(bay + vec2<f32>(31.0, f32(skin)));
-    if level < 0.5 && mark.x < 0.05 + 0.045 * block && cover > 0.3 {
-        let at = vec2<f32>((metre - 0.25 - mark.y * 0.5) / 1.7, (high - 0.35 - 0.5 * mark.z) / 1.35);
-        if min(at.x, at.y) > 0.01 && max(at.x, at.y) < 0.99 {
-            let q = vec2<f32>(
-                0.5 + (0.8 + 0.2 * at.x) * 0.5,
-                (0.5 + (0.05 + 0.43 * at.y + select(0.465, 0.0, mark.z < 0.5)) * 0.5) * 0.5
-            );
-            let dx = wall_dx * 0.06;
-            let dy = wall_dy * 0.06;
-            let ink = smoothstep(0.4, 0.6, textureSampleGrad(city_surface, repeat_sampler, q, 23, dx, dy).a);
-            var spray = vec3<f32>(0.03);
-            if mark.y >= 0.4 {
-                spray = textureSampleGrad(facade_color, repeat_sampler, q, 14, dx, dy).rgb
-                    * mix(vec3<f32>(0.7), vec3<f32>(0.8, 1.6, 1.9), mark.y);
-            }
-            *paint = mix(*paint, spray, ink * 0.86);
-        }
+    if SKIN_BARS[skin] > 0.0 && open > 0.5 && v < 0.9 {
+        let bar = abs(fract(metre / 0.13) - 0.5);
+        let w = metre_width / 0.13;
+        let rail = abs(fract(v * 5.0) - 0.5);
+        let iron = max(smoothstep(0.36 - w, 0.36 + w, bar) * (1.0 - smoothstep(0.4, 1.2, w)), smoothstep(0.465, 0.475, rail));
+        *paint = mix(*paint, vec3<f32>(0.16, 0.165, 0.16), 0.92 * iron);
+        (*sheet).z = mix((*sheet).z, 0.6, iron);
     }
 }
 
@@ -477,7 +422,28 @@ fn kit_panel(s: ptr<function, Surface>, family: i32, tint: vec3<f32>) -> Facade 
     // stand before it.
     paint *= sunlit * mix(1.0, mix(0.72, 0.42, under), jamb);
     sheet = mix(sheet, vec3(0.0, 0.0, 0.85), jamb);
-    if skin >= 0 { weather(s, skin, bay, v, cover, max(open, jamb), &paint, &sheet); }
+    if skin >= 0 { ground_floor(s, skin, bay, v, cover, max(open, jamb), &paint, &sheet); }
+    if cover > 0.02 {
+        let block = floor(storey / 64.0);
+        let high = (storey - 64.0 * block + v) * 3.05;
+        var age = 0.3;
+        if skin >= 0 { age = clamp(SKIN_SOOT[skin] * 0.5 + 0.06 * block + step(0.2, SKIN_LOSS[skin]) * (0.3 + 0.4 * SKIN_LOSS[skin]), 0.05, 1.0); }
+        let w = wall_of(s, tile_place(s), high, age);
+        var r = rim(s);
+        r.ends = vec2(9.0);
+        let sill = KIT_SILL[family];
+        if sill > 0.0 && v < sill && w.px < 0.05 {
+            // Ask the sheet whether a window stands above: its sill drips.
+            let above = q + vec2(0.0, (sill + 0.06 - v) * 0.25);
+            let window = smoothstep(0.7, 0.93, textureSampleLevel(city_surface, repeat_sampler, above, 17 + bank, 2.0).a);
+            // The storey below knows nothing of it, so the runs end here.
+            r.ends.y = mix(9.0, (sill - v) * max(3.05, 1.5 / sill), step(0.5, window));
+        }
+        var rough = sheet.z;
+        weathered(s, w, r, cover, &paint, &rough);
+        sheet.z = rough;
+        if storey - 64.0 * block < 0.5 { sprayed(s, w, r, f32(family), 0.02 + 0.1 * age, 0.24, 1.25, &paint, cover); }
+    }
     // Bars and blinds are rougher than the glass behind them.
     let glazing = open * (1.0 - jamb) * (1.0 - smoothstep(0.22, 0.42, sheet.z));
     let count = max(KIT_WINDOWS[family], 3.0);
@@ -578,6 +544,24 @@ fn waterfront_wall(s: ptr<function, Surface>, k: i32, wall: vec3<f32>) -> Facade
     return Facade(paint, vec3<f32>(0.0, 0.0, rough), glazing, saturate(local) * size, size, vec2(bay, storey));
 }
 
+/// Metres from the corner of the tile, for steadier numbers than the world's.
+fn tile_place(s: ptr<function, Surface>) -> vec3<f32> {
+    return (*s).world - vec3(settings.origin.x, 0.0, settings.origin.y);
+}
+
+/// Flat sheets and mouldings take their weather in metres.
+fn aged(s: ptr<function, Surface>, age: f32, cover: f32, edge: f32, paint: ptr<function, vec3<f32>>, sheet: ptr<function, vec3<f32>>) {
+    let w = wall_of(s, tile_place(s), 9.0, age);
+    let r = rim(s);
+    if edge > 0.0 { round_off(s, w, r, edge); }
+    if cover <= 0.02 { return; }
+    *paint *= (*s).color;
+    (*s).color = vec3<f32>(1.0);
+    var rough = (*sheet).z;
+    weathered(s, w, r, cover, paint, &rough);
+    (*sheet).z = rough;
+}
+
 // ---- entry -----------------------------------------------------------------
 fn shade_building(s: ptr<function, Surface>) {
     let c = (*s).kind;
@@ -598,10 +582,14 @@ fn shade_building(s: ptr<function, Surface>) {
         patina = f.paint;
         sheet = f.sheet;
         shown = f.paint;
-        patina *= mix(1.18, 0.84, 1.0 - smoothstep(0.25, 0.57, sheet.z));
+        let glazing = 1.0 - smoothstep(0.25, 0.57, sheet.z);
+        patina *= mix(1.18, 0.84, glazing);
+        aged(s, 0.3, (1.0 - glazing) * 0.75, 0.0, &patina, &sheet);
     } else if c == 15.0 || c == 29.0 {
-        patina = 0.47 + scan(SCAN_STONE, tex, dx, dy) * 3.07;
-        sheet = finish_at(8, tex, dx, dy);
+        // Blind side walls and flat roofs.
+        patina = vec3<f32>(0.9);
+        sheet = vec3<f32>(0.0, 0.0, 0.84);
+        aged(s, 0.62, 1.0, 0.02, &patina, &sheet);
     } else if c >= 17.0 && c <= 24.0 {
         let i = c - 17.0;
         let cell = vec2<f32>(modulo(i, 2.0), 3.0 - floor(i / 2.0));
@@ -632,6 +620,7 @@ fn shade_building(s: ptr<function, Surface>) {
         patina = f.paint;
         sheet = f.sheet;
         (*s).color = vec3<f32>(1.0);
+        aged(s, 0.06, 1.0 - smoothstep(0.0, 0.1, f.glazing), 0.0, &patina, &sheet);
         glass = f;
         share = 0.3;
     } else if c >= 32.0 && c <= 55.0 {
@@ -661,12 +650,16 @@ fn shade_building(s: ptr<function, Surface>) {
         let pool = 0.56 + 0.64 * smoothstep(0.18, 1.0, tex.y);
         patina *= pool;
         (*s).emissive += (*s).color * pool * (0.13 + night * 0.38) * vec3<f32>(1.0, 0.904, 0.82);
+        aged(s, 0.2, 0.0, 0.006, &patina, &sheet);
     } else if c == 65.0 {
-        let wide = vec2<f32>(2.0, 1.0);
-        sheet = finish_at(14, tex * wide, dx * wide, dy * wide);
-        sheet = vec3<f32>(sheet.xy * 0.17, 0.28);
-        (*s).metal = 0.52;
+        // Shop frames and rails: paint on metal.
+        let w = wall_of(s, tile_place(s), 9.0, 0.35);
+        let r = rim(s);
+        round_off(s, w, r, 0.006);
         (*s).emissive += (*s).color * night * 0.115;
+        painted(s, w, r);
+        (*s).metal = 0.15;
+        sheet = vec3<f32>(0.0, 0.0, (*s).rough);
     } else if c == 66.0 {
         (*s).emissive += (*s).color * (0.9 + 2.5 * night);
     } else if c == 67.0 || c == 68.0 {
@@ -680,39 +673,41 @@ fn shade_building(s: ptr<function, Surface>) {
         let seam = smoothstep(0.465 - aa, 0.465 + aa, edge);
         patina = vec3<f32>((0.86 + 0.2 * tex.y - 0.11 * seam) * (0.98 + 0.047 * cos(6.283 * tex.x)));
         (*s).emissive += (*s).color * night * 0.075;
+        aged(s, 0.4, 0.55, 0.004, &patina, &sheet);
     } else if c == 28.0 {
         patina = scan(SCAN_TILES, tex, dx, dy) * vec3<f32>(3.2, 6.0, 11.0) + 0.13;
         sheet = finish_at(9, tex, dx, dy);
         sheet = vec3<f32>(sheet.xy * 0.67, sheet.z);
+        aged(s, 0.5, 0.45, 0.0, &patina, &sheet);
     } else if c == 31.0 {
         // The sign sheet is stored top row first, so v runs the other way.
         let turn = vec2<f32>(1.0, -1.0);
         patina = textureSampleGrad(local_map, clamp_sampler, vec2<f32>(tex.x, 1.0 - tex.y), dx * turn, dy * turn).rgb;
-        (*s).emissive += patina * (0.22 + night * 0.95);
-        let wide = vec2<f32>(3.0, 1.0);
-        sheet = finish_at(14, tex * wide, dx * wide, dy * wide);
-        sheet = vec3<f32>(sheet.xy * 0.19, sheet.z);
+        // A box with a printed face: a lip of metal round it and, by night, tubes
+        // behind, brighter in the middle than in the corners.
+        let w = wall_of(s, tile_place(s), 9.0, 0.3);
+        let r = rim(s);
+        let lip = (1.0 - smoothstep(0.018, 0.02 + w.px, r.near)) * (1.0 - smoothstep(0.01, 0.04, w.px));
+        let shade = smoothstep(0.02, 0.05, r.near);
+        let tubes = 0.72 + 0.36 * smoothstep(0.0, 0.3, r.near) + 0.05 * cos(r.ends.x * 21.0) * (1.0 - smoothstep(0.02, 0.06, w.px));
+        patina = mix(patina * (0.8 + 0.2 * shade), vec3<f32>(0.05, 0.052, 0.055), lip);
+        (*s).emissive += patina * (0.12 + night * 1.02 * tubes) * (1.0 - lip);
+        sheet = vec3<f32>(0.0, 0.0, mix(0.34, 0.42, lip));
+        round_off(s, w, r, 0.012);
+        (*s).shine = 0.75;
     } else {
-        // Project weathering in metres so deep balcony reveals and short pieces
-        // of moulding carry the same grain as an uninterrupted cornice.
-        let p = (*s).world;
-        let p_dx = (*s).world_dx;
-        let p_dy = (*s).world_dy;
-        var at = p.zy;
-        var at_dx = p_dx.zy;
-        var at_dy = p_dy.zy;
-        if abs((*s).normal.y) > 0.62 {
-            at = p.xz;
-            at_dx = p_dx.xz;
-            at_dy = p_dy.xz;
-        } else if abs((*s).normal.z) > 0.69 {
-            at = p.xy;
-            at_dx = p_dx.xy;
-            at_dy = p_dy.xy;
+        // Mouldings, sills, balconies and everything else that was modelled.
+        if (*s).made == 1.0 {
+            let w = wall_of(s, tile_place(s), 9.0, 0.45);
+            let r = rim(s);
+            round_off(s, w, r, 0.005);
+            painted(s, w, r);
+            sheet = vec3<f32>(0.0, 0.0, (*s).rough);
+        } else {
+            // Steps and sills would show the whole sky.
+            if (*s).normal.y > 0.7 { (*s).shine = 0.4; }
+            aged(s, 0.5, 1.0, 0.012, &patina, &sheet);
         }
-        (*s).uv = at * 0.43;
-        sheet = finish_at(8, at * 0.43, at_dx * 0.43, at_dy * 0.43);
-        sheet = vec3<f32>(sheet.xy * 0.38, sheet.z);
     }
     var exposure = 0.18 + 0.72 * max(0.0, (*s).normal.y);
     if c >= 64.0 && c <= 66.0 { exposure = 0.025; }

@@ -7,12 +7,14 @@ mod city;
 mod crowd;
 mod drive;
 mod driver;
+mod edges;
 mod fleet;
 mod gloss;
 mod grove;
 mod hud;
 mod ink;
 mod markers;
+mod marks;
 mod material;
 mod mirror;
 mod passenger;
@@ -147,7 +149,7 @@ fn main() {
         .insert_resource(mood)
         .init_resource::<city::Lights>()
         .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin, driver::plugin, switches::plugin))
-        .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
+        .add_systems(Startup, (clusters, city::load, drive::load, edges::level, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,
             (drive::drive, drive::animate, drive::watch, drive::seat, sky::choose, sky::follow_mood, sky::refine, sky::rest_sky, sky::light_street, hud::write, hud::phone).chain(),

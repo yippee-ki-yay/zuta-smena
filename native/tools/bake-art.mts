@@ -6,6 +6,7 @@ import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import sharp from 'sharp'
 import {driver,tidy} from './bake-driver.mts'
+import {masonry} from './masonry.mts'
 
 const out=join(root,'native/baked'),pub=join(root,'public')
 mkdirSync(join(out,'textures'),{recursive:true});mkdirSync(join(out,'cars'),{recursive:true})
@@ -65,6 +66,7 @@ array('repairs',[(await raw('textures/asphalt_surface.webp',1024,true)).data],10
     const l=(await raw('textures/finish/'+n+'.webp',512,true)).data
     layers.push(l)
   }
+  layers.push(...masonry())
   array('finishes',layers,512,false)
 }
 }
