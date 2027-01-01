@@ -146,6 +146,7 @@ pub struct Taxi {
     input: DriveInput,
 }
 impl Taxi {
+    pub fn handbrake(&self) -> bool { self.input.handbrake }
     /// Stand it exactly here.
     pub fn put(&mut self, town: &Town, x: f64, y: f64, z: f64, heading: f64) {
         self.physics.reset(x, y, z, heading, 0., &TaxiGround(&town.roads));
@@ -375,6 +376,7 @@ pub fn animate(
     mood: Res<Mood>,
     work: Res<Work>,
     fare: Res<Fare>,
+    grip: Res<crate::driver::Grip>,
     mut bits: Query<(&Bit, &mut Transform, Option<&MeshMaterial3d<StandardMaterial>>)>,
     mut looks: ResMut<Assets<StandardMaterial>>,
     mut beams: Query<&mut SpotLight, (With<Beam>, Without<TailGlow>)>,
@@ -384,8 +386,8 @@ pub fn animate(
     let s = &taxi.state;
     let lit = mood.night > 0.3 || mood.rain > 0.3;
     let bend = (s.steer as f32).tan();
-    let wheel = -4. * s.steer as f32 - 0.39 * (18. * s.steer as f32).tanh();
-    let column = Quat::from_axis_angle(Vec3::new(0., 0.488f32.sin(), 0.488f32.cos()), wheel);
+    let axis = Vec3::new(0., 0.488f32.sin(), 0.488f32.cos());
+    let column = Quat::from_axis_angle(axis, grip.column);
     let state = (lit, s.braking, s.gear < 0, work.shift.free());
     let relight = last.replace(state) != Some(state);
     for (bit, mut place, look) in &mut bits {
@@ -408,7 +410,11 @@ pub fn animate(
                 let open = Quat::from_rotation_y(1.04 * fare.door);
                 if place.rotation != open { place.rotation = open }
             }
-            "Steering" | "HornPad" => place.rotation = column,
+            "Steering" => place.rotation = column,
+            "HornPad" => (place.rotation, place.translation) = (column, bit.rest.translation - axis * 0.0056 * grip.horn),
+            "Gearstick" => place.rotation = grip.lever,
+            "Handbrake" => place.rotation = Quat::from_rotation_x(grip.handbrake),
+            "Volume" => place.rotation = Quat::from_rotation_z(grip.volume),
             "Speed" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.speed.abs() as f32 * 3.6 / 160.).min(1.)),
             "Tach" => place.rotation = Quat::from_rotation_z(2.3 - 4.6 * (s.rpm as f32 / 7000.).min(1.)),
             name if relight => {

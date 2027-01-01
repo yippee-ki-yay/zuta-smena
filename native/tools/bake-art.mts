@@ -5,6 +5,7 @@ import {root} from './browser.mts'
 import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import sharp from 'sharp'
+import {driver} from './bake-driver.mts'
 
 const out=join(root,'native/baked'),pub=join(root,'public')
 mkdirSync(join(out,'textures'),{recursive:true});mkdirSync(join(out,'cars'),{recursive:true})
@@ -27,7 +28,7 @@ function array(name:string,layers:Uint8Array[],side:number,srgb:boolean,tall=sid
   const mips=Math.floor(Math.log2(Math.max(side,tall)))+1,parts:Uint8Array[]=[new Uint8Array(new Uint32Array([0x3154535a,side,tall,layers.length,mips,+srgb]).buffer)]
   for(const first of layers){let p=first,w=side,h=tall
     for(let m=0;m<mips;m++){parts.push(p);if(m<mips-1){p=half(p,w,h,srgb);w=Math.max(1,w>>1);h=Math.max(1,h>>1)}}}
-  writeFileSync(join(out,'textures',name+'.zst1'),Buffer.concat(parts))
+  writeFileSync(join(out,name.includes('/')?'':'textures',name+'.zst1'),Buffer.concat(parts))
   console.log(name,side+'x'+tall,layers.length,'layers')
 }
 const raw=async(file:string,side?:number,flip=false)=>{
@@ -71,21 +72,7 @@ array('repairs',[(await raw('textures/asphalt_surface.webp',1024,true)).data],10
 const {MeshoptDecoder}=await import('three/examples/jsm/libs/meshopt_decoder.module.js');await MeshoptDecoder.ready
 const {GLTFLoader}=await import('three/examples/jsm/loaders/GLTFLoader.js')
 const T=await import('three')
-// The web game's shader paints the driver. Here his colours go into the
-// vertices, which are dense enough: skin from the picture, then glasses,
-// metal, and the towel with its two stripes.
-const portrait=await raw('yugo/driver.webp')
-const step=(a:number,b:number,v:number)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)}
-function dress(id:number,u:number,v:number){
-  if(id<.5){
-    const x=Math.floor((u-Math.floor(u))*portrait.w)%portrait.w,y=Math.min(portrait.h-1,Math.max(0,Math.floor(v*portrait.h))),o=(y*portrait.w+x)*4
-    return [0,1,2].map(k=>linear[portrait.data[o+k]])
-  }
-  if(id<1.5)return [.06,.05,.04]
-  if(id<4.5||id>5.5)return [1,1,1]
-  const h=v*100,stripe=step(-.4,.4,h-19)*step(-.4,.4,25.5-h)+step(-.4,.4,h-32)*step(-.4,.4,38.5-h)
-  return [[.026,.76],[.124,.68],[.138,.47]].map(([a,b])=>a+(b-a)*stripe)
-}
+await driver(array,raw)
 for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars')).filter(f=>f.endsWith('.glb')).map(f=>[f.slice(0,-4),'cars/'+f])]){
   const b=readFileSync(join(pub,path)),loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const gltf:any=await new Promise((ok,no)=>loader.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length) as ArrayBuffer,'',ok,no))
@@ -100,9 +87,13 @@ for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars
     for(let i=0;i<count;i++){
       const o=i*48,q=[p.getX(i)*scale.x,p.getY(i)*scale.y,p.getZ(i)*scale.z]
       q.forEach((v,k)=>buf.writeFloatLE(v,o+k*4));[n.getX(i),n.getY(i),n.getZ(i)].forEach((v,k)=>buf.writeFloatLE(v,o+12+k*4))
-      const tint=skin?dress(uv.getX(i)*8,skin.getX(i),skin.getY(i)):[1,1,1]
-      for(let k=0;k<4;k++)buf.writeFloatLE((tint[k]??1)*(col?(k<col.itemSize?col.getComponent(i,k):1):1),o+24+k*4)
-      buf.writeFloatLE(uv?uv.getX(i):0,o+40);buf.writeFloatLE(uv?uv.getY(i):0,o+44)
+      for(let k=0;k<4;k++)buf.writeFloatLE(col&&k<col.itemSize?col.getComponent(i,k):1,o+24+k*4)
+      // The driver's alpha holds his finish and, after the point, how far the
+      // corner follows his head. See driver.wesl.
+      if(skin)buf.writeFloatLE(Math.round(uv.getX(i)*8)+.9*Math.min(1,Math.max(0,uv.getY(i))),o+36)
+      if(c.name==='Knees')buf.writeFloatLE(13,o+36)
+      const where=skin??uv
+      buf.writeFloatLE(where?where.getX(i):0,o+40);buf.writeFloatLE(where?where.getY(i):0,o+44)
     }
     const idx=Buffer.from(Uint32Array.from(g.index.array).buffer)
     meshes.push({name:c.name,material:m.name,vertices:count,indices:g.index.count,at:size,pos:at.toArray(),turn:turn.toArray(),

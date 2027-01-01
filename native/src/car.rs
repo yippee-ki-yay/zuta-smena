@@ -137,7 +137,8 @@ pub fn spawn(
         ));
         if part.contains("Lacquer") {
             bit.insert(MeshMaterial3d(paints.add(Lacquer { base: look, extension: default() })));
-        } else {
+        } else if part != "Driver" && part != "Knees" {
+            // Those two are dressed in `driver.rs`.
             bit.insert(MeshMaterial3d(materials.add(look)));
         }
         if piece.transparent || INSIDE.contains(&part) {
