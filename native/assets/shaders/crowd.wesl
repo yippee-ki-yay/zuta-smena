@@ -1,9 +1,9 @@
 // People: one mesh a sex and distance, fitted to each person and bent by their
 // bones here. From src/people/ensemble.ts and surfaces.ts.
 import super::crowd_data::{
-    crowd, wardrobe, ramp, PEOPLE, ROW, PAST, SKIN, NOSE, LIPS, HAIR, TOP, TROUSERS, ZIP, SLEEVE, HOODIE, BACKPACK, BUCKLE,
-    OWN, SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, MOUTH, TIE, BUILD,
-    SHAPE, STYLE, ACT, EYES, WHITES,
+    crowd, wardrobe, garment, alike, ramp, PEOPLE, ROW, PAST, SKIN, LIPS, HAIR, TOP, TROUSERS, ZIP, SLEEVE, HOODIE, BEARD, BACKPACK, BUCKLE,
+    SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, TIE, BUILD, SHAPE, STYLE, ACT,
+    FOLD, HAT, SHOE, BOOT, HOOD_UP, KERCHIEF, CUTS, HAIRDO, AGE, FACE_A, FACE_B, IRIS, TOP_CLOTH, LEG_CLOTH, LEFT, RIGHT,
 };
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
@@ -29,6 +29,9 @@ struct Vertex {
     @location(2) rig: vec4<u32>,
     /// Which way loose clothes grow, and baked shade.
     @location(3) swell: vec4<f32>,
+    /// How far inside its edge hair is, and the way to the scalp below it.
+    /// On a head how far above the hairline, all in parts of 127.
+    @location(4) mark: vec4<f32>,
 }
 struct Varyings {
     @builtin(position) clip: vec4<f32>,
@@ -43,6 +46,8 @@ struct Varyings {
     @if(DEFERRED_PREPASS) @location(6) finish: vec4<f32>,
     @if(DEFERRED_PREPASS) @location(7) @interpolate(flat) row: u32,
     @if(DEFERRED_PREPASS) @location(8) @interpolate(flat) part: u32,
+    /// How far elbow, knee and hip are bent, and how far inside its edge hair is.
+    @if(DEFERRED_PREPASS) @location(9) flex: vec4<f32>,
 }
 
 /// The rows of a 3 x 4 matrix.
@@ -65,6 +70,41 @@ fn skeleton(row: u32, rig: vec4<u32>, past: u32) -> Bone {
     return blend(m, bone(row, rig.y, past), f32(rig.z) / 255.0);
 }
 
+/// Everyone has a nose, chin and cheeks of their own, and the years pull at them.
+fn visage(start: vec3<f32>, row: u32) -> vec3<f32> {
+    var p = start;
+    if p.y < 1.46 { return p; }
+    let a = wardrobe(row, FACE_A);
+    let b = wardrobe(row, FACE_B);
+    let old = wardrobe(row, AGE).x;
+    let u = abs(p.x);
+    let side = sign(p.x);
+    let front = ramp(-0.03, -0.075, p.z);
+    let flat = vec4(u / 0.0175, (u - 0.049) / 0.026, (u - 0.031) / 0.021, u / 0.027);
+    let wide = exp(-flat * flat);
+    let nose = front * wide.x * ramp(1.577, 1.591, p.y) * ramp(1.663, 1.635, p.y);
+    p.z -= nose * (0.0048 * a.x + 0.003 * old);
+    p.x *= 1.0 + 0.24 * a.y * nose;
+    p.y -= nose * ramp(1.625, 1.6, p.y) * (0.0026 * old + 0.002 * a.x);
+    let chin = front * ramp(1.562, 1.532, p.y) * ramp(1.49, 1.515, p.y);
+    p.y -= chin * 0.0065 * a.z;
+    p.z -= chin * 0.0042 * a.z;
+    let cheek = (p.y - 1.588) / 0.026;
+    let jowl = (p.y - 1.545) / 0.019;
+    p.x += side * ramp(0.03, -0.045, p.z) * (0.0052 * a.w * exp(-cheek * cheek) + 0.0042 * old * exp(-jowl * jowl)) * ramp(0.02, 0.04, u);
+    let level = (p.y - 1.638) / 0.017;
+    let eye = front * wide.z * exp(-level * level);
+    p.x += side * 0.0021 * b.x * eye;
+    p.y += (p.y - 1.638) * 0.2 * b.y * eye;
+    let mouth = (p.y - 1.5655) / 0.0095;
+    let lips = front * wide.w * exp(-mouth * mouth);
+    p.y += (p.y - 1.5655) * 0.32 * b.z * lips;
+    p.x *= 1.0 + 0.13 * b.z * lips;
+    // A thick neck or a thin one.
+    p.x *= 1.0 + 0.09 * b.w * ramp(1.56, 1.535, p.y) * ramp(1.46, 1.49, p.y) * ramp(0.09, 0.07, u);
+    return p;
+}
+
 /// Fit the shared mesh to one person: waist, trouser cut, jacket volume, face,
 /// hair length, relaxed or closed fingers, and the speaking jaw.
 fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec4<f32>) -> vec3<f32> {
@@ -77,9 +117,9 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
         p += swell * build.y * leg * (1.0 + 0.8 * ramp(0.5, 0.1, p.y));
     } else if part == TOP || part == SLEEVE || part == DRAPE || part == COLLAR {
         var share = 1.0;
-        if part == COLLAR { share = 0.4; } else if part == SLEEVE { share = 0.66; }
+        if part == COLLAR { share = 0.4; } else if part == SLEEVE { share = mix(0.66, 1.0, ramp(0.99, 1.12, p.y)); }
         p += swell * build.z * share * ramp(1.49, 1.40, p.y);
-    } else if part == ZIP || part == LAPEL || part == HOODIE || part == CHEST_PATCH {
+    } else if part == ZIP || part == HOODIE || part == CHEST_PATCH {
         p.z -= build.z * step(p.z, 0.0) * ramp(1.49, 1.40, p.y);
     } else if torso && (part == BACKPACK || part == BUCKLE || part == TAG || part == BAG) {
         // Packs, bags and their straps ride on top of a padded jacket.
@@ -89,8 +129,8 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
     }
     if part == DRAPE { p.y = 1.045 - (1.045 - p.y) * build.w; }
     // Under a skirt, dress or coat tails the hem of the top is tucked in.
-    if part == TOP && p.y < 1.045 && wardrobe(row, DRAPE).a > 0.0 {
-        let tuck = 1.0 - 0.07 * ramp(1.045, 1.0, p.y);
+    if part == TOP && p.y < 1.052 && wardrobe(row, DRAPE).a > 0.0 {
+        let tuck = 1.0 - 0.11 * ramp(1.052, 1.03, p.y);
         p.x *= tuck;
         p.z *= tuck;
     }
@@ -100,17 +140,15 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
         p.x *= 1.0 + 0.13 * girth;
         p.z -= girth * 0.058 * ramp(0.05, -0.09, p.z);
     }
+    // Arms are thinner in their sleeves, or elbows would show.
+    if part == SKIN && rig.x >= L_BICEP && wardrobe(row, SLEEVE).a > 0.0 { p -= swell * 0.014 * ramp(0.856, 0.885, p.y); }
     if rig.x == HEAD {
         let form = wardrobe(row, SHAPE);
         p.x *= mix(1.0, form.x, ramp(1.50, 1.56, p.y)) * (1.0 + 0.085 * form.y * ramp(1.615, 1.54, p.y) * step(p.z, 0.03));
-        if part == NOSE && p.y > 1.58 { p.z -= 0.004 * form.y; }
         p.z -= form.y * 0.005 * ramp(1.60, 1.55, p.y) * step(p.z, -0.05);
+        p = visage(p, row);
         if part == LONG_HAIR && p.y < 1.62 { p.y = 1.62 - (1.62 - p.y) * form.z; }
-        if part == MOUTH {
-            // The dark of the mouth hangs from the upper lip and opens down to the jaw.
-            p.y -= act.x * 0.0105 * saturate((1.5648 - p.y) / 0.0056);
-            p.z -= act.x * 0.0035;
-        } else if part != LIPS && p.y < 1.589 && p.z < -0.032 {
+        if part == SKIN && p.y < 1.589 && p.z < -0.032 {
             p.y -= act.x * 0.0105 * ramp(1.589, 1.558, p.y) * ramp(0.08, 0.02, abs(p.x)) * step(p.y, 1.5655);
         }
     } else if part == SKIN && p.y < 0.788 && rig.x >= L_BICEP {
@@ -166,12 +204,27 @@ fn grasp(pose: Bone, rest: vec3<f32>, original: vec3<f32>, w: f32) -> vec3<f32> 
     return mix(p, original, ramp(0.811, 0.85, rest.y));
 }
 
+/// Layer, roughness, metal and relief.
+fn finish(row: u32, part: u32) -> vec4<f32> {
+    let like = alike(part);
+    if like == TOP || like == SLEEVE || like == COLLAR || like == LAPEL || like == HOODIE { return wardrobe(row, TOP_CLOTH); }
+    if like == TROUSERS || like == CUFF { return wardrobe(row, LEG_CLOTH); }
+    // Coat tails are of the coat, a skirt has a cloth of its own.
+    if part == DRAPE && wardrobe(row, STYLE).w < 0.5 { return wardrobe(row, TOP_CLOTH); }
+    // A cap is woven, a beanie a thick knit.
+    if part == KERCHIEF || (part == HAT && wardrobe(row, FOLD).a <= 0.0) { return vec4(3.0, 0.82, 0.0, 0.3); }
+    return crowd[1u + like];
+}
+
 @vertex
 fn vertex(v: Vertex) -> Varyings {
     var out: Varyings;
     let row = get_tag(v.instance);
     let part = v.rig.w;
-    var tint = wardrobe(row, part);
+    let like = alike(part);
+    var tint = garment(row, part);
+    // A hood or a scarf over the head covers the ears.
+    if u32(v.normal.w * 16.0 + 0.5) == 7u && wardrobe(row, RIGHT).w > 0.5 { tint.a = 0.0; }
     // A garment this person is not wearing falls outside the picture at once.
     if tint.a <= 0.0 {
         out.clip = vec4(2.0, 2.0, 2.0, 1.0);
@@ -185,16 +238,16 @@ fn vertex(v: Vertex) -> Varyings {
         if grip > 0.0 { tint = vec4(glove.rgb, tint.a); }
     }
     var fitted = v.position;
-    if grip <= 0.0 { fitted = tailor(v.position, row, v.rig, v.swell.xyz, act); }
+    // Straps follow the cloth below them, see tools/rider.mts for the kinds.
+    let strap = v.normal.w * 16.0 > 9.5;
+    if grip <= 0.0 { fitted = tailor(v.position, row, vec4(v.rig.xyz, select(part, TOP, strap)), v.swell.xyz, act); }
+    if strap { fitted += v.swell.xyz * wardrobe(row, BUILD).z * 0.3; }
     let scalp = wardrobe(row, SHAPE).w;
-    let shaven = part == HAIR && v.position.y > 1.53 && (v.position.y > 1.67 || v.position.z > -0.07);
-    if shaven {
-        if scalp > 1.5 && v.position.y > 1.66 {
-            fitted *= vec3(0.93, 0.994, 0.9);
-        } else if scalp > 0.5 && scalp < 1.5 {
-            fitted *= vec3(0.965, 1.0, 0.965);
-            fitted.y -= 0.004;
-        }
+    let flex = select(wardrobe(row, LEFT), wardrobe(row, RIGHT), v.position.x > 0.0);
+    // A hat presses the hair flat, and a hood all of it.
+    if like == HAIR {
+        let press = max(f32(scalp > 1.5) * ramp(1.64, 1.672, v.position.y), wardrobe(row, RIGHT).w);
+        fitted += v.mark.yzw * 0.05 * 0.94 * press;
     }
 
     var pose: Bone;
@@ -228,34 +281,101 @@ fn vertex(v: Vertex) -> Varyings {
         out.rest_normal = n;
         out.row = row;
         out.part = part;
+        out.flex = vec4(flex.xyz, v.mark.x);
         out.color = vec4(v.swell.w * tint.rgb, 0.0);
         if part == SCREEN {
             out.color.a = act.w;
         } else if v.rig.x == HEAD {
             out.color.a = -act.w * ramp(-0.02, -0.09, v.position.z) * ramp(1.76, 1.6, v.position.y);
         }
-        out.finish = crowd[1u + part];
-        if part == TOP || part == SLEEVE || part == DRAPE || part == COLLAR || part == LAPEL {
-            let style = wardrobe(row, STYLE);
-            // A skirt or dress keeps its plain weave. Jackets set the finish.
-            if part != DRAPE || style.w < 0.5 {
-                if style.z == 1.0 { out.finish = vec4(out.finish.x, 0.46, 0.0, 0.1); }
-                if style.z == 2.0 { out.finish = vec4(4.0, 0.41, 0.0, 0.3); }
-                if style.z == 3.0 { out.finish = vec4(out.finish.x, 0.93, 0.0, 0.42); }
-            }
-        }
-        if shaven && scalp > 0.5 && scalp < 1.5 {
-            out.color = vec4(wardrobe(row, SKIN).rgb * (0.55 + 0.45 * v.swell.w), out.color.a);
-            out.finish = vec4(0.0, 0.44, 0.0, 0.15);
-        }
+        out.finish = finish(row, part);
     }
     return out;
 }
 
-/// Skin, hair, knit, twill, hide, brushed metal and smooth fittings: normal in
-/// RG, roughness in B, pigment in A.
+/// The pictures of tools/cloth.mts: skin, hair, knit, twill, hide, brushed
+/// metal, smooth, wool, nylon, thick knit, denim.
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var cloths: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var cloth_sampler: sampler;
+
+/// How often a picture repeats in a metre.
+fn repeats(layer: i32) -> f32 {
+    switch layer {
+        case 0: { return 22.0; }
+        case 2: { return 15.0; }
+        case 3, 10: { return 18.0; }
+        case 4: { return 11.0; }
+        case 8: { return 5.5; }
+        case 9: { return 9.5; }
+        default: { return 12.0; }
+    }
+}
+/// 1 for what soaks up rain, a little for what sheds it.
+fn soaks(layer: i32) -> f32 {
+    if layer == 2 || layer == 3 || layer == 7 || layer == 9 || layer == 10 { return 1.0; }
+    return select(0.0, 0.35, layer == 8);
+}
+
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2(0.1031, 0.1131));
+    let r = q + dot(q, q.yx + 33.33);
+    return fract((r.x + r.y) * (r.x * 7.13 + 1.7));
+}
+/// Smooth luck, 0 to 1.
+fn mist(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = smoothstep(vec2(0.0), vec2(1.0), p - i);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+}
+/// Another threshold for each pixel and frame. The history of past frames
+/// makes half-covered pixels of it.
+fn sieve(at: vec2<f32>) -> f32 {
+    let p = at + 5.588238 * crowd[0].z;
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+/// Across and along the hairs, by the cut. In hairs, and in finger widths.
+fn comb(at: vec3<f32>, n: vec3<f32>, cut: u32) -> vec2<f32> {
+    if cut == 0u || cut == 1u {
+        // From the parting down to both sides, and a little back.
+        let down = abs(atan2(at.x + 0.018, at.y - 1.62)) * ramp(1.58, 1.64, at.y);
+        let round = select(at.z, at.x, abs(n.z) > abs(n.x) && at.y < 1.62);
+        return vec2(mix(round, at.z, ramp(1.6, 1.66, at.y)) * 1700.0 - down * 90.0 + 12.0 * sin(at.y * 30.0), at.y * 26.0 + 40.0 * step(at.x, -0.018));
+    }
+    if cut == 2u || cut == 11u { return vec2((at.x + at.z) * 900.0 + 40.0 * sin(at.y * 95.0 + at.z * 60.0), (at.y + at.x * 0.6) * 70.0); }
+    if cut == 4u || cut == 5u {
+        // Every hair runs to the knot, and down the tail.
+        if at.z > 0.115 { return vec2(at.x * 1500.0 + 14.0 * sin(at.y * 37.0), at.y * 30.0); }
+        return vec2(atan2(at.x, at.y - select(1.645, 1.675, cut == 5u)) * 130.0 + 3.0 * sin(at.z * 45.0), at.z * 26.0);
+    }
+    let round = atan2(at.x, 0.03 - at.z);
+    if cut == 10u && at.y > 1.70 { return vec2(at.x * 1700.0 + 60.0 * at.z, at.z * 30.0); }
+    if cut == 8u || cut == 13u || cut == 10u { return vec2(mix(round * 130.0, at.z * 1500.0 + at.x * 500.0, ramp(1.70, 1.725, at.y)) + 5.0 * sin(at.y * 60.0), at.y * 34.0 + at.x * 20.0); }
+    return vec2(round * 130.0 + 6.0 * sin(at.y * 45.0 + round * 3.0), at.y * 30.0);
+}
+/// Above zero where a razor leaves the beard: all of it, round the mouth, or
+/// over the lip alone.
+fn shaved(at: vec3<f32>, kind: f32) -> f32 {
+    if kind < 1.5 { return 1.0; }
+    let round = (1.0 - length(vec2(at.x / 0.033, (at.y - 1.548) / 0.040))) * 2.2;
+    if kind < 2.5 { return round; }
+    return min(round + 0.4, (at.y - 1.5685) / 0.005);
+}
+struct Mane { color: vec3<f32>, tilt: vec2<f32>, strand: f32 }
+/// Hair seen from some way off: strands, a soft ring of light, white hairs.
+fn mane(start: vec3<f32>, at: vec3<f32>, n: vec3<f32>, row: u32, pixel: f32) -> Mane {
+    let cut = u32(wardrobe(row, HAIRDO).a + 0.5);
+    let run = comb(at, n, cut);
+    let locks = mist(run * vec2(0.13, 0.35) + 31.0);
+    let seen = 1.0 - smoothstep(0.0008, 0.0035, pixel);
+    let strand = mix(0.5, mist(run * vec2(0.55, 1.0)), seen);
+    let fine = mix(0.5, mist(run * vec2(1.25, 1.0) + 17.0), seen);
+    let grey = wardrobe(row, AGE).z;
+    var color = mix(start, vec3(0.40, 0.385, 0.36) * (0.6 + 0.4 * strand), grey * ramp(0.25, 0.75, fine * 0.6 + locks * 0.4));
+    let hoop = (at.y - 1.728 - 0.016 * (strand - 0.5) - 0.022 * (locks - 0.5)) / 0.017;
+    color *= (0.62 + 0.4 * strand + 0.3 * fine) * (0.8 + 0.4 * locks) * (1.0 + 0.55 * exp(-hoop * hoop));
+    return Mane(color, vec2(strand - 0.5, fine - 0.5), strand);
+}
 
 /// Folds of cloth in the standing pose: which way they slope, and how much
 /// lighter or darker they are. `flex` tells how far elbow, knee and hip are
@@ -377,60 +497,81 @@ fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>
     return cloth;
 }
 
-struct Live { color: vec3<f32>, rough: f32, glint: f32 }
-/// What a face and hands have besides their shape, for people a few steps away:
-/// lids, iris, the line between the lips, warm cheeks, nails.
-fn features(start: vec3<f32>, rough: f32, garb: u32, at: vec3<f32>, n: vec3<f32>, pixel: f32, close: f32) -> Live {
+/// By night lamps and windows are thrown back at people from walls and paving.
+fn bounce(n: vec3<f32>, street: f32) -> vec3<f32> {
+    return vec3(0.062, 0.050, 0.037) * crowd[0].w * street * (0.75 - 0.25 * n.y);
+}
+
+/// A beanie is knitted in ribs that run together at its top.
+fn ribs(at: vec3<f32>, pixel: f32) -> f32 {
+    let round = atan2(at.x, at.z - 0.01);
+    let k = select(44.0, 22.0, at.y > 1.768);
+    return 1.0 + (0.34 * sin(round * k) - 0.06) * (1.0 - smoothstep(0.002, 0.007, pixel));
+}
+
+/// Lapels, sewn to a collar with a notch between them: colour, and how the
+/// cloth rises at their edge.
+fn lapels(start: vec3<f32>, row: u32, at: vec3<f32>, style: vec4<f32>, shade: f32, pixel: f32) -> vec4<f32> {
+    if at.z > 0.0 || at.y < 1.2 || style.x < 0.5 || style.x > 2.5 { return vec4(start, 0.0); }
+    let cloth = wardrobe(row, LAPEL);
+    if cloth.a <= 0.0 { return vec4(start, 0.0); }
+    let open = select(0.026 + 0.03 * smoothstep(1.24, 1.47, at.y), (at.y - 1.205) * 0.285, style.x < 1.5);
+    let notch = at.y - 1.398 - 0.35 * (abs(at.x) - open - 0.03);
+    let broad = select(0.004 + 0.044 * ramp(1.2, 1.37, at.y), 0.034, notch > 0.0);
+    let off = abs(at.x) - open - broad;
+    let soft = 0.0007 + 0.5 * pixel;
+    let on = (1.0 - smoothstep(-soft, soft, off)) * step(open, abs(at.x));
+    let rim = off / (0.0014 + pixel);
+    let gap = notch / (0.0009 + 0.5 * pixel);
+    let color = mix(start, cloth.rgb * shade, on) * (1.0 - 0.5 * exp(-(rim - 0.6) * (rim - 0.6))) * (1.0 - 0.45 * exp(-gap * gap) * on);
+    return vec4(color, -sign(at.x) * 0.8 * exp(-rim * rim));
+}
+
+/// Features of a face a few steps away and farther, as wide as a pixel allows.
+fn mask(start: vec3<f32>, at: vec3<f32>, n: vec3<f32>, above: f32, row: u32, pixel: f32) -> vec3<f32> {
     var color = start;
-    var out = Live(start, rough, 0.0);
+    let skin = wardrobe(row, SKIN).rgb;
+    let hair = wardrobe(row, HAIR).rgb;
+    let age = wardrobe(row, AGE);
     let u = abs(at.x);
-    let eye = vec2(u - 0.031, at.y - 1.638);
-    let front = step(at.z, -0.05);
-    if garb == WHITES {
-        // In the shade of the lid, and red in the corners.
-        color = vec3(0.45, 0.41, 0.38) * mix(0.42, 1.0, ramp(0.0045, 0.0005, eye.y));
-        color *= mix(vec3(1.0), vec3(0.85, 0.5, 0.45), ramp(0.008, 0.0135, abs(eye.x)));
-        out.rough = 0.16;
-    } else if garb == EYES {
-        let r = length(eye);
-        color *= 0.55 + 1.5 * ramp(0.0036, 0.0022, r) * (0.75 + 0.25 * sin(atan2(eye.y, eye.x) * 17.0));
-        color *= 1.0 - 0.9 * ramp(0.0021, 0.0016, r);
-        color *= mix(0.5, 1.0, ramp(0.004, 0.0, eye.y));
-        out.rough = 0.12;
-        out.glint = 0.55 * close * ramp(0.0011 + 0.5 * pixel, 0.0004, length(at.xy - vec2(sign(at.x) * 0.031 - 0.0014, 1.6398)));
-    } else if garb == LIPS && at.y < 1.58 {
-        let line = (at.y - 1.566 - 5.0 * u * u) / 0.0011;
-        color = mix(color, color.ggg * vec3(1.9, 0.95, 0.85), 0.25);
-        color *= (1.0 - 0.6 * exp(-line * line)) * (0.9 + 0.1 * sin(at.x * 2600.0) * ramp(0.0012, 0.0004, pixel));
-        out.rough = 0.36;
-    } else if at.y > 1.5 && at.z < 0.03 {
-        // Thin skin round the eyes, the fold of the lid, blood in nose and ears.
-        let socket = eye * vec2(44.0, 62.0);
-        color *= mix(vec3(1.0), vec3(0.80, 0.66, 0.64), 0.8 * front * exp(-dot(socket, socket)));
-        let fold = (eye.y - 0.0105 + 14.0 * eye.x * eye.x) / 0.0011;
-        color *= 1.0 - 0.35 * front * exp(-fold * fold) * ramp(0.019, 0.013, abs(eye.x));
-        let tip = vec2(u, at.y - 1.6) * vec2(60.0, 60.0);
-        color *= mix(vec3(1.0), vec3(1.07, 0.84, 0.8), 0.75 * step(at.z, -0.1) * exp(-dot(tip, tip)) + 0.7 * step(0.071, u) * step(at.z, 0.02) * ramp(1.645, 1.63, at.y) * step(1.57, at.y));
-        // Shade under nose, lower lip and jaw.
-        let under = vec2(u, at.y - 1.5525) * vec2(55.0, 190.0);
-        color *= 1.0 - 0.28 * front * exp(-dot(under, under));
-        color *= 1.0 - 0.45 * step(at.z, -0.098) * ramp(-0.35, -0.8, n.y);
-        out.rough -= 0.07 * front * ramp(0.03, 0.0, u) * ramp(1.58, 1.6, at.y);
-    } else if at.y < 0.86 && u > 0.15 {
-        // Warm knuckles, shade between the fingers, nails on the tips.
-        let finger = abs(fract((at.z + 0.1045) / 0.019) - 0.5) * 2.0;
-        let low = ramp(0.775, 0.755, at.y);
-        color *= 1.0 - 0.4 * low * ramp(0.72, 1.0, finger) * step(-0.105, at.z);
-        let joint = vec2(at.y - 0.768, at.y - 0.735) / vec2(0.009, 0.007);
-        let back = ramp(0.1, 0.6, n.x * sign(at.x));
-        color *= mix(vec3(1.0), vec3(1.06, 0.82, 0.78), back * (exp(-joint.x * joint.x) + 0.7 * exp(-joint.y * joint.y)) * 0.8);
-        let nail = back * ramp(0.717, 0.7145, at.y) * ramp(0.62, 0.5, finger);
-        color = mix(color, color * vec3(1.15, 1.05, 1.02) + 0.05, nail);
-        out.rough = mix(rough, 0.3, nail);
-    }
-    out.color = mix(start, color, close);
-    out.rough = mix(rough, out.rough, close);
-    return out;
+    let front = step(at.z, -0.045);
+    // Hair shorn or grown thin darkens the scalp.
+    color = mix(color, hair * 0.7 + skin * 0.3, ramp(0.0, 0.3, above) * 0.35);
+    // The shade of a razor.
+    let bare = (1.0 - age.w) * front * ramp(1.582, 1.568, at.y - 0.035 * ramp(0.02, 0.055, u)) * ramp(1.5, 1.525, at.y);
+    color = mix(color, hair * 0.5 + skin * 0.4, 0.26 * bare);
+    if at.z > -0.045 || at.y < 1.5 { return color; }
+    let cheek = (vec2(u, at.y) - vec2(0.043, 1.601)) * vec2(46.0, 56.0);
+    let tip = vec2(u, at.y - 1.599) * vec2(75.0, 85.0);
+    color *= mix(vec3(1.0), vec3(1.10, 0.85, 0.82), 0.85 * exp(-dot(cheek, cheek)) + 0.7 * exp(-dot(tip, tip)));
+    let soft = 0.0012 + pixel * 0.7;
+    let thin = 1.0 / (1.0 + pixel * 220.0);
+    // Brows.
+    let way = (u - 0.029) / 0.0195;
+    let brow = (at.y - 1.6575 + 0.0028 * way * way) / (0.0022 + soft);
+    color = mix(color, hair * 0.5 + 0.008, 0.85 * thin * exp(-brow * brow) * ramp(1.25, 0.8, abs(way)));
+    // Lids and lashes round white and iris.
+    let eye = vec2((u - 0.031) / (0.0155 + 0.3 * pixel), (at.y - 1.6378) / (0.0050 + soft));
+    let socket = exp(-dot(eye, eye) * 0.55);
+    color *= mix(vec3(1.0), vec3(0.74, 0.62, 0.60), 0.7 * socket);
+    let open = ramp(1.1, 0.7, length(eye));
+    let iris = ramp(0.0066 + pixel * 0.5, 0.0044, length(vec2(u - 0.031, at.y - 1.6385)));
+    color = mix(color, mix(vec3(0.27, 0.245, 0.225), wardrobe(row, IRIS).rgb * 0.5, iris), open * 0.9);
+    let lash = (at.y - 1.6455 + 9.0 * (u - 0.031) * (u - 0.031)) / (0.0009 + soft);
+    color *= 1.0 - 0.75 * thin * exp(-lash * lash) * ramp(1.35, 1.0, abs(eye.x));
+    // Lips and the line between them.
+    let lips = vec2(u / 0.0235, (at.y - 1.5645 - 2.0 * u * u) / (0.0068 + soft));
+    let paint = wardrobe(row, LIPS).rgb;
+    color = mix(color, mix(paint, skin * vec3(0.90, 0.60, 0.53), mix(0.55, 0.35, age.w)), 0.8 * ramp(1.15, 0.75, length(lips)));
+    let crack = (at.y - 1.5655 - 3.0 * u * u) / (0.0006 + soft * 0.6);
+    color *= 1.0 - 0.55 * thin * exp(-crack * crack) * ramp(1.15, 0.9, lips.x);
+    // Shade in the nostrils, under the lip and beside an old mouth.
+    let hole = vec2((u - 0.0063) / (0.003 + 0.4 * soft), (at.y - 1.5925) / (0.0024 + 0.5 * soft));
+    color *= 1.0 - 0.6 * thin * exp(-dot(hole, hole)) * ramp(0.1, -0.35, n.y);
+    let under = vec2(u, at.y - 1.5525) * vec2(55.0, 190.0);
+    color *= 1.0 - 0.2 * exp(-dot(under, under));
+    let furrow = (u - 0.0235 - 0.42 * (1.585 - at.y)) / (0.0016 + soft);
+    return color * (1.0 - 0.3 * thin * age.x * exp(-furrow * furrow) * ramp(1.602, 1.59, at.y) * ramp(1.552, 1.566, at.y));
 }
 
 @if(DEFERRED_PREPASS)
@@ -441,7 +582,8 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let dy = dpdy(at);
     let world_dx = dpdx(in.world);
     let world_dy = dpdy(in.world);
-    let garb = in.part;
+    let garb = alike(in.part);
+    @if(LOOSE) { if sieve(in.clip.xy) < 1.0 - wardrobe(in.row, LEFT).w { discard; } }
     var style = vec4(0.0);
     if garb == TOP || garb == DRAPE || garb == SLEEVE || garb == TROUSERS {
         style = wardrobe(in.row, STYLE);
@@ -453,49 +595,56 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let layer = i32(in.finish.x + 0.5);
     let skin = f32(layer == 0);
     let hair = f32(layer == 1);
-    let fabric = f32(layer == 2 || layer == 3);
+    let fabric = soaks(layer);
     // Projected in the standing pose, so threads stay on shoulders, faces and
     // fingers as they move.
-    let scale = vec3(1.0, 1.0 - 0.72 * hair, 1.0) * mix(12.0, 9.0, fabric);
-    var cut = at * scale;
-    // Locks sweep back from the temple and down behind the ear.
-    let crown = ramp(1.54, 1.76, at.y) * hair;
-    cut.z += 0.71 * crown + hair * 0.046 * sin(9.0 * cut.y + at.x * 22.0);
-    cut.x *= 1.0 + 0.23 * crown;
+    let scale = vec3(1.0, 1.0 - 0.72 * hair, 1.0) * repeats(layer);
+    let cut = at * scale;
     var w = in.rest_normal * in.rest_normal;
     w = w * w / max(1e-8, dot(w, w));
     let mx = textureSampleGrad(cloths, cloth_sampler, cut.zy, layer, dx.zy * scale.zy, dy.zy * scale.zy);
     let my = textureSampleGrad(cloths, cloth_sampler, cut.xz, layer, dx.xz * scale.xz, dy.xz * scale.xz);
     let mz = textureSampleGrad(cloths, cloth_sampler, cut.xy, layer, dx.xy * scale.xy, dy.xy * scale.xy);
     let ink = mx.ba * w.x + my.ba * w.y + mz.ba * w.z - 0.5;
-    var color = cloth * (1.0 + ink.y * (0.57 + 0.17 * hair));
-    if layer == 0 && at.y > 1.5 {
-        let cheek = (vec2(abs(at.x), at.y) - vec2(0.046, 1.598)) * vec2(38.0, 45.0);
-        color *= 1.0 + vec3(0.095, -0.085, -0.049) * exp(-dot(cheek, cheek));
-    }
+    var color = cloth * (1.0 + ink.y * mix(0.57, 0.25, max(skin, hair)));
     var rough = in.finish.y;
-    var glint = 0.0;
+    if garb == TOP { color = lapels(color, in.row, at, style, 0.9, 0.5 * (length(world_dx) + length(world_dy))).rgb; }
     let pixel = 0.5 * (length(world_dx) + length(world_dy));
-    let close = 1.0 - smoothstep(0.0016, 0.0045, pixel);
-    if close > 0.0 && (layer == 0 || garb == EYES || garb == WHITES || garb == LIPS) { let live = features(color, rough, garb, at, in.rest_normal, pixel, close); color = live.color; rough = live.rough; glint = live.glint; }
+    if (garb == HAT || garb == FOLD) && wardrobe(in.row, FOLD).a > 0.0 { color *= ribs(at, pixel); }
+    var tilt = vec3(0.0);
+    if garb == HAIR {
+        let hairs = mane(color, at, in.rest_normal, in.row, pixel);
+        tilt = vec3(hairs.tilt.x, 0.0, hairs.tilt.y) * 0.3;
+        // It thins out towards its edge, over skin or a shorn neck.
+        var inside = in.flex.w;
+        if in.part == BEARD { inside = min(inside, shaved(at, wardrobe(in.row, AGE).y)); }
+        let edge = ramp(0.02, 0.5, inside - 0.35 * (hairs.strand - 0.5));
+        color = mix(wardrobe(in.row, SKIN).rgb * 0.8, hairs.color, edge);
+    } else if layer == 0 && at.y > 1.47 {
+        color = mask(color, at, in.rest_normal, in.flex.w, in.row, pixel);
+    }
     let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair);
-    color *= 1.0 - 0.21 * damp;
-    rough = clamp(rough + 0.26 * ink.x - 0.13 * damp, 0.09, 1.0);
+    color *= 1.0 - 0.42 * damp;
+    rough = clamp(rough + 0.26 * ink.x - 0.2 * damp, 0.09, 1.0);
 
     // Threads and pores tilt the surface the way they run on it.
     var n = normalize(in.normal);
     var gathered = vec4(0.0);
     // Folds show on people a few steps away.
-    if garb == TOP || garb == SLEEVE || garb == TROUSERS { gathered = folds(at, garb, vec3(0.5, 0.45, 0.25), pixel); }
+    if garb == TOP || garb == SLEEVE || garb == TROUSERS { gathered = folds(at, garb, in.flex.xyz, pixel); }
     color *= 1.0 + gathered.w;
     let gx = (mx.rg * 2.0 - 1.0) * w.x;
     let gy = (my.rg * 2.0 - 1.0) * w.y;
     let gz = (mz.rg * 2.0 - 1.0) * w.z;
-    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w - 0.8 * gathered.xyz;
+    let relief = vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w * (1.0 - 0.6 * hair) + tilt - 0.8 * gathered.xyz;
     let a = cross(world_dy, n);
     let b = cross(n, world_dx);
     let det = dot(world_dx, a);
     let slope = (dot(relief, dx) * a + dot(relief, dy) * b) * sign(det) / max(1e-10, abs(det));
+    if skin > 0.0 && at.y > 1.5 {
+        // Light spreads under the skin and evens out small hollows.
+        n = normalize(mix(n, normalize(in.normal), 0.3));
+    }
     n = normalize(n + slope * min(1.0, 0.42 * inverseSqrt(max(1e-8, dot(slope, slope)))));
     // Stitched channels of a padded jacket catch light in rows.
     if style.z == 1.0 && (garb == TOP || garb == SLEEVE) {
@@ -519,7 +668,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     pbr.material.base_color = vec4(max(color, vec3(0.0)), 1.0);
     // A phone lights its own screen and, faintly, the face above it.
     let glow = in.color.a;
-    pbr.material.emissive = vec4(vec3(glint) * mix(0.15, 1.0, saturate(crowd[OWN + 14u].y)) + max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * vec3(0.055, 0.075, 0.105) * max(-glow, 0.0), 0.0);
+    pbr.material.emissive = vec4(max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * (vec3(0.055, 0.075, 0.105) * max(-glow, 0.0) + bounce(n, 1.0)), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;
     // Skin and cloth mirror less than the usual 4 percent.

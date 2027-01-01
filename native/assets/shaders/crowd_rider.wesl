@@ -1,11 +1,15 @@
-// The taxi's own rider, seen from the next seat. The same wardrobe and bones as
-// the street's people, on the finer body of tools/rider.mts: eyes, lips, nails
-// and hairs are painted here, where they lie in the standing pose.
+// The taxi's own rider, seen from the next seat, and the few people of the
+// street who are close by. The same wardrobe and bones as everybody's, on the
+// finer bodies of tools/{rider,street}.mts: eyes, lips, nails and hairs are
+// painted here, where they lie in the standing pose.
 import super::crowd_data::{
-    crowd, wardrobe, ramp, PEOPLE, ROW, PAST, OWN, SKIN, LIPS, HAIR, TOP, TROUSERS, SLEEVE, CUFF, COLLAR, LAPEL, SHIRT, GLASSES, LENS, BEARD,
-    LONG_HAIR, TIED_HAIR, BUILD, SHAPE, STYLE,
+    crowd, wardrobe, garment, alike, ramp, PEOPLE, ROW, PAST, OWN, OWN_ROW, SKIN, LIPS, HAIR, TOP, TROUSERS, SLEEVE, CUFF, COLLAR, LAPEL,
+    SHIRT, GLASSES, LENS, BEARD, LONG_HAIR, TIED_HAIR, BUILD, SHAPE, STYLE, DRAPE, GLOVE, HOODIE, ACT, SCREEN, IRIS, AGE, LEFT, RIGHT, HAIRDO,
+    CUTS, NO_CUT, ZIP, HAT, FOLD,
 };
-import super::crowd::{Bone, move_point, tailor, paint, folds, cloths, cloth_sampler};
+import super::crowd::{
+    Bone, move_point, tailor, paint, folds, cloths, cloth_sampler, shaved, repeats, soaks, mist, hash, sieve, finish, visage, drape, lapels, mane, ribs, bounce,
+};
 import super::cabin::shelter;
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
@@ -31,6 +35,8 @@ const VEIL: u32 = 5u;
 const CAP: u32 = 6u;
 const EAR: u32 = 7u;
 const BUN: u32 = 8u;
+const HULL: u32 = 9u;
+const STRAP: u32 = 10u;
 /// Height of the line between the lips.
 const SEAM: f32 = 1.5655;
 
@@ -65,16 +71,19 @@ struct Varyings {
     @location(10) @interpolate(flat) part: u32,
     @location(11) @interpolate(flat) kind: u32,
     @location(12) @interpolate(flat) instance: u32,
+    @location(13) glow: f32,
 }
 
+/// What only those drawn finely have.
+fn own(row: u32) -> u32 { return OWN + u32(wardrobe(row, IRIS).w + 0.5) * OWN_ROW; }
 fn limb(row: u32, id: u32, past: u32) -> Bone {
     var at = PEOPLE + row * ROW + past + id * 3u;
-    if id >= L_HAND { at = OWN + (id - L_HAND) * 3u + select(0u, 6u, past > 0u); }
+    if id >= L_HAND { at = own(row) + (id - L_HAND) * 3u + select(0u, 6u, past > 0u); }
     return Bone(crowd[at], crowd[at + 1u], crowd[at + 2u]);
 }
 /// Where two bones meet, in the standing pose.
-fn joint(a: u32, b: u32, side: f32) -> vec3<f32> {
-    let female = crowd[OWN + 15u].x;
+fn joint(row: u32, a: u32, b: u32, side: f32) -> vec3<f32> {
+    let female = wardrobe(row, AGE).w;
     let low = min(a, b);
     let high = max(a, b);
     let arm = side * mix(0.221, 0.205, female);
@@ -109,7 +118,7 @@ fn skeleton(row: u32, rig: vec4<u32>, side: f32, past: u32) -> Bone {
     let w = cross(u, v) * long.z;
     let uu = u * long.x;
     let vv = v * long.y;
-    let j = joint(rig.x, rig.y, side);
+    let j = joint(row, rig.x, rig.y, side);
     let to = mix(move_point(a, j), move_point(b, j), t);
     let rx = vec3(uu.x, vv.x, w.x);
     let ry = vec3(uu.y, vv.y, w.y);
@@ -121,7 +130,7 @@ fn rotate(m: Bone, n: vec3<f32>) -> vec3<f32> { return vec3(dot(m.x.xyz, n), dot
 /// how steeply it does, in x and y.
 struct Belly { at: vec3<f32>, slope: vec2<f32> }
 fn carry(row: u32, p: vec3<f32>, rest: vec3<f32>) -> Belly {
-    if wardrobe(row, BUILD).x <= 1.005 { return Belly(p, vec2(0.0)); }
+    if wardrobe(row, BUILD).x <= 1.005 || wardrobe(row, IRIS).w > 0.5 { return Belly(p, vec2(0.0)); }
     let q = vec2(rest.x / 0.150, (rest.y - 1.105) / select(0.135, 0.165, rest.y < 1.105));
     let r = dot(q, q);
     let round = exp(-r * (0.55 + 0.75 * r));
@@ -141,14 +150,22 @@ fn vertex(v: Vertex) -> Varyings {
     let row = get_tag(v.instance);
     let part = v.rig.w;
     let kind = u32(v.normal.w * 16.0 + 0.5);
-    let life = crowd[OWN + 12u];
-    let grip = crowd[OWN + 13u];
-    var tint = wardrobe(row, part);
+    let mine = own(row);
+    let life = crowd[mine + 12u];
+    let grip = crowd[mine + 13u];
+    var tint = garment(row, part);
+    let act = wardrobe(row, ACT);
     let form = wardrobe(row, SHAPE);
     let shaven = form.w > 0.5 && form.w < 1.5;
     if kind == BELT { tint = vec4(0.018, 0.018, 0.021, grip.w); }
     if (kind == VEIL && !veiled(row)) || (kind == STRAND && part == LONG_HAIR && veiled(row)) { tint.a = 0.0; }
     if shaven && part == HAIR { tint.a = 0.0; }
+    // A hood or a scarf over the head covers the ears.
+    if kind == EAR && wardrobe(row, RIGHT).w > 0.5 { tint.a = 0.0; }
+    if kind == HAND {
+        let glove = wardrobe(row, GLOVE);
+        if glove.a > 0.0 { tint = vec4(glove.rgb, tint.a); }
+    }
     if tint.a <= 0.0 {
         out.clip = vec4(2.0, 2.0, 2.0, 1.0);
         return out;
@@ -156,15 +173,24 @@ fn vertex(v: Vertex) -> Varyings {
     let side = sign(v.position.x);
     var n = v.normal.xyz;
     var rig = v.rig;
-    if kind >= FACE && kind != BELT { rig.x = HEAD; }
-    if kind == BELT { rig.w = TOP; }
+    if kind >= FACE && kind != BELT && kind < HULL { rig.x = HEAD; }
+    if kind == BELT || kind == STRAP { rig.w = TOP; }
     var p = tailor(v.position, row, rig, v.swell.xyz, vec4(0.0));
-    // Both halves of a sleeve are as loose as each other where they meet.
-    if part == SLEEVE { p += v.swell.xyz * wardrobe(row, BUILD).z * 0.34 * ramp(0.99, 1.12, p.y); }
-    if kind == BELT || (kind == 0u && v.rig.x <= CHEST && part != SHIRT) {
+    if kind == STRAP { p += v.swell.xyz * wardrobe(row, BUILD).z * 0.3; }
+    if kind == BELT || ((kind == 0u || kind == STRAP) && v.rig.x <= CHEST && part != SHIRT) {
         let round = carry(row, p, v.position);
         p = round.at;
         n = normalize(n + n.z * vec3(round.slope, 0.0));
+    }
+    if rig.x == HEAD && (kind == FACE || kind == EAR) {
+        // The light goes with the shape of the face.
+        let e = 0.004;
+        let q = v.position;
+        let here = visage(q, row);
+        let dx = (visage(q + vec3(e, 0.0, 0.0), row) - here) / e;
+        let dy = (visage(q + vec3(0.0, e, 0.0), row) - here) / e;
+        let dz = (visage(q + vec3(0.0, 0.0, e), row) - here) / e;
+        n = normalize(cross(dy, dz) * n.x + cross(dz, dx) * n.y + cross(dx, dy) * n.z);
     }
     if kind == HAND {
         let g = select(grip.y, grip.x, side > 0.0);
@@ -174,15 +200,23 @@ fn vertex(v: Vertex) -> Varyings {
         n = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
     } else if kind == FACE || (kind == CAP && part == BEARD) {
         p += v.bend.xyz * life.x;
-    } else if form.w > 1.5 && (kind == STRAND || kind == CAP) {
-        // A hat presses the hair flat.
-        p += v.bend.xyz * 0.92 * ramp(1.64, 1.672, v.position.y);
+    } else if kind == STRAND || kind == CAP || kind == HULL {
+        // A hat presses the hair flat, and a hood all of it.
+        p += v.bend.xyz * 0.94 * max(f32(form.w > 1.5) * ramp(1.64, 1.672, v.position.y), wardrobe(row, RIGHT).w);
     }
     var at = p;
     var was = p;
-    let pose = skeleton(row, v.rig, side, 0u);
-    at = move_point(pose, p);
-    was = move_point(skeleton(row, v.rig, side, PAST), p);
+    var pose: Bone;
+    if part == DRAPE {
+        let hung = drape(row, p, 0u);
+        pose = hung.turn;
+        at = hung.at;
+        was = drape(row, p, PAST).at;
+    } else {
+        pose = skeleton(row, v.rig, side, 0u);
+        at = move_point(pose, p);
+        was = move_point(skeleton(row, v.rig, side, PAST), p);
+    }
     n = rotate(pose, n);
     if kind == BELT {
         // Past shoulder and hip it runs straight to where the car holds it.
@@ -207,33 +241,12 @@ fn vertex(v: Vertex) -> Varyings {
     out.instance = v.instance;
     // Aboard, this frame is that of the car.
     out.color = vec4(tint.rgb, mix(1.0, min(1.0, 1.5 * shelter(at, normalize(n))), grip.z));
-    out.flex = vec4(crowd[OWN + select(16u, 17u, side > 0.0)].xyz, v.swell.w);
-    out.finish = crowd[1u + part];
-    if part == TOP || part == SLEEVE || part == COLLAR || part == LAPEL {
-        let style = wardrobe(row, STYLE);
-        if style.z == 1.0 { out.finish = vec4(out.finish.x, 0.46, 0.0, 0.1); }
-        if style.z == 2.0 { out.finish = vec4(4.0, 0.41, 0.0, 0.3); }
-        if style.z == 3.0 { out.finish = vec4(out.finish.x, 0.93, 0.0, 0.42); }
-    }
+    out.flex = vec4(select(wardrobe(row, LEFT), wardrobe(row, RIGHT), side > 0.0).xyz, v.swell.w);
+    // A lit screen, and its light on the face.
+    out.glow = 0.0;
+    if part == SCREEN { out.glow = act.w; } else if v.rig.x == HEAD || kind == FACE { out.glow = -act.w * ramp(-0.02, -0.09, v.position.z) * ramp(1.76, 1.6, v.position.y); }
+    out.finish = finish(row, part);
     return out;
-}
-
-fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2(0.1031, 0.1131));
-    let r = q + dot(q, q.yx + 33.33);
-    return fract((r.x + r.y) * (r.x * 7.13 + 1.7));
-}
-/// Smooth luck, 0 to 1.
-fn mist(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = smoothstep(vec2(0.0), vec2(1.0), p - i);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-}
-/// Another threshold for each pixel and frame. The history of past frames
-/// makes half-covered pixels of it.
-fn sieve(at: vec2<f32>) -> f32 {
-    let p = at + 5.588238 * crowd[OWN + 14u].z;
-    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
 /// A soft line, 1 in its middle. `pow` may not take what is below 0.
@@ -254,10 +267,12 @@ struct Look {
 /// Eyes, brows, lips, cheeks: places on the head at rest.
 fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pixel: f32, sky: f32) -> Look {
     var out = start;
-    let life = crowd[OWN + 12u];
-    let world = crowd[OWN + 14u];
-    let self_ = crowd[OWN + 15u];
-    let female = self_.x;
+    let life = crowd[own(row) + 12u];
+    let world = crowd[0];
+    let self_ = vec4(0.0, wardrobe(row, IRIS).xyz);
+    let years = wardrobe(row, AGE);
+    let female = years.w;
+    let old = years.x;
     let skin = wardrobe(row, SKIN).rgb;
     let hair = wardrobe(row, HAIR).rgb;
     let u = abs(at.x);
@@ -279,10 +294,35 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
     // What a razor leaves, and hair shorn to the skin.
     let bare = (1.0 - female) * front * ramp(1.586, 1.573, at.y + 0.035 * ramp(0.02, 0.055, u) * -1.0) * ramp(1.5, 1.525, at.y);
     let form = wardrobe(row, SHAPE).w;
-    let scalp = ramp(0.0, 0.35, mark.w + 0.12 * (grain - 0.5)) * select(0.35, 0.62, form > 0.5 && form < 1.5);
+    let shorn = form > 0.5 && form < 1.5;
+    // On top of an old head nothing is left to shave.
+    let scalp = ramp(0.0, 0.35, mark.w + 0.12 * (grain - 0.5)) * select(0.35, mix(0.62, 0.16, old * ramp(1.67, 1.72, at.y)), shorn);
     let stubble = max(bare * 0.3, scalp) * (0.6 + 0.8 * step(0.45, mist(at.xy * 2300.0 + at.z * 2100.0)));
     out.color = mix(out.color, hair * 0.8 + skin * 0.1, saturate(stubble));
     if at.z > -0.03 { return out; }
+    // ---- the years ----
+    // Lines across the forehead, from nose to mouth, beside and below the eyes.
+    let fine_ = ramp(0.0042, 0.0012, pixel);
+    let sag = 0.004 * (u / 0.05) * (u / 0.05) + 0.0012 * sin(u * 120.0 + 1.0);
+    let rows = (at.y - 1.681 + sag) / 0.0105;
+    let crease = (fract(rows + 0.5) - 0.5) * 0.0105 / 0.0008;
+    var lines = 0.5 * bump(crease) * step(-0.5, rows) * step(rows, 2.5) * ramp(0.05, 0.028, u);
+    let reach = clamp((1.598 - at.y) / 0.038, 0.0, 1.0);
+    let fold_x = mix(0.0175, 0.0335, reach) + 0.003 * sin(reach * 3.14159);
+    let beside_ = (u - fold_x) / (0.0011 + 0.0009 * reach);
+    lines += 0.85 * bump(beside_) * ramp(1.603, 1.595, at.y) * ramp(1.553, 1.565, at.y);
+    let crow = vec2(u - 0.0475, at.y - 1.637);
+    let turned = atan2(crow.y, crow.x);
+    lines += 0.55 * bump((fract(turned / 0.42 + 0.5) - 0.5) * 0.42 * length(crow) / 0.0007) * ramp(0.001, 0.005, crow.x) * ramp(0.019, 0.009, crow.x) * step(abs(turned), 1.0);
+    let bag = (at.y - 1.6265 + 9.0 * (u - 0.031) * (u - 0.031)) / 0.0011;
+    lines += 0.6 * bump(bag) * ramp(0.017, 0.009, abs(u - 0.031));
+    // Even the young have a trace of the fold and the bag.
+    let worn = (0.06 + 0.8 * old) * fine_;
+    out.color *= mix(vec3(1.0), vec3(0.66, 0.55, 0.53), saturate(lines * worn));
+    // Freckles for some, spots for the old.
+    let spots = mist(at.xy * 330.0 + at.z * 210.0);
+    let some = 0.6 * step(0.9, fract(self_.y * 91.7 + skin.g * 37.3)) * ramp(0.25, 0.45, skin.g);
+    out.color *= mix(vec3(1.0), vec3(0.80, 0.66, 0.56), fine_ * max(some * ramp(0.62, 0.85, spots) * exp(-dot(cheek, cheek) * 0.35), ramp(0.55, 1.0, old) * 0.6 * ramp(0.80, 0.92, mist(at.xy * 150.0 + at.z * 90.0))));
 
     // ---- brows ----
     let way = (u - 0.0095) / 0.0405;
@@ -292,7 +332,7 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         let off = (at.y - middle) / max(thick, 1e-4);
         let hairs = mist(vec2(u * 0.9 + (at.y - middle) * mix(-0.9, 0.9, saturate(way * 2.0)), 3.0) * vec2(1900.0, 1.0) + vec2(0.0, off * 0.8));
         let cover = ramp(1.25, 0.35, abs(off) + 0.55 * (hairs - 0.5)) * mix(0.62 + 0.38 * hairs, 0.8, ramp(0.0004, 0.0012, pixel));
-        out.color = mix(out.color, mix(hair, vec3(0.05, 0.028, 0.02), 0.45) * 0.62, cover * mix(0.95, 0.85, female));
+        out.color = mix(out.color, mix(hair, vec3(0.05, 0.028, 0.02), 0.45 - 0.25 * years.z) * 0.62, cover * mix(0.95, 0.85, female));
         out.rough = mix(out.rough, 0.6, cover);
     }
 
@@ -328,11 +368,11 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         let pupil = 1.0 - smoothstep(-sharp, sharp, r - mix(0.0021, 0.0029, world.w));
         let rays = mist(vec2(angle * 9.0, r * 260.0)) * 0.6 + mist(vec2(angle * 23.0, r * 90.0)) * 0.5;
         var iris = self_.yzw * (0.62 + 0.95 * rays);
-        iris = mix(iris, self_.yzw * vec3(2.1, 1.7, 1.1) + 0.01, 0.55 * ramp(0.0046, 0.0028, r));
+        iris = mix(iris, self_.yzw * vec3(1.9, 1.5, 1.0) + 0.004, 0.45 * ramp(0.0046, 0.0028, r));
         iris *= 1.0 - 0.82 * ramp(0.0046, 0.0061, r);
         // Light falls in from above and gathers at the far side.
         iris *= 0.8 + 0.75 * ramp(0.002, -0.004, q.y);
-        var white = mix(vec3(0.47, 0.43, 0.40), vec3(0.40, 0.21, 0.18), 0.75 * ramp(0.72, 1.0, abs(t)));
+        var white = mix(vec3(0.42, 0.385, 0.36), vec3(0.40, 0.21, 0.18), 0.75 * ramp(0.72, 1.0, abs(t)));
         white *= 1.0 - 0.3 * ramp(0.25, 0.95, abs(t));
         var ball = mix(mix(white, iris, disc), vec3(0.003), disc * pupil);
         ball *= mix(0.34, 1.0, smoothstep(0.0, 0.0036, top - ey)) * mix(0.72, 1.0, smoothstep(0.0, 0.0012, ey - low));
@@ -343,7 +383,10 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         let glint = ramp(0.0011 + sharp, 0.0005, length(q - vec2(-0.0017 * side, 0.0021))) + 0.35 * ramp(0.0009 + sharp, 0.0003, length(q - vec2(0.0019 * side, -0.0020)));
         out.glow = vec3(0.92, 0.97, 1.0) * glint * open * world.y * 0.62 * (0.35 + 0.65 * sky);
         out.rough = mix(out.rough, 0.13, open);
-        out.shine = mix(out.shine, 1.15, open);
+        // Too small to tell, a mirrored sky would only bleach it.
+        let close = ramp(0.0016, 0.0006, pixel);
+        out.glow *= close;
+        out.shine = mix(out.shine, mix(0.35, 1.15, close), open);
         out.ball = open;
         out.round = normalize(vec3(side * ex / 0.0165, ey / 0.0155, -1.0) - vec3(side * q.x, q.y, 0.0) * disc * 28.0);
         // Lashes: a dark rim, and hairs that sweep out of it.
@@ -415,17 +458,19 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let world_dy = dpdy(in.world);
     let mark_x = dpdx(in.mark.xy);
     let mark_y = dpdy(in.mark.xy);
-    let garb = in.part;
+    let garb = alike(in.part);
     let kind = in.kind;
+    let beard = in.part == BEARD;
     let pixel = 0.5 * (length(world_dx) + length(world_dy));
-    let world = crowd[OWN + 14u];
+    let mine = own(in.row);
+    let world = vec4(crowd[mine + 14u].x, crowd[0].yzw);
     let luck = sieve(in.clip.xy);
     @if(LOOSE) { if luck > world.x { discard; } }
 
     let layer = i32(in.finish.x + 0.5);
     let skin = f32(layer == 0);
     let hair = f32(layer == 1);
-    let fabric = f32(layer == 2 || layer == 3);
+    let fabric = soaks(layer);
     var sky = in.color.a;
     var n = normalize(in.normal);
     let to_eye = normalize(view.world_position - in.world);
@@ -438,7 +483,10 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let over = sign(det) / max(1e-10, abs(det));
 
     var style = vec4(0.0);
-    if garb == TOP || garb == SLEEVE || garb == TROUSERS { style = wardrobe(in.row, STYLE); }
+    if garb == TOP || garb == SLEEVE || garb == TROUSERS || garb == DRAPE {
+        style = wardrobe(in.row, STYLE);
+        if garb == DRAPE && style.w > 0.5 { style = vec4(0.0, style.y, 0.0, style.w); }
+    }
     var look = Look(in.color.rgb * mix(in.flex.w, 1.0, 0.8 * skin), in.finish.y, 1.0, vec3(0.0), 0.0, vec3(0.0));
     var relief = vec3(0.0);
     if kind == STRAND || kind == CAP || kind == BUN || kind == VEIL || kind == BELT {
@@ -458,13 +506,13 @@ fn fragment(in: Varyings) -> FragmentOutput {
             cover *= ramp(0.0, 0.07, in.mark.y) * ramp(1.04, 0.85, abs(across));
             @if(LOOSE) { if cover < luck * 0.94 + 0.03 { discard; } }
             let seen = 1.0 - smoothstep(0.4, 1.2, wide);
+            look.color = mix(look.color, vec3(0.42, 0.405, 0.38), wardrobe(in.row, AGE).z * step(0.45, fract(id * 7.31)));
             look.color *= mix(1.0, 0.66 + 0.66 * id, 0.4 + 0.6 * seen) * (1.0 + 0.14 * in.mark.y) * (0.85 + 0.3 * (in.mark.z * 0.5 + 0.5));
             look.color *= mix(1.0, 0.7 + 0.3 * (1.0 - smoothstep(0.1, 0.5, abs(f))), seen);
             tilt = vec2(f * 1.5 * seen + across * 0.25, (id - 0.5) * 0.5);
             look.rough = 0.44 + 0.12 * id;
         } else if kind == CAP || kind == BUN {
             // Hair close to the head runs back and down.
-            let beard = garb == BEARD;
             let about = atan2(at.x, -at.z);
             var run = vec2(about * 170.0 + 5.0 * sin(at.y * 60.0 + about * 3.0), at.y * 34.0 + 2.0 * about);
             if kind == BUN { run = vec2((in.mark.x * 3.0 + in.mark.y * 1.3) * 26.0, in.mark.x * 7.0); }
@@ -472,7 +520,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
                 // Combed back: every hair runs to the knot.
                 run = vec2(atan2(at.x, at.y - 1.645) * 120.0 + 3.0 * sin(at.z * 45.0), at.z * 26.0);
             }
-            let parted = !beard && crowd[OWN + 15u].x > 0.5 && wardrobe(in.row, LONG_HAIR).a > 0.0 && !veiled(in.row);
+            let parted = !beard && wardrobe(in.row, AGE).w > 0.5 && wardrobe(in.row, LONG_HAIR).a > 0.0 && !veiled(in.row);
             if parted {
                 // From the parting down to both sides, and a little back.
                 let down = abs(atan2(at.x + 0.018, at.y - 1.62));
@@ -483,6 +531,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
             let fine = mist(run * vec2(2.3, 1.0) + 17.0);
             var edge = in.mark.x - (0.25 + 0.5 * strand) * select(0.5, 0.75, beard);
             if parted { edge = in.mark.x - 0.5 * mist(vec2(run.x * 0.5, run.y * 6.0)); }
+            if beard { edge = min(edge, shaved(at, wardrobe(in.row, AGE).y)); }
             @if(LOOSE) { if kind == CAP && smoothstep(-0.2, 0.25, edge) < luck * 0.9 + 0.05 { discard; } }
             let seen = 1.0 - smoothstep(0.0008, 0.003, pixel);
             look.color *= mix(0.9, 0.55 + 0.5 * strand + 0.3 * fine, seen);
@@ -508,32 +557,33 @@ fn fragment(in: Varyings) -> FragmentOutput {
             let h = (mark_x.y * a + mark_y.y * b) * over;
             n = normalize(n - g / max(length(g), 1e-5) * tilt.x - h / max(length(h), 1e-5) * tilt.y);
         }
-    } else if fabric > 0.0 || garb == TOP || garb == SLEEVE {
+    } else if kind == HULL {
+        let hairs = mane(look.color, at, in.rest_normal, in.row, pixel);
+        // Single hairs end at the hairline, each at its own place.
+        let edge = in.mark.x - 0.42 * hairs.strand;
+        @if(LOOSE) { if smoothstep(-0.16, 0.12, edge) < luck * 0.92 + 0.04 { discard; } }
+        look.color = hairs.color;
+        look.rough = 0.46 + 0.12 * hairs.strand;
+        relief = vec3(hairs.tilt.x, 0.0, hairs.tilt.y) * 0.5;
+    } else if fabric > 0.0 || garb == TOP || garb == SLEEVE || garb == DRAPE {
         look.color = paint(look.color, in.row, garb, at, in.rest_normal, abs(dx) + abs(dy), style);
     }
-    if garb == TOP && wardrobe(in.row, LAPEL).a > 0.0 && at.z < 0.0 && at.y > 1.2 && style.x > 0.5 && style.x < 2.5 {
-        // Lapels, sewn to a collar with a notch between them.
-        let open = select(0.026 + 0.03 * smoothstep(1.24, 1.47, at.y), (at.y - 1.205) * 0.285, style.x < 1.5);
-        let notch = at.y - 1.398 - 0.35 * (abs(at.x) - open - 0.03);
-        let broad = select(0.004 + 0.044 * ramp(1.2, 1.37, at.y), 0.034, notch > 0.0);
-        let off = abs(at.x) - open - broad;
-        let soft = 0.0007 + 0.5 * pixel;
-        let on = (1.0 - smoothstep(-soft, soft, off)) * step(open, abs(at.x));
-        look.color = mix(look.color, wardrobe(in.row, LAPEL).rgb * in.flex.w, on);
-        let rim = off / (0.0014 + pixel);
-        let gap = notch / (0.0009 + 0.5 * pixel);
-        look.color *= (1.0 - 0.5 * exp(-(rim - 0.6) * (rim - 0.6))) * (1.0 - 0.45 * exp(-gap * gap) * on);
-        relief.x -= sign(at.x) * 0.8 * exp(-rim * rim);
+    if (garb == HAT || garb == FOLD) && wardrobe(in.row, FOLD).a > 0.0 { look.color *= ribs(at, pixel); }
+    if kind == STRAP { look.color *= 1.0 - 0.3 * bump((abs(in.mark.x) - 0.78) / 0.07) * ramp(0.004, 0.0015, pixel); }
+    if garb == TOP {
+        let sewn = lapels(look.color, in.row, at, style, in.flex.w, pixel);
+        look.color = sewn.rgb;
+        relief.x += sewn.w;
     }
     @if(LOOSE) { if (garb == GLASSES && at.z < -0.09) || garb == LENS {
         // A wire rim with glass in it, which is half there.
         let r = length((vec2(abs(at.x), at.y) - vec2(0.036, 1.638)) / vec2(0.031, 0.022));
         if garb == GLASSES && abs(at.x) > 0.0085 && r < 0.86 { discard; }
-        if garb == LENS && (r > 0.9 || luck > 0.42) { discard; }
+        if garb == LENS && (r > 0.9 || (luck > 0.42 && mine == OWN)) { discard; }
     } }
 
     // ---- cloth, pores and hide, from the street's own pictures ----
-    let scale = vec3(1.0, 1.0 - 0.72 * hair, 1.0) * mix(12.0, 9.0, fabric) * (1.0 + skin);
+    let scale = vec3(1.0, 1.0 - 0.72 * hair, 1.0) * repeats(layer);
     let cut = at * scale;
     var w = in.rest_normal * in.rest_normal;
     w = w * w / max(1e-8, dot(w, w));
@@ -546,7 +596,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let gx = (mx.rg * 2.0 - 1.0) * w.x;
     let gy = (my.rg * 2.0 - 1.0) * w.y;
     let gz = (mz.rg * 2.0 - 1.0) * w.z;
-    relief += vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w * (1.0 - 0.5 * hair - 0.6 * fabric);
+    relief += vec3(gy.x + gz.x, gx.y + gz.y, gx.x + gy.y) * in.finish.w * (1.0 - 0.5 * hair - 0.35 * fabric);
 
     if garb == TOP || garb == SLEEVE || garb == TROUSERS || garb == CUFF || garb == COLLAR || garb == LAPEL {
         let crease = folds(at, garb, in.flex.xyz, pixel);
@@ -588,8 +638,8 @@ fn fragment(in: Varyings) -> FragmentOutput {
         let soft = 0.06 + pixel * 90.0;
         let v = in.mark.y;
         let long = min(ramp(-0.02 - soft, soft, v - 0.16 * in.mark.x * in.mark.x), ramp(1.0, 0.9, v));
-        let nail = long * ramp(0.86, 0.86 - soft, abs(in.mark.x)) * ramp(0.1, 0.35, back);
-        let female = crowd[OWN + 15u].x;
+        let nail = f32(wardrobe(in.row, GLOVE).a <= 0.0) * long * ramp(0.86, 0.86 - soft, abs(in.mark.x)) * ramp(0.1, 0.35, back);
+        let female = wardrobe(in.row, AGE).w;
         let polish = mix(look.color * vec3(1.12, 0.98, 0.95) + 0.03, wardrobe(in.row, LIPS).rgb * 1.05, female * 0.9);
         let rim = long * ramp(1.02, 0.9, abs(in.mark.x)) * ramp(0.1, 0.35, back) * (1.0 - nail);
         look.color *= 1.0 - 0.3 * rim;
@@ -600,8 +650,8 @@ fn fragment(in: Varyings) -> FragmentOutput {
     }
 
     let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair) * ramp(0.2, 0.9, sky);
-    look.color *= 1.0 - 0.21 * damp;
-    let rough = clamp(look.rough - 0.13 * damp, 0.09, 1.0);
+    look.color *= 1.0 - 0.42 * damp;
+    let rough = clamp(look.rough - 0.2 * damp, 0.09, 1.0);
 
     let slope = (dot(relief, dx) * a + dot(relief, dy) * b) * over;
     n = normalize(n + slope * min(1.0, 0.62 * inverseSqrt(max(1e-8, dot(slope, slope)))));
@@ -644,10 +694,10 @@ fn fragment(in: Varyings) -> FragmentOutput {
     // Light that has been under the skin comes out red.
     // Seats, panels and shirt throw light back at who sits there, and by night
     // the dials do. None of it would reach a face from the sky alone.
-    let aboard = crowd[OWN + 13u].z;
+    let aboard = crowd[mine + 13u].z;
     let ahead = 0.5 + 0.5 * dot(in.rest_normal, vec3(0.0, -0.35, -0.94));
     let fill = aboard * ramp(0.98, 0.55, sky) * (1.0 - 0.6 * look.ball) * mix(vec3(0.17, 0.155, 0.14) * world.y, vec3(0.16, 0.135, 0.10) * ahead * ahead, world.w);
-    pbr.material.emissive = vec4(look.glow + look.color * (fill + skin * (1.0 - look.ball) * vec3(0.04, 0.012, 0.006) * world.y * sky), 0.0);
+    pbr.material.emissive = vec4(look.glow + max(in.glow, 0.0) * vec3(0.34, 0.44, 0.58) + look.color * (max(-in.glow, 0.0) * vec3(0.055, 0.075, 0.105) + fill + bounce(n, 1.0 - aboard) + skin * (1.0 - look.ball) * vec3(0.04, 0.012, 0.006) * world.y * sky), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;
     pbr.diffuse_occlusion = vec3(sky);

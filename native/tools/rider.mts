@@ -4,105 +4,17 @@
 // finer. Head, hands and hair are modelled here.
 import * as T from 'three'
 import {Body,torso,leg,arm,face} from '../../src/people/model.ts'
+import {sin,cos,abs,min,max,exp,sqrt,PI,hypot,atan2,sign,clamp,mix,ramp,add,sub,dot,len,cross,unit,lerp,turn,spline,dice,smin,smax,ball,rod,slope,settle,Mesh,type Corner,type V,type Field} from './shape.mts'
 
 // The numbers of src/people/model.ts, whose names vanish when it is compiled.
 const HIPS=0,CHEST=1,HEAD=2,L_THIGH=3,L_BICEP=9,L_HAND=13
 const SKIN=0,NOSE=1,HAIR=3,TOP=6,TROUSERS=7,SLEEVE=11,LONG_HAIR=27,TIED_HAIR=28,BEARD=19,SHIRT=20,COLLAR=32,CUFF=38,LAPEL=33,HOODIE=13,BELT=24
 /** Worn or carried in the street only, or modelled better below. */
-const LEFT_OUT=new Set([LAPEL,SKIN,NOSE,2,HAIR,4,5,LONG_HAIR,TIED_HAIR,BEARD,42,14,15,21,22,26,31,39,40,41,44,45])
+export const LEFT_OUT=new Set([LAPEL,SKIN,NOSE,2,HAIR,4,5,LONG_HAIR,TIED_HAIR,BEARD,42,14,15,21,22,26,31,39,40,41,44,45])
 /** What the shader does with a corner. */
-export const KIND={cloth:0,hand:1,head:2,strand:3,belt:4,veil:5,cap:6,ear:7,bun:8}
-
-const {sin,cos,abs,min,max,exp,sqrt,PI,hypot,atan2,sign}=Math
-type V=[number,number,number]
-const clamp=(v:number,a=0,b=1)=>min(b,max(a,v)),mix=(a:number,b:number,t:number)=>a+(b-a)*t
-const ramp=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
-const add=(a:V,b:V,k=1):V=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k]
-const sub=(a:V,b:V):V=>add(a,b,-1),dot=(a:V,b:V)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=(a:V)=>hypot(...a)
-const cross=(a:V,b:V):V=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
-const unit=(a:V):V=>{const l=len(a)||1;return [a[0]/l,a[1]/l,a[2]/l]}
-const lerp=(a:V,b:V,t:number):V=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)]
-const turn=(v:V,axis:V,angle:number):V=>{
-  const c=cos(angle),s=sin(angle),k=dot(axis,v)*(1-c),x=cross(axis,v)
-  return [v[0]*c+x[0]*s+axis[0]*k,v[1]*c+x[1]*s+axis[1]*k,v[2]*c+x[2]*s+axis[2]*k]
-}
-/** Through every key, smoothly. */
-function spline(keys:number[][],t:number){
-  const n=keys.length-1,f=clamp(t)*n,i=min(n-1,Math.floor(f)),u=f-i
-  const at=(k:number)=>keys[clamp(k,0,n)]
-  return keys[0].map((_,c)=>{
-    const [a,b,d,e]=[at(i-1)[c],at(i)[c],at(i+1)[c],at(i+2)[c]]
-    return .5*(2*b+(d-a)*u+(2*a-5*b+4*d-e)*u*u+(3*b-a-3*d+e)*u*u*u)
-  })
-}
-function dice(seed:number){let s=seed>>>0;return ()=>{s=(s+0x6d2b79f5)>>>0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
-
-// ---- distances, in metres, below zero inside --------------------------------
-type Field=(p:V)=>number
-const smin=(a:number,b:number,k:number)=>{const h=max(k-abs(a-b),0)/k;return min(a,b)-h*h*k*.25}
-const smax=(a:number,b:number,k:number)=>-smin(-a,-b,k)
-const ball=(p:V,c:V,r:V)=>{
-  const q:V=[(p[0]-c[0])/r[0],(p[1]-c[1])/r[1],(p[2]-c[2])/r[2]],k=len(q)
-  const g=hypot(q[0]/r[0],q[1]/r[1],q[2]/r[2])
-  return g<1e-9?-min(...r):k*(k-1)/g
-}
-const rod=(p:V,a:V,b:V,ra:number,rb=ra)=>{
-  const d=sub(b,a),t=clamp(dot(sub(p,a),d)/dot(d,d))
-  return len(sub(p,add(a,d,t)))-mix(ra,rb,t)
-}
-function slope(f:Field,p:V,e=5e-4):V{
-  const d=(k:number)=>{const a=[...p] as V,b=[...p] as V;a[k]+=e;b[k]-=e;return (f(a)-f(b))/(2*e)}
-  return [d(0),d(1),d(2)]
-}
-/** Move a point onto the surface. */
-function settle(f:Field,start:V,steps=5,reach=1):V{
-  let p=start
-  for(let i=0;i<steps;i++){const g=slope(f,p),q=dot(g,g);if(q<1e-6)break;p=add(p,g,-clamp(f(p)/q,-.006,.006)*reach)}
-  return p
-}
-
-// ---- the mesh: 52 bytes a corner --------------------------------------------
-// Position, normal and kind, rig, swell and shade, bend, mark.
-interface Corner{p:V;n:V;rig:[number,number,number];part:number;kind:number;swell?:V;shade?:number;bend?:number[];mark?:number[]}
-export class Mesh{
-  corners:Corner[]=[]
-  index:number[]=[]
-  put(c:Corner){return this.corners.push(c)-1}
-  tri(a:number,b:number,c:number,flip=false){if(flip)this.index.push(a,c,b);else this.index.push(a,b,c)}
-  /** Rows of corners that run around and close, or not. Faces look away from
-   * the axis when a row runs from the front to +x and rows climb. */
-  weave(rows:number[][],closed=true,flip=false){
-    for(let j=1;j<rows.length;j++){
-      const a=rows[j-1],b=rows[j],n=a.length
-      for(let i=0;i<(closed?n:n-1);i++){const k=(i+1)%n;this.tri(a[i],b[i],b[k],flip);this.tri(a[i],b[k],a[k],flip)}
-    }
-  }
-  /** Normals of the faces around each corner, for a range of them. */
-  smooth(from=0,to=this.corners.length){
-    const sum=new Map<number,V>()
-    for(let i=0;i<this.index.length;i+=3){
-      const [a,b,c]=[0,1,2].map(k=>this.index[i+k])
-      if(a<from||a>=to)continue
-      const [p,q,r]=[a,b,c].map(k=>this.corners[k].p),n=cross(sub(q,p),sub(r,p))
-      for(const k of [a,b,c])sum.set(k,add(sum.get(k)??[0,0,0],n))
-    }
-    for(const [k,n] of sum)this.corners[k].n=unit(n)
-  }
-  bytes(){
-    const b=Buffer.alloc(this.corners.length*52)
-    const small=(v:number)=>clamp(Math.round(v*127),-127,127),fine=(v:number)=>clamp(Math.round(v*32767),-32767,32767)
-    this.corners.forEach((c,i)=>{
-      const o=i*52
-      c.p.forEach((v,k)=>b.writeFloatLE(v,o+k*4))
-      ;[...c.n,c.kind/16].forEach((v,k)=>b.writeInt16LE(fine(v),o+12+k*2))
-      ;[c.rig[0],c.rig[1],Math.round(clamp(c.rig[2])*255),c.part].forEach((v,k)=>b.writeUInt8(v,o+20+k))
-      ;[...(c.swell??[0,0,0]),c.shade??1].forEach((v,k)=>b.writeInt8(small(v),o+24+k))
-      ;(c.bend??[0,0,0,0]).forEach((v,k)=>b.writeFloatLE(v,o+28+k*4))
-      ;(c.mark??[0,0,0,0]).forEach((v,k)=>b.writeInt16LE(fine(v),o+44+k*2))
-    })
-    return b
-  }
-}
+export const KIND={cloth:0,hand:1,head:2,strand:3,belt:4,veil:5,cap:6,ear:7,bun:8,hull:9,strap:10}
+/** Garments from here on are the haircuts of tools/street.mts. */
+export const CUTS=64
 
 // ---- clothes ------------------------------------------------------------------
 /** Smooth cloth bends over a longer stretch than the street's few rings allow. */
@@ -155,9 +67,8 @@ class Fine extends Body{
     super.loft(dense,slot,skin,Math.round(segments*around),edit&&((x:number,y:number,z:number,a:number,j:number)=>edit(x,y,z,a,j/rows)))
   }
 }
-function clothes(mesh:Mesh,female:boolean){
-  const from=mesh.corners.length
-  const body=new Fine(slot=>!LEFT_OUT.has(slot))
+export function clothes(mesh:Mesh,female:boolean,out=LEFT_OUT){
+  const body=new Fine(slot=>!out.has(slot))
   torso(body,female);face(body,female)
   for(const s of [-1,1]){leg(body,s,female);arm(body,s,female)}
   // Bare forearms, the hands come later.
@@ -307,7 +218,7 @@ function shirt(mesh:Mesh,[trunk,...arms]:{p:any[];edit:any}[],x0:number){
   return mesh.index.slice(from)
 }
 /** Where a ray first meets some of the triangles. */
-function ray(mesh:Mesh,list:number[],o:V,d:V){
+export function ray(mesh:Mesh,list:number[],o:V,d:V){
   let best:{t:number;p:V;n:V;arm:number}|undefined
   for(let i=0;i<list.length;i+=3){
     const [a,b,c]=[0,1,2].map(k=>mesh.corners[list[i+k]]),e=sub(b.p,a.p),f=sub(c.p,a.p),h=cross(d,f),q=dot(e,h)
@@ -323,7 +234,7 @@ function ray(mesh:Mesh,list:number[],o:V,d:V){
 
 // ---- the head -------------------------------------------------------------------
 export const SEAM=1.5655
-function skull(female:boolean):Field{
+export function skull(female:boolean):Field{
   const m=female?0:1
   return p0=>{
     const p:V=[abs(p0[0]),p0[1],p0[2]],[x,y,z]=p
@@ -362,7 +273,7 @@ function skull(female:boolean):Field{
   }
 }
 /** Height of the hairline around the head, from the brow (0) to the nape. */
-function hairline(a:number,female:boolean){
+export function hairline(a:number,female:boolean){
   const f=female?0:.004
   const keys=[[0,1.7165+f],[.35,1.7155+f],[.62,1.707+f*2.5],[.9,1.688+f],[1.12,1.661],[1.32,1.625],[1.44,1.621],[1.56,1.6365],[1.78,1.63],[2.0,1.596],[2.4,1.567],[PI,1.557]]
   const t=min(PI,abs(a));let i=1;while(i<keys.length-1&&keys[i][0]<t)i++
@@ -380,7 +291,7 @@ function jaw([x,y,z]:V){
   return below<0?-.1*side*ramp(.014,0,-below)*open:side*mix(open,1,ramp(.0005,.014,below))
 }
 const drop=(k:number):V=>[0,-.0135*k,.0035*k]
-function head(mesh:Mesh,female:boolean){
+export function head(mesh:Mesh,female:boolean,shells=true){
   const f=skull(female),front=(p:V)=>ramp(.02,-.05,p[2])
   // Columns crowd towards the face.
   const columns=92,turns=Array.from({length:columns},(_,i)=>{const t=i/columns*2-1;return PI*(.43*t+.57*t**3)})
@@ -468,7 +379,7 @@ function head(mesh:Mesh,female:boolean){
     return first
   }
   const puffed=(p:V,a:number)=>female?.004+.005*ramp(1.66,1.73,p[1]):mix(.0022,.0105,ramp(1.66,1.735,p[1]))
-  shell(HAIR,puffed,(p,a)=>(p[1]-hairline(a,female))/.03)
+  if(shells)shell(HAIR,puffed,(p,a)=>(p[1]-hairline(a,female))/.03)
   if(!female)shell(BEARD,(p)=>.0042+.0035*exp(-(((p[1]-1.53)/.02)**2)),(p,a)=>{
     // Cheeks down to the throat, and around the mouth.
     const u=abs(a),edge=mix(1.5775,1.632,ramp(.42,1.3,u)),low=mix(1.513,1.548,ramp(.5,1.6,u))
@@ -479,7 +390,7 @@ function head(mesh:Mesh,female:boolean){
   ears(mesh,f)
   return {f,puffed}
 }
-const blendNeck=(p:V):[number,number,number]=>[CHEST,HEAD,ramp(1.47,1.56,p[1]-.25*min(0,p[2]+.03))]
+export const blendNeck=(p:V):[number,number,number]=>[CHEST,HEAD,ramp(1.47,1.56,p[1]-.25*min(0,p[2]+.03))]
 function ears(mesh:Mesh,skull:Field){
   for(const s of [-1,1]){
     const rings=17,n=34,rows:number[][]=[],from=mesh.corners.length
@@ -511,7 +422,7 @@ function ears(mesh:Mesh,skull:Field){
 }
 
 // ---- hands ------------------------------------------------------------------------
-function hands(mesh:Mesh,female:boolean){
+export function hands(mesh:Mesh,female:boolean){
   const size=female?.9:1,slim=female?.9:1
   // In the hand's own frame: k out of the back of the hand, d towards the
   // fingertips, z towards the little finger. It hangs beside the thigh.
@@ -617,9 +528,9 @@ function hands(mesh:Mesh,female:boolean){
         }
         rings.push(row)
       }
-      mesh.weave(rings,true,!flip)
+      mesh.weave(rings,true,flip)
       const tip=mesh.corners[rings[l][0]],e=mesh.put({...tip,p:place(line[l]),n:wayOut(unit(sub(line[l],line[l-1]))),mark:[0,1,0,1],bend:[...sub(place(closed[l]),place(line[l])),-s*angle(l)]})
-      rings[l].forEach((k,i)=>mesh.tri(k,rings[l][(i+1)%n],e,flip))
+      rings[l].forEach((k,i)=>mesh.tri(k,rings[l][(i+1)%n],e,!flip))
     }
     for(const f of fingers)digit(f.line,f.closed,u=>radius(f,u),f.long,i=>f.closedAngle[i]-f.angle[i],i=>[cos(f.angle[i]),sin(f.angle[i]),0],i=>[cos(f.closedAngle[i]),sin(f.closedAngle[i]),0],.97)
     digit(thumbLine,thumbShut,thumb,.1,()=>0,i=>unit([.72,.1,-.69]),i=>unit(lerp([.72,.1,-.69],[-.1,.45,-.9],ramp(4,14,i))),1.02)
@@ -627,12 +538,11 @@ function hands(mesh:Mesh,female:boolean){
 }
 
 // ---- hair -------------------------------------------------------------------------
-/** Flat locks, each of a dozen hairs that the shader cuts out of it. */
-function hair(mesh:Mesh,female:boolean,f:Field){
-  const rng=dice(female?7719:4421)
-  // Neck, shoulders and chest, which long hair lies on.
-  const body:Field=p=>smin(f(p),min(ball(p,[0,1.37,.012],[.185,.088,.105]),ball(p,[0,1.25,.0],[.17,.2,.118])),.02)
-  const lock=(root:V,part:number,long:number,wide:number,layer:number,way:(p:V,v:number)=>V,lift:number,steps=14,loose=0,rise=0)=>{
+/** Neck, shoulders and chest, which long hair lies on. */
+export const withShoulders=(f:Field):Field=>p=>smin(f(p),min(ball(p,[0,1.37,.012],[.185,.088,.105]),ball(p,[0,1.25,.0],[.17,.2,.118])),.02)
+/** Lays flat locks on `body`, a dozen hairs to each. A hat presses them on `f`. */
+export function locks(mesh:Mesh,f:Field,body:Field,rng:()=>number){
+  return (root:V,part:number,long:number,wide:number,layer:number,way:(p:V,v:number)=>V,lift:number,steps=14,loose=0,rise=0)=>{
     let p=settle(f,root,12)
     const scalp=p,path:V[]=[],outs:V[]=[],step=long/steps
     let last:V=[0,0,0]
@@ -652,7 +562,7 @@ function hair(mesh:Mesh,female:boolean,f:Field){
       const side=unit(cross(t,outs[i])),w=wide*(.7+.5*sin(PI*min(1,v*1.25)))*(1-.45*v*v),row:number[]=[]
       for(const u of [-1,0,1]){
         const q=add(add(path[i],side,u*w),outs[i],u?-.16*w:0),n=unit(add(outs[i],side,u*.55))
-        const low=q[1]<1.5&&part===LONG_HAIR?[HEAD,CHEST,.75*ramp(1.52,1.42,q[1])] as [number,number,number]:head
+        const low=q[1]<1.5&&(part===LONG_HAIR||part>=CUTS)?[HEAD,CHEST,.75*ramp(1.52,1.42,q[1])] as [number,number,number]:head
         const s=settle(f,q,6),flat=q[1]>1.6?sub(s,q):[0,0,0]
         row.push(mesh.put({p:q,n,rig:low,part,kind:KIND.strand,shade:mix(.5,1,ramp(0,.3,v))*mix(.68,1,layer),bend:[...flat,0],mark:[u,v,seed,long/.4]}))
       }
@@ -661,6 +571,11 @@ function hair(mesh:Mesh,female:boolean,f:Field){
     mesh.weave(rows,false)
     return scalp
   }
+}
+/** Flat locks, each of a dozen hairs that the shader cuts out of it. */
+function hair(mesh:Mesh,female:boolean,f:Field){
+  const rng=dice(female?7719:4421)
+  const body=withShoulders(f),lock=locks(mesh,f,body,rng)
   const from=(a:number,y:number):V=>{const r=y>1.7?sqrt(max(0,1-((y-1.676)/.092)**2)):1;return [sin(a)*.08*r,y,.004-cos(a)*.097*r]}
   const down:V=[0,-1,0],wave=(p:V,a:number):V=>[.12*sin(p[1]*38+a),0,.1*cos(p[1]*31+a*2)]
   if(female){
@@ -748,11 +663,10 @@ function hair(mesh:Mesh,female:boolean,f:Field){
   }
 }
 
-/** The belt over shoulder and lap. What lies on the clothes is measured on them
- * and moves with the body. The rest runs straight to where the car holds it. */
-function belt(mesh:Mesh,cloth:number[]){
-  const wide=[-1,-.9,0,.9,1],half=.0225
-  const strap=(n:number,lie:number,way:(t:number)=>{at:V;out:V;side:V},ends:[V,V][])=>{
+/** Lays straps on the clothes. */
+export function straps(mesh:Mesh,cloth:number[],part:number,kind:number,half:number){
+  const wide=[-1,-.9,0,.9,1]
+  return (n:number,lie:number,way:(t:number)=>{at:V;out:V;side:V},ends:[V,V][])=>{
     const from=mesh.corners.length,lines=wide.map(u=>{
       const line=Array.from({length:n+1},(_,i)=>{
         const {at,out,side}=way(i/n),to=add(at,side,u*half),hit=ray(mesh,cloth,add(to,out,.5),[-out[0],-out[1],-out[2]])
@@ -768,15 +682,20 @@ function belt(mesh:Mesh,cloth:number[]){
     const rows:number[][]=[],steps=9
     const row=(i:number,to?:[V,V],t=0)=>rows.push(wide.map((u,k)=>{
       const c=lines[k][i],flat=lines[2][i],p=add(c.p,c.out,abs(u)===1?-.22*lie:.5*max(0,dot(sub(flat.p,c.p),c.out)))
-      return mesh.put({p,n:unit(add(c.n,c.out)),swell:c.n,rig:p[1]>1.24?[CHEST,L_BICEP+2,c.arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])],part:14,kind:KIND.belt,
+      return mesh.put({p,n:unit(add(c.n,c.out)),swell:c.n,rig:p[1]>1.24?[CHEST,kind===KIND.strap&&p[0]<0?L_BICEP:L_BICEP+2,c.arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])],part,kind,
         bend:to?[...add(to[0],to[1],u),0]:[0,0,0,0],mark:[u,rows.length/80,0,t]})
     }))
-    for(let j=steps;j>0;j--)row(0,ends[0],j/steps)
+    if(ends.length)for(let j=steps;j>0;j--)row(0,ends[0],j/steps)
     for(let i=0;i<=n;i++)row(i)
-    for(let j=1;j<=steps;j++)row(n,ends[1],j/steps)
+    if(ends.length)for(let j=1;j<=steps;j++)row(n,ends[1],j/steps)
     mesh.weave(rows,false,true)
     return from
   }
+}
+/** The belt over shoulder and lap. What lies on the clothes is measured on them
+ * and moves with the body. The rest runs straight to where the car holds it. */
+function belt(mesh:Mesh,cloth:number[]){
+  const strap=straps(mesh,cloth,14,KIND.belt,.0225)
   const away=unit([.45,-.267,0])
   strap(44,.016,t=>{
     const tip=mix(-.25,PI/2,ramp(0,.3,t))

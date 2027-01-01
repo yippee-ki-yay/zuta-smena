@@ -5,9 +5,12 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import * as T from 'three'
 import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {rider} from './rider.mts'
+import {KIND,rider} from './rider.mts'
+import {fork} from 'node:child_process'
+import {cloth,SIZE} from './cloth.mts'
+import {Mesh,type Corner} from './shape.mts'
 const {crowdMesh}=await import('../../src/people/model.ts')
-const {outfitMaterial,outfitSurfaces}=await import('../../src/people/surfaces.ts')
+const {outfitSurfaces}=await import('../../src/people/surfaces.ts')
 const {DeliveryGear,deliveryPrint}=await import('../../src/people/delivery-gear.ts')
 
 const out=join(root,'native/baked/crowd');mkdirSync(out,{recursive:true})
@@ -15,25 +18,47 @@ const chunks:Buffer[]=[];let size=0
 const put=(b:Buffer)=>{const at=size;chunks.push(b);size+=b.length;return at}
 const indices=(list:number[])=>Buffer.from(Uint32Array.from(list).buffer)
 
-// ---- people: 24 bytes a corner ----------------------------------------------
-// Position, normal, rig (two bones, how much of the second, garment), swell.
-const people:any[]=[]
-for(const female of [false,true])for(let lod=0;lod<3;lod++){
-  const {geometry:g,visible}=crowdMesh(female,lod),{position:p,normal:n,rig,swell}=g.attributes
-  const renamed=new Map<number,number>(),index:number[]=[]
+// ---- people: 28 bytes a corner ----------------------------------------------
+// Position, normal and kind, rig (two bones, how much of the second, garment),
+// swell and shade, mark. The nearest few have 52 bytes, as the taxi's rider.
+const people:any[]=[],streets:any[]=[],byte=(v:number)=>Math.max(-127,Math.min(127,Math.round(v*127)))
+const coarse=(list:Corner[])=>{
+  const b=Buffer.alloc(list.length*28)
+  list.forEach((c,i)=>{
+    const o=i*28,m=c.mark??[0,0,0,0]
+    c.p.forEach((v,k)=>b.writeFloatLE(v,o+k*4))
+    ;[...c.n,c.kind/16].forEach((v,k)=>b.writeInt8(byte(v),o+12+k))
+    // Hands are one with the forearm here, and straps are ribbons like cloth.
+    const arm=(b:number)=>b===13?10:b===14?12:b
+    ;[arm(c.rig[0]),arm(c.rig[1]),Math.round(c.rig[2]*255),c.part].forEach((v,k)=>b.writeUInt8(v,o+16+k))
+    ;[...(c.swell??c.n),c.shade??1].forEach((v,k)=>b.writeInt8(byte(v),o+20+k))
+    // Hair: how far inside its edge, and the way to the scalp in twentieths of a metre.
+    const hair=c.kind===KIND.hull
+    ;(hair?[m[0],...c.bend!.slice(0,3).map(v=>v*20)]:[c.kind===KIND.cap?m[0]:m[3],0,0,0]).forEach((v,k)=>b.writeInt8(byte(v),o+24+k))
+  })
+  return b
+}
+const both=await Promise.all(['man','woman'].map(sex=>new Promise<any>((done,fail)=>{
+  const child=fork(new URL('./street.mts',import.meta.url),['--sex',sex],{serialization:'advanced'})
+  child.once('message',done);child.once('error',fail);child.once('exit',code=>code&&fail(new Error(`${sex}: ${code}`)))
+})))
+for(const female of [false,true]){
+  const [near,far]=['near','far'].map(k=>Object.assign(new Mesh(),both[+female][k])),list=both[+female].list,name=female?'woman':'man'
+  streets.push({female,vertices:near.corners.length,indices:near.index.length,at:put(Buffer.concat([near.bytes(),indices(near.index)]))})
+  people.push({female,lod:1,vertices:far.corners.length,indices:far.index.length,at:put(Buffer.concat([coarse(far.corners),indices(far.index)]))})
+  console.log(name,'close',near.corners.length,'corners',near.index.length/3,'triangles, street',far.corners.length,far.index.length/3)
+  if(process.argv.includes('--list'))console.log(list.join(', '))
+  // Far off the web game's own simplest body will do. Its shoes and hair have
+  // numbers of their own, because what was modelled anew is hidden by the old.
+  const {geometry:g,visible}=crowdMesh(female,2),{position:p,normal:n,rig,swell}=g.attributes
+  const renamed=new Map<number,number>(),index:number[]=[],own:Record<number,number>={8:54,9:55,3:56,27:57}
   for(let i=0;i<visible;i++){
     const v=g.index!.getX(i);if(!renamed.has(v))renamed.set(v,renamed.size);index.push(renamed.get(v)!)
   }
-  const b=Buffer.alloc(renamed.size*24),byte=(v:number)=>Math.max(-127,Math.min(127,Math.round(v*127)))
-  for(const [from,to] of renamed){
-    const o=to*24
-    ;[p.getX(from),p.getY(from),p.getZ(from)].forEach((v,k)=>b.writeFloatLE(v,o+k*4))
-    ;[n.getX(from),n.getY(from),n.getZ(from)].forEach((v,k)=>b.writeInt8(byte(v),o+12+k))
-    ;[rig.getX(from),rig.getY(from),Math.round(rig.getZ(from)*255),rig.getW(from)].forEach((v,k)=>b.writeUInt8(v,o+16+k))
-    ;[0,1,2,3].forEach(k=>b.writeInt8(byte(swell.getComponent(from,k)),o+20+k))
-  }
-  people.push({female,lod,vertices:renamed.size,indices:index.length,at:put(Buffer.concat([b,indices(index)]))})
-  console.log(female?'woman':'man','level',lod,renamed.size,'corners',index.length/3,'triangles')
+  const three=(a:any,i:number)=>[a.getX(i),a.getY(i),a.getZ(i)] as [number,number,number]
+  const simple=[...renamed.keys()].map((i):Corner=>({p:three(p,i),n:three(n,i),rig:three(rig,i),part:own[rig.getW(i)]??rig.getW(i),kind:0,swell:three(swell,i),shade:swell.getW(i),mark:[0,0,0,rig.getW(i)?1:-1]}))
+  people.push({female,lod:2,vertices:simple.length,indices:index.length,at:put(Buffer.concat([coarse(simple),indices(index)]))})
+  console.log(name,'far off',simple.length,'corners',index.length/3,'triangles')
 }
 // ---- the taxi's own rider, drawn much finer: 52 bytes a corner ----------------
 const riders:any[]=[]
@@ -47,6 +72,8 @@ const PARTS=46,dots=new T.BufferGeometry()
 dots.setAttribute('position',new T.BufferAttribute(new Float32Array(PARTS*3),3))
 outfitSurfaces(dots,i=>i)
 const finishes=Array.from({length:PARTS},(_,i)=>[0,1,2,3].map(k=>(dots.attributes.garment as T.BufferAttribute).getComponent(i,k)/(k?255:1)))
+// Scarves and beanies are a thick knit, packs nylon.
+finishes[34]=[9,.95,0,.55];finishes[18]=finishes[36]=[9,.94,0,.6];finishes[14]=[8,.62,0,.35]
 // ---- packs, helmets, cranks and pedals: 48 bytes a corner, as in the car files -
 const group=new T.Group(),gear:any[]=[];new DeliveryGear(group)
 for(const m of group.children.slice(0,10) as T.InstancedMesh[]){
@@ -55,7 +82,7 @@ for(const m of group.children.slice(0,10) as T.InstancedMesh[]){
   gear.push({name:m.name,vertices:p.count,indices:g.index!.count,at:put(Buffer.concat([b,indices([...g.index!.array as any])]))})
   console.log(m.name,p.count,'corners',g.index!.count/3,'triangles')
 }
-const text=Buffer.from(JSON.stringify({people,riders,finishes,gear})),pad=(4-text.length%4)%4,top=Buffer.alloc(8)
+const text=Buffer.from(JSON.stringify({people,streets,riders,finishes,gear})),pad=(4-text.length%4)%4,top=Buffer.alloc(8)
 top.write('ZSP1');top.writeUInt32LE(text.length+pad,4)
 writeFileSync(join(out,'people.zsp'),Buffer.concat([top,text,Buffer.alloc(pad,32),...chunks]))
 
@@ -78,13 +105,7 @@ function array(name:string,layers:Uint8Array[],w0:number,h0:number,srgb:boolean)
   writeFileSync(join(out,name+'.zst1'),Buffer.concat(parts))
   console.log(name,w0+'x'+h0,layers.length,'layers')
 }
-{
-  // The cloth is private to its shader, so take it from one.
-  const shader:any={uniforms:{},vertexShader:'',fragmentShader:''}
-  outfitMaterial(dots,0,{}).onBeforeCompile(shader,null as any)
-  const {data,width:w,height:h,depth}=shader.uniforms.outfitMaps.value.image
-  array('cloth',Array.from({length:depth},(_,i)=>data.slice(i*w*h*4,(i+1)*w*h*4)),w,h,false)
-}
+array('cloth',cloth(),SIZE,SIZE,false)
 {
   const c:any=deliveryPrint()!.image
   array('print',[new Uint8Array(c.getContext('2d').getImageData(0,0,c.width,c.height).data)],c.width,c.height,true)

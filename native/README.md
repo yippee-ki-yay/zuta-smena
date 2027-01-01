@@ -80,6 +80,9 @@ come only from the streets that are.
   to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
   Within 17 m the taxi's own rider has a finer body, which `tools/rider.mts` models
   and `crowd_rider.wesl` gives eyes, lips, hair and a belt.
+  The nearest few of the street, within 9 m, have one made the same way in
+  `tools/street.mts`, and everybody up to 43 m a simpler cut of it. `crowd/person.rs`
+  says who they are: age, face, haircut and what their clothes are made of.
 - `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
   the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
   drives a few fares from call to receipt and back from a wreck.
