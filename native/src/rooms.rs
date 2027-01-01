@@ -18,8 +18,9 @@ const CURTAIN: f32 = 12.;
 pub const CODES: f32 = 128.;
 
 /// Shops with a name over the door that says what they sell: place in the
-/// world, how far around, and the picture in `TRADES` of `window.wesl`.
-const KNOWN: [([f32; 2], f32, f32); 1] = [([792.5, 191.2], 6., 16.)];
+/// world, how far around, and the picture in `TRADES` of `window.wesl`, or -1
+/// for the hall behind the door of a house.
+const KNOWN: [([f32; 2], f32, f32); 2] = [([792.5, 191.2], 6., 16.), ([590.65, 16.15], 1.5, -1.)];
 
 #[derive(Clone, Copy)]
 struct Pane {

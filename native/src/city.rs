@@ -688,9 +688,9 @@ pub fn load(
             let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
             let (raw, index) = crate::grove::finer(&data[part.at..from], &index);
             let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
-            (mesh(&fine, &raw, &index, true, false, &[]), index.len())
+            (mesh(&fine, &raw, &index, true, false, &[], &[]), index.len())
         } else {
-            (cut(part, data, true, false, &[]).pop().unwrap(), part.indices)
+            (cut(part, data, true, false, &[], &[]).pop().unwrap(), part.indices)
         };
         models.push((Mesh3d(meshes.add(shape)), part.material, corners / 3));
     }

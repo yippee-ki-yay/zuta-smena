@@ -202,7 +202,7 @@ say(faces.length,'fronts',faces.filter(f=>f.site).length,'of landmarks')
 
 // ---- one front as a grid ---------------------------------------------------------------------
 const CELL=.05,FAR=1.6
-interface Grid {f:Face;w:number;h:number;x0:number;y0:number;depth:Float32Array;what:Uint8Array;kind:Uint8Array;used:Uint8Array;seen:Uint8Array;foot:Float32Array;pipes:{x:number;y0:number;y1:number}[];road:number;street?:{name:string;x:number;z:number};house:number}
+interface Grid {f:Face;w:number;h:number;x0:number;y0:number;depth:Float32Array;what:Uint8Array;kind:Uint8Array;used:Uint8Array;seen:Uint8Array;foot:Float32Array;pipes:{x:number;y0:number;y1:number}[];road:number;/** No street sees it: only what the shader takes off the picture is put back. */yard:boolean;street?:{name:string;x:number;z:number};house:number}
 const spot=(f:Face,x:number,out=0)=>[f.nx*(f.d+out)+f.rx*x,f.nz*(f.d+out)+f.rz*x] as const
 /** Height of what one stands on here, looking down from `y`. */
 function ground(x:number,z:number,y:number){
@@ -223,17 +223,18 @@ function ground(x:number,z:number,y:number){
 function look(f:Face):Grid|undefined{
   const own=f.site?sites[f.site].remove:nobody,wide=f.x1-f.x0,n=Math.max(3,Math.ceil(wide/2)),views=Array.from({length:n},(_,k)=>{const x=f.x0+wide*(k+.5)/n,[a,b]=spot(f,x);return street(a,b,f.nx,f.nz,own)})
   const first=views.filter(v=>v).sort((a,b)=>a!.d-b!.d)[0]
-  if(!first)return
+  const yard=!first
+  if(yard&&(f.site||f.kind<NOVI||blank(f.kind)))return
   const w=Math.ceil(wide/CELL),foot=new Float32Array(w);let low=f.y0
   for(let c=0;c<w;c++){const x=f.x0+(c+.5)*CELL;if(c%4===0){const [a,b]=spot(f,x,.16);foot[c]=ground(a,b,f.y0+2.5)}else foot[c]=foot[c-1];if(foot[c]>f.y0-5)low=Math.min(low,foot[c])}
   const y0=low-.1,h=Math.ceil((Math.min(f.y1,y0+34)+.5-y0)/CELL),size2=w*h
-  const g:Grid={f,w,h,x0:f.x0,y0,depth:new Float32Array(size2).fill(-9),what:new Uint8Array(size2),kind:new Uint8Array(size2),used:new Uint8Array(size2),seen:new Uint8Array(size2),foot,pipes:[],road:first.d,street:first,house:0}
+  const g:Grid={f,w,h,x0:f.x0,y0,depth:new Float32Array(size2).fill(-9),what:new Uint8Array(size2),kind:new Uint8Array(size2),used:new Uint8Array(size2),seen:new Uint8Array(size2),foot,pipes:[],road:first?.d??36,yard,street:first,house:0}
   const [ma,mb]=spot(f,(f.x0+f.x1)/2,-.4)
   g.house=f.site?f.site*7919:houseAt(ma,mb)
   // Columns that a neighbour covers, and those that no street sees.
   for(let c=0;c<w;c+=4){
     const x=f.x0+Math.min(wide-.05,(c+2)*CELL),[a,b]=spot(f,x,.4),top=inside(a,b,own),view=views[Math.min(n-1,Math.floor((c+2)/w*n))]??views[Math.max(0,Math.floor(c/w*n)-1)]
-    for(let k=c;k<Math.min(w,c+4);k++)for(let r=0;r<h;r++)if(view&&y0+r*CELL>top)g.seen[r*w+k]=1
+    for(let k=c;k<Math.min(w,c+4);k++)for(let r=0;r<h;r++)if((view||yard)&&y0+r*CELL>top)g.seen[r*w+k]=1
   }
   const list=new Set<number>();for(let x=f.x0;x<f.x1+2;x+=2){const [a,b]=spot(f,Math.min(x,f.x1)),[c,d]=spot(f,Math.min(x,f.x1),FAR);for(const t of bins.near(Math.min(a,c)-.5,Math.min(b,d)-.5,Math.max(a,c)+.5,Math.max(b,d)+.5))list.add(t)}
   for(const t of list){
@@ -467,7 +468,7 @@ const greys=[0x77766f,0x8b8579,0x5c5b56,0x9a9b95]
 function dress(g:Grid){
   const f=g.f,wide=f.x1-f.x0,mark=f.site?sites[f.site].name:'',proud=grand.test(mark),wall=1<<WALL,plain=f.site>0||f.kind>12||f.kind>4||blank(f.kind),hist=!f.site&&f.kind<5
   const house=(k:number)=>draw(g.house,k),paint=toneOf(f),list=windows(g)
-  for(const w of f.site?[]:list)dressWindow(g,w)
+  for(const w of f.site?[]:g.yard?list.filter(w=>w.storey%64===0&&w.family>=0&&BARS.has(kits[w.family].name)):list)dressWindow(g,w)
   // Outdoor units: the painted ones and the plain boxes become real.
   if(!f.site&&f.kind>=NOVI&&!blank(f.kind)){
     const family=f.kind-NOVI,storeyH=.5/f.vy,tile=1/Math.abs(f.ux)
@@ -484,6 +485,7 @@ function dress(g:Grid){
     // Encloses the old one, which shows again further off.
     if(did('unit over box',put(g,unit(g,p.x,p.y+.29,1.045,1.07),true)))claim(g,p.x-.5,p.x+.6,p.y-.4,p.y+.65)
   }
+  if(g.yard)return
   for(const d of doorsOf(g))door(g,d,proud,house)
   pipes(g,house,proud,hist)
   if(!proud)for(const w of list){

@@ -42,11 +42,12 @@ struct Settings {
 /// The tile's own picture: shop signs for buildings, the control mask for ground.
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var local_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var clamp_sampler: sampler;
-/// 20 landmark finishes.
+/// 20 landmark finishes, then the weather pictures, see masonry.wesl.
 @group(constants::MATERIAL_BIND_GROUP) @binding(8) var finishes: texture_2d_array<f32>;
-/// Landmarks by number: x, y, z of the foot and the light scheme. All of them
-/// share one material, so they are drawn together. The second half holds the
-/// pavement of each as a plane, see src/edges.rs.
+/// Two entries for each landmark: foot and light scheme, then the pavement as a
+/// plane with the age in w, see src/edges.rs. All of them share one material, so
+/// they are drawn together. Behind them, from a multiple of 3, three for each
+/// pane, see src/rooms.rs.
 @group(constants::MATERIAL_BIND_GROUP) @binding(9) var<storage, read> sites: array<vec4<f32>>;
 
 const SCAN_ASPHALT: i32 = 0;   // clean_asphalt_diff, "asphalt" in the GLSL

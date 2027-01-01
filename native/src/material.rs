@@ -80,7 +80,7 @@ pub struct CityMaterial {
     pub local: Handle<Image>,
     #[texture(8, dimension = "2d_array")]
     pub finishes: Handle<Image>,
-    /// Foot and light scheme of every landmark.
+    /// Every landmark and its panes, see common.wesl.
     #[storage(9, read_only)]
     pub sites: Handle<ShaderBuffer>,
     pub role: Role,

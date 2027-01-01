@@ -124,10 +124,10 @@ fn toward(s: ptr<function, Surface>) -> vec3<f32> {
 
 /// The glass in a painted wall. Called last: `own` and the colour of the
 /// surface are what the picture shows there, `share` how much of that stays in
-/// front of the room, 1 for shops, whose picture is the room.
-fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>) {
+/// front of the room, 1 for shops, whose picture is the room. Returns its share.
+fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>) -> f32 {
     let n = toward(s);
-    if f.glazing < 0.01 || abs(n.y) > 0.3 { return; }
+    if f.glazing < 0.01 || abs(n.y) > 0.3 { return 0.0; }
     let px = pixel(s);
     let wall = vec2(dot((*s).world, vec3(n.z, 0.0, -n.x)), max((*s).tex.y * 6.1, 1.0));
     let who = tenant(s, (*s).normal, f.room, false);
@@ -150,16 +150,17 @@ fn put_glass(s: ptr<function, Surface>, f: Facade, share: f32, own: vec3<f32>) {
     (*s).shine = mix((*s).shine, pane.shine, f.glazing);
     (*s).slope *= 1.0 - f.glazing;
     (*s).metal *= 1.0 - f.glazing;
+    return f.glazing;
 }
-/// The windows of a photographed house, styles from 0. The picture keeps its
-/// own frames, bars, curtains and flowers; where it shows dark glass one looks
-/// into a room, and after dark its curtains let the lamp through. `paint` is
-/// the picture before any tint.
-fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
-    let n = toward(s);
-    if abs(n.y) > 0.3 { return; }
-    let px = pixel(s);
-    // The opening that is nearest, in metres from its corner.
+/// The opening of a photographed house that is nearest to a pixel: the place in
+/// it and its size in metres, how much of the pixel it has, column and storey.
+struct Opening {
+    at: vec2<f32>,
+    size: vec2<f32>,
+    hole: f32,
+    room: vec2<f32>,
+}
+fn photo_opening(s: ptr<function, Surface>, style: i32) -> Opening {
     let columns = PHOTO_COLUMNS[style];
     let rows = PHOTO_ROWS[style];
     let tex = (*s).tex;
@@ -172,11 +173,26 @@ fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
     let metre = vec2(9.0, 6.1) / 480.0;
     let size = vec2(columns.z + 2.0 * grow, storey.y - storey.x) * metre;
     let at = (spot - vec2(columns.x + column * columns.y - grow, storey.x)) * metre;
-    let soft = max(px, 0.02);
+    let soft = max(pixel(s), 0.02);
     let hole = within(at.x, 0.0, size.x, soft) * within(at.y, 0.0, size.y, soft);
+    return Opening(at, size, hole, vec2(floor(tex.x) * count + column, floor(tex.y) * 2.0 + select(0.0, 1.0, upper)));
+}
+/// The windows of a photographed house, styles from 0. The picture keeps its
+/// own frames, bars, curtains and flowers; where it shows dark glass one looks
+/// into a room, and after dark its curtains let the lamp through. `paint` is
+/// the picture before any tint. Returns the share of glass.
+fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>, o: Opening) -> f32 {
+    let n = toward(s);
+    if abs(n.y) > 0.3 { return 0.0; }
+    let px = pixel(s);
+    let tex = (*s).tex;
+    let at = o.at;
+    let size = o.size;
+    let hole = o.hole;
+    let soft = max(px, 0.02);
     // Smooth pixels elsewhere are ledges and shaded plaster, not glass.
     (*s).rough = max((*s).rough, 0.6 * (1.0 - hole));
-    if hole < 0.01 { return; }
+    if hole < 0.01 { return 0.0; }
 
     // White and brown things are frames, shutters, blinds and flowers. What is
     // grey and lighter than the glass is cloth. The last office style is all sky.
@@ -198,8 +214,8 @@ fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
         solid = max(solid, 1.0 - smoothstep(0.055 - soft, 0.055 + soft, rim));
     }
     let glass = hole * (1.0 - solid);
-    if glass < 0.01 { return; }
-    let who = tenant(s, (*s).normal, vec2(floor(tex.x) * count + column, floor(tex.y) * 2.0 + select(0.0, 1.0, upper)), style == 8 || style == 9);
+    if glass < 0.01 { return 0.0; }
+    let who = tenant(s, (*s).normal, o.room, style == 8 || style == 9);
     let lamps = who.lamps;
     var behind = far_room(lamps);
     var glow = 0.45;
@@ -221,6 +237,7 @@ fn photo_glass(s: ptr<function, Surface>, style: i32, paint: vec3<f32>) {
     (*s).shine = mix((*s).shine, pane.shine, glass);
     (*s).slope *= 1.0 - glass;
     (*s).metal *= 1.0 - glass;
+    return glass;
 }
 
 /// Shop windows. The case stays dark at its edges, the lamps, lettering and
@@ -570,10 +587,12 @@ fn shade_building(s: ptr<function, Surface>) {
     let dx = (*s).tex_dx;
     let dy = (*s).tex_dy;
     let night = settings.night;
+    let flat_wall = (*s).normal;
     var patina = vec3<f32>(1.0);
     var sheet = vec3<f32>(0.0, 0.0, 0.79);
     // Glass: its share of the pixel, its window, how much of the picture stays.
     var glass: Facade;
+    var opening: Opening;
     var share = 0.0;
     var shown = vec3<f32>(0.0);
     if c > 0.5 && c < 12.5 {
@@ -585,7 +604,9 @@ fn shade_building(s: ptr<function, Surface>) {
         shown = f.paint;
         let glazing = 1.0 - smoothstep(0.25, 0.57, sheet.z);
         patina *= mix(1.18, 0.84, glazing);
-        aged(s, 0.3, (1.0 - glazing) * 0.75, 0.0, &patina, &sheet);
+        // Dirt stays on the wall, off the curtains.
+        opening = photo_opening(s, i32(style));
+        aged(s, 0.3, (1.0 - glazing) * (1.0 - opening.hole) * 0.75, 0.0, &patina, &sheet);
     } else if c == 15.0 || c == 29.0 {
         // Blind side walls and flat roofs.
         patina = vec3<f32>(0.9);
@@ -716,6 +737,11 @@ fn shade_building(s: ptr<function, Surface>) {
     (*s).rough = clamp(sheet.z * (1.0 - damp * 0.49), 0.094, 1.0);
     (*s).slope = sheet.xy * (1.0 - damp * 0.36);
     (*s).color *= patina * (1.0 - damp * 0.21);
-    if c > 0.5 && c < 12.5 { photo_glass(s, i32(c) - 1, shown); }
-    else { put_glass(s, glass, share, shown); }
+    // Plaster has grain and glass has none: rooms are found by the flat wall.
+    let grained = (*s).normal;
+    (*s).normal = flat_wall;
+    var clear = 0.0;
+    if c > 0.5 && c < 12.5 { clear = photo_glass(s, i32(c) - 1, shown, opening); }
+    else { clear = put_glass(s, glass, share, shown); }
+    (*s).normal = normalize(mix(grained, flat_wall, clear));
 }
