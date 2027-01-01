@@ -43,7 +43,7 @@ pub type Trim = ExtendedMaterial<StandardMaterial, Finish>;
 /// The number of a part's finish in `trim.wesl`, none for the driver himself.
 pub fn kind(part: &str) -> Option<u32> {
     Some(match part.trim_start_matches("Door") {
-        "Driver" => return None,
+        "Driver" | "Knees" => return None,
         "Lacquer" => 0,
         "Glass" | "Lens" => 1,
         "Chrome" => 2,
@@ -59,7 +59,6 @@ pub fn kind(part: &str) -> Option<u32> {
         "Speed" | "Tach" | "Dials" | "ArrowL" | "ArrowR" | "Ambient" => 13,
         "SpeedFace" | "TachFace" => 14,
         "Display" => 15,
-        "Knees" => 16,
         // Stalks, knobs, switches, the key.
         _ => 11,
     })

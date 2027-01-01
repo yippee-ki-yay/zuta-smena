@@ -127,7 +127,8 @@ pub fn spawn(
             let mut finish = cloth.cut(look, kind, rest.translation, id != "yugo");
             if part == "Speed" || part == "Tach" { finish.extension.facts.glow = Vec4::new(0.9, 0.13, 0.04, 0.) }
             bit.insert(MeshMaterial3d(trims.add(finish)));
-        } else {
+        } else if part != "Driver" && part != "Knees" {
+            // Those two are dressed in `driver.rs`.
             bit.insert(MeshMaterial3d(materials.add(look)));
         }
         if let Some(blade) = blade { bit.insert(blade); }
@@ -192,7 +193,7 @@ mod tests {
             world.flush();
             let parts: Vec<_> = world.query::<(&Bit, Has<MeshMaterial3d<Trim>>)>().iter(&world).map(|(b, t)| (b.name.clone(), t)).collect();
             assert!(parts.len() > 30 && world.get_entity(root).is_ok(), "{id}: {} parts", parts.len());
-            assert!(parts.iter().all(|(name, trim)| *trim || name == "Driver"), "{id}");
+            assert!(parts.iter().all(|(name, trim)| *trim || name == "Driver" || name == "Knees"), "{id}");
             for lamp in ["Headlamps", "Stop", "Reverse", "TaxiLamp"] {
                 assert!(parts.iter().any(|(name, _)| name == lamp), "{id} has {lamp}");
             }

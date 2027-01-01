@@ -101,7 +101,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         // wipers do not reach, and the pale top of the dashboard.
         let dust = 0.35 + 0.65 * drift(p.xy * vec2(7.0, 5.0) + p.z * 6.0);
         var haze = 0.012 * dust;
-        if !side && !hatch { haze += 0.022 * smoothstep(1.02, 0.90, p.y); }
+        if !side && !hatch { haze += 0.022 * (1.0 - smoothstep(0.90, 1.02, p.y)); }
         color = (sheen.low.rgb * 0.6 + sheen.wall.rgb * 0.4) * haze + avenue(sheen, r, along, 0.1) * fresnel * 0.05;
         cover = 0.035 + haze;
         // Tinted strip along the top of the windscreen.
@@ -174,8 +174,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             if from_inside { seen = avenue(sheen, bent, along, 0.15); } else {
                 // From outside it holds the dark cabin, a dark rim, and light
                 // that gathers at its foot and glints at its top.
-                let foot = smoothstep(0.1, -0.9, drop.y) * (1.0 - drop.w);
-                let glint = smoothstep(0.35, 0.05, length(drop.xy - vec2(0.3, 0.5)));
+                let foot = (1.0 - smoothstep(-0.9, 0.1, drop.y)) * (1.0 - drop.w);
+                let glint = (1.0 - smoothstep(0.05, 0.35, length(drop.xy - vec2(0.3, 0.5))));
                 seen = sheen.low.rgb * (0.02 + 0.16 * foot + 0.55 * glint);
             }
             let a = min(0.8, drop.z * 0.62 + 0.25 * drop.w) * wet * close;

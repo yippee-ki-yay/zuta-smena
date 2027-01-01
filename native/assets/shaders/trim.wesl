@@ -36,7 +36,6 @@ const MIRROR: u32 = 12u;
 const NEEDLE: u32 = 13u;
 const FACE: u32 = 14u;
 const DISPLAY: u32 = 15u;
-const KNEES: u32 = 16u;
 
 /// Share of each of the three sides of space that a surface faces.
 fn sides(n: vec3<f32>) -> vec3<f32> {
@@ -124,7 +123,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
             if bought { fabric = max(smoothstep(1.18, 1.25, p.y), f32(made == 4 || made == 7)); }
         }
         case SEAT: { fabric = f32(!bought || made == 0 || made == 4 || made == 7); }
-        case KNEES: { fabric = 1.0; }
         default: {}
     }
     if fabric > 0.5 { grade = vec4(2.0, 9.0, 0.165, 0.32); }
@@ -154,7 +152,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
             color = max(mix(vec3(grey), color, 1.16), vec3(0.0));
             // The model paints the foot of the doors black, a shadow that the
             // engine casts as well. Only yellow is taken back: print is print.
-            let yellow = smoothstep(0.15, 0.3, color.r) * smoothstep(0.5, 0.1, color.b / max(color.r, 0.01));
+            let yellow = smoothstep(0.15, 0.3, color.r) * (1.0 - smoothstep(0.1, 0.5, color.b / max(color.r, 0.01)));
             color *= mix(1.0, 0.8 / clamp(color.r, 0.35, 0.8), yellow * (1.0 - smoothstep(0.35, 0.55, p.y)) * smoothstep(0.66, 0.70, abs(p.x)));
             // Road dust on the sills, washed off by rain.
             let sill = (1.0 - smoothstep(0.225, 0.58, p.y)) * smoothstep(0.49, 0.70, abs(p.x));
@@ -236,7 +234,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
             coated = 0.55 * steel;
             color *= 1.0 - 0.25 * rain * (1.0 - steel);
             // Deep in the arch it is dark.
-            pbr.diffuse_occlusion *= mix(1.0, 0.35, smoothstep(0.05, -0.06, here.x));
+            pbr.diffuse_occlusion *= mix(1.0, 0.35, (1.0 - smoothstep(-0.06, 0.05, here.x)));
         }
         case HEADLAMP: {
             rough = 0.2;
@@ -266,7 +264,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
                 let light = glow * lens * (0.022 + 0.36 * shoulder + frame * (1.33 * bowl + 2.56 * core));
                 glow = light * vec3(0.62) + back * lens * (0.16 + 0.42 * shoulder + 0.22 * bowl) * (1.0 - 0.85 * edge);
                 // The bulb behind its little cap.
-                glow *= 1.0 - 0.45 * smoothstep(0.045, 0.03, r2) * (1.0 - step(0.5, trim.spill.z));
+                glow *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.045, r2)) * (1.0 - step(0.5, trim.spill.z));
                 slope += vec3(0.30 * cos(q.x * 43.98) * even, 0.0, 0.0);
             }
         }
@@ -336,7 +334,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
                 color *= 1.0 - 0.6 * alloy;
             }
         }
-        case SEAT, KNEES: {
+        case SEAT: {
             let t = weave(here * 4.7, dx * 4.7, dy * 4.7, w) * (1.0 - smoothstep(0.0015, 0.005, fine));
             if kind == SEAT && !bought {
                 // Piping down the cushions every 49 mm, with a stitched seam.

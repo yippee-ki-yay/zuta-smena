@@ -58,7 +58,7 @@ function paper() {
   return t
 }
 
-function cigaretteBody() {
+export function cigaretteBody() {
   const pos: number[] = [],
     uv: number[] = [],
     hot: number[] = [],

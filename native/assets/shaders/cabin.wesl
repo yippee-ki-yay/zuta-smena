@@ -4,8 +4,8 @@
 /// 1 inside the taxi, 0 outside. `p` is in the car's own frame: metres, x to
 /// the right, y up, -z forward.
 fn indoors(p: vec3<f32>) -> f32 {
-    return smoothstep(0.745, 0.725, abs(p.x)) * smoothstep(1.375, 1.345, p.y)
-        * smoothstep(-0.90, -0.74, p.z) * smoothstep(1.66, 1.58, p.z) * smoothstep(0.20, 0.26, p.y);
+    return (1.0 - smoothstep(0.725, 0.745, abs(p.x))) * (1.0 - smoothstep(1.345, 1.375, p.y))
+        * smoothstep(-0.90, -0.74, p.z) * (1.0 - smoothstep(1.58, 1.66, p.z)) * smoothstep(0.20, 0.26, p.y);
 }
 /// Share of the sky that reaches a point of the cabin, 1 outside. `n` is the
 /// direction that the surface faces, in the same frame.

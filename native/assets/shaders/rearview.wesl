@@ -103,7 +103,7 @@ fn rear(sheen: Sheen, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
         let paint = array(vec3(0.30, 0.33, 0.37), vec3(0.26, 0.030, 0.022))[i] * light;
         // Its shadow on the road, and the tyres in it.
         let under = vec2(q.x / 1.05, (q.y + 0.02) / 0.20);
-        seen *= 1.0 - 0.75 * (1.0 - 0.6 * night) * smoothstep(1.25, 0.5, length(under));
+        seen *= 1.0 - 0.75 * (1.0 - 0.6 * night) * (1.0 - smoothstep(0.5, 1.25, length(under)));
         seen = mix(seen, light * 0.018, full(block(vec2(x, q.y), vec2(0.64, 0.24), vec2(0.10, 0.25), 0.05), soft));
         // Roof and pillars, then the windscreen with the sky low in it.
         let lean = x + 0.34 * (q.y - 0.95);
@@ -136,7 +136,7 @@ fn rear(sheen: Sheen, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
         // The flank of the car itself along the inner edge.
         let side = abs(p.x) + sign(p.x) * r.x / back * 1.2;
         let high = p.y + r.y / back * 1.2;
-        let flank = (1.0 - smoothstep(0.765, 0.785, side + 0.05 * max(high - 0.75, 0.0))) * smoothstep(1.02, 0.99, high);
+        let flank = (1.0 - smoothstep(0.765, 0.785, side + 0.05 * max(high - 0.75, 0.0))) * (1.0 - smoothstep(0.99, 1.02, high));
         seen = mix(seen, mix(vec3(0.60, 0.29, 0.02), vec3(0.05), step(0.88, high)) * (sheen.low.rgb * 0.30 + sheen.wall.rgb * 0.2) * (0.6 + 0.5 * smoothstep(0.4, 0.9, high)), flank);
     }
     // Aged silver, a little green.

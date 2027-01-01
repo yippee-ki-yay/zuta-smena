@@ -6,6 +6,7 @@ mod car;
 mod city;
 mod crowd;
 mod drive;
+mod driver;
 mod fleet;
 mod gloss;
 mod grove;
@@ -142,7 +143,7 @@ fn main() {
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
         .init_resource::<city::Lights>()
-        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin))
+        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin, driver::plugin))
         .add_systems(Startup, (clusters, city::load, drive::load, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,

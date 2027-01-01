@@ -442,13 +442,13 @@ fn fragment(in: Varyings) -> FragmentOutput {
             let id = hash(vec2(floor(q), in.mark.z * 91.0 + 7.0));
             let f = fract(q) - 0.5;
             let half = mix(0.62, 0.16, pow(in.mark.y, 1.6)) * ramp(1.0, 0.86, in.mark.y + 0.3 * id * in.mark.y);
-            let hairs = smoothstep(half + 0.5 * wide, half - 0.5 * wide, abs(f));
+            let hairs = (1.0 - smoothstep(half - 0.5 * wide, half + 0.5 * wide, abs(f)));
             var cover = mix(hairs, saturate(half * 1.7), smoothstep(0.6, 1.4, wide));
             cover *= ramp(0.0, 0.07, in.mark.y) * ramp(1.04, 0.85, abs(across));
             @if(LOOSE) { if cover < luck * 0.94 + 0.03 { discard; } }
             let seen = 1.0 - smoothstep(0.4, 1.2, wide);
             look.color *= mix(1.0, 0.66 + 0.66 * id, 0.4 + 0.6 * seen) * (1.0 + 0.14 * in.mark.y) * (0.85 + 0.3 * (in.mark.z * 0.5 + 0.5));
-            look.color *= mix(1.0, 0.7 + 0.3 * smoothstep(0.5, 0.1, abs(f)), seen);
+            look.color *= mix(1.0, 0.7 + 0.3 * (1.0 - smoothstep(0.1, 0.5, abs(f))), seen);
             tilt = vec2(f * 1.5 * seen + across * 0.25, (id - 0.5) * 0.5);
             look.rough = 0.44 + 0.12 * id;
         } else if kind == CAP || kind == BUN {
@@ -506,7 +506,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
         let broad = select(0.004 + 0.044 * ramp(1.2, 1.37, at.y), 0.034, notch > 0.0);
         let off = abs(at.x) - open - broad;
         let soft = 0.0007 + 0.5 * pixel;
-        let on = smoothstep(soft, -soft, off) * step(open, abs(at.x));
+        let on = (1.0 - smoothstep(-soft, soft, off)) * step(open, abs(at.x));
         look.color = mix(look.color, wardrobe(in.row, LAPEL).rgb * in.flex.w, on);
         let rim = off / (0.0014 + pixel);
         let gap = notch / (0.0009 + 0.5 * pixel);

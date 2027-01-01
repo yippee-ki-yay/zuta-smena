@@ -5,6 +5,7 @@ import {root} from './browser.mts'
 import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import sharp from 'sharp'
+import {driver,tidy} from './bake-driver.mts'
 
 const out=join(root,'native/baked'),pub=join(root,'public')
 mkdirSync(join(out,'textures'),{recursive:true});mkdirSync(join(out,'cars'),{recursive:true})
@@ -97,21 +98,7 @@ const T=await import('three')
   if(process.argv.includes('--look'))for(const [i,l] of layers.entries())writeFileSync(process.argv.at(-1)!+i+'.png',l.toBuffer('image/png'))
   array('../cars/grain',[(await raw('yugo/trim.webp')).data],512,false)
 }
-// The web game's shader paints the driver. Here his colours go into the
-// vertices, which are dense enough: skin from the picture, then glasses,
-// metal, and the towel with its two stripes.
-const portrait=await raw('yugo/driver.webp')
-const step=(a:number,b:number,v:number)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)}
-function dress(id:number,u:number,v:number){
-  if(id<.5){
-    const x=Math.floor((u-Math.floor(u))*portrait.w)%portrait.w,y=Math.min(portrait.h-1,Math.max(0,Math.floor(v*portrait.h))),o=(y*portrait.w+x)*4
-    return [0,1,2].map(k=>linear[portrait.data[o+k]])
-  }
-  if(id<1.5)return [.06,.05,.04]
-  if(id<4.5||id>5.5)return [1,1,1]
-  const h=v*100,stripe=step(-.4,.4,h-19)*step(-.4,.4,25.5-h)+step(-.4,.4,h-32)*step(-.4,.4,38.5-h)
-  return [[.026,.76],[.124,.68],[.138,.47]].map(([a,b])=>a+(b-a)*stripe)
-}
+await driver(array,raw)
 for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars')).filter(f=>f.endsWith('.glb')).map(f=>[f.slice(0,-4),'cars/'+f])]){
   const b=readFileSync(join(pub,path)),loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const gltf:any=await new Promise((ok,no)=>loader.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length) as ArrayBuffer,'',ok,no))
@@ -122,18 +109,23 @@ for(const [id,path] of [['yugo','yugo/yugo45.glb'],...readdirSync(join(pub,'cars
     const g=c.geometry,p=g.attributes.position,n=g.attributes.normal,col=g.attributes.color,uv=g.attributes.uv,skin=c.name==='Driver'?g.attributes.uv1:null,m=c.material,count=p.count
     // Every part keeps its own pivot: wheels, needles and doors turn on it.
     const turn=new T.Quaternion(),scale=new T.Vector3(),at=new T.Vector3();c.matrixWorld.decompose(at,turn,scale)
-    const buf=Buffer.alloc(count*48)
+    let buf=Buffer.alloc(count*48),corners=Array.from(g.index.array as ArrayLike<number>)
     for(let i=0;i<count;i++){
       const o=i*48,q=[p.getX(i)*scale.x,p.getY(i)*scale.y,p.getZ(i)*scale.z]
       q.forEach((v,k)=>buf.writeFloatLE(v,o+k*4));[n.getX(i),n.getY(i),n.getZ(i)].forEach((v,k)=>buf.writeFloatLE(v,o+12+k*4))
-      const tint=skin?dress(uv.getX(i)*8,skin.getX(i),skin.getY(i)):[1,1,1]
-      for(let k=0;k<4;k++)buf.writeFloatLE((tint[k]??1)*(col?(k<col.itemSize?col.getComponent(i,k):1):1),o+24+k*4)
-      buf.writeFloatLE(uv?uv.getX(i):0,o+40);buf.writeFloatLE(uv?uv.getY(i):0,o+44)
+      for(let k=0;k<4;k++)buf.writeFloatLE(col&&k<col.itemSize?col.getComponent(i,k):1,o+24+k*4)
+      // The driver's alpha holds his finish and, after the point, how far the
+      // corner follows his head. See driver.wesl.
+      if(skin)buf.writeFloatLE(Math.round(uv.getX(i)*8)+.9*Math.min(1,Math.max(0,uv.getY(i))),o+36)
+      if(c.name==='Knees')buf.writeFloatLE(13,o+36)
+      const where=skin??uv
+      buf.writeFloatLE(where?where.getX(i):0,o+40);buf.writeFloatLE(where?where.getY(i):0,o+44)
     }
-    const idx=Buffer.from(Uint32Array.from(g.index.array).buffer)
-    meshes.push({name:c.name,material:m.name,vertices:count,indices:g.index.count,at:size,pos:at.toArray(),turn:turn.toArray(),
+    if(skin)({buf,corners}=tidy(buf,corners))
+    const idx=Buffer.from(Uint32Array.from(corners).buffer)
+    meshes.push({name:c.name,material:m.name,vertices:buf.length/48,indices:corners.length,at:size,pos:at.toArray(),turn:turn.toArray(),
       color:m.color.toArray(),roughness:m.roughness,metalness:m.metalness,emissive:m.emissive.toArray(),clearcoat:m.clearcoat??0,clearcoatRoughness:m.clearcoatRoughness??0,opacity:m.opacity,transparent:m.transparent,double:m.side===T.DoubleSide})
-    chunks.push(buf,idx);size+=buf.length+idx.length;tris+=g.index.count/3
+    chunks.push(buf,idx);size+=buf.length+idx.length;tris+=corners.length/3
   })
   const text=Buffer.from(JSON.stringify({meshes})),pad=(4-text.length%4)%4,top=Buffer.alloc(8);top.writeUInt32LE(0x3152435a,0);top.writeUInt32LE(text.length+pad,4)
   writeFileSync(join(out,'cars',id+'.zcr'),Buffer.concat([top,text,Buffer.alloc(pad,32),...chunks]))
