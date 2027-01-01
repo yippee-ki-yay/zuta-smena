@@ -12,6 +12,7 @@ import {widened} from './kerbs'
 import {lanesOf} from './lanes'
 import {BICYCLE,SCOOTER,courier} from './traffic/kinds'
 import {shove,slide} from './traffic/impact'
+import {StandOff} from './traffic/stand-off'
 import {TrafficDrivers,driverFor,type Driver,type TrafficSignals,type TrafficReply,type TrafficHonk} from './traffic/drivers'
 import {transitLanes} from './markings'
 import {lightPhase,stopLine} from './pavement'
@@ -536,6 +537,7 @@ export class Course {
     if(this.correction&&this.s>this.correction.until+12)this.correction=undefined
     this.extend()
     while(this.current<this.line.length-2&&this.line[this.current+1].d<this.s)this.current++
+    while(this.current>0&&this.line[this.current].d>this.s)this.current--
     const riding=courier(car.type),lastHeading=car.heading
     const axle=this.bus?3.7:riding?.64:1.9
     const back=this.target(-axle),front=this.target(axle),mid=this.target(0)
@@ -561,6 +563,8 @@ export class Course {
     car.vx=car.speed*rz;car.vz=-car.speed*rx
   }
   get remaining(){return this.line[this.line.length-1].d-this.s}
+  /** Metres of the planned line left behind the car. */
+  get behind(){return this.s-this.line[0].d}
   get turning(){
     const before=this.line[this.current],after=this.line[this.current+1]
     return before.sharpness>.16&&this.s-before.d<this.smoothingHalfSpan||
@@ -750,8 +754,27 @@ function following(a:Agent,b:Agent|VehicleState,speed:number){
   return Math.min(speed,Math.sqrt(theirSpeed*theirSpeed+Math.max(0,gap-safe)*6.8))
 }
 /** How far from a node the middle of a car at the kerb has to be. */
-const corner=(n:RoadNode,s:Segment)=>
+export const corner=(n:RoadNode,s:Segment)=>
   n.links.some(l=>l!==s&&l.road.idx>=2&&Math.abs(Math.sin(l.angle-s.angle))>.5)?10:6
+// Where a street meets a wider one, its lanes drift towards the kerb well
+// before the join. A car parked there would hold up everyone behind it for good.
+const driven=new WeakMap<Segment,[Waypoint,Waypoint][]>()
+export function besideTraffic(roads:Roads,seg:Segment,p:XZ){
+  let lines=driven.get(seg)
+  if(!lines){
+    lines=[]
+    const r=seg.road
+    for(const rev of r.one?[false]:[false,true])for(let lane=rev?r.lanes-r.forward:r.forward;lane-->0;)for(let seed=1;seed<6;seed++){
+      const {line}=new Course(roads,seg,.5,rev,lane,random(seed),false)
+      lines.push([line[0],line[1]])
+    }
+    driven.set(seg,lines)
+  }
+  return lines.some(([a,b])=>{
+    const f=clamp(((p.x-a.x)*(b.x-a.x)+(p.z-a.z)*(b.z-a.z))/((b.x-a.x)**2+(b.z-a.z)**2))
+    return dist(p,b.knees?onPiece(a,b,f):{x:mix(a.x,b.x,f),z:mix(a.z,b.z,f)})<2.3
+  })
+}
 export class Traffic {
   cars:Agent[]=[]
   /** Horns sounded during the last update. They ask nothing of the taxi. */
@@ -764,6 +787,7 @@ export class Traffic {
   private rng=random(978746)
   private slots=new Set<number>()
   private junctions=new Junctions()
+  private standOff=new StandOff()
   private drivers=new TrafficDrivers()
   constructor(public roads:Roads,public fleet:Fleet,public city:City){}
   reset(s:VehicleState){
@@ -1018,7 +1042,7 @@ export class Traffic {
           if(rand()<.13||this.slots.has(slot)||d<start||d>end)continue
           const pos=onSeg(seg,d/seg.length,side*(r.width/2+1.22))
           // Leave the widening clear for the front and rear overhang of a bus.
-          if(widened(seg,pos.x,pos.z)>0)continue
+          if(widened(seg,pos.x,pos.z)>0||besideTraffic(this.roads,seg,pos))continue
           const aHeading=seg.angle+(side<0&&!r.one?Math.PI:0)
           this.park(slot,pos,aHeading,rand,s,seg)
         }
@@ -1059,7 +1083,10 @@ export class Traffic {
       for(const b of people)if(b.fall&&v>0)v=following(a,lying(b.fall),v)
       a.target=this.city.trams?.safeSpeed(a,v)??v
     }
+    const held=this.city.trams?.vehicles.filter(t=>t.waited>3).map(t=>t.sections[0])
+    this.standOff.consider(this.cars,s,this.clock,held)
     this.junctions.scan(this.cars,s,people,this.clock,this.city.trams)
+    for(const a of this.cars)if(this.standOff.waits(a,s,this.clock))a.target=0
   }
   impacts(events:Impact[]){
     for(const e of events){
@@ -1102,16 +1129,17 @@ export class Traffic {
         const diff=a.target-a.speed
         a.braking=diff<-.8||a.target<.3
         const accel=a.type===BICYCLE?1.18:a.type===SCOOTER?2.68:a.type===4?1.33:(a.driver?.rushUntil??0)>this.clock?4.8:a.driver?.bold?3.9:2.45
-        a.speed+=clamp(diff,-dt*(a.urgentBrake?10:diff< -5?7.75:4.85),dt*accel)
+        const back=a.route.behind>6?this.standOff.reversing(a,this.clock):0
+        if(back){a.speed=Math.max(a.speed-dt*2,-back);a.braking=false}
+        else a.speed=Math.max(0,a.speed)+clamp(diff,-dt*(a.urgentBrake?10:diff< -5?7.75:4.85),dt*accel)
         old.x=a.x;old.y=a.y;old.z=a.z;old.heading=a.heading;old.type=a.type
         const d=a.route.s,spin=a.spin
         a.route.place(a,dt)
-        if(dt>0&&a.speed>.001&&closing(a,old,bodies,this.junctions.squeezing(a,this.clock))){
+        if(dt>0&&Math.abs(a.speed)>.001&&closing(a,old,bodies,this.junctions.squeezing(a,this.clock))){
           a.route.s=d
-          if(a.route.current>0&&a.route.line[a.route.current].d>d)a.route.current--
           a.spin=spin;a.speed=a.target=0;a.braking=true
           a.route.place(a,0)
-        }
+        }else if(back)this.standOff.moved(a,d-a.route.s)
         a.stuck=a.speed<.5?a.stuck+dt:0
       }else if(a.crashed){
         others??=[...this.cars,...this.city.trams?.sections??[]]

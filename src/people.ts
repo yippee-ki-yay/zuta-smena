@@ -439,8 +439,10 @@ export class People {
     }
   }
   private room(a:Walker,x:number,z:number,alarm:boolean){
-    if(!alarm&&this.reserved(x,z)&&!this.reserved(a.x,a.z))return false
-    const cross=a.astray||a.p.kind==='zebra'&&a.crossing
+    const zebra=a.p.kind==='zebra'&&a.crossing,cross=a.astray||zebra
+    // A crossing may lead over the lane that is kept clear for the taxi.
+    // Whoever is on the stripes goes on, or they would hold up the street.
+    if(!alarm&&!zebra&&this.reserved(x,z)&&!this.reserved(a.x,a.z))return false
     // Someone who came to rest against a bollard or a wall may step out of it.
     if(!this.routes.clear(x,z,cross,.26,a.recover>0)&&!(a.astray&&!this.routes.clear(a.x,a.z,cross,.26,true)))return false
     for(const c of this.vehicles.at(x,z)){

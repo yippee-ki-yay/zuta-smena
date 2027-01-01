@@ -83,6 +83,8 @@ export class Tram {
   lastHalt?:Marker
   halted=0
   stalledTime=0
+  /** Seconds at a stand anywhere but at a stop, be it for a light or for a car. */
+  waited=0
   private redHold=0
   private delay=0
   private target=0
@@ -418,6 +420,7 @@ export class Tram {
     const open=this.dwell>1.12&&this.dwell<6.51+.55*(this.serial%4)
     this.doors=clamp(this.doors+(open?dt:-dt)*1.29)
     this.stalledTime=this.speed>.14||this.redHold>0||this.dwell>0?0:this.stalledTime+dt
+    this.waited=this.speed>.14||this.dwell>0?0:this.waited+dt
   }
 }
 

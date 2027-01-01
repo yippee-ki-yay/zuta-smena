@@ -120,7 +120,7 @@ test('a taxi with a reason to wait is left in peace',()=>{
     }
     if(mode==='tram'){
       const tram={...ahead,id:'t',width:2.3,length:14,heading:a.heading+Math.PI/2,pitch:0,speed:0,vx:0,vz:0}
-      city={trams:{sections:[tram],safeSpeed:(_:Agent,v:number)=>v}} as unknown as City
+      city={trams:{vehicles:[],sections:[tram],safeSpeed:(_:Agent,v:number)=>v}} as unknown as City
     }
     const t=scene(cars,city)
     const across:Agent[]=[]

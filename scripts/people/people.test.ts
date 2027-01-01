@@ -364,6 +364,25 @@ test('a mid-crossing stop leaves room to walk around either bumper without conta
   p.dispose()
 })
 
+test('a crossing over the lane kept clear for a pickup stays open both ways',()=>{
+  const {p,zebra,s}=crossing(2)
+  s.z=60
+  const pickup={x:119,z:zebra.z-15,heading:0}
+  for(const [t,dir] of [[0,1],[zebra.length,-1]] as const){
+    p['walkers'].length=0;p['neighbors'].cells.clear();p['refresh']=100
+    const a=p['spawn'](zebra,t,dir,0,1.45)!
+    const start=a.x
+    let over=false
+    for(let i=0;i<400&&!over;i++){
+      const was=a.crossing
+      p.update(1/30,s,[],i/30,false,pickup)
+      over=was&&!a.crossing
+    }
+    assert.ok(over&&Math.abs(a.x-start)>zebra.length-.6,`went from ${start.toFixed(1)} to ${a.x.toFixed(1)}`)
+  }
+  p.dispose()
+})
+
 test('a bus across the entire zebra makes pedestrians return and wait on the pavement',()=>{
   const {p,zebra,s}=crossing(2)
   // Exclude alternative footways so a pedestrian who turns back must
