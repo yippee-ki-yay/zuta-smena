@@ -1,3 +1,5 @@
+import {repeatsLight,secondPhase,signalAxis} from './signals'
+import {stopLine} from './crossings'
 import {lowGraphics} from './render/low'
 import {Sidewalk} from './sidewalk'
 import {apron} from './apron'
@@ -38,10 +40,10 @@ function bench(m:Builder,x:number,y:number,z:number,a:number){
   for(let k=0;k<4;k++)m.box(...pt(0,.47,(k-1.5)*.133),1.79,.054,.115,0x9b6440,a)
   for(let k=0;k<3;k++)m.box(...pt(0,.604+k*.139,.191),1.79,.115,.055,0x965c3d,a)
 }
-function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side=1){
+function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,phase:number){
   const p=(d:number,h:number,t=0):P=>{const [dx,dz]=right(a,d,t);return[x+dx,y+h,z+dz]}
   const bar=(u:number,v:number,h:number,w:number,h2:number,d:number,c:number)=>m.box(...p(u,h,v),w,h2,d,c,a)
-  const axis=Math.cos(a*2-.32)<0?3:0
+  const axis=secondPhase(phase)?3:0
   const light=(dx:number,hh:number,scale:number)=>{
     bar(dx,0,hh,.45*scale,1.19*scale,.32,0x222829)
     bar(dx,-.168,hh,.398*scale,1.14*scale,.019,0x0e1414)
@@ -56,12 +58,13 @@ function signal(m:Builder,x:number,y:number,z:number,a:number,large:boolean,side
   }
   m.tube(p(0,-.17),p(0,large?6.29:4.03),.093,steel,7,.065,0,.58)
   m.tube(p(0,0),p(0,.66),.157,0x75797a,7,.119)
-  light(0,3.27,.86)
+  // A tram can obscure a kerb head on a wide approach. Use just
+  // the upper head there, still on the near side of the junction.
   if(large){
-    m.tube(p(0,6.22),p(-3.6*side,6.22),.097,steel,7,.065)
-    m.tube(p(0,5.37),p(-1.42*side,6.22),.047,steel,6)
-    light(-3.52*side,5.58,1.14)
-  }
+    m.tube(p(0,6.22),p(-3.6,6.22),.097,steel,7,.065)
+    m.tube(p(0,5.37),p(-1.42,6.22),.047,steel,6)
+    light(-3.52,5.58,1.14)
+  }else light(0,3.27,.96)
 }
 function lamp(lamps:Block['lamps'],m:Builder,x:number,y:number,z:number,a:number,side:number,h:number){
   const p=(d:number,u:number):P=>[x+Math.cos(a)*d*side,y+u,z+Math.sin(a)*d*side]
@@ -325,10 +328,13 @@ export class StreetLife {
         if(s!==primary)continue
         for(const t of [1,-1]){
           if(r.one&&t<0||n.direction&&n.direction!==t)continue
+          if(n.signal&1&&repeatsLight(n,s,t))continue
           const a=s.angle+(t<0?Math.PI:0)
-          const amount=n.signal&1?1.1:.74
-          const [dx,dz]=right(a,r.width*.5+amount,n.signal&2?-3.1:-1.1)
           const lit=(n.signal&1)!==0
+          // A light mapped to the centre would land in the cross street
+          // and be discarded. Put it beside the stop bar on the near kerb.
+          const back=lit&&n.links.length>=3?stopLine(n,s)+.25:n.signal&2?3.1:1.1
+          const [dx,dz]=right(a,r.width*.5+(lit?1.1:.74),-back)
           // At a wide mouth the kerb lies further out than the lanes end. Where a
           // house stands at the kerb, the post keeps to the edge of the footway.
           let out=0
@@ -344,7 +350,7 @@ export class StreetLife {
           if(lit){
             if(roads.grid.at(x,z).some(q=>d2Seg(q,x,z)<(q.road.width*.5-.47)**2))continue
             nearbySignals.push({x,z})
-            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=2)
+            signal(m,x,y,z,a,r.idx>=4&&r.lanes>=(r.one?2:4),signalAxis(n,s,a))
             pole(x,y,z,4.2,.124)
             if(r.name&&r.idx>=4){
               if(oldCity(x))things.blade(x,y,z,2.5,a-Math.PI/2,r.name)

@@ -2,6 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {closestT,d2Seg,onSeg} from '../src/geo'
 import {roads} from './roads'
+import {Builder} from '../src/mesh'
+import type {Collider} from '../src/physics'
+import {retaining} from '../src/spans/autokomanda'
 
 test('the Autokomanda flyover clears its signed 4.2 m link and comes down gently',()=>{
   const link=roads.byId.get(721914241)!
@@ -63,4 +66,18 @@ test('the motorway passes every Autokomanda deck with a lorry\'s headroom',()=>{
     assert.ok(Math.abs(roads.land.at(x,z)-y)<.3,`${x}, ${z}`)
   for(const id of [804690433,804690434,41456177])for(const s of roads.byId.get(id)!.segments)for(const n of [s.a,s.b])
     for(const q of n.links)assert.ok(Math.abs(roads.height(q,q.a===n?0:1)-roads.height(s,s.a===n?0:1))<.06,id+' step')
+})
+
+test('no guard rail stands in the kerb lane of Bulevar oslobođenja',()=>{
+  const walls:Collider[]=[]
+  for(const [ox,oz] of [[512,1536],[512,2048],[0,1536],[0,2048]])retaining(roads,ox,oz,new Builder(),new Builder(),w=>{walls.push(w)})
+  const guards=walls.filter(w=>String(w.id).startsWith('guard'))
+  assert.ok(guards.length>3)
+  for(const id of [23786282,721867181])for(const s of roads.byId.get(id)!.segments)for(let d=0;d<s.length;d+=.5){
+    const o=s.road.width/3,x=s.a.x+s.dx*d-s.dz*o,z=s.a.z+s.dz*d+s.dx*o
+    for(const w of guards)if(w.kind==='wall'){
+      const l=Math.hypot(w.x2-w.x1,w.z2-w.z1),t=Math.max(0,Math.min(1,((x-w.x1)*(w.x2-w.x1)+(z-w.z1)*(w.z2-w.z1))/l/l))
+      assert.ok(Math.hypot(w.x1+(w.x2-w.x1)*t-x,w.z1+(w.z2-w.z1)*t-z)>1.1,`${w.id} at ${x.toFixed(1)},${z.toFixed(1)}`)
+    }
+  }
 })

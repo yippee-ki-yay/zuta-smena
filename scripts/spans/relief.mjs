@@ -1,6 +1,8 @@
 // Fine corrections to the 16 m height map around bridges, on a 2 m grid.
 // Streets follow their solved heights with a level cross-section, and the
 // ground under a deck stays below its lanes.
+import {readFileSync,writeFileSync} from 'node:fs'
+import {gunzipSync,gzipSync} from 'node:zlib'
 import {closestT,d2Seg,mix,clamp,Buckets} from '../../src/geo.ts'
 import {extents} from '../../src/spans/decks.ts'
 import {across} from '../../src/spans/underpass.ts'
@@ -126,4 +128,26 @@ export function carve(roads,decks,streets){
   }
   console.log('ground moves',low.toFixed(2),'to',high.toFixed(2),'m')
   return out
+}
+
+// Both post-processing passes update this same sparse grid.
+export function writeChanges(change){
+  const N=CELL/STEP+1
+  const source=JSON.parse(gunzipSync(readFileSync('public/map/levels.bg')))
+  const cells=new Map(source.cells.map(([i,j],k)=>{let last=0;return [i+','+j,{i,j,v:source.data[k].map(d=>last+=d)}]}))
+  // Each cell holds its own copy of the points on its rim.
+  let touched=0
+  for(const [key,[d]] of change){
+    if(Math.abs(d)<UNIT)continue
+    const [i,j]=key.split(',').map(Number),n=N-1
+    for(const a of i%n===0?[i/n-1,i/n]:[Math.floor(i/n)])for(const b of j%n===0?[j/n-1,j/n]:[Math.floor(j/n)]){
+      const c=a+','+b
+      if(!cells.has(c))cells.set(c,{i:a,j:b,v:Array(N*N).fill(0)})
+      cells.get(c).v[(j-b*n)*N+i-a*n]+=Math.round(d/UNIT);touched++
+    }
+  }
+  const all=[...cells.values()]
+  source.cells=all.map(c=>[c.i,c.j]);source.data=all.map(c=>{let last=0;return c.v.map(v=>{const d=v-last;last=v;return d})})
+  console.log(touched,'grid points,',all.length,'cells')
+  if(!process.argv.includes('--dry')){const out=gzipSync(JSON.stringify(source),{level:9});out.fill(0,4,8);writeFileSync('public/map/levels.bg',out)}
 }

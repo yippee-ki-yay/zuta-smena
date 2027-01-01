@@ -33,7 +33,12 @@ node scripts/old-map.mjs .cache/focus/wide .cache/focus/east-stage
 cp .cache/focus/east-stage/{coverage.json,places.bg,places-old.bg,districts.bg,terrain-far.webp} public/map/
 node --import tsx scripts/spans/levels.mjs
 node --import tsx scripts/spans/landings.mjs
+node --import tsx scripts/spans/roadbeds.mjs
+node --import tsx scripts/spans/roadbeds.mjs
+node --import tsx scripts/spans/smooth.mjs
+node --import tsx scripts/spans/finish.mjs
 node --import tsx scripts/setbacks.mjs
+node --import tsx scripts/alleys.mjs
 node --import tsx scripts/kerbs.mjs --expand .cache/previous-area.json
 node --import tsx scripts/spans/ends.mjs
 .venv/bin/python scripts/median-beds.py
@@ -41,4 +46,4 @@ node --import tsx scripts/fuel/stations.mjs
 node --import tsx scripts/taxi/stops.mjs --list
 ```
 
-The setback pass updates `in_zone` in `buildings.json` from the new coverage file and counts doors on the installed tiles. Run the landing and kerb passes once. To adjust tapers, start again from the previous surface tiles so rounding does not accumulate. See [bridge levels](../scripts/spans/README.md) and [taxi checks](../scripts/taxi/stops.md) for the geometry and browser tests.
+The setback pass updates `in_zone` in `buildings.json` from the new coverage file and counts doors on the installed tiles. Run the landing, smoothing and kerb passes once. `roadbeds.mjs` runs twice, since the hills of the wider zone keep a fifth more leaning streets after a single pass. The ground moves by up to a metre beside some landmarks. If `tests/landmark-grades.test.ts` fails, add the block to `graded` in `scripts/landmarks/ground.mjs`, bake its models again and rebuild `distant.bg` and `solids.bg`. To adjust tapers, start again from the previous surface tiles so rounding does not accumulate. See [bridge levels](../scripts/spans/README.md) and [taxi checks](../scripts/taxi/stops.md) for the geometry and browser tests.

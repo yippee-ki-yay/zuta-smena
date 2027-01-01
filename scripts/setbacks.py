@@ -15,6 +15,8 @@ job = json.loads((ROOT/'.cache/setbacks.json').read_text())
 keep = set(job['keep'])
 strips = [LineString([s[:2], s[2:4]]).buffer(s[4], quad_segs=3) for s in job['strips']]
 strips.extend(LineString([s[:2], s[2:4]]).buffer(s[4], cap_style='flat') for s in job.get('corners', []))
+# Half a car and its mirrors, with a little air at the corner.
+strips.extend(LineString(t).buffer(1.2, cap_style='flat') for t in job.get('turns', []))
 tree = STRtree(strips)
 
 def rings(s): return s if isinstance(s[0], list) else [s]

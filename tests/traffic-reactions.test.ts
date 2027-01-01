@@ -118,6 +118,28 @@ test('a closing car in the passing lane blocks a merge, so the driver speeds up 
   assert.ok(Math.abs(a.speed-normal)<.01)
 })
 
+test('a middle-lane driver waits for a fast taxi and never brakes for it from ahead',()=>{
+  const segment=roads.byId.get(23712306)!.segments[2]
+  for(const closing of [true,false]){
+    const a=car(6,1,10,segment),left=car(2,2,10,segment)
+    a.driver!.tryAt=0
+    const right=car(3,0,10,segment,-21),t=scene(a,left)
+    const s=behind(right,0)
+    // In the second case the taxi speeds up after the driver commits.
+    for(let i=0;i<90;i++){
+      s.speed=closing?16:i>=6?18:10
+      s.vx=s.speed*Math.sin(s.heading)
+      s.vz=-s.speed*Math.cos(s.heading)
+      t.update(dt,s)
+      if(i===0)assert.equal(a.route!.merge?.side,closing?undefined:1)
+      assert.ok(!a.braking&&a.speed>=10,'the taxi behind cannot slow the leader')
+      assert.ok(separation(a,s)>1)
+      s.x+=s.vx*dt;s.z+=s.vz*dt
+    }
+    if(!closing)assert.equal(a.route!.line[a.route!.current+1].lane,0)
+  }
+})
+
 test('a minority speed and take a passing gap without being prompted',()=>{
   const n=Array.from({length:200},(_,i)=>driverFor(i+1,0)).filter(d=>d.bold).length
   assert.ok(n>65&&n<100)

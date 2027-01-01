@@ -1,15 +1,16 @@
 import {closestT,d2Seg,keyed,onSeg,type Road,type RoadNode,type Roads,type Segment,type Shore} from '../geo'
 
-/** Heights solved by scripts/spans/levels.mjs: every deck, and a fine
- * correction to the ground around it. The height map alone averages the
- * levels of an interchange. */
+/** Solved decks and fine corrections around bridges and hillside streets. */
 export interface LevelData {
   /** Road id to rows of [segment, start, end], in millimetres. */
   decks:Record<string,[number,number,number][]>
   /** Way id to the height of each point of a tram track, in centimetres. */
   trams?:Record<string,number[]>
   cells:[number,number][]
-  data:number[][]
+  /** Delta-coded rows on disk, decoded heights when sent to tile workers. */
+  data:number[][]|Int16Array
+  /** Metre-grid tiles [cell index, flat pairs of vertex index and relief units]. */
+  fine?:[number,number[]][]
 }
 export const RELIEF_STEP=2,RELIEF_CELL=32,RELIEF_UNIT=.005
 const N=RELIEF_CELL/RELIEF_STEP+1
@@ -18,11 +19,13 @@ export class Relief {
   private index:Uint16Array
   private data:Int16Array
   private rough:Uint8Array
+  private fine:(Int16Array|undefined)[]=[]
   private i0=0
   private j0=0
   private w=0
   private h=0
-  constructor(readonly source:LevelData){
+  readonly source:LevelData
+  constructor(source:LevelData){
     const {cells,data}=source
     const xs=cells.map(c=>c[0]),zs=cells.map(c=>c[1])
     if(cells.length){
@@ -30,19 +33,31 @@ export class Relief {
       this.w=Math.max(...xs)-this.i0+1;this.h=Math.max(...zs)-this.j0+1
     }
     this.index=new Uint16Array(this.w*this.h)
-    this.data=new Int16Array(cells.length*N*N)
+    // Keep only the compact samples. Otherwise each worker clones millions
+    // of JS numbers and decodes the same deltas again.
+    this.data=data instanceof Int16Array?data:new Int16Array(cells.length*N*N)
+    this.source={...source,data:this.data}
     this.rough=new Uint8Array(cells.length+1)
     cells.forEach(([i,j],k)=>{
       this.index[(j-this.j0)*this.w+i-this.i0]=k+1
+      const offset=k*N*N
       let last=0
-      data[k].forEach((d,n)=>{
-        const v=this.data[k*N*N+n]=last+=d
+      for(let n=0;n<N*N;n++){
+        const v=data instanceof Int16Array?data[offset+n]:(this.data[offset+n]=last+data[k][n])
         // Banks steeper than about one in three between two samples.
-        if(n%N&&Math.abs(d)>130||n>=N&&Math.abs(v-this.data[k*N*N+n-N])>130)this.rough[k+1]=1
-      })
+        if(n%N&&Math.abs(v-last)>130||n>=N&&Math.abs(v-this.data[offset+n-N])>130)this.rough[k+1]=1
+        last=v
+      }
       // Whether the 4 m and 8 m ground meshes would miss the correction.
       for(const [bit,m] of [[2,2],[4,4]])if(!this.follows(k*N*N,m))this.rough[k+1]|=bit
     })
+    for(const [k,pairs] of source.fine??[]){
+      // Some bends need just a finer triangulation, without a height offset.
+      this.rough[k+1]=7
+      if(!pairs.length)continue
+      const samples=this.fine[k+1]=new Int16Array((RELIEF_CELL+1)**2)
+      for(let n=0;n<pairs.length;n+=2)samples[pairs[n]]=pairs[n+1]
+    }
   }
   private follows(o:number,m:number){
     const d=this.data
@@ -62,7 +77,11 @@ export class Relief {
     if(!k)return 0
     const u=(x-Math.floor(x/RELIEF_CELL)*RELIEF_CELL)/RELIEF_STEP,v=(z-Math.floor(z/RELIEF_CELL)*RELIEF_CELL)/RELIEF_STEP
     const a=Math.min(N-2,u|0),b=Math.min(N-2,v|0),s=u-a,t=v-b,o=(k-1)*N*N+b*N+a,d=this.data
-    return RELIEF_UNIT*((d[o]*(1-s)+d[o+1]*s)*(1-t)+(d[o+N]*(1-s)+d[o+N+1]*s)*t)
+    const base=RELIEF_UNIT*((d[o]*(1-s)+d[o+1]*s)*(1-t)+(d[o+N]*(1-s)+d[o+N+1]*s)*t)
+    const fine=this.fine[k]
+    if(!fine)return base
+    const X=u*RELIEF_STEP,Z=v*RELIEF_STEP,i=Math.min(RELIEF_CELL-1,X|0),j=Math.min(RELIEF_CELL-1,Z|0),f=X-i,g=Z-j,m=RELIEF_CELL+1,p=j*m+i
+    return base+RELIEF_UNIT*((fine[p]*(1-f)+fine[p+1]*f)*(1-g)+(fine[p+m]*(1-f)+fine[p+m+1]*f)*g)
   }
   /** Whether this square has a bank that needs the finest grid. */
   steep(x:number,z:number){return !!(this.rough[this.cell(x+1,z+1)]&1)}

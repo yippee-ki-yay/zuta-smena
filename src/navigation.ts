@@ -1,3 +1,5 @@
+import {vehicleControl} from './signals'
+import alleys from './alleys.json'
 import {
   type XZ, type XYZ, type RoadNode, type Segment, type Road, type Travel, type Snapped, type Roads,
   angle, delta, dist, factor, inside, mix, onMap, permitted, to
@@ -61,9 +63,12 @@ function snap(roads:Roads,p:XZ,normal:boolean,local:boolean,position?:Position){
   }
   return null
 }
+// Service roads that run into a house, listed by scripts/alleys.mjs. One stays
+// open to a trip that has no other way.
+const walled=new Set(alleys)
 function cost(road:Road){
   const limited=Math.min(road.idx<2?20:road.idx<4?37:road.idx<10?55:92,Math.max(10,road.limit))
-  return (road.idx===0?1.75:road.idx<4?1.11:1)*92/limited
+  return (walled.has(road.id)?60:road.idx===0?1.75:road.idx<4?1.11:1)*92/limited
 }
 function turnCost(a:Travel,b:Travel){
   const bend=delta(angle(a),angle(b))
@@ -129,7 +134,8 @@ function find(start:Snapped,end:Snapped,goal:Destination,heading:number,local:bo
       if(a.seg===seg)continue
       const next={seg,rev}
       if(Math.abs(delta(angle(a),angle(next)))>2.65&&Math.max(a.seg.road.width,seg.road.width)<10.5)continue
-      const control=(n.signal&1?31:n.signal&4?16:0)
+      const signal=vehicleControl(n,a.seg)
+      const control=(signal&1?31:signal&4?16:0)
       const g=a.g+turnCost(a,next)+control
       if(seg===end.seg&&approach(rev)){
         const finishCost=g+seg.length*(rev?1-end.t:end.t)*cost(seg.road)

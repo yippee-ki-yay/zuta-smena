@@ -38,7 +38,11 @@ export function motorwayCut(x:number,z:number,source:number){
   const v=across(x,z)
   if(v>REACH||v<-REACH)return source
   const u=along(x,z),y=floor(u)
-  return y===undefined?source:Math.min(source,y+Math.max(0,Math.abs(v)-FLAT)/RUN)
+  if(y===undefined)return source
+  const cut=Math.min(source,y+Math.max(0,Math.abs(v)-FLAT)/RUN)
+  // Fade the last few centimetres of the Narodnih heroja cut into the
+  // original surface before the eastbound entry lane crosses the seam.
+  return u>2905&&u<2925?cut+(source-cut)*(u-2905)/20:cut
 }
 /** Beside the foot of a bank, where a long triangle of verge would lie above
  * the ground. */
@@ -54,4 +58,30 @@ export function onCut(x:number,z:number,size:number){
   if(Math.abs(across(cx,cz))>REACH+r)return false
   const u=along(cx,cz)
   return floors.some(f=>u>f[0][0]-r&&u<f.at(-1)![0]+r)
+}
+
+// The slip lanes leave the motorway before the bank rises. Carry the
+// grade of the carriageway out past their outer kerb, then blend back
+// into the bank. Use the same profile for the terrain and the wheels,
+// after the map's bridge corrections (which include the old bank).
+// [start, full width from, full width to, end, half width]
+const slips=[
+  [205,222,272,309,22.8],   // Milentija Popovića
+  [423,445,494,520,21],
+  [1976,1997,2078,2100,27], // Bulevar umetnosti
+  [2205,2226,2276,2314,23], // Omladinskih brigada
+  [3930,3955,3988,4010,23]  // Partizanske avijacije
+]
+export function rampBed(x:number,z:number,ground:number){
+  const v=Math.abs(across(x,z))
+  if(v>REACH)return ground
+  const u=along(x,z)
+  for(const [start,a,b,end,width] of slips){
+    if(u<=start||u>=end)continue
+    const weight=Math.min(1,(u-start)/(a-start),(end-u)/(end-b),(width+18-v)/18)
+    if(weight<=0)return ground
+    const y=floor(u)!
+    return ground+(y-ground)*weight
+  }
+  return ground
 }
