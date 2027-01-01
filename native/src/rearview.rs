@@ -339,9 +339,10 @@ fn shine(mut lights: Query<(&Only, &mut RenderLayers)>) {
     for (only, mut layers) in &mut lights { layers.set_if_neq(RenderLayers::layer(only.0)); }
 }
 /// The engine hands a light's layers on to its shadow pictures, and would leave
-/// the whole street out of them, as that is on the first layer.
+/// the whole street out of them, as that is on the first layer, and the simpler
+/// models that throw the shadows of people.
 fn open(mut views: Query<&mut RenderLayers, With<ShadowView>>) {
-    for mut layers in &mut views { layers.set_if_neq(RenderLayers::layer(0)); }
+    for mut layers in &mut views { layers.set_if_neq(RenderLayers::from_layers(&[0, crate::crowd::STAND_INS])); }
 }
 
 #[derive(Resource)]
