@@ -13,6 +13,7 @@ use bevy::{
     },
     ecs::schedule::ScheduleLabel,
     math::Vec3A,
+    pbr::ShadowView,
     light::{CascadeShadowConfigBuilder, Cascades, ShadowFilteringMethod, SimulationLightSystems, cluster::{ClusterConfig, ClusterZConfig}},
     prelude::*,
     render::{
@@ -59,11 +60,12 @@ const GLASS: [Glass; 2] = [
     Glass { at: Vec3::new(-0.004, 1.204, -0.293), out: Vec3::new(-0.211, -0.105, 0.972), half: Vec2::new(0.097, 0.028), tilt: Vec3::new(-0.11, 0.05, 0.) },
 ];
 
-/// Mirrors `Rear` in `rearview.wesl`: the camera in the taxi's frame.
+/// Mirrors `Rear` in `rearview.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rear {
-    /// Where it stands, and how much its picture counts against the made-up street.
+    /// The camera's place in the taxi, and how much its picture counts against the made-up street.
     place: Vec4,
+    /// How it stood in the world when it drew. The taxi turns on under the picture.
     turn: Vec4,
     /// Half the picture a metre off, and the near plane.
     wide: Vec4,
@@ -111,6 +113,10 @@ pub struct Mirrors {
     idle: f32,
     /// 0 made up, 1 real.
     real: f32,
+    /// Pictures drawn so far.
+    drawn: u32,
+    /// How the taxi stood at the last one.
+    stood: Quat,
 }
 
 pub fn plugin(app: &mut App) {
@@ -123,7 +129,7 @@ pub fn plugin(app: &mut App) {
     app.sub_app_mut(RenderApp)
         .add_schedule(Schedule::new(Rest))
         .add_systems(RenderStartup, pipe)
-        .add_systems(Render, (shine.in_set(RenderSystems::PrepareAssets), send.in_set(RenderSystems::PrepareResources)))
+        .add_systems(Render, (shine.in_set(RenderSystems::PrepareAssets), open.in_set(RenderSystems::PrepareViews), send.in_set(RenderSystems::PrepareResources)))
         .add_systems(Core3d, lay.after(main_transparent_pass_3d).in_set(Core3dSystems::MainPass));
 }
 
@@ -162,8 +168,9 @@ fn setup(
 
 /// The way a mirror throws the look of `eye` at the spot `p`.
 fn thrown(g: &Glass, eye: Vec3, p: Vec3) -> Vec3 { ((p - eye).normalize().reflect(g.out.normalize()) + g.tilt).normalize() }
-/// Point the camera at all that the mirrors show to `eye`.
-fn frame(eye: Vec3, seen: impl Iterator<Item = &'static Glass> + Clone) -> (Quat, Vec2, f32) {
+/// Point the camera at all that the mirrors show to `eye`, with room for the
+/// taxi to turn by `swing` until the next picture.
+fn frame(eye: Vec3, swing: f32, seen: impl Iterator<Item = &'static Glass> + Clone) -> (Quat, Vec2, f32) {
     let points = seen.flat_map(move |g| (0..8).map(move |k| {
         let side = |bit: i32| if k & bit == 0 { -1. } else { 1. };
         let across = Vec3::Y.cross(g.out).normalize();
@@ -181,7 +188,7 @@ fn frame(eye: Vec3, seen: impl Iterator<Item = &'static Glass> + Clone) -> (Quat
     let mid = ((lo + hi) / 2.).clamp(Vec2::splat(-1.2), Vec2::splat(1.2));
     let turn = Transform::default().looking_to(back * Vec3::new(mid.x, mid.y, -1.), Vec3::Y).rotation;
     let (lo, hi) = span(turn);
-    let need = lo.abs().max(hi.abs()) * 1.08;
+    let need = lo.abs().max(hi.abs()) * 1.08 + Vec2::X * swing;
     let high = need.y.max(need.x * SIZE.y as f32 / SIZE.x as f32).clamp(0.05, 0.4);
     // The taxi itself ends before the picture begins.
     let way = turn * Vec3::NEG_Z;
@@ -217,6 +224,8 @@ fn look(
     // The first seconds make its shaders ready, whatever is in view.
     let (picture, warm) = (args.shot.is_some(), time.elapsed_secs() < 6.);
     let on = *quality != Quality::Light && !m.off && (m.idle < 1. || warm && !picture);
+    // Back in view it starts with a fresh picture, which counts at once if the shaders are there.
+    let fresh = on && !camera.is_active && m.drawn > 60;
     if camera.is_active != on { camera.is_active = on }
     m.frame += 1;
     // Each picture costs as much whenever it comes, so rather fewer of them.
@@ -224,15 +233,17 @@ fn look(
     let fade = (time.delta_secs() * 3.).min(1.);
     let real = if on && (!warm || picture) { ((2.8 - close) / 0.6).clamp(0., 1.) } else { 0. };
     if on && close < 2.8 {
-        // Coming back into view it starts with a fresh picture, so it can count at once.
-        m.real = if picture || m.real == real { real } else { m.real + (real - m.real).clamp(-fade, fade) };
+        m.real = if picture || fresh || m.real == real { real } else { m.real + (real - m.real).clamp(-fade, fade) };
     } else if !on { m.real = 0. }
     let draw = on && (m.frame >= pace || m.real == 0.);
     let next = if draw { CameraRenderGraph::new(Core3d) } else { CameraRenderGraph::new(Rest) };
     if graph.0 != next.0 { *graph = next }
     if draw {
         m.frame = 0;
-        let (turn, wide, near) = if close < 2.8 { frame(at, GLASS.iter().filter(seen)) } else { frame(Vec3::new(-0.344, 1.105, 0.232), GLASS.iter()) };
+        m.drawn += 1;
+        let swing = if fresh { 0. } else { m.stood.angle_between(taxi.rotation).min(0.08) };
+        m.stood = taxi.rotation;
+        let (turn, wide, near) = if close < 2.8 { frame(at, swing, GLASS.iter().filter(seen)) } else { frame(Vec3::new(-0.344, 1.105, 0.232), 0., GLASS.iter()) };
         *place = Transform::from_translation(PLACE).with_rotation(turn);
         *lens = Projection::Perspective(PerspectiveProjection { fov: 2. * wide.y.atan(), aspect_ratio: wide.x / wide.y, near, far: FAR, ..default() });
         back.sky.turn = (taxi.rotation * turn).into();
@@ -243,7 +254,7 @@ fn look(
     let was = trims.get(glass).map(|t| t.extension.rear);
     let Some(mut now) = was else { return };
     now.place = PLACE.extend(m.real);
-    if draw { (now.turn, now.wide) = (place.rotation.into(), back.sky.wide) }
+    if draw { (now.turn, now.wide) = (back.sky.turn, back.sky.wide) }
     if was != Some(now) && let Some(mut t) = trims.get_mut(glass) { t.extension.rear = now }
 }
 
@@ -327,6 +338,11 @@ fn count(
 fn shine(mut lights: Query<(&Only, &mut RenderLayers)>) {
     for (only, mut layers) in &mut lights { layers.set_if_neq(RenderLayers::layer(only.0)); }
 }
+/// The engine hands a light's layers on to its shadow pictures, and would leave
+/// the whole street out of them, as that is on the first layer.
+fn open(mut views: Query<&mut RenderLayers, With<ShadowView>>) {
+    for mut layers in &mut views { layers.set_if_neq(RenderLayers::layer(0)); }
+}
 
 #[derive(Resource)]
 struct Lay {
@@ -384,7 +400,7 @@ mod tests {
     const DRIVER: Vec3 = Vec3::new(-0.344, 1.105, 0.232);
     #[test]
     fn the_camera_takes_in_all_that_the_mirrors_show_and_none_of_the_taxi() {
-        let (turn, wide, near) = frame(DRIVER, GLASS.iter());
+        let (turn, wide, near) = frame(DRIVER, 0., GLASS.iter());
         for g in &GLASS {
             for far in [5., 20., 400.] {
                 let p = turn.inverse() * (g.at + thrown(g, DRIVER, g.at) * far - PLACE);

@@ -2,10 +2,11 @@
 // rearview.rs has drawn it. Where that has no picture, a street made up.
 import super::gloss::{Sheen, drift, chance};
 
-/// The camera in the car's frame.
+/// The camera.
 struct Rear {
-    /// Where it stands, and how much its picture counts.
+    /// Where it stands in the car, and how much its picture counts.
     place: vec4<f32>,
+    /// How it stood in the world when it drew.
     turn: vec4<f32>,
     /// Half the picture a metre off, and the near plane.
     wide: vec4<f32>,
@@ -22,9 +23,12 @@ fn depth(rear: Rear, picture: texture_2d<f32>, size: vec2<f32>, at: vec2<f32>) -
 /// What the camera saw along `r` from `p`, and how surely. The mirror looks from
 /// another place than the camera, so things near by lie apart in the picture.
 /// Walk along the ray, in even steps across the picture, up to what it meets.
-fn real(rear: Rear, picture: texture_2d<f32>, evenly: sampler, p: vec3<f32>, r: vec3<f32>) -> vec4<f32> {
-    let o = unturn(rear.turn, p - rear.place.xyz);
-    let d = unturn(rear.turn, r);
+/// The picture may be some frames old: `car` is how the car stands now, so the
+/// street keeps its direction while the car turns. It still moves with the car
+/// between two pictures, or whoever drives along behind would shake.
+fn real(rear: Rear, picture: texture_2d<f32>, evenly: sampler, car: mat3x3<f32>, p: vec3<f32>, r: vec3<f32>) -> vec4<f32> {
+    let o = unturn(rear.turn, car * (p - rear.place.xyz));
+    let d = unturn(rear.turn, car * r);
     if rear.place.w <= 0.0 || d.z > -0.1 { return vec4(0.0); }
     let size = vec2<f32>(textureDimensions(picture));
     // Places on the ray go by one over their depth.
@@ -180,12 +184,12 @@ fn invented(sheen: Sheen, p: vec3<f32>, r: vec3<f32>, along: f32) -> vec3<f32> {
     }
     return seen;
 }
-/// Seen along `way` from a mirror at `p`, both in the car's frame.
-fn behind(sheen: Sheen, rear: Rear, picture: texture_2d<f32>, evenly: sampler, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
+/// Seen along `way` from a mirror at `p`, both in the frame of the `car`.
+fn behind(sheen: Sheen, rear: Rear, picture: texture_2d<f32>, evenly: sampler, car: mat3x3<f32>, p: vec3<f32>, way: vec3<f32>, along: f32) -> vec3<f32> {
     // The driver has set them so that the horizon is in the middle. The same in rearview.rs.
     let r = normalize(way + select(vec3(0.0, 0.185, 0.0), vec3(-0.11, 0.05, 0.0), abs(p.x) < 0.4));
     let back = max(r.z, 0.05);
-    let found = real(rear, picture, evenly, p, r);
+    let found = real(rear, picture, evenly, car, p, r);
     var seen = found.rgb;
     if found.a < 1.0 { seen = mix(invented(sheen, p, r, along), seen, found.a); }
     if abs(p.x) < 0.4 {

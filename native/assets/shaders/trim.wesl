@@ -411,7 +411,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         case SIGN: { mirrored = avenue(sheen, r, along, 0.1) * lacquer(dot(n, eye)) * 0.6; }
         case MIRROR: {
             // The housing is the darker part round the rim of the glass.
-            mirrored = behind(sheen, rear, picture, coat_sampler, p, r, along) * smoothstep(0.1, 0.3, color.g);
+            mirrored = behind(sheen, rear, picture, coat_sampler, mat3x3(world[0].xyz, world[1].xyz, world[2].xyz), p, r, along) * smoothstep(0.1, 0.3, color.g);
             color = vec3(0.01);
             coated = 0.0;
         }
