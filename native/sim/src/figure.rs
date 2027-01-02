@@ -49,4 +49,6 @@ pub struct Figure {
     pub delivery: Option<Ride>,
     pub fall: Option<Thrown>,
     pub dodge: Option<Dodge>,
+    /// Everyone who belongs together has one number, from 1. Only in a lively street.
+    pub party: u64,
 }

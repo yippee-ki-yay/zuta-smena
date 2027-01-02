@@ -101,7 +101,8 @@ function bag(level:number){
     g.tube(hold,()=>.0031,level?3:6,CORD,()=>[RIGID,1,0,0],true)
   }
   g.face([[-w,bottom,-d],[w,bottom,-d],[w,bottom,d],[-w,bottom,d]],[.4,.4,.4,.4])
-  g.face([[-w,top-.045,d],[w,top-.045,d],[w,top-.045,-d],[-w,top-.045,-d]],[.16,.16,.16,.16])
+  // The dark inside keeps within the folds of the narrow sides.
+  for(const s of [-1,1]){const y=top-.045,x=s*(w-.004);g.face([[x,y,d-.003],[0,y,d-.026],[0,y,.026-d],[x,y,.003-d]],[.16,.16,.16,.16])}
   // Bread and a leek look out of some.
   const sides=level?5:10
   const loaf:V[]=[[.012,top-.07,-.06],[.016,top+.05,-.066],[.018,top+.11,-.071],[.019,top+.135,-.073]]

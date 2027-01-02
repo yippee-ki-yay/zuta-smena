@@ -56,8 +56,6 @@ struct Walker {
     avoid: f64, blocked: f64,
     /// By the id of their figure.
     friend: Option<u64>,
-    /// Everyone who belongs together has one number, from 1. Only the lively do.
-    party: u64,
 }
 impl Walker {
     fn at(&self) -> XZ { XZ { x: self.fig.x, z: self.fig.z } }
@@ -195,7 +193,7 @@ impl People {
     }
     /// Who belongs together: the number of their party, and whom they keep to.
     pub fn parties(&self) -> impl Iterator<Item = (u64, &Figure)> {
-        self.walkers.iter().filter(|w| w.party > 0 && w.friend.is_some()).map(|w| (w.party, &w.fig))
+        self.walkers.iter().filter(|w| w.fig.party > 0 && w.friend.is_some()).map(|w| (w.fig.party, &w.fig))
     }
     /// The people that drivers look out for.
     pub fn crossing_users(&self, out: &mut Vec<Pedestrian>) {
@@ -245,7 +243,7 @@ impl People {
     fn friend(&self, a: &Walker) -> Option<&Walker> { a.friend.and_then(|id| self.find(id)).map(|i| &self.walkers[i]) }
     fn part(&mut self, a: &mut Walker) {
         if let Some(i) = a.friend.take().and_then(|id| self.find(id)) && self.walkers[i].friend == Some(a.fig.id) { self.walkers[i].friend = None }
-        a.party = 0;
+        a.fig.party = 0;
     }
     fn neighbour(&self, k: u32) -> Near {
         let n = self.near[k as usize];
@@ -314,7 +312,7 @@ impl People {
             a.friend = Some(b.fig.id);
             // The third of a party keeps to the first, who keeps to the second.
             if b.friend.is_none() || !self.lively { b.friend = Some(a.fig.id) }
-            if self.lively { b.party = b.fig.id + 1; a.party = b.party }
+            if self.lively { b.fig.party = b.fig.id + 1; a.fig.party = b.fig.party }
             if idle != 0. { a.fig.heading = heading(a.at(), b.at()); if b.friend == Some(a.fig.id) { b.fig.heading = heading(b.at(), a.at()) } }
         }
         self.walkers.push(a);
@@ -366,10 +364,10 @@ impl People {
             a.entry = true; a.turn = 0.3; a.blocked = 0.; a.avoid = 0.; a.lane = 0.;
             return;
         }
-        let company: Vec<usize> = if !self.lively || a.party == 0 { vec![] } else {
+        let company: Vec<usize> = if !self.lively || a.fig.party == 0 { vec![] } else {
             (0..self.walkers.len()).filter(|&i| {
                 let b = &self.walkers[i];
-                b.party == a.party && b.fig.id != a.fig.id && !b.astray && b.run <= 0. && b.fig.fall.is_none() && d2(a.at(), b.at()) < 9.
+                b.fig.party == a.fig.party && b.fig.id != a.fig.id && !b.astray && b.run <= 0. && b.fig.fall.is_none() && d2(a.at(), b.at()) < 9.
             }).collect()
         };
         let was = a.p;
@@ -486,7 +484,7 @@ impl People {
         for &k in self.neighbors.at(me.x, me.z) {
             let b = self.neighbour(k);
             if b.id == a.fig.id || Some(b.id) == a.friend || (b.y - a.fig.y).abs() > 1.6 { continue }
-            if a.party != 0 && self.find(b.id).is_some_and(|i| self.walkers[i].party == a.party) { continue }
+            if a.fig.party != 0 && self.find(b.id).is_some_and(|i| self.walkers[i].fig.party == a.fig.party) { continue }
             let (x, z) = (b.x - me.x, b.z - me.z);
             let (front, side) = (x * dx + z * dz, z * dx - x * dz);
             if front < -0.21 || front > 2.12 || side.abs() > 0.84 { continue }
@@ -681,7 +679,8 @@ impl People {
         if w.lively && w.rain > 0.3 { a.idle = a.idle.min(1.4); a.pause = a.pause.max(1.) }
         let friend = self.friend(a).map(|f| f.at());
         let alarm = a.run > 0.;
-        let lane = a.lane + a.avoid;
+        // Under one umbrella friends walk shoulder to shoulder.
+        let lane = a.lane * if w.lively && w.rain > 0.3 && a.fig.party != 0 { 0.78 } else { 1. } + a.avoid;
         let mut target = drive_vec(&p, a.dir);
         if alarm {
             target = atan2(a.escape_x, -a.escape_z);
@@ -700,7 +699,7 @@ impl People {
             else if zebra { a.cruise.max(if a.crossing && a.hurry > 0. { 2.62 } else { 1.46 }) } else { a.cruise };
         if w.lively && !alarm && a.hurry <= 0. { speed *= 1. + w.rain * if a.fig.look.elder { 0.06 } else { 0.1 + 0.14 * (a.fig.look.seed * 0.618 % 1.) } }
         if speed > 0. && !alarm && let Some(f) = friend {
-            let gap = (f.x - a.fig.x) * p.dx * a.dir + (f.z - a.fig.z) * p.dz * a.dir - if third { 0.95 } else { 0. };
+            let gap = (f.x - a.fig.x) * p.dx * a.dir + (f.z - a.fig.z) * p.dz * a.dir - if !third { 0. } else if w.rain > 0.3 { 1.25 } else { 0.95 };
             speed *= clamp(1. + 0.42 * gap, 0.4, 1.16);
         }
         let mut pace = a.fig.pace + clamp(speed - a.fig.pace, -dt * 6., dt * if alarm { 14. } else { 3.1 });

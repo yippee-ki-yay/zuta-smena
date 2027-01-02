@@ -53,6 +53,13 @@ fn march(time: Res<Time>, args: Res<Args>, mood: Res<Mood>, town: Res<Town>, mut
             && s.right.hold == Hold::Talk { s.speech = 0.5 + 0.5 * (crowd.clock * 8.7 + a.look.seed).sin() }
         if let Some(d) = &mut a.dodge { d.age = 0.3 }
     }
+    // ZS_KNOCK=2 has someone in the line-up of ZS_CROWD=life fall after so many seconds.
+    if let Some(age) = std::env::var("ZS_KNOCK").ok().and_then(|v| v.parse::<f64>().ok()).map(|t| crowd.clock - t).filter(|t| *t > 0.)
+        && let Some(a) = people.iter_mut().find(|a| a.id == 18) {
+        a.pace = 0.;
+        a.activity = holds(Hold::Free, Hold::Free);
+        a.fall = Some(Thrown { age, pitch: 1.45 * (age * 2.).min(1.), flat: (age * 2.).min(1.), ..default() });
+    }
     crowd.figures.clone_from(people);
 }
 
@@ -157,6 +164,18 @@ fn alive(args: &Args, town: &Town) -> Vec<Figure> {
             Habit::Text => holds(Hold::Text, Hold::Free), Habit::Call => holds(Hold::Call, Hold::Free), _ => holds(Hold::Free, Hold::Free),
         };
         if walker { walks(&mut a, [1.25, 0.8, 1.35, 1.1, 1.6, 1.2, 0.85, 2.6][i as usize]) }
+        out.push(a);
+    }
+    // Two friends who walk, and two who talk.
+    for i in 0..4u32 {
+        let (second, talk) = (i % 2, i > 1);
+        let look = who(1700 + 60 * i, |l| l.habit == Habit::None && l.colors[13 * 4 + 3] == 0.);
+        let (ahead, off) = if talk { (11. + 0.8 * second as f64, 3.) } else { (11., 0.67 * second as f64) };
+        let (x, y, z) = beside(args, town, ahead, side + off);
+        let heading = forward + std::f64::consts::PI * if talk { second as f64 } else { 1. };
+        let mut a = Figure { id: i as u64 + 17, party: 1 + i as u64 / 2, x, y, z, look, heading, phase: 0.3 * i as f64, ..default() };
+        a.activity = holds(if i == 2 { Hold::Talk } else { Hold::Free }, Hold::Free);
+        if !talk { walks(&mut a, 1.15) }
         out.push(a);
     }
     out

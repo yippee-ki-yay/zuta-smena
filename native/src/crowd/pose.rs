@@ -149,19 +149,26 @@ fn walk(m: &mut Bones, a: &Figure, clock: f64, l: &mut Life) {
         -gaze * nod.yaw * (1. - watch) + 0.22 * watch,
         0.6 * lean + 0.016 * idle - 0.035 * load + nod.tilt - 0.06 * gaze * rest,
     ));
-    let raised = smooth(0., 1., l.raise);
+    let mut arms = [[Quat::IDENTITY; 2]; 2];
     for (k, s) in [(0, -1.), (1, 1f32)] {
         leg(m, s, look.female, feet[k].0, feet[k].1);
         let (k, x) = (if s < 0. { L_BICEP } else { R_BICEP }, s * arm_x(look.female));
         let held = act.map_or(Hold::Free, |b| if s < 0. { b.left.hold } else { b.right.hold });
         let bag = (held == Hold::Bag) as u8 as f32;
         // The forearm comes a little later than the upper arm.
-        let wide = n.swing * (1. + s * n.uneven) * (1. - 0.6 * bag) * (1. - 0.5 * l.huddle) + 0.25 * run;
+        let wide = n.swing * (1. + s * n.uneven) * (1. - 0.6 * bag) * (1. - 0.72 * l.huddle) + 0.25 * run;
         let late = (v - 0.45).cos() * p * s;
         let upper = -0.085 + cycle * s * wide - 0.23 * alarm + 0.04 * n.elder + 0.05 * l.huddle;
-        let lower = late * wide * 1.15 + 0.10 + 0.10 * p * (1. - bag) + 0.12 * wide * late.max(0.) + 0.55 * run + 0.22 * alarm + 0.12 * n.elder + 0.3 * l.huddle * (1. - bag);
+        let lower = late * wide * 1.15 + 0.10 + 0.10 * p * (1. - bag) + 0.12 * wide * late.max(0.) + 0.55 * run + 0.22 * alarm + 0.12 * n.elder;
         let roll = s * (0.035 + 0.012 * idle + 0.03 * p + 0.33 * alarm + 0.05 * bag - 0.02 * l.huddle);
         let (mut up, mut low) = (euler(upper, turn * 0.4, roll), euler(lower, 0.02, roll - s * (0.10 - 0.06 * bag)));
+        // Wet through: hands in the pockets, or arms round the body.
+        let tuck = smooth(0., 1., l.huddle) * (1. - bag) * (1. - run) * (1. - alarm);
+        if tuck > 0. {
+            let both = act.is_none_or(|b| [b.left, b.right].iter().all(|h| h.hold == Hold::Free));
+            let how = if both && life::chance(n.seed, 43.) < 0.4 { Hold::Cross } else { Hold::Pocket };
+            lift(a, s, chest, target(how, s, a, clock), None, tuck, &mut up, &mut low);
+        }
         gesture(a, act, s, clock, chest, &mut up, &mut low);
         if let Some(t) = pastime(glance, s, a, clock) { lift(a, s, chest, t, None, w, &mut up, &mut low) }
         let hooding = (4. * l.hood * (1. - l.hood)).min(1.);
@@ -169,15 +176,27 @@ fn walk(m: &mut Bones, a: &Figure, clock: f64, l: &mut Life) {
             let t = [Vec3::new(s * 0.115, 1.60 - 0.09 * (1. - l.hood), 0.03 - 0.06 * l.hood), Vec3::new(-s, 0., -0.3), Vec3::new(s, -0.35, -0.5)];
             lift(a, s, chest, t, None, smooth(0., 1., hooding), &mut up, &mut low);
         }
-        if s == l.side && raised > 0. {
+        let raised = smooth(0., 1., life::grasp(l, s));
+        if raised > 0. {
             let shaft = chest.inverse() * (Quat::from_rotation_y(l.yaw) * life::shaft(l));
-            let t = [Vec3::new(s * 0.175, 1.165 + l.higher, -0.215 - 0.25 * n.stoop), Vec3::ZERO, Vec3::new(s * 0.45, -1., 0.35)];
+            let t = [Vec3::new(l.pass * (0.2 + l.out.x), 1.165 + l.higher, -0.215 - l.out.y - 0.6 * n.stoop), Vec3::ZERO, Vec3::new(s * 0.45, -1., 0.35)];
             lift(a, s, chest, t, Some(shaft), raised, &mut up, &mut low);
         }
-        let shrug = 0.022 * l.huddle + 0.003 * idle + 0.014 * if s == l.side { raised } else { 0. };
+        // However suddenly the hand is wanted elsewhere, it has to get there.
+        let now = [chest.inverse() * up, up.inverse() * low];
+        let arm = &mut arms[(s > 0.) as usize];
+        if l.age > 0.1 && let Some(was) = l.arms {
+            for (j, q) in now.into_iter().enumerate() {
+                let from = was[(s > 0.) as usize][j];
+                arm[j] = from.slerp(q, (7. * l.dt / from.angle_between(q).max(1e-4)).min(1.)).normalize();
+            }
+            (up, low) = (chest * arm[0], chest * arm[0] * arm[1]);
+        } else { *arm = now }
+        let shrug = 0.022 * l.huddle + 0.003 * idle + 0.014 * raised;
         m[k] = bind(up, Vec3::new(x * 0.868, 1.414, 0.), m[CHEST].transform_point3(Vec3::new(x * 0.868, 1.414 + shrug, 0.)));
         hang(m, k + 1, k, Vec3::new(x, 1.12, 0.014), low);
     }
+    l.arms = Some(arms);
 }
 /// What hands do while nothing happens: palm, its facing and the elbow, as in `target`.
 fn pastime(what: Idle, s: f32, a: &Figure, clock: f64) -> Option<[Vec3; 3]> {
@@ -200,9 +219,7 @@ pub struct Holding { pub phone: bool, pub screen: f32, pub cup: bool, pub right:
 fn holding(a: &Figure, l: &Life) -> Holding {
     let mut h = grips(a, life::hands(a, l).as_ref());
     // Fingers close round a shaft, and watch and hips want them straighter.
-    let w = smooth(0.1, 0.6, l.raise);
-    let hand = if l.side < 0. { &mut h.left } else { &mut h.right };
-    *hand = mix(*hand, 1.42, w);
+    for (hand, s) in [(&mut h.left, -1.), (&mut h.right, 1.)] { *hand = mix(*hand, 1.45, smooth(0.1, 0.6, life::grasp(l, s))) }
     h
 }
 fn grips(a: &Figure, act: Option<&Activity>) -> Holding {

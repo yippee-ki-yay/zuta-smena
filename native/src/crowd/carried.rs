@@ -51,11 +51,12 @@ impl Material for Things {
 
 /// At most this many at once: the nearest have them.
 const SLOTS: usize = 160;
-/// So many umbrellas show their ribs at a time.
-const FINE: usize = 6;
+/// So many are drawn finely at a time, and of these so many umbrellas.
+const FINE: usize = 12;
+const RIBS: usize = 6;
 #[derive(Deserialize)]
 struct Body { name: String, vertices: usize, indices: usize, at: usize }
-struct Hung { slot: usize, body: Entity, shade: Entity, was: f32, frame: u64 }
+struct Hung { slot: usize, body: Entity, shade: Entity, was: f32, frame: u64, level: usize, /** How thick ribs are, from 0 to 1. */ ribs: f32 }
 #[derive(Resource)]
 struct Rack {
     shapes: HashMap<What, Vec<(Handle<Mesh>, usize)>>,
@@ -122,28 +123,36 @@ fn draw(
     data[0][0] = crowd.wet as f32;
     let mut items: Vec<&Item> = lives.items.iter().filter(|i| i.away < 150.).collect();
     items.sort_by(|a, b| a.away.total_cmp(&b.away));
-    let mut fine = 0;
+    let (mut fine, mut ribs) = (0, 0);
     for i in items.into_iter().take(SLOTS) {
-        let list = &shapes[&i.what];
-        let level = match i.what {
-            What::Umbrella if i.away < 8. && fine < FINE => { fine += 1; 0 }
-            What::Umbrella => if i.away < 26. { 1 } else { 2 },
-            What::Bag => (i.away > 9.) as usize,
-            What::Hood => (i.away > 12.) as usize,
-        };
+        let brolly = matches!(i.what, What::Umbrella | What::Lost);
+        let list = &shapes[&if brolly { What::Umbrella } else { i.what }];
+        let key = (i.who, i.what);
+        // What falls out of a hand stays the same thing.
+        if i.what == What::Lost && !hung.contains_key(&key) && let Some(h) = hung.remove(&(i.who, What::Umbrella)) { hung.insert(key, h); }
+        // Each keeps its level for another metre, so that nothing flickers
+        // between two. Ribs grow thin before they go.
+        let (was, thick) = hung.get(&key).map_or((9, None), |h| (h.level, Some(h.ribs)));
+        let within = |level: usize, d: f32| i.away < d + if was <= level { 1. } else { 0. };
+        let limit = match i.what { What::Bag => 9., What::Hood => 12., _ => 8. };
+        let near = fine < FINE && (!brolly || ribs < RIBS) && within(0, limit);
+        let want = (near && brolly) as u8 as f32;
+        let thick = thick.map_or(want, |t| t + (want - t).clamp(-4. * lives.dt, 4. * lives.dt));
+        let level = if near || thick > 0. { 0 } else if !brolly || within(1, 26.) { 1 } else { 2 };
+        fine += (level == 0) as usize;
+        ribs += (level == 0 && brolly) as usize;
         let (mesh, count) = &list[level];
         let coarse = &list[list.len() - 1].0;
         let place = Transform::from_matrix(Mat4::from(i.at));
-        let key = (i.who, i.what);
         if !hung.contains_key(&key) {
             let Some(slot) = free.pop_front() else { continue };
             let look = (MeshMaterial3d(cloth.clone()), MeshTag::new(slot as u32), place);
             let body = commands.spawn((Mesh3d(mesh.clone()), look.clone(), NotShadowCaster, Weight("people", *count))).id();
             let shade = commands.spawn((Mesh3d(coarse.clone()), look, RenderLayers::layer(STAND_INS), NotShadowReceiver, Visibility::Hidden)).id();
-            hung.insert(key, Hung { slot, body, shade, was: i.open, frame: 0 });
+            hung.insert(key, Hung { slot, body, shade, was: i.open, frame: 0, level, ribs: thick });
         }
         let h = hung.get_mut(&key).unwrap();
-        h.frame = *frame;
+        (h.frame, h.level, h.ribs) = (*frame, level, thick);
         if let Ok((mut t, mut m, _, weight)) = parts.get_mut(h.body) {
             *t = place;
             if m.0 != *mesh { m.0 = mesh.clone() }
@@ -151,17 +160,17 @@ fn draw(
         }
         if let Ok((mut t, _, mut seen, _)) = parts.get_mut(h.shade) {
             *t = place;
-            seen.set_if_neq(if i.away < FAR { Visibility::Visible } else { Visibility::Hidden });
+            seen.set_if_neq(if i.away < match i.what { What::Bag => 28., What::Hood => 18., _ => FAR } { Visibility::Visible } else { Visibility::Hidden });
         }
         let (mut color, mut second, mut pattern) = (i.color, [0.3; 3], 0.);
-        if i.what == What::Umbrella {
+        if brolly {
             let (a, b, p) = CLOTHS[(life::chance(i.seed, 70.) * CLOTHS.len() as f32) as usize % CLOTHS.len()];
             (color, second, pattern) = (linear(a).map(|c| c as f32), linear(b).map(|c| c as f32), p as f32);
         }
         let goods = (i.what == What::Bag && life::chance(i.seed, 71.) < 0.45) as u8 as f32;
         let e = 1 + h.slot * 3;
         data[e] = [i.open, h.was, goods, pattern];
-        data[e + 1] = Vec3::from(color).extend(0.).to_array();
+        data[e + 1] = Vec3::from(color).extend(thick).to_array();
         data[e + 2] = Vec3::from(second).extend(0.).to_array();
         h.was = i.open;
     }

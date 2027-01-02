@@ -10,7 +10,7 @@ import bevy_pbr::render::mesh_view_bindings::view;
 @if(DEFERRED_PREPASS && MOTION_VECTOR_PREPASS) import bevy_pbr::render::pbr_prepass_functions::calculate_motion_vector;
 
 /// x of the first entry is how wet it is. Then for each thing: open now, open a
-/// frame ago, goods, pattern; its colour; its second colour.
+/// frame ago, goods, pattern; its colour and how thick ribs are; its second colour.
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<storage, read> things: array<vec4<f32>>;
 
 // As in tools/carried.mts.
@@ -68,7 +68,7 @@ fn cloth(s: f32, base: f32, f: f32, open: f32) -> vec3<f32> {
     return vec3(wide * sin(a), p.y - 0.008 * bow * s * open, -wide * cos(a));
 }
 /// The middle of something thin, or the place of anything else.
-fn place(v: Vertex, kind: u32, open: f32) -> vec3<f32> {
+fn place(v: Vertex, kind: u32, open: f32, thick: f32) -> vec3<f32> {
     if kind == CLOTH { return cloth(v.data.y, v.data.z, v.data.w, open); }
     if kind == RIB {
         let p = rib(v.data.y, open) - vec2(0.0, 0.0035);
@@ -77,7 +77,7 @@ fn place(v: Vertex, kind: u32, open: f32) -> vec3<f32> {
     if kind == STRETCHER || kind == RUNNER {
         let joint = rib(0.45, open);
         let low = joint.y - sqrt(max(0.0004, 0.0784 * drawn(open) * drawn(open) - joint.x * joint.x));
-        if kind == RUNNER { return v.position + vec3(0.0, low, 0.0); }
+        if kind == RUNNER { return v.position * vec3(thick, 1.0, thick) + vec3(0.0, low, 0.0); }
         let p = mix(vec2(0.007, low), joint - vec2(0.0, 0.004), v.data.y);
         return vec3(p.x * sin(v.data.z), p.y, -p.x * cos(v.data.z));
     }
@@ -100,13 +100,14 @@ fn vertex(v: Vertex) -> Varyings {
     var out: Varyings;
     let entry = 1u + get_tag(v.instance) * 3u;
     let state = things[entry];
+    let thick = things[entry + 1u].w;
     let kind = u32(v.data.x + 0.5);
     if kind == GOODS && state.z < 0.5 {
         out.clip = vec4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
     let world_from_local = get_world_from_local(v.instance);
-    var at = place(v, kind, state.x);
+    var at = place(v, kind, state.x, thick);
     var n = v.normal;
     if kind == CLOTH {
         let e = 0.01;
@@ -123,11 +124,13 @@ fn vertex(v: Vertex) -> Varyings {
         let eye = length((world_from_local * vec4(at, 1.0)).xyz - view.world_position);
         let pixel = 2.0 * eye / max(1.0, view.viewport.w * view.clip_from_view[1][1]);
         wide = clamp(0.5 * pixel, v.made.y, 0.011);
+        // Ribs fade into the cloth before the simpler model comes.
+        if kind == RIB || kind == STRETCHER { wide *= thick; }
     }
     let world = (world_from_local * vec4(at + v.normal * wide, 1.0)).xyz;
     out.clip = position_world_to_clip(world);
     @if(DEFERRED_PREPASS) {
-        let was = place(v, kind, state.y) + v.normal * wide;
+        let was = place(v, kind, state.y, thick) + v.normal * wide;
         out.world = world;
         out.past = (get_previous_world_from_local(v.instance) * vec4(was, 1.0)).xyz;
         out.normal = mesh_normal_local_to_world(n, v.instance);

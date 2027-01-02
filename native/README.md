@@ -125,7 +125,7 @@ For close looks, `ZS_EYE=x,y,z,x,y,z` holds the camera at one point, facing anot
 `ZS_FLEET=row` lines up every vehicle and `ZS_CROWD=row` a dozen people instead of
 the moving ones. `ZS_CROWD=life` has people walk, stop, turn and carry things, `ZS_SIDE`
 metres to the right, and with it `ZS_POUR=1.2` has rain start after so many seconds, or stop
-with `-1.2`. `ZS_FLEET_TURN=0.75` turns each vehicle of the row by so many degrees.
+with `-1.2`, and `ZS_KNOCK=2` someone fall. `ZS_FLEET_TURN=0.75` turns each vehicle of the row by so many degrees.
 `RUST_LOG=zuta_smena_native=debug` lists whom the taxi hits.
 
 `--shot x --probe all` times what each part of the picture costs, by switching

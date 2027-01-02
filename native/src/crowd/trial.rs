@@ -118,7 +118,8 @@ fn umbrellas_clear_heads() {
             nearest = nearest.min(if r < 0.5 { cloth - p.y } else { -1. });
             let brow = (at * how.bones[HEAD]).transform_point3(Vec3::new(0., 1.64, -0.11));
             let q = u.at.inverse().transform_point3(brow);
-            off = off.max(0.12 - (q.x * q.x + q.z * q.z).sqrt());
+            let o = 0.12 - (q.x * q.x + q.z * q.z).sqrt();
+            off = off.max(o);
         }
     }
     println!("{shown} pictures of umbrellas, {nearest:.3} m over the head at least, shaft {:.3} m from the brow, bags swing {:.0} degrees", 0.12 - off, swing.to_degrees());
@@ -143,4 +144,144 @@ fn quick() {
         lives.part();
     }
     println!("{:.3} ms a frame for 176 people", from.elapsed().as_secs_f64() * 1000. / 600.);
+}
+
+/// The real street in the rain: canopies pass clear of each other, of everyone's
+/// head and of the walls, and hands and feet stay calm whatever people decide.
+#[test]
+fn umbrellas_keep_apart() {
+    use bevy::{ecs::system::RunSystemOnce, math::Vec3Swizzles, prelude::*};
+    use zuta_sim::{car::types::VehicleState, people::People, town::Town as _};
+    let mut world = World::new();
+    world.insert_resource(crate::Args::default());
+    world.run_system_once(crate::drive::load).unwrap();
+    world.flush();
+    let town = world.remove_resource::<crate::drive::Town>().unwrap();
+    let cloth = |r: f32| 0.87 - 0.56 * (r / 0.53) * (1.5f32 - 0.25 * r / 0.53).cos();
+    let seconds = std::env::var("ZS_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30u64);
+    let mut all = [0u64; 5];
+    for (x, z) in [(792., 204.), (560., -20.), (400., -180.)] {
+        let s = VehicleState { x, z, y: town.roads.land.at(x, z), ..default() };
+        let mut people = People::new();
+        (people.lively, people.rain) = (true, 1.);
+        people.reset(&town.roads, &town.walls, &s, &[]);
+        let mut lives = Lives::default();
+        let (mut umbrellas, mut own, mut head, mut cross, mut friends, mut wall, mut deepest, mut shared) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0f32, 0u64);
+        let (mut fastest, mut quick, mut slide, mut slid) = (0f32, 0u64, 0f32, 0u64);
+        let mut last: std::collections::HashMap<u64, ([Vec3; 2], [[Vec3; 2]; 2], [bool; 2])> = default();
+        let (mut near, mut told) = (vec![], vec![]);
+        for i in 0..seconds * 60 {
+            let t = i as f64 * DT;
+            people.update(DT, &town.roads, &town.walls, &s, &[], t, false, false);
+            lives.begin(t);
+            let mut heads = vec![];
+            for a in people.figures().filter(|a| a.delivery.is_none()) {
+                let how = lives.pose(a, &Around { clock: t, rain: 1., taxi: None });
+                let at = place(&how, a);
+                lives.carry(a, &how, at, 5., Some(&town.walls));
+                if a.fall.is_some() || a.dodge.is_some() { last.remove(&a.id); continue }
+                let l = lives.of(a.id).unwrap();
+                shared += l.under.is_some() as u64;
+                heads.push((a.id, (at * how.bones[HEAD]).transform_point3(Vec3::new(0., 1.72, 0.)), a.party));
+                let hands = [(L_BICEP, -1f32), (R_BICEP, 1.)].map(|(k, s)| (at * how.bones[k + 1]).transform_point3(Vec3::new(s * 0.2, 0.78, -0.06)));
+                let feet = [(L_FOOT, -1f32), (R_FOOT, 1.)].map(|(k, s)| [0.07, -0.17].map(|z| (at * how.bones[k]).transform_point3(Vec3::new(s * 0.085, 0.005, z))));
+                let down = [0, 1].map(|k| l.feet[k].air < 0.);
+                if let Some((h, f, was)) = last.insert(a.id, (hands, feet, down)) && l.age > 0.12 {
+                    for k in 0..2 {
+                        let v = (hands[k] - h[k]).length() / DT as f32;
+                        if v > fastest { told.push(format!("hand {v:.1} id {} t {t:.2} side {k} pace {:.2} raise {:.2} pass {:.2} off {:?}", a.id, a.pace, l.raise, l.pass, a.activity.map(|a| (a.right.hold, a.left.hold)))) }
+                        fastest = fastest.max(v);
+                        quick += (v > 6.) as u64;
+                        if was[k] && down[k] {
+                            let v = (feet[k][0] - f[k][0]).xz().length().min((feet[k][1] - f[k][1]).xz().length());
+                            slide = slide.max(v);
+                            slid += (v > 0.006) as u64;
+                        }
+                    }
+                }
+            }
+            let list: Vec<_> = lives.items.iter().filter(|i| i.what == What::Umbrella && i.open > 0.9).copied().collect();
+            for (n, o) in list.iter().enumerate() {
+                umbrellas += 1;
+                let back = o.at.inverse();
+                for h in &heads {
+                    let p = back.transform_point3(h.1);
+                    let r = p.xz().length();
+                    if r < 0.6 && p.y > cloth(r) - 0.07 && p.y < cloth(r) + 0.15 {
+                        if h.0 == o.who { own += 1 } else { head += 1; if head % 50 == 1 { told.push(format!("head of {} in the umbrella of {} t {t:.2} r {r:.2} {:.2} {}", h.0, o.who, p.y - cloth(r), { let l = lives.of(o.who).unwrap(); format!("higher {:.2} guest {:?} out {} tilt {} side {} yaw {:.2} scale {:.2} {:.2} at {:?}", l.higher, l.guest, l.out, l.tilt, l.side, l.yaw, l.manner.scale, lives.of(h.0).unwrap().manner.scale, (h.1 - l.place).xz()) })) } }
+                    }
+                }
+                for q in &list[n + 1..] {
+                    if (o.at.translation - q.at.translation).xz().length() > 1.9 { continue }
+                    // Points of one on both sides of the other.
+                    let through = [(o, q), (q, o)].iter().any(|(o, q)| {
+                        let (to, mut above, mut below) = (o.at.inverse() * q.at, 0, 0);
+                        for ring in [0.25f32, 0.5, 0.75, 1.] { for k in 0..16 {
+                            let (a, bend, l) = (k as f32 * 0.3927, 1.5 - 0.25 * ring, 0.56 * ring);
+                            let p = to.transform_point3(Vec3::new(l * bend.sin() * a.sin(), 0.87 - l * bend.cos(), -l * bend.sin() * a.cos()));
+                            let r = p.xz().length();
+                            if r < 0.52 { if p.y > cloth(r) { above += 1 } else { below += 1 } }
+                        } }
+                        above > 0 && below > 0
+                    });
+                    if through {
+                        cross += 1;
+                        let party = |id| heads.iter().find(|h| h.0 == id).map_or(0, |h| h.2);
+                        friends += (party(o.who) != 0 && party(o.who) == party(q.who)) as u64;
+                        if cross % 60 == 1 { let l = |id| lives.of(id).map(|l| (l.higher, l.tilt)); told.push(format!("umbrellas {} {} t {t:.2} {:.2} apart, {:?} {:?}", o.who, q.who, (o.at.translation - q.at.translation).xz().length(), l(o.who), l(q.who))) }
+                    }
+                }
+                if i % 10 == 0 {
+                    let c = o.at.transform_point3(Vec3::new(0., 0.8, 0.));
+                    near.clear();
+                    town.walls.obstacles(c.x as f64, c.z as f64, 0.6, &mut near);
+                    let deep = near.iter().filter(|w| (w.y as f32) < c.y && (w.y + w.height) as f32 > c.y)
+                        .map(|w| 0.5 - super::life::gap(&w.shape, c.xz()).0).fold(0f32, f32::max);
+                    if deep > 0.05 { wall += 10; if wall % 100 == 0 { let l = lives.of(o.who).unwrap(); told.push(format!("wall {deep:.2} id {} t {t:.2} tilt {:?} side {} at {c}", o.who, l.tilt, l.side)) } }
+                    deepest = deepest.max(deep);
+                }
+            }
+            lives.part();
+        }
+        println!("{x}, {z}: {umbrellas} pictures of umbrellas, {shared} of guests under one; through the holder's head {own}, another head {head}, each other {cross} (friends {friends}), walls {wall}, {deepest:.2} m at most; hands {fastest:.1} m/s, {quick} over 6; feet {slide:.3} m a frame, {slid} over 6 mm");
+        if std::env::var("ZS_TELL").is_ok() { for t in told { println!("  {t}") } }
+        for (a, b) in all.iter_mut().zip([umbrellas, own, head, cross, wall]) { *a += b }
+    }
+    let [umbrellas, own, head, cross, wall] = all;
+    // Crowds are dense and arms end somewhere: a brush now and then is left.
+    let share = |n: u64| n as f64 / umbrellas as f64;
+    println!("of all umbrellas {:.2}% at a head, {:.2}% in another, {:.2}% in a wall", share(head) * 100., share(cross) * 100., share(wall) * 100.);
+    assert!(umbrellas > 100_000 && own == 0 && share(head) < 0.02 && share(cross) < 0.01 && share(wall) < 0.01);
+}
+
+/// A blow sends the umbrella to the ground, where it stays until its owner is up.
+#[test]
+fn a_lost_umbrella() {
+    use zuta_sim::tumble::Thrown;
+    let mut a = (0..).map(|k| someone(k * 17)).find(|a| super::life::chance(a.look.seed as f32, 41.) < 0.3 && a.look.habit == Habit::None && a.look.colors[13 * 4 + 3] == 0.).unwrap();
+    a.pace = 1.2;
+    let mut lives = Lives::default();
+    let (mut last, mut lowest, mut lay, mut again) = (None::<Vec3>, 9f32, 0, false);
+    for i in 0..900 {
+        let t = i as f64 * DT;
+        a.fall = (t > 1. && t < 5.).then(|| Thrown { age: t - 1., pitch: 1.45, flat: 1., ..Default::default() });
+        if a.fall.is_none() { a.x += a.heading.sin() * a.pace * DT; a.z -= a.heading.cos() * a.pace * DT }
+        lives.begin(t);
+        let how = lives.pose(&a, &Around { clock: t, rain: 1., taxi: None });
+        lives.carry(&a, &how, place(&how, &a), 5., None);
+        lives.part();
+        let held = lives.items.iter().find(|i| i.what == What::Umbrella);
+        let lost = lives.items.iter().find(|i| i.what == What::Lost);
+        assert!(held.is_none() || lost.is_none(), "two at once at {t}");
+        assert!(t > 1. && t < 8. || held.is_some(), "none at {t}");
+        let Some(u) = held.or(lost) else { continue };
+        let p = Vec3::from(u.at.translation);
+        // It never leaps, not even as it leaves the hand.
+        if let Some(l) = last && t < 5. { assert!(l.distance(p) < 0.1, "{} m at {t}", l.distance(p)) }
+        last = Some(p);
+        if lost.is_some() { lowest = lowest.min(p.y); lay += 1; assert!((p - Vec3::new(a.x as f32, 0., a.z as f32)).length() < 2.2) }
+        again |= t > 5. && held.is_some();
+    }
+    println!("it lay {:.1} s, {lowest:.2} m over the ground, and is {} again", lay as f64 * DT, if again { "up" } else { "not up" });
+    assert!(lay > 200 && (0.03..0.08).contains(&lowest) && again);
 }

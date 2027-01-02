@@ -128,13 +128,15 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
             p.y -= act.x * 0.0105 * ramp(1.589, 1.558, p.y) * ramp(0.08, 0.02, abs(p.x)) * step(p.y, 1.5655);
         }
     } else if part == SKIN && p.y < 0.788 && rig.x >= L_BICEP {
-        // Fingers bend at the knuckles.
+        // Fingers roll up from the knuckles, evenly along their length, and a
+        // fist goes no tighter than what it holds.
         let side = sign(p.x);
         let t = 0.788 - p.y;
-        let a = min(t * 15.0, 1.5) * select(act.z, act.y, side > 0.0);
-        let dx = p.x - side * 0.213;
-        p.x = side * 0.213 + dx * cos(a) - side * t * sin(a);
-        p.y = 0.788 - t * cos(a) - side * dx * sin(a);
+        let bend = clamp(30.0 * select(act.z, act.y, side > 0.0), 0.01, 42.0);
+        let a = bend * t;
+        let dx = side * p.x - 0.213;
+        p.x = side * (0.213 + dx * cos(a) - (1.0 - cos(a)) / bend);
+        p.y = 0.788 - sin(a) / bend - dx * sin(a);
     }
     return p;
 }
