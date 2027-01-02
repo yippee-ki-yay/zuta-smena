@@ -23,7 +23,8 @@ struct In {
 fn vertex(in: In) -> VertexOutput {
     var out: VertexOutput;
     let speed = 8.2 + 2.4 * in.normal.x;
-    let fall = vec3(1.1, -speed, 0.7);
+    // With the wind of src/wind.rs, as the clouds go.
+    let fall = vec3(-1.2, -speed, -0.48);
     let eye = view.world_position;
     // Wrap each drop into the box around the eye.
     let free = in.seed * BOX + fall * globals.time;

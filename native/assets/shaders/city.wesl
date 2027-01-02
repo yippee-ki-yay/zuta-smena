@@ -19,16 +19,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     // Only these fade with distance: a shader that discards hides nothing early.
     @if(ROLE_FITTING && VISIBILITY_RANGE_DITHER) visibility_range_dither(in.position, in.visibility_range_dither);
     @if(ROLE_TREE || ROLE_LANDMARK) { s.tag = get_tag(in.instance_index); }
-    @if(ROLE_BUILDING) shade_building(&s);
+    // Cloth keeps there how it hangs, see sway.wesl. It has no edges to speak of.
+    @if(ROLE_BUILDING) {
+        if s.kind == 67.0 || s.kind == 68.0 { s.edge = vec2(0.5); s.edge_dx = vec2(0.0); s.edge_dy = vec2(0.0); }
+        shade_building(&s);
+    }
     @if(ROLE_GROUND) shade_ground(&s);
     @if(ROLE_STREET) shade_street(&s);
     @if(ROLE_PAINT) shade_paint(&s);
     @if(ROLE_WATER) shade_water(&s);
     @if(ROLE_LANDMARK) shade_landmark(&s);
     @if(ROLE_FITTING) {
+        s.edge = vec2(0.5);
+        s.edge_dx = vec2(0.0);
+        s.edge_dy = vec2(0.0);
         shade_fitting(&s);
         return finish(in, dot(s.normal, view.world_position - s.world) > 0.0, s);
     }
+    @if(ROLE_LEAF) { s.rough = 0.7; s.shine = 0.4; }
     @if(ROLE_TREE) {
         // Each tree carries its own tint, 511 steps to one.
         if s.kind != 1.0 {

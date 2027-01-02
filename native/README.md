@@ -94,6 +94,10 @@ come only from the streets that are.
   time of day; `sky.rs` has the sun, the lamps and the quality levels.
 - `grove.rs` breaks the leaf sprays of nearby trees into small ones, and `gloss.rs`
   gives car paint a street to mirror.
+- `wind.rs` is the one wind, a breeze when dry and more in rain, for trees and
+  their near shadows, washing, awnings, flower boxes and a few loose leaves.
+  `wind.wesl` has how things move in it and `sway.wesl` moves them. Shadows stand
+  still with `--quality light`. `--without wind` stops it.
 - `marks.rs` finds while loading what the baked houses do not say: edges, paint and
   wood, columns, what hangs over a wall. `masonry.wesl` weathers them with it, using
   four pictures from `tools/masonry.mts`; `edges.rs` knows ages and pavements.
@@ -125,6 +129,9 @@ plays the first fare up to there, `ZS_CAST=nigel` with another rider, and
 `ZS_HANDS=shift:0.4` holds the driver still that many seconds into something:
 `turn`, `shift`, `horn`, `brake`, `radio`, `smoke`, `idle` (a smoke standing
 still), `left`, `right`, `hazards`, `lights` or `flash`. A number turns the wheel.
+
+`ZS_WIND=20` starts the wind at so many seconds, `ZS_WIND=20,1` also sets how hard it
+blows from 0 to 1, and `ZS_WIND=20,1,0` holds that moment.
 
 ```bash
 cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1

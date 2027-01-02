@@ -1,7 +1,7 @@
 //! The city's own material. It fills the deferred buffer, and the engine
 //! lights it together with everything else.
 use bevy::{
-    mesh::MeshVertexBufferLayoutRef,
+    mesh::{MeshVertexAttribute, MeshVertexBufferLayoutRef, VertexFormat},
     material::OpaqueRendererMethod,
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
@@ -12,6 +12,10 @@ use bevy::{
     render::storage::ShaderBuffer,
     shader::ShaderRef,
 };
+
+/// How far a corner of a tree is from the twig that holds it, and the number of
+/// its spray, see `grove.rs`.
+pub const TWIG: MeshVertexAttribute = MeshVertexAttribute::new("Twig", 0x7716_0001, VertexFormat::Snorm16x4);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -24,6 +28,8 @@ pub enum Role {
     Tree,
     /// The small things of `fronts.rs`.
     Fitting,
+    /// Loose leaves in the air, see `wind.rs`.
+    Leaf,
 }
 
 impl Role {
@@ -37,6 +43,7 @@ impl Role {
             Role::Landmark => "ROLE_LANDMARK",
             Role::Tree => "ROLE_TREE",
             Role::Fitting => "ROLE_FITTING",
+            Role::Leaf => "ROLE_LEAF",
         }
     }
 }
@@ -83,6 +90,10 @@ pub struct CityMaterial {
     /// Every landmark and its panes, see common.wesl.
     #[storage(9, read_only)]
     pub sites: Handle<ShaderBuffer>,
+    /// The wind of this frame and the last, see `wind.rs`. Written in place, so
+    /// that no material is made anew for it.
+    #[storage(10, read_only, visibility(vertex))]
+    pub breeze: Handle<ShaderBuffer>,
     pub role: Role,
 }
 
@@ -93,6 +104,13 @@ impl From<&CityMaterial> for Role {
 }
 
 impl Material for CityMaterial {
+    /// The picture and every shadow share these, so that both move alike.
+    fn prepass_vertex_shader() -> ShaderRef {
+        "shaders/sway.wesl".into()
+    }
+    fn deferred_vertex_shader() -> ShaderRef {
+        "shaders/sway.wesl".into()
+    }
     fn prepass_fragment_shader() -> ShaderRef {
         "shaders/cutout.wesl".into()
     }
@@ -112,10 +130,15 @@ impl Material for CityMaterial {
     fn specialize(
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
-        _: &MeshVertexBufferLayoutRef,
+        layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         let role = key.bind_group_data;
+        descriptor.vertex.shader_defs.push(role.flag().into());
+        if role == Role::Tree {
+            let twigs = layout.0.get_layout(&[TWIG.at_shader_location(10)])?;
+            descriptor.vertex.buffers[0].attributes.extend(twigs.attributes);
+        }
         if let Some(fragment) = &mut descriptor.fragment {
             fragment.shader_defs.push(role.flag().into());
         }

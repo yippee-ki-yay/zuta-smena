@@ -3,11 +3,11 @@ pub use crate::material::CityMaterial;
 use crate::{
     edges,
     marks::{self, Mark},
-    material::{Role, Settings},
+    material::{Role, Settings, TWIG},
 };
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::VisibilityRange,
+    camera::{primitives::Aabb, visibility::{NoAutoAabb, VisibilityRange}},
     image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler,
         ImageSamplerDescriptor, ImageType,
@@ -15,6 +15,7 @@ use bevy::{
     light::NotShadowCaster,
     mesh::{
         Indices, MeshAttributeCompressionFlags, MeshCompressionArgs, MeshTag, PrimitiveTopology,
+        VertexAttributeValues,
     },
     prelude::*,
     render::storage::ShaderBuffer,
@@ -189,13 +190,19 @@ fn marked(id: &str, parts: &[Part], data: &[u8], looks: &[Look]) -> Vec<Vec<Mark
     parts
         .iter()
         .map(|p| {
-            if near(&p) {
+            let mut all = if near(&p) {
                 found.next().unwrap()
             } else if wall(p) && looks[p.material].finish != 1. {
                 vec![marks::NONE; p.vertices]
             } else {
                 vec![]
+            };
+            if looks[p.material].role == "building" {
+                let from = p.at + p.vertices * 28;
+                let index: Vec<_> = data[from..from + p.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+                crate::wind::hang(&data[p.at..from], &index, &mut all);
             }
+            all
         })
         .collect()
 }
@@ -217,19 +224,19 @@ fn cut(part: &Part, data: &[u8], colours: bool, flip: bool, panes: &[f32], marks
         f32::from_le_bytes(data[at..at + 4].try_into().unwrap())
     };
     if part.instances.is_some() || part.species.is_some() || index.len() < 3000 {
-        return vec![mesh(part, data, &index, colours, flip, panes, marks)];
+        return vec![mesh(part, data, &index, colours, flip, panes, marks, &[])];
     }
     let mut blocks: std::collections::BTreeMap<(i32, i32), Vec<u32>> = default();
     for t in index.chunks_exact(3) {
         let mid = |o| (t.iter().map(|v| f(*v, o)).sum::<f32>() / 3. / BLOCK).floor() as i32;
         blocks.entry((mid(0), mid(8))).or_default().extend(t);
     }
-    blocks.values().map(|index| mesh(part, data, index, colours, flip, panes, marks)).collect()
+    blocks.values().map(|index| mesh(part, data, index, colours, flip, panes, marks, &[])).collect()
 }
 
 /// Build a mesh from the listed corners, with only the vertices they use.
-fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, panes: &[f32], marks: &[Mark]) -> Mesh {
-    let (mut p, mut q, mut c, mut t, mut k) = (vec![], vec![], vec![], vec![], vec![]);
+fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, panes: &[f32], marks: &[Mark], twigs: &[[i16; 4]]) -> Mesh {
+    let (mut p, mut q, mut c, mut t, mut k, mut w) = (vec![], vec![], vec![], vec![], vec![], vec![]);
     let f = |b: &[u8], o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let mut renamed = vec![u32::MAX; part.vertices];
     let mut index = Vec::with_capacity(corners.len());
@@ -244,6 +251,7 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, pa
             k.push([v[15] as f32 + made as f32 / 64., panes.get(old).copied().unwrap_or(at[0])]);
             c.push([v[16] as f32 / 255., v[17] as f32 / 255., v[18] as f32 / 255., at[1]]);
             let y = f(v, 24);
+            w.extend(twigs.get(old));
             t.push([f(v, 20), if flip { 1. - y } else { y }]);
         }
         index.push(renamed[old as usize]);
@@ -263,9 +271,16 @@ fn mesh(part: &Part, data: &[u8], corners: &[u32], colours: bool, flip: bool, pa
     if colours {
         m.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
     }
+    if !w.is_empty() {
+        m.insert_attribute(TWIG, VertexAttributeValues::Snorm16x4(w));
+    }
     pack(&mut m, wide, repeats);
     m
 }
+
+/// How far the wind may take a part of a tree, in shares of its width and height,
+/// for the boxes that say whether it is in view.
+pub const TREE_ROOM: Vec3 = Vec3::new(0.3, 0.09, 0.3);
 
 /// Metres, or repeats of a picture, that a mesh may span and still be packed.
 /// Packed values have 65536 steps across the mesh, here 1.2 mm.
@@ -401,6 +416,7 @@ pub fn load(
     mut city: ResMut<Assets<CityMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    wind: Res<crate::wind::Wind>,
 ) {
     let began = std::time::Instant::now();
     let root = baked();
@@ -491,6 +507,7 @@ pub fn load(
         finishes: arrays.next().unwrap(),
         local: images.add(white),
         sites: buffers.reserve_handle(),
+        breeze: wind.buffer(&mut buffers),
         role: Role::Street,
     };
     let leaves = arrays.next().unwrap();
@@ -619,9 +636,9 @@ pub fn load(
             }
             triangles += part.indices / 3 * places.len();
             let shapes: Vec<_> = m.into_iter()
-                .map(|m| (m.indices().map_or(0, Indices::len) / 3, Mesh3d(meshes.add(m))))
+                .map(|m| (m.indices().map_or(0, Indices::len) / 3, crate::wind::room(&m, Vec3::splat(0.3)), Mesh3d(meshes.add(m))))
                 .collect();
-            for ((weight, shape), place) in shapes.iter().flat_map(|s| places.iter().map(move |p| (s, *p))) {
+            for ((weight, room, shape), place) in shapes.iter().flat_map(|s| places.iter().map(move |p| (s, *p))) {
                 let name = match &paints[part.material] {
                     _ if file.site && part.lod == Some(1) => "landmark far",
                     _ if file.site => "landmark near",
@@ -636,6 +653,10 @@ pub fn load(
                     Paint::City(h) => e.insert(MeshMaterial3d(h.clone())),
                     Paint::Plain(h) => e.insert(MeshMaterial3d(h.clone())),
                 };
+                // Washing and awnings swing out of their box.
+                if looks[part.material].role == "building" {
+                    e.insert((*room, NoAutoAabb));
+                }
                 if !part.shadow {
                     e.insert(NotShadowCaster);
                 }
@@ -678,21 +699,22 @@ pub fn load(
     const HEDGE: usize = 7;
     let bytes = std::fs::read(root.join("trees.zsc")).unwrap();
     let (head, data) = split(&bytes);
-    let mut kinds: HashMap<usize, Vec<(Mesh3d, usize, usize)>> = HashMap::new();
+    let mut kinds: HashMap<usize, Vec<(Mesh3d, usize, usize, Aabb)>> = HashMap::new();
     for part in &head.meshes {
         let kind = part.species.unwrap();
         let models = kinds.entry(kind).or_default();
         // The first model of each is the one seen from close by.
-        let (shape, corners) = if models.is_empty() && crate::grove::split(kind) {
-            let from = part.at + part.vertices * 28;
-            let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
-            let (raw, index) = crate::grove::finer(&data[part.at..from], &index);
-            let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
-            (mesh(&fine, &raw, &index, true, false, &[], &[]), index.len())
+        let from = part.at + part.vertices * 28;
+        let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+        let (raw, index) = if models.is_empty() && crate::grove::split(kind) {
+            crate::grove::finer(&data[part.at..from], &index)
         } else {
-            (cut(part, data, true, false, &[], &[]).pop().unwrap(), part.indices)
+            (data[part.at..from].to_vec(), index)
         };
-        models.push((Mesh3d(meshes.add(shape)), part.material, corners / 3));
+        let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
+        let shape = mesh(&fine, &raw, &index, true, false, &[], &[], &crate::grove::twigs(&raw, &index, kind));
+        let room = crate::wind::room(&shape, TREE_ROOM);
+        models.push((Mesh3d(meshes.add(shape)), part.material, index.len() / 3, room));
     }
     for t in &trees.0 {
         let w = t.width / SPREAD[t.species];
@@ -703,14 +725,15 @@ pub fn load(
         let tint = (t.hue * 511.).clamp(Vec3::ZERO, Vec3::splat(1023.)).as_uvec3();
         // Three models, plainer with distance.
         let reach = [0., 60., 158., 1400.];
-        for (lod, (shape, look, weight)) in kinds[&t.species].iter().enumerate() {
+        for (lod, (shape, look, weight, room)) in kinds[&t.species].iter().enumerate() {
             let Paint::City(look) = &paints[*look] else { continue };
             let mut e = commands.spawn((
             VisibilityRange::abrupt(reach[lod], reach[lod + 1]),
             shape.clone(),
             Weight("tree", *weight),
             MeshMaterial3d(look.clone()),
-            MeshTag::new(tint.x | tint.y << 10 | tint.z << 20),
+            MeshTag::new(tint.x | tint.y << 10 | tint.z << 20 | crate::grove::nature(t.species) << 30),
+            (*room, NoAutoAabb),
             Transform {
                 translation: t.at,
                 rotation: turn,

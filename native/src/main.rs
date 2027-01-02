@@ -30,6 +30,7 @@ mod sound;
 mod street;
 mod switches;
 mod trim;
+mod wind;
 mod work;
 
 use bevy::{
@@ -149,7 +150,7 @@ fn main() {
         .insert_resource(ClearColor(Color::BLACK))
         .insert_resource(mood)
         .init_resource::<city::Lights>()
-        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, trim::plugin, driver::plugin, switches::plugin))
+        .add_plugins((MaterialPlugin::<CityMaterial>::default(), rain::plugin, wind::plugin, trim::plugin, driver::plugin, switches::plugin))
         .add_systems(Startup, (clusters, city::load, drive::load, edges::level, work::open, sky::setup, start, hud::setup, markers::setup).chain())
         .add_systems(
             Update,

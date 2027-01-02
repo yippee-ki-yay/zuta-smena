@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::{RenderLayers, VisibilityRange},
+    camera::visibility::{NoAutoAabb, RenderLayers, VisibilityRange},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology},
     platform::collections::HashMap,
@@ -36,6 +36,7 @@ struct Head {
 }
 #[derive(Deserialize)]
 struct Piece {
+    name: String,
     cast: bool,
     /// Grows by its anchors, rather than as a whole.
     stretch: bool,
@@ -154,14 +155,22 @@ fn join(parts: &Parts, block: usize, level: usize) -> Made {
         };
         let at = Vec3::new(f(place, 0), f(place, 4), f(place, 8)) - middle;
         let turn = Mat3::from_rotation_y(f(place, 12));
+        let faces = (f(place, 12) / std::f32::consts::TAU).rem_euclid(1.);
         let size = Vec3::new(f(place, 16), f(place, 20), f(place, 24));
         let ink = [place[28], place[29], place[30]].map(|v| v as f32 / 255.);
         let slot = parts.head.slots[u16::from_le_bytes([place[34], place[35]]) as usize];
+        let (washing, flowers) = (piece.name.starts_with("wash"), piece.name.starts_with("flowers"));
         let thrown = piece.far.as_ref().filter(|_| level == 2 && piece.cast);
         for (heap, shape) in heaps.iter_mut().zip([seen, thrown]) {
             let Some(shape) = shape else { continue };
             let first = heap.p.len() as u32;
             for v in data[shape.at..shape.at + shape.vertices * 32].chunks_exact(32) {
+                let soft = {
+                    // How far below its line or above its box the wind finds it, see `hung` in wind.wesl.
+                    // The line sags between two arms at 1 m, as `clothesline` in src/balcony.ts has it.
+                    let (x, y, z) = (f(v, 0), f(v, 4), f(v, 8));
+                    if washing && z > 0.4 && x.abs() < 0.975 { crate::wind::pegged(0.116 * x * x - y) * size.y } else if flowers && y > 0.175 { 0.165 - y } else { 0. }
+                };
                 let (mut p, mut n) = (Vec3::new(f(v, 0), f(v, 4), f(v, 8)), Vec3::from([12, 13, 14].map(|k| v[k] as i8 as f32)));
                 if piece.stretch {
                     p += Vec3::from([28, 29, 30].map(|k| v[k] as i8 as f32 / 100.)) * size;
@@ -171,10 +180,10 @@ fn join(parts: &Parts, block: usize, level: usize) -> Made {
                 }
                 heap.p.push((at + turn * p).into());
                 heap.n.push((turn * n).normalize_or(Vec3::Y).into());
-                heap.k.push([v[15] as f32, 0.]);
+                heap.k.push([v[15] as f32, soft]);
                 let own = [v[16], v[17], v[18]].map(|v| v as f32 / 255.);
                 let tint = if v[19] > 0 { ink } else { [1.; 3] };
-                heap.c.push([own[0] * tint[0], own[1] * tint[1], own[2] * tint[2], 1.]);
+                heap.c.push([own[0] * tint[0], own[1] * tint[1], own[2] * tint[2], faces]);
                 let (x, y) = (f(v, 20), f(v, 24));
                 heap.t.push(if v[15] == 25 { [slot[0] + x * slot[2], slot[1] + y * slot[3]] } else { [x, y] });
             }
@@ -228,12 +237,14 @@ fn follow(
         let all = made.into_iter().enumerate().filter_map(|(shade, mesh)| {
             let mesh = mesh?;
             let name = if shade == 1 { "front shade" } else { ["front close", "front middle", "front plain"][level] };
+            let room = crate::wind::room(&mesh, Vec3::splat(0.3));
             let weight = Weight(name, mesh.indices().map_or(0, Indices::len) / 3);
             let mut e = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(fronts.look.clone()),
                 Transform::from_xyz(b.x, b.y, b.z),
                 weight,
+                (room, NoAutoAabb),
             ));
             if shade == 1 {
                 // Only lights look at these.
