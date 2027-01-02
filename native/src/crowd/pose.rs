@@ -167,7 +167,10 @@ fn walk(m: &mut Bones, a: &Figure, clock: f64, l: &mut Life) {
         if tuck > 0. {
             let both = act.is_none_or(|b| [b.left, b.right].iter().all(|h| h.hold == Hold::Free));
             let how = if both && life::chance(n.seed, 43.) < 0.4 { Hold::Cross } else { Hold::Pocket };
-            lift(a, s, chest, target(how, s, a, clock), None, tuck, &mut up, &mut low);
+            let mut t = target(how, s, a, clock);
+            // Elbows close to the ribs, for warmth.
+            if how == Hold::Pocket { t[2] = Vec3::new(s * 0.22, -0.3, 1.) }
+            lift(a, s, chest, t, None, tuck, &mut up, &mut low);
         }
         gesture(a, act, s, clock, chest, &mut up, &mut low);
         if let Some(t) = pastime(glance, s, a, clock) { lift(a, s, chest, t, None, w, &mut up, &mut low) }
