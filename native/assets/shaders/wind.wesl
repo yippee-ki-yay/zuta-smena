@@ -43,13 +43,27 @@ struct Moved {
     turn: vec3<f32>,
 }
 
+/// What the fourth number of a corner's twig says: the spray's number from 0 to 1,
+/// below zero for one that hangs and 0 for bark, and how far it reaches from its
+/// twig in a tree one unit high. Mirrors `twigs` in src/grove.rs.
+fn spray(code: f32) -> vec2<f32> {
+    let n = round(abs(code) * 32767.0);
+    return vec2(sign(code) * fract(n / 512.0), floor(n / 512.0) / 63.0 * 0.7);
+}
+
+/// `x`, but what goes beyond `a` counts less and less and never adds more than `b`.
+fn held(x: f32, a: f32, b: f32) -> f32 {
+    let over = max(x - a, 0.0);
+    return min(x, a) + b * over / (over + b);
+}
+
 /// How a point of a tree moves. `p` counts from the foot, `arm` from the twig that
 /// holds this spray of leaves, in metres and along the world; bark has none. `own` is
-/// the spray's number from 0 to 1, below zero for one that hangs. `leafy` lets the
-/// leaves rest far away.
+/// the spray's number from 0 to 1, below zero for one that hangs, and `reach` how many
+/// metres it is long: the same for all its corners. `leafy` lets the leaves rest far away.
 /// A spray moves as one stiff piece about its twig, and the twig as the bough at
 /// that place, so nothing comes apart.
-fn sway(p: vec3<f32>, arm: vec3<f32>, own: f32, plant: Plant, way: vec2<f32>, t: f32, force: vec2<f32>, leafy: f32) -> Moved {
+fn sway(p: vec3<f32>, arm: vec3<f32>, own: f32, reach: f32, plant: Plant, way: vec2<f32>, t: f32, force: vec2<f32>, leafy: f32) -> Moved {
     let stiff = plant.nature == 1u;
     let curtain = plant.nature == 2u;
     let slender = plant.nature == 3u;
@@ -82,14 +96,20 @@ fn sway(p: vec3<f32>, arm: vec3<f32>, own: f32, plant: Plant, way: vec2<f32>, t:
     by += vec3(out.x * around, nod, out.y * around);
 
     // Leaves lean with the wind and flutter about their twig; curtains swing.
-    let a = abs(own);
-    let hang = select(1.0, -1.0, own < 0.0);
-    let pace = floor(ROUND * select(1.4 + 1.7 * a, 0.3 + 0.16 * a, curtain));
-    let one = wave(t * pace + a * 17.0 + seed);
-    let two = wave(t * (pace + 61.0) + a * 5.3 + 0.37);
-    let three = wave(t * (pace - 57.0) + a * 29.0 + seed * 3.0);
-    turn += leafy * (vec3(here.y, 0.0, -here.x) * hang * 0.17 * (1.0 + 0.6 * one)
-        + g * vec3(way.x * 0.15 * two, 0.13 * three, way.y * 0.15 * two));
+    // A long spray sways slowly and turns less, so that the tips of the large ones of
+    // far trees go no further than those of the small ones near by. The tremble of
+    // single leaves on top of it is quick and tiny. Bark has nothing to do here.
+    if own != 0.0 && leafy > 0.0 {
+        let a = abs(own);
+        let hang = select(1.0, -1.0, own < 0.0);
+        let pace = floor(ROUND * select((0.5 + 0.45 * a) / sqrt(clamp(reach, 0.4, 5.0)), 0.3 + 0.16 * a, curtain));
+        let soft = leafy * select(1.0, 0.5, stiff) * select(1.0 / max(reach, 1.0), 1.0, curtain);
+        let one = wave(t * pace + a * 17.0 + seed);
+        let two = wave(t * (pace + 61.0) + a * 5.3 + 0.37);
+        let three = wave(t * (pace - 57.0) + a * 29.0 + seed * 3.0) + 0.2 * wave(t * (1300.0 + floor(600.0 * a)) + a * 41.0);
+        turn += soft * (vec3(here.y, 0.0, -here.x) * hang * 0.17 * (1.0 + 0.6 * one)
+            + g * vec3(way.x * 0.11 * two, 0.1 * three, way.y * 0.11 * two));
+    }
     let once = cross(turn, arm);
     by += once + 0.5 * cross(turn, once);
     return Moved(by, turn);
@@ -113,7 +133,11 @@ fn hung(drop: f32, out: vec2<f32>, at: vec2<f32>, way: vec2<f32>, t: f32, force:
         let bend = -drop * (w * (0.16 + 0.1 * slow) + line * g * 0.09 * quick);
         return vec4(bend.x, 0.0, bend.y, 0.0);
     }
-    let swing = clamp(0.3 * dot(w, out) + g * (0.17 * slow + 0.07 * quick), -0.13, 0.5);
+    // The house stops what is blown against it. There it slaps and lifts instead.
+    let push = 0.3 * dot(w, out);
+    let wall = max(-push, 0.0);
+    let steady = max(push, 0.0) - 0.05 * wall / (wall + 0.05) + 0.35 * wall;
+    let swing = held(-held(-steady - g * (0.17 * slow + 0.07 * quick), 0.05, 0.08), 0.4, 0.15);
     let side = drop * 0.09 * dot(w, line) * (1.0 + 0.5 * slow);
     let far = drop * (swing - swing * swing * swing / 6.0);
     return vec4(out.x * far + line.x * side, 0.5 * drop * swing * swing, out.y * far + line.y * side, swing);

@@ -97,7 +97,12 @@ come only from the streets that are.
 - `wind.rs` is the one wind, a breeze when dry and more in rain, for trees and
   their near shadows, washing, awnings, flower boxes and a few loose leaves.
   `wind.wesl` has how things move in it and `sway.wesl` moves them. Shadows stand
-  still with `--quality light`. `--without wind` stops it.
+  still with `--quality light`, and everywhere beyond 75 m, while the trees move: a
+  twig of a middling tree is then up to 25 cm from its shadow when dry and up to 60 cm in
+  rain. `--without wind` stops it. `cargo test --release wind -- --nocapture`
+  prints how far and how fast the leaves of every kind of tree move. The tests need
+  a graphics driver and check nothing without one, unless `ZS_GRAPHICS=1` makes
+  that a failure.
 - `marks.rs` finds while loading what the baked houses do not say: edges, paint and
   wood, columns, what hangs over a wall. `masonry.wesl` weathers them with it, using
   four pictures from `tools/masonry.mts`; `edges.rs` knows ages and pavements.

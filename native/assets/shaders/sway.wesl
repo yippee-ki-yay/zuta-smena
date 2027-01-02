@@ -3,7 +3,7 @@
 import bevy_pbr::prepass::io::{Vertex, VertexOutput, decompress_vertex};
 import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_normal_local_to_world, get_tag, get_visibility_range_dither_level};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
-@if(ROLE_TREE) import super::wind::{sway, Plant};
+@if(ROLE_TREE) import super::wind::{sway, spray, Plant};
 @if(ROLE_BUILDING || ROLE_FITTING) import super::wind::hung;
 @if(ROLE_LEAF) import super::wind::adrift;
 
@@ -68,15 +68,17 @@ fn vertex(packed: Vertex, @if(ROLE_TREE) @location(10) twig: vec4<f32>) -> Verte
         if near > 0.0 {
             let frame = mat3x3(world_from_local[0].xyz, world_from_local[1].xyz, world_from_local[2].xyz);
             let p = frame * v.position;
-            // src/grove.rs has the 0.7.
+            // src/grove.rs has the 0.7. Width and height may differ, the longer one counts.
             let arm = frame * (twig.xyz * 0.7);
-            let leafy = 1.0 - smoothstep(45.0, 100.0, d);
+            let leafy = 1.0 - smoothstep(30.0, 90.0, d);
             let plant = Plant(length(world_from_local[1].xyz), length(world_from_local[0].xyz), foot.xz, get_tag(packed.instance_index) >> 30u);
-            let now = sway(p, arm, twig.w, plant, breeze.way.xy, breeze.now.x, breeze.now.yz * near, leafy);
+            let leaves = spray(twig.w);
+            let reach = leaves.y * max(plant.tall, plant.wide);
+            let now = sway(p, arm, leaves.x, reach, plant, breeze.way.xy, breeze.now.x, breeze.now.yz * near, leafy);
             at += now.by;
             @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) { normal = normalize(normal + cross(now.turn, normal)); }
             @if(MOTION_VECTOR_PREPASS) {
-                was += sway(p, arm, twig.w, plant, breeze.way.xy, breeze.before.x, breeze.before.yz * near, leafy).by;
+                was += sway(p, arm, leaves.x, reach, plant, breeze.way.xy, breeze.before.x, breeze.before.yz * near, leafy).by;
             }
         }
     }

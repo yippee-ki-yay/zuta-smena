@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers # draws on the processor, for the tests
       - if: runner.os == 'macOS'
         run: npm ci # draws the icon
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -74,7 +74,16 @@ jobs:
       - if: runner.os == 'Linux'
         name: Test the game
         working-directory: native
+        env: { ZS_GRAPHICS: required } # or the tests of the wind check nothing and pass
         run: cargo test --release
+      # The same shader on Metal and DirectX, if these machines offer them. A failure
+      # shows here and does not hold up the packed game.
+      - if: runner.os != 'Linux'
+        name: Test the wind
+        continue-on-error: true
+        working-directory: native
+        env: { ZS_GRAPHICS: required }
+        run: cargo test --release wind
       - name: Pack
         run: sh native/tools/pack.sh
       # An archive keeps the program executable, a plain upload does not.

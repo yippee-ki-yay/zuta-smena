@@ -163,6 +163,32 @@ fn split(bytes: &[u8]) -> (Head, &[u8]) {
     (head, &bytes[8 + n..])
 }
 
+/// Corners and index of the model of a tree. The first of each species is the one
+/// seen from close by.
+fn tree(part: &Part, data: &[u8], first: bool) -> (Vec<u8>, Vec<u32>) {
+    let from = part.at + part.vertices * 28;
+    let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+    if first && crate::grove::split(part.species.unwrap()) {
+        crate::grove::finer(&data[part.at..from], &index)
+    } else {
+        (data[part.at..from].to_vec(), index)
+    }
+}
+/// Every model of every species as the game draws it: species, which model, corners, index.
+#[cfg(test)]
+pub fn all_trees() -> Vec<(usize, usize, Vec<u8>, Vec<u32>)> {
+    let bytes = std::fs::read(baked().join("trees.zsc")).expect("Run native/tools/bake.mts first");
+    let (head, data) = split(&bytes);
+    let mut seen = [0; 16];
+    head.meshes.iter().map(|part| {
+        let kind = part.species.unwrap();
+        let lod = seen[kind];
+        seen[kind] += 1;
+        let (raw, index) = tree(part, data, lod == 0);
+        (kind, lod, raw, index)
+    }).collect()
+}
+
 /// Side of the blocks that large meshes are cut into, in metres. The camera and
 /// the shadow maps then only draw the blocks they can see.
 const BLOCK: f32 = 48.;
@@ -703,14 +729,7 @@ pub fn load(
     for part in &head.meshes {
         let kind = part.species.unwrap();
         let models = kinds.entry(kind).or_default();
-        // The first model of each is the one seen from close by.
-        let from = part.at + part.vertices * 28;
-        let index: Vec<_> = data[from..from + part.indices * 4].chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
-        let (raw, index) = if models.is_empty() && crate::grove::split(kind) {
-            crate::grove::finer(&data[part.at..from], &index)
-        } else {
-            (data[part.at..from].to_vec(), index)
-        };
+        let (raw, index) = tree(part, data, models.is_empty());
         let fine = Part { at: 0, vertices: raw.len() / 28, indices: index.len(), ..part.clone() };
         let shape = mesh(&fine, &raw, &index, true, false, &[], &[], &crate::grove::twigs(&raw, &index, kind));
         let room = crate::wind::room(&shape, TREE_ROOM);

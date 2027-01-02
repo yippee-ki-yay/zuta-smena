@@ -125,18 +125,18 @@ pub fn nature(species: usize) -> u32 {
     }
 }
 
-/// For the wind: how far each corner is from the twig of its spray, and the
-/// spray's own number, below zero when it hangs. Bark and hulls have none.
+/// For the wind: how far each corner is from the twig of its spray, and then a
+/// number for the whole spray, which `spray` in wind.wesl takes apart: how long it is
+/// in 63 steps, times 512, and its own number. Below zero when it hangs. Bark and
+/// hulls have none.
 pub fn twigs(corners: &[u8], index: &[u32], species: usize) -> Vec<[i16; 4]> {
     let all: Vec<_> = corners.chunks_exact(CORNER).map(Corner::read).collect();
     let mut out = vec![[0; 4]; all.len()];
-    // Where up the picture the twig comes in, and how far a corner may swing. The
-    // large sprays of far trees would sweep like sails.
-    let (up, hangs, most) = match species {
-        4 => (1., true, 1.),
-        3 | 6 => (1., true, 0.2),
-        2 | 7 | 8 | 14 => (0., false, 0.2),
-        _ => (0.35, false, 0.2),
+    // Where up the picture the twig comes in.
+    let (up, hangs) = match species {
+        3 | 4 | 6 => (1., true),
+        2 | 7 | 8 | 14 => (0., false),
+        _ => (0.35, false),
     };
     let (mut i, mut seed) = (0, 0u32);
     while i < index.len() {
@@ -150,13 +150,15 @@ pub fn twigs(corners: &[u8], index: &[u32], species: usize) -> Vec<[i16; 4]> {
         let four = &all[k as usize..k as usize + 4];
         // Spread so that neighbours differ.
         seed = seed.wrapping_add(0x9E37_79B9);
-        let own = 0.02 + 0.96 * (seed >> 8) as f32 / (1 << 24) as f32;
+        let own = 1 + (seed >> 8) % 511;
         let twig = ((four[0].at + four[1].at) / 2.).lerp((four[2].at + four[3].at) / 2., up);
         let far = four.iter().map(|c| c.at.distance(twig)).fold(0., f32::max);
-        let less = (most / far.max(1e-3)).min(1.) / SPAN;
+        let less = (SPAN / far.max(1e-3)).min(1.);
+        let code = (far / SPAN * 63.).ceil().min(63.) as i16 * 512 + own as i16;
         for (c, out) in four.iter().zip(&mut out[k as usize..]) {
             let arm = (c.at - twig) * less;
-            *out = arm.extend(if hangs { -own } else { own }).to_array().map(|v| (v.clamp(-1., 1.) * 32767.).round() as i16);
+            let [x, y, z] = (arm / SPAN).to_array().map(|v| (v.clamp(-1., 1.) * 32767.).round() as i16);
+            *out = [x, y, z, if hangs { -code } else { code }];
         }
     }
     out
@@ -181,10 +183,7 @@ mod tests {
             let hinge = |k: usize| Corner::read(&raw[k * CORNER..]).at - Vec3::from([0, 1, 2].map(|n| all[k][n] as f32 / 32767.)) * SPAN;
             let small = all[..4].iter().all(|t| t[3] == all[0][3] && t[3] != 0);
             assert!(small, "one number for the whole spray");
-            // No arm is longer than it may be here, so all four know the same twig.
-            if species != 3 && species != 6 && ![2, 7, 8, 14].contains(&species) {
-                assert!((1..4).all(|k| hinge(k).distance(hinge(0)) < 1e-4), "{species}");
-            }
+            assert!((1..4).all(|k| hinge(k).distance(hinge(0)) < 1e-4), "{species}: all four know the same twig");
         }
     }
     #[test]

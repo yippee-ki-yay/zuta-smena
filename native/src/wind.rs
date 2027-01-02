@@ -268,12 +268,14 @@ mod tests {
     use super::*;
 
     /// Runs `line` of WGSL for every input after `wind.wesl`, on whatever graphics
-    /// there are. `a` and `b` are the input, `o` takes the output. None without any.
-    fn run(line: &str, input: &[[Vec4; 2]]) -> Option<Vec<[Vec4; 2]>> {
+    /// there are. `a` and `b` are the first two of the input, `given[id.x]` is all of it,
+    /// and `o` takes the output. Without graphics there is None and the test has checked
+    /// nothing, which is a failure where `ZS_GRAPHICS` is set.
+    fn run<const N: usize>(line: &str, input: &[[Vec4; N]]) -> Option<Vec<[Vec4; 2]>> {
         use bevy::tasks::block_on;
         use wgpu::*;
         let code = format!(
-            "{}\n@group(0) @binding(0) var<storage, read> given: array<array<vec4<f32>, 2>>;\n\
+            "{}\n@group(0) @binding(0) var<storage, read> given: array<array<vec4<f32>, {N}>>;\n\
             @group(0) @binding(1) var<storage, read_write> found: array<array<vec4<f32>, 2>>;\n\
             const WAY: vec2<f32> = vec2({:?}, {:?});\n\
             @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) {{\n\
@@ -283,15 +285,16 @@ mod tests {
         );
         let instance = Instance::new(InstanceDescriptor::new_without_display_handle_from_env());
         let Ok(adapter) = block_on(instance.request_adapter(&RequestAdapterOptions::default())) else {
+            assert!(std::env::var_os("ZS_GRAPHICS").is_none(), "no graphics to test the wind on");
             eprintln!("no graphics here, nothing tested");
             return None;
         };
         let (device, queue) = block_on(adapter.request_device(&DeviceDescriptor::default())).unwrap();
-        let size = size_of_val(input) as u64;
-        let buffer = |usage| device.create_buffer(&BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
-        let given = buffer(BufferUsages::STORAGE | BufferUsages::COPY_DST);
-        let found = buffer(BufferUsages::STORAGE | BufferUsages::COPY_SRC);
-        let back = buffer(BufferUsages::MAP_READ | BufferUsages::COPY_DST);
+        let size = (input.len() * 32) as u64;
+        let buffer = |size, usage| device.create_buffer(&BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
+        let given = buffer(size_of_val(input) as u64, BufferUsages::STORAGE | BufferUsages::COPY_DST);
+        let found = buffer(size, BufferUsages::STORAGE | BufferUsages::COPY_SRC);
+        let back = buffer(size, BufferUsages::MAP_READ | BufferUsages::COPY_DST);
         queue.write_buffer(&given, 0, bytemuck::cast_slice(input));
         let module = device.create_shader_module(ShaderModuleDescriptor { label: None, source: ShaderSource::Wgsl(code.into()) });
         let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
@@ -367,7 +370,7 @@ mod tests {
         let f = vec2(0.1 + 0.26 * b.y, 0.38 + 0.44 * b.y);\n";
 
     #[test]
-    fn trees_stand_keep_their_length_and_never_jump() {
+    fn stems_and_boughs_stand_keep_their_length_and_never_jump() {
         let mut input = vec![];
         for n in 0..3000 {
             let tall = 4. + 16. * luck(n, 3);
@@ -381,22 +384,16 @@ mod tests {
             input.push([p.extend(tall), vec4(luck(n, 2) * 0.999, (n % 2) as f32, nature as f32, 300. + 3000. * luck(n, 1))]);
         }
         let Some(found) = run(&format!("{TREE}\
-            o[0] = vec4(sway(a.xyz, vec3(0.0), 0.0, plant, WAY, b.x, f, 1.0).by, 0.0);\n\
-            let next = sway(a.xyz + vec3(0.01, 0.05, 0.0), vec3(0.0), 0.0, plant, WAY, b.x, f, 1.0).by;\n\
-            let later = sway(a.xyz, vec3(0.0), 0.0, plant, WAY, b.x + 1.3 / 60.0 / 512.0, f, 1.0).by;\n\
-            o[1] = vec4(length(next - o[0].xyz + vec3(0.01, 0.05, 0.0)) / length(vec3(0.01, 0.05, 0.0)), distance(later, o[0].xyz), 0.0, 0.0);\n\
-            let spray = sway(a.xyz, vec3(0.5, 0.2, -0.3), fract(a.x * 7.7) * 2.0 - 1.0, plant, WAY, b.x, f, 1.0).by;\n\
-            o[1].z = length(spray.xz); o[1].w = abs(spray.y);"), &input) else { return };
+            o[0] = vec4(sway(a.xyz, vec3(0.0), 0.0, 0.0, plant, WAY, b.x, f, 1.0).by, 0.0);\n\
+            let next = sway(a.xyz + vec3(0.01, 0.05, 0.0), vec3(0.0), 0.0, 0.0, plant, WAY, b.x, f, 1.0).by;\n\
+            let later = sway(a.xyz, vec3(0.0), 0.0, 0.0, plant, WAY, b.x + 1.3 / 60.0 / 512.0, f, 1.0).by;\n\
+            o[1] = vec4(length(next - o[0].xyz + vec3(0.01, 0.05, 0.0)) / length(vec3(0.01, 0.05, 0.0)), distance(later, o[0].xyz), 0.0, 0.0);"), &input) else { return };
         let (mut most, mut stretched) = ([0f32; 4], 0);
         for (i, o) in input.iter().zip(&found) {
             let (p, tall, by) = (i[0].xyz(), i[0].w, o[0].xyz());
             assert!(by.is_finite() && o[1].is_finite());
             let kind = i[1].z as usize;
             if kind == 0 { let k = (i[1].y as usize) + 2 * (p.x == 0.) as usize; most[k] = most[k].max(by.length() / tall) }
-            // Leaves and all stay in the box that says what is in the picture.
-            let wide = tall * if kind == 3 { 0.33 } else { 0.6 };
-            let room = crate::city::TREE_ROOM;
-            assert!(o[1].z < room.x * wide && o[1].w < room.y * tall, "{i:?} {o:?}");
             // The foot stays, and the stem near it all but stays.
             if p.y < 0.02 * tall { assert!(by.length() < 0.004 * tall, "{i:?} {by}") }
             // A bough gives a little where it bends, at the edge of a crown in the worst gusts.
@@ -407,9 +404,96 @@ mod tests {
             assert!(o[1].y < 0.03, "{} in a frame at {i:?}", o[1].y);
         }
         assert!(stretched * 20 < found.len(), "{stretched} stretched by more than a fiftieth");
-        println!("most of its height: boughs {:.4} dry {:.4} in rain, stem {:.4} {:.4}", most[0], most[1], most[2], most[3]);
+        println!("bark moves by at most, of the height of the tree: boughs {:.4} dry {:.4} in rain, stem {:.4} {:.4}", most[0], most[1], most[2], most[3]);
         // A breeze, and clearly more in rain. The stem gives less than the boughs.
         assert!(most[1] > 1.5 * most[0] && most[3] > 1.5 * most[2] && most[0] > 0.004 && most[1] < 0.06);
+    }
+
+    /// The trees as the game draws them, each spray by the corner that moves furthest.
+    #[test]
+    fn leaves_sway_like_boughs_in_wind_near_and_far() {
+        // Species of the city, their height in the middle and of the tallest hundredth,
+        // and width as the model is drawn next to height.
+        const SIZES: [(usize, f32, f32, f32); 12] = [
+            (0, 10.5, 18.6, 0.96), (1, 11.6, 18., 0.6), (3, 9.5, 14.6, 1.01), (5, 13.2, 19., 0.94), (6, 11.8, 16.8, 0.92), (8, 1.5, 2., 1.67),
+            (9, 11.6, 18.9, 1.), (10, 9.3, 17.7, 0.91), (11, 7.1, 8., 0.93), (12, 9.5, 14., 0.94), (13, 11.6, 19.3, 0.99), (14, 6.3, 12.9, 0.99),
+        ];
+        const WINDOWS: usize = 6;
+        let (mut input, mut whose) = (vec![], vec![]);
+        for (species, lod, raw, index) in crate::city::all_trees() {
+            let Some(size) = SIZES.iter().find(|s| s.0 == species).filter(|_| lod < 2) else { continue };
+            let twigs = crate::grove::twigs(&raw, &index, species);
+            let leaves: Vec<usize> = (0..twigs.len()).filter(|k| twigs[*k][3] != 0).collect();
+            for n in 0..40 {
+                let spray = leaves[(luck(n, 0) * 0.9999 * (leaves.len() / 4) as f32) as usize * 4];
+                let arm = |k: usize| Vec3::from([0, 1, 2].map(|i| twigs[k][i] as f32 / 32767.)) * 0.7;
+                let k = (spray..spray + 4).max_by(|a, b| arm(*a).length().total_cmp(&arm(*b).length())).unwrap();
+                let at = Vec3::from([0, 4, 8].map(|o| f32::from_le_bytes(raw[k * 28 + o..][..4].try_into().unwrap())));
+                for (big, tall) in [size.1, size.2].into_iter().enumerate() {
+                    let wide = tall * size.3;
+                    let grown = vec3(wide, tall, wide);
+                    for rain in [0., 1.] {
+                        // Close by, and at the 60 m where the plainer model takes over.
+                        for leafy in if lod == 0 { [1., 0.5].as_slice() } else { &[0.5] } {
+                            for window in 0..WINDOWS {
+                                let code = twigs[k][3] as f32 / 32767.;
+                                input.push([(at * grown).extend(tall), (arm(k) * grown).extend(code),
+                                    vec4(wide, crate::grove::nature(species) as f32, 300. + 90. * n as f32, 170. * n as f32),
+                                    vec4((window as f32 + luck(n, 1)) / WINDOWS as f32 * 0.99, rain, *leafy, 0.)]);
+                                whose.push((species, lod, big, rain as usize, *leafy));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Four seconds at 60 pictures a second.
+        let Some(found) = run("let c = given[id.x][2]; let d = given[id.x][3];\n\
+            let plant = Plant(a.w, c.x, c.zw, u32(c.y)); let f = vec2(0.1 + 0.26 * d.y, 0.38 + 0.44 * d.y);\n\
+            let leaves = spray(b.w); let reach = leaves.y * max(a.w, c.x);\n\
+            var low = vec3(1e9); var high = vec3(-1e9); var far = vec2(0.0); var last = vec3(0.0); var quick = 0.0; var path = 0.0;\n\
+            for (var i = 0; i < 241; i++) {\n\
+                let by = sway(a.xyz, b.xyz, leaves.x, reach, plant, WAY, d.x + f32(i) * (1.0 + 0.3 * d.y) / 60.0 / 512.0, f, d.z).by;\n\
+                low = min(low, by); high = max(high, by); far = max(far, vec2(length(by.xz), abs(by.y)));\n\
+                if i > 0 { quick = max(quick, distance(by, last)); path += distance(by, last); } last = by;\n\
+            }\n\
+            o[0] = vec4(distance(low, high), quick * 60.0, far); o[1] = vec4(path / 4.0, length(b.xyz), 0.0, 0.0);", &input) else { return };
+        let room = crate::city::TREE_ROOM;
+        for (i, o) in input.iter().zip(&found) {
+            assert!(o[0].is_finite() && o[0].z < room.x * i[2].x && o[0].w < room.y * i[0].w, "out of its box: {i:?} {o:?}");
+        }
+        // The middle one and the 99th of a hundred.
+        let of = |want: (usize, usize, usize, usize, f32), get: &dyn Fn(&[Vec4; 2]) -> f32| {
+            let mut all: Vec<f32> = whose.iter().zip(&found).filter(|(w, _)| **w == want).map(|(_, o)| get(o)).collect();
+            all.sort_by(f32::total_cmp);
+            [all[all.len() / 2], all[all.len() * 99 / 100]]
+        };
+        println!("species, model, leaves, size, rain | arm m | way in 4 s cm, middle and worst | speed m/s, mean and peak | turns a second | from its place cm, worst");
+        for (species, ..) in SIZES {
+            for big in [0, 1] {
+                for rain in [0, 1] {
+                    let sum = |lod, leafy| {
+                        let w = (species, lod, big, rain, leafy);
+                        let (way, peak, mean, arm) = (of(w, &|o| o[0].x), of(w, &|o| o[0].y), of(w, &|o| o[1].x), of(w, &|o| o[1].y));
+                        let pace = of(w, &|o| o[1].x / (2. * o[0].x));
+                        let off = of(w, &|o| o[0].z);
+                        println!("{species:2} {lod} {leafy:.1} {big} {rain} | {:.2} | {:3.0} {:3.0} | {:.2} {:.2} | {:.2} | {:3.0} {:3.0}",
+                            arm[0], way[0] * 100., way[1] * 100., mean[0], peak[1], pace[0], off[0] * 100., off[1] * 100.);
+                        (way, peak)
+                    };
+                    let (way, peak) = sum(0, 1.);
+                    let (near, _) = sum(0, 0.5);
+                    let (far, _) = sum(1, 0.5);
+                    if big == 0 {
+                        let most = if rain == 1 { 0.42 } else { 0.2 };
+                        assert!(way[0] < most && peak[1] < [0.8, 2.][rain], "{species}: {way:?} {peak:?}");
+                        // Nothing starts to flap where the plainer model takes over. The four
+                        // centimetres are for bushes, whose small sprays hardly move.
+                        assert!(far[0] < near[0] * 1.25 + 0.04 && far[1] < near[1] * 1.25 + 0.04, "{species}: {far:?} beyond 60 m, {near:?} before");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -423,9 +507,9 @@ mod tests {
         let Some(found) = run(&format!("{TREE}\
             let own = fract(a.x * 7.7) * 2.0 - 1.0; let far = a.w * 0.15;\n\
             let u = vec3(far, far * 0.3, 0.0); let v = vec3(-far * 0.5, far * 0.8, far * 0.4);\n\
-            let m = sway(a.xyz, vec3(0.0), own, plant, WAY, b.x, f, 1.0).by;\n\
-            let p = sway(a.xyz + u, u, own, plant, WAY, b.x, f, 1.0).by + u;\n\
-            let q = sway(a.xyz + v, v, own, plant, WAY, b.x, f, 1.0).by + v;\n\
+            let m = sway(a.xyz, vec3(0.0), own, far, plant, WAY, b.x, f, 1.0).by;\n\
+            let p = sway(a.xyz + u, u, own, far, plant, WAY, b.x, f, 1.0).by + u;\n\
+            let q = sway(a.xyz + v, v, own, far, plant, WAY, b.x, f, 1.0).by + v;\n\
             o[0] = vec4(distance(p, m) / length(u), distance(q, m) / length(v), distance(p, q) / distance(u, v), acos(clamp(dot(p - m, u) / length(p - m) / length(u), -1.0, 1.0)));"), &input) else { return };
         let mut turned = [0f32; 2];
         for (i, o) in input.iter().zip(&found) {
@@ -452,6 +536,25 @@ mod tests {
             // Never into the house by more than a hand.
             assert!(by.x * i[0].x + by.z * i[0].y > -0.16);
         }
+        // Lines at every angle to the wind, four seconds at a time: in rain the cloth on
+        // a house that faces the wind has to move too, and not hang still at its limit.
+        let lines: Vec<_> = (0..3000).map(|n| {
+            let a = luck(n, 0) * 6.283;
+            [vec4(a.sin(), a.cos(), 0.6, luck(n, 2) * 0.99), vec4((n % 2) as f32, luck(n, 3) * 2000., luck(n, 4) * 2000., 0.)]
+        }).collect();
+        let Some(swings) = run("let f = vec2(0.1 + 0.26 * b.x, 0.38 + 0.44 * b.x); var low = 9.0; var high = -9.0; var still = 0.0; var last = 9.0;\n\
+            for (var i = 0; i < 241; i++) { let s = hung(a.z, a.xy, b.yz, WAY, a.w + f32(i) * (1.0 + 0.3 * b.x) / 60.0 / 512.0, f).w;\n\
+            low = min(low, s); high = max(high, s); still += f32(abs(s - last) < 1e-5); last = s; }\n\
+            o[0] = vec4(low, high, still / 240.0, dot(a.xy, WAY));", &lines) else { return };
+        let swing = |rain: f32, toward: bool| {
+            let mut all: Vec<f32> = lines.iter().zip(&swings).filter(|(i, o)| i[1].x == rain && if toward { o[0].w < -0.5 } else { o[0].w > 0.5 }).map(|(_, o)| (o[0].y - o[0].x).to_degrees()).collect();
+            all.sort_by(f32::total_cmp);
+            all[all.len() / 2]
+        };
+        println!("washing swings in 4 s by: facing the wind {:.1} dry {:.1} in rain, in the lee {:.1} {:.1}", swing(0., true), swing(1., true), swing(0., false), swing(1., false));
+        println!("between {:.2} and {:.2}", swings.iter().map(|o| o[0].x).fold(9., f32::min), swings.iter().map(|o| o[0].y).fold(-9., f32::max));
+        assert!(swing(1., true) > 1.7 * swing(0., true) && swing(1., true) > 0.6 * swing(1., false));
+        assert!(swings.iter().all(|o| o[0].z < 0.1), "cloth stands still");
         let falls: Vec<_> = (0..3600).map(|n| [vec4((n / 100) as f32, (n / 100 % 8) as f32, (n % 100) as f32 / 100., 0.), Vec4::ZERO]).collect();
         let Some(found) = run("let l = adrift(a.x, a.y, a.z, 10.0, 6.0, WAY, vec2(0.2, 0.5)); o[0] = vec4(l.at, l.size);", &falls) else { return };
         for (i, pair) in found.windows(2).enumerate().filter(|(i, _)| i % 100 < 99) {
