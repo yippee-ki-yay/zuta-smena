@@ -206,6 +206,7 @@ export function thin(from:Mesh,want:number,care:(c:Corner)=>number=()=>1,soft=0)
     if(best)push([best[0],u,best[1],age[u]])
   }
   for(let k=0;k<where.length;k++)if(around[k].size)offer(k)
+  const lit=(f:number[])=>f.reduce((s,c)=>add(s,corners[c].n),[0,0,0] as V)
   while(alive>want&&heap.length){
     const [paid,u,v,t]=pop()
     if(t!==age[u]||!around[u].size||!around[v].size)continue
@@ -216,6 +217,9 @@ export function thin(from:Mesh,want:number,care:(c:Corner)=>number=()=>1,soft=0)
       const h=faces[i].map(c=>where[home[c]]),g=faces[i].map(c=>where[home[c]===u?v:home[c]])
       const a=cross(sub(h[1],h[0]),sub(h[2],h[0])),b=cross(sub(g[1],g[0]),sub(g[2],g[0]))
       if(dot(unit(a),unit(b))<.35||len(b)<1e-9){fine=false;break}
+      // Nor may it come to lie against the normals of its corners, step by step.
+      const was=dot(a,lit(faces[i])),is=dot(b,lit(faces[i]))
+      if(was>0&&is<=0){fine=false;break}
     }
     if(!fine){age[u]++;const s=[...bu].filter(k=>k!==v);let best:[number,number]|undefined
       for(const k of s){if(rim[u]&&(!rim[k]||edges.get(name(u,k))!==1)||!fits(u,k))continue;const c=cost(u,k);if((c>paid||c===paid&&k>v)&&(!best||c<best[0]||c===best[0]&&k<best[1]))best=[c,k]}

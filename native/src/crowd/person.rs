@@ -1,7 +1,7 @@
 //! Who somebody is, beyond what the web game knows: age, face, haircut, and
 //! what their clothes are made of. All from their seed, so nobody changes.
 //! It follows the wardrobe in a person's row of the buffer.
-use super::{Bones, CHEST, HIPS, L_BICEP, L_THIGH, R_BICEP, R_THIGH};
+use super::{Bones, pose::arm_x, CHEST, HIPS, L_BICEP, L_THIGH, R_BICEP, R_THIGH};
 use bevy::math::{Affine3A, Mat3A, Vec3, Vec3A};
 use zuta_sim::{figure::Look, look::{FABRICS, Fabric, linear}};
 
@@ -9,7 +9,7 @@ type Four = [f32; 4];
 /// Entries of the wardrobe with those added here, as in crowd_data.wesl.
 pub const WORN: usize = 68;
 // New garments. The simplest body has its own shoes and hair.
-const HOOD_UP: usize = 50;
+pub const HOOD_UP: usize = 50;
 const KERCHIEF: usize = 51;
 const SMART: usize = 52;
 const SMART_SOLE: usize = 53;
@@ -66,8 +66,19 @@ fn pale(c: Four, k: f32) -> Four {
 }
 fn pick<const N: usize, T: Copy>(list: [T; N], r: f32) -> T { list[((r * N as f32) as usize).min(N - 1)] }
 
+/// Grandmothers' scarves, over the head.
+pub fn scarfed(look: &Look) -> bool {
+    look.female && look.colors[Fabric::Hat as usize * 4 + 3] <= 0. && years(look) > 0.6 && luck(look.seed, 6) < 0.34
+}
+/// The web game gives the old white hair.
+fn white(hair: &[f32]) -> bool { hair[0].max(hair[1]).max(hair[2]) - hair[0].min(hair[1]).min(hair[2]) < 0.06 && grey([hair[0], hair[1], hair[2], 1.]) > 0.12 }
+/// From 0 young to 1 old.
+fn years(look: &Look) -> f32 {
+    let ask = |k| luck(look.seed, k);
+    if white(&look.colors[Fabric::Hair as usize * 4..]) { 0.72 + 0.28 * ask(1) } else if ask(1) < 0.16 { 0. } else { 0.08 + 0.62 * ask(2) * ask(2) }
+}
 /// Whether they can pull a hood up when it rains, and do.
-pub fn hooded(look: &Look) -> bool { luck(look.seed, 40) < 0.8 && (look.colors[Fabric::Hoodie as usize * 4 + 3] > 0. || coated(look)) }
+pub fn hooded(look: &Look) -> bool { !scarfed(look) && luck(look.seed, 40) < 0.8 && (look.colors[Fabric::Hoodie as usize * 4 + 3] > 0. || coated(look)) }
 /// Some padded jackets are rain jackets here.
 fn coated(look: &Look) -> bool { look.colors[Fabric::Style as usize * 4 + 2] == 1. && luck(look.seed, 41) < 0.38 }
 
@@ -82,9 +93,7 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
     let at = |f: Fabric| f as usize;
 
     let mut hair = w[at(F::Hair)];
-    // The web game gives the old white hair.
-    let white = hair[0].max(hair[1]).max(hair[2]) - hair[0].min(hair[1]).min(hair[2]) < 0.06 && grey(hair) > 0.12;
-    let age = if white { 0.72 + 0.28 * ask(1) } else if ask(1) < 0.16 { 0. } else { 0.08 + 0.62 * ask(2) * ask(2) };
+    let (white, age) = (white(&hair), years(look));
     let (teen, old) = (age == 0., age > 0.6);
     let silver = if white || own { 0. } else if age > 0.34 { ((age - 0.3) * 2.2 * ask(3)).min(0.8) * if female { 0.35 } else { 1. } } else { 0. };
     if !own { hair = pale(hair, 0.86) }
@@ -116,8 +125,7 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
     let mut press = 0.;
     let mut far = hair;
     if !own && !courier {
-        // Grandmothers' scarves.
-        if female && old && !hat && ask(6) < 0.34 {
+        if scarfed(look) {
             w[KERCHIEF] = dye(pick([0x7d2f2c, 0x3b4a63, 0x6f6a5a, 0x4c3a30, 0x8a8577, 0x2f4a43, 0x5c2f4a], ask(7)), 0.9);
             (cut, press, far) = (BALD, 1., w[KERCHIEF]);
             w[at(F::Scarf)][3] = 0.;
@@ -129,12 +137,14 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
             w[at(F::Collar)][3] = 0.;
             w[at(F::Scarf)][3] = 0.;
         }
-        if hood && hooded(look) && w[KERCHIEF][3] <= 0. {
+        if hood && hooded(look) {
             w[HOOD_UP] = w[at(F::Hoodie)];
             far = w[HOOD_UP];
             for f in [F::Hoodie, F::Hat, F::Fold, F::Brim, F::Scarf, F::Collar] { w[at(f)][3] = 0. }
             (cut, press) = (if cut == BALD || cut == RING { cut } else if female { PIXIE } else { CROP }, 1.);
         }
+        // A cuff covers the watch.
+        if w[at(F::Sleeve)][3] > 0. { w[at(F::Band)][3] = 0. }
         if w[at(F::Glasses)][3] > 0. && (old || ask(8) < 0.55) { w[at(F::Lens)][3] = 0. }
         if female {
             w[at(F::Lips)] = if !teen && ask(9) < 0.42 { dye(pick([0x8e2a35, 0x9c3f4a, 0x7c3040, 0xa8555a], ask(10)), 1.) } else { dye(0x9a5a4c, 1.) };
@@ -198,6 +208,14 @@ pub fn bent(bones: &Bones) -> [[f32; 3]; 2] {
     [(L_BICEP, L_THIGH), (R_BICEP, R_THIGH)].map(|(arm, leg)| [bent(arm, arm + 1).max(0.3 * bent(CHEST, arm)), bent(leg, leg + 1), bent(HIPS, leg)])
 }
 
+/// The middle of a shaft in the closed fist of a close body, from the axis of
+/// the arm inwards, as the fingers of tools/rider.mts roll up round it.
+pub fn grip(female: bool) -> Vec3 {
+    if female { Vec3::new(arm_x(true) - 0.0216, 0.784, -0.057) } else { Vec3::new(arm_x(false) - 0.0245, 0.776, -0.057) }
+}
+/// How far fingers close on a shaft, of what they can.
+pub const ROUND: f32 = 0.67;
+
 /// Hands of someone drawn finely: as they hang from the forearm or, in a
 /// courier's gloves, closed round the bar. The left one first.
 pub fn hands(bones: &Bones, female: bool, bar: bool) -> [Affine3A; 2] {
@@ -206,9 +224,9 @@ pub fn hands(bones: &Bones, female: bool, bar: bool) -> [Affine3A; 2] {
         if !bar { return arm }
         // Fingers forward and down, palm on the bar, thumb inwards.
         let turn = Mat3A::from_cols(Vec3A::new(0., 0.94, -0.35) * s, Vec3A::new(0., 0.35, 0.94), Vec3A::X * s);
-        let x = s * if female { 0.205 } else { 0.221 };
-        let grip = arm.transform_point3(Vec3::new(x, 0.779, -0.066));
-        Affine3A { matrix3: turn, translation: Vec3A::from(grip) - turn * Vec3A::new(x - s * 0.034, 0.762, -0.057) }
+        let hollow = grip(female) * Vec3::new(s, 1., 1.);
+        let at = arm.transform_point3(Vec3::new(s * arm_x(female), 0.779, -0.066));
+        Affine3A { matrix3: turn, translation: Vec3A::from(at) - turn * Vec3A::from(hollow) }
     })
 }
 

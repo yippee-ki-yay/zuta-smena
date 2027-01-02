@@ -1,7 +1,7 @@
 //! People to look at while nobody simulates any. `ZS_CROWD=row` lines a dozen
 //! up on the pavement beside the taxi, `ZS_CROWD=street` spreads 88 about, a
 //! number that many.
-use super::{Crowd, CrowdSet};
+use super::{Crowd, CrowdSet, person};
 use crate::{Args, drive::Town, sky::Mood};
 use bevy::prelude::*;
 use std::sync::Arc;
@@ -147,7 +147,7 @@ fn alive(args: &Args, town: &Town) -> Vec<Figure> {
         let walker = i < 8;
         let look = who(700 + 60 * i, |l| match i {
             0 => l.habit == Habit::Bag, 1 => l.elder && l.habit == Habit::None, 2 => l.habit == Habit::Coffee, 3 => l.habit == Habit::Text,
-            4 | 9 => l.colors[13 * 4 + 3] > 0. && l.habit == Habit::None, 5 | 10 => l.colors[31 * 4 + 3] > 0., 6 => l.elder && l.habit == Habit::Bag,
+            4 | 9 => person::hooded(l) && l.colors[13 * 4 + 3] > 0. && l.habit == Habit::None, 5 | 10 => l.colors[31 * 4 + 3] > 0., 6 => l.elder && l.habit == Habit::Bag,
             8 => l.habit == Habit::Bag, 11 => l.habit == Habit::Call, 12 => l.habit == Habit::Text,
             _ => l.habit == Habit::None,
         });
@@ -169,7 +169,7 @@ fn alive(args: &Args, town: &Town) -> Vec<Figure> {
     // Two friends who walk, and two who talk.
     for i in 0..4u32 {
         let (second, talk) = (i % 2, i > 1);
-        let look = who(1700 + 60 * i, |l| l.habit == Habit::None && l.colors[13 * 4 + 3] == 0.);
+        let look = who(1700 + 60 * i, |l| l.habit == Habit::None && !person::hooded(l));
         let (ahead, off) = if talk { (11. + 0.8 * second as f64, 3.) } else { (11., 0.67 * second as f64) };
         let (x, y, z) = beside(args, town, ahead, side + off);
         let heading = forward + std::f64::consts::PI * if talk { second as f64 } else { 1. };

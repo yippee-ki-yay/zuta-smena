@@ -210,7 +210,7 @@ impl Life {
         let r = chance(m.seed, 41.);
         self.side = umbrella_side(a);
         (self.pass, self.settled, self.party, self.upright) = (self.side, 9., a.party, true);
-        self.shelter = if a.delivery.is_some() { Shelter::Nothing } else if person::hooded(&a.look) && !(a.look.female && a.look.elder) { Shelter::Hood }
+        self.shelter = if a.delivery.is_some() { Shelter::Nothing } else if person::hooded(&a.look) { Shelter::Hood }
             else if r < 0.58 + 0.25 * m.elder { Shelter::Umbrella } else { Shelter::Nothing };
         // Whoever comes into view has been out in it for a while.
         self.raining = now.rain > 0.25;
@@ -378,7 +378,7 @@ impl Life {
             reach(&mut self.raise, up || open > 0.05, 1.5, 1.4);
         }
         // Nobody changes clothes before your eyes.
-        if self.away > 32. || self.age < 0.1 { self.hood = wet && self.shelter == Shelter::Hood }
+        if self.away > 32. || self.age < 0.1 { self.hood = wet && self.shelter == Shelter::Hood && self.under.is_none() }
         let cover = if self.open > 0.5 || self.under.is_some() { 0.25 } else { 1. };
         self.damp += (cover - self.damp) * if self.age < 0.1 { 1. } else { 1. - (-dt / 25.).exp() };
         let bare = self.shelter == Shelter::Nothing || self.shelter == Shelter::Hood && !self.hood;
@@ -389,11 +389,12 @@ impl Life {
         let t = now.clock / 8.5 + chance(m.seed, 60.) as f64 * 5.;
         let (f, r) = (t.fract() as f32, chance(m.seed, 61. + (t.floor() % 512.) as f32));
         let band = a.look.colors[Fabric::Band as usize * 4 + 3] > 0.;
+        let covered = self.hood || a.look.colors[Fabric::Hat as usize * 4 + 3] > 0. || person::scarfed(&a.look);
         let want = if !free || self.still < 1.2 || !upright || a.alarm > 0.2 || self.raise > 0. || f < 0.08 { Idle::None }
             else if r < 0.28 && f < 0.88 { Idle::Cross }
             else if r < 0.45 && f < 0.36 && band { Idle::Watch }
             else if r < 0.62 && f < 0.8 { Idle::Hips }
-            else if r < 0.70 && f < 0.26 { Idle::Hair } else { Idle::None };
+            else if r < 0.70 && f < 0.26 && !covered { Idle::Hair } else { Idle::None };
         let hurry = if self.walking { 2. } else { 1. };
         if self.idle.0 != want {
             reach(&mut self.idle.1, false, 0., 2.1 * hurry);
@@ -456,11 +457,13 @@ pub fn ankle(l: &Life, k: usize, scale: Vec3, slope: f32) -> (Vec3, Quat) {
     (at + flat * arm + Vec3::Y * f.lift / scale.y, flat * Quat::from_rotation_x(f.pitch + slope))
 }
 
-/// Something in a hand or on a head, drawn by `carried.rs`.
+/// Something in a hand or fallen out of one, drawn by `carried.rs`.
 #[derive(Clone, Copy, Debug)]
 pub struct Item {
     pub who: u64, pub what: What, pub at: Affine3A, pub open: f32,
-    pub seed: f32, pub color: [f32; 3], pub away: f32,
+    pub seed: f32, pub away: f32,
+    /// Of a bag. Umbrellas have theirs from their seed.
+    pub color: [f32; 3],
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum What { Umbrella, Bag, /** An umbrella nobody holds. */ Lost }
@@ -492,7 +495,7 @@ fn rise(a: &Crown, b: &Crown, (i, j): (Vec2, Vec2)) -> f32 {
 }
 
 /// An umbrella that fell out of a hand, until its owner is up again.
-struct Lost { who: u64, seed: f32, color: [f32; 3], away: f32, at: Vec3, from: Quat, to: Quat, speed: Vec3, floor: f32, age: f32, open: f32, size: f32 }
+struct Lost { who: u64, seed: f32, away: f32, at: Vec3, from: Quat, to: Quat, speed: Vec3, floor: f32, age: f32, open: f32, size: f32 }
 
 /// Everybody who can be seen.
 #[derive(bevy::prelude::Resource, Default)]
@@ -534,10 +537,12 @@ impl Lives {
         let mut item = |what, at, open, color| self.items.push(Item { who: a.id, what, at, open, seed: m.seed, color, away });
         if a.delivery.is_some() { return out }
         // The middle of the closed fist, as the shader rolls it up. That of the
-        // close body, which has real fingers, is a little lower.
-        let fist = Vec3::new(0.188, 0.79, -0.066).lerp(Vec3::new(pose::arm_x(a.look.female) - 0.034, 0.762, -0.057), fine);
-        let hand = |s: f32, y: f32| (place * how.bones[if s < 0. { pose::L_BICEP } else { pose::R_BICEP } + 1])
-            .transform_point3(Vec3::new(s * fist.x, fist.y + y, fist.z));
+        // close body has real fingers, and cords lie deeper in them than a shaft.
+        let hand = |s: f32, y: f32, deep: f32| {
+            let fist = Vec3::new(0.188, 0.79 + y, -0.066).lerp(person::grip(a.look.female) + Vec3::new(deep, -0.3 * deep, 0.), fine);
+            (place * how.bones[if s < 0. { pose::L_BICEP } else { pose::R_BICEP } + 1])
+                .transform_point3(fist * Vec3::new(s, 1., 1.))
+        };
         l.away = away;
         if !l.upright && let Some(at) = l.held.take() {
             // It goes where the blow sends it, and ends up on its rim and handle.
@@ -545,17 +550,17 @@ impl Lives {
             let away = l.way.normalize_or(right(l.yaw) * l.side);
             let lying = Quat::from_rotation_arc(Vec3::Y, over(away * 0.829, 0.559).normalize()) * Quat::from_rotation_y(3. * m.uneven);
             let speed = over(l.way * 0.4 + away * 0.5, 0.5);
-            self.lost.push(Lost { who: a.id, seed: m.seed, color: color(Fabric::Top), away: l.away, at: grip, from, to: lying, speed, floor: a.y as f32 + 0.05, age: 0., open: l.open, size: 1. });
+            self.lost.push(Lost { who: a.id, seed: m.seed, away: l.away, at: grip, from, to: lying, speed, floor: a.y as f32 + 0.05, age: 0., open: l.open, size: 1. });
             (l.raise, l.open, l.lost) = (0., 0., true);
         }
         let head = (place * how.bones[HEAD]).transform_point3(Vec3::new(0., 1.79, 0.));
         let (mut grip, up) = (Vec3::ZERO, shaft(l));
         l.held = None;
         if l.raise > 0.25 {
-            grip = hand(-1., 0.).lerp(hand(1., 0.), smooth(-0.3, 0.3, l.pass));
+            grip = hand(-1., 0., 0.).lerp(hand(1., 0., 0.), smooth(-0.3, 0.3, l.pass));
             let q = Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(-l.yaw);
             let at = Affine3A::from_rotation_translation(q, grip);
-            item(What::Umbrella, at, l.open, color(Fabric::Top));
+            item(What::Umbrella, at, l.open, [0.; 3]);
             l.held = Some(at);
         }
         if l.upright && away < 90. {
@@ -563,8 +568,9 @@ impl Lives {
         }
         if a.look.habit == Habit::Bag && a.fall.is_none() && away < SWINGS {
             out = true;
-            let grip = hand(-1., -0.013);
+            let grip = hand(-1., -0.013, 0.0066);
             const HANG: f32 = 0.33;
+            let beside = if a.look.colors[Fabric::Drape as usize * 4 + 3] > 0. { 0.26 } else { 0.22 };
             let [bob, speed, held] = &mut l.bag;
             if !l.bag_known || bob.distance(grip) > 1. { (*bob, *speed, *held, l.bag_known) = (grip - Vec3::Y * HANG, l.slip + over(l.way, 0.), grip, true) }
             let pull = if dt > 0. { ((grip - *held) / dt).clamp_length_max(9.) } else { Vec3::ZERO };
@@ -576,11 +582,15 @@ impl Lives {
                 if dt <= 0. { break }
                 *speed = pull + (*speed - Vec3::Y * 9.81 * dt - pull) * (-2.6 * dt).exp();
                 let mut to = *bob + *speed * dt;
-                // The leg beside it, and the strength of two paper handles.
-                let way = (to - grip).normalize_or(Vec3::NEG_Y);
-                let flat = way.xz().clamp_length_max(0.5);
+                // The strength of two paper handles, and the leg or coat beside it.
+                let (way, side) = ((to - grip).normalize_or(Vec3::NEG_Y), -right(l.yaw));
+                let need = (beside * m.scale - (grip - l.place).xz().dot(side)) / HANG;
+                let push = (need - way.xz().dot(side)).max(0.);
+                let flat = (way.xz() + side * push).clamp_length_max(0.5);
                 to = grip + over(flat, -(1. - flat.length_squared()).sqrt()) * HANG;
-                *speed = (to - *bob) / dt;
+                // Cloth stops it and does not throw it back.
+                *speed = (to - *bob) / dt - over(side, 0.) * push * HANG / dt;
+                if push > 0. { *speed -= over(side, 0.) * (speed.xz() - l.way).dot(side).min(0.) }
                 *bob = to;
             }
             let down = (*bob - grip).normalize_or(Vec3::NEG_Y);
@@ -662,6 +672,8 @@ impl Lives {
                 l.strayed > 1.5 || d > 2.2
             })).unwrap_or(true);
             let shelter = |id: u64| self.all.get(&id).map_or(Shelter::Nothing, |l| l.shelter);
+            // A hood that was down when the rain came stays down, and is no shelter.
+            let dry = |id: u64| self.all.get(&id).is_some_and(|l| l.hood);
             let wet = |id: u64| self.all.get(&id).is_some_and(|l| l.raining);
             let pair = if !strayed { now.map(|n| (n.0, n.1)) } else {
                 // Whoever is tall and has the hand towards the other free holds
@@ -670,11 +682,11 @@ impl Lives {
                 let free = |c: &Crown| self.all.get(&c.id).is_some_and(|l| l.age < 0.1 || l.raise == 0.);
                 let mut best: Option<(f32, u64, u64, bool)> = None;
                 for h in group.iter().filter(|h| wet(h.id) && shelter(h.id) == Shelter::Umbrella) {
-                    for g in group.iter().filter(|g| g.id != h.id && shelter(g.id) != Shelter::Hood && far(h, g) < 1.05) {
+                    for g in group.iter().filter(|g| g.id != h.id && !dry(g.id) && far(h, g) < 1.05) {
                         let (one, two) = (suits(h, g), suits(g, h));
                         let swap = two > one && free(h) && free(g);
                         // Too short to hold it over someone who came without.
-                        if !swap && g.head.y > h.head.y + 0.08 && shelter(g.id) == Shelter::Nothing { continue }
+                        if !swap && g.head.y > h.head.y + 0.08 && shelter(g.id) != Shelter::Umbrella { continue }
                         let score = if swap { two } else { one } - far(h, g);
                         if best.is_none_or(|b| score > b.0) { best = Some((score, h.id, g.id, swap)) }
                     }
@@ -727,7 +739,7 @@ impl Lives {
             if let Some(l) = owner { o.away = l.away; l.lost = o.size > 0. }
             let roll = Quat::from_rotation_y(0.7 * (1. - (-1.2 * o.age).exp()));
             let q = o.from.slerp(roll * o.to, smooth(0., 0.75, o.age));
-            self.items.push(Item { who: o.who, what: What::Lost, at: Affine3A::from_scale_rotation_translation(Vec3::splat(o.size.max(0.01)), q, o.at), open: o.open, seed: o.seed, color: o.color, away: o.away });
+            self.items.push(Item { who: o.who, what: What::Lost, at: Affine3A::from_scale_rotation_translation(Vec3::splat(o.size.max(0.01)), q, o.at), open: o.open, seed: o.seed, color: [0.; 3], away: o.away });
         }
         self.lost.retain(|o| o.size > 0.);
     }

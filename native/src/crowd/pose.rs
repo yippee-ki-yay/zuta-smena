@@ -155,12 +155,14 @@ fn walk(m: &mut Bones, a: &Figure, clock: f64, l: &mut Life) {
         let (k, x) = (if s < 0. { L_BICEP } else { R_BICEP }, s * arm_x(look.female));
         let held = act.map_or(Hold::Free, |b| if s < 0. { b.left.hold } else { b.right.hold });
         let bag = (held == Hold::Bag) as u8 as f32;
+        // A long coat or a skirt keeps the hand with the bag further out.
+        let coat = (look.colors[Fabric::Drape as usize * 4 + 3] > 0.) as u8 as f32;
         // The forearm comes a little later than the upper arm.
         let wide = n.swing * (1. + s * n.uneven) * (1. - 0.6 * bag) * (1. - 0.72 * l.huddle) + 0.25 * run;
         let late = (v - 0.45).cos() * p * s;
         let upper = -0.085 + cycle * s * wide - 0.23 * alarm + 0.04 * n.elder + 0.05 * l.huddle;
         let lower = late * wide * 1.15 + 0.10 + 0.10 * p * (1. - bag) + 0.12 * wide * late.max(0.) + 0.55 * run + 0.22 * alarm + 0.12 * n.elder;
-        let roll = s * (0.035 + 0.012 * idle + 0.03 * p + 0.33 * alarm + 0.05 * bag - 0.02 * l.huddle);
+        let roll = s * (0.035 + 0.012 * idle + 0.03 * p + 0.33 * alarm + (0.05 + 0.055 * coat) * bag - 0.02 * l.huddle);
         let (mut up, mut low) = (euler(upper, turn * 0.4, roll), euler(lower, 0.02, roll - s * (0.10 - 0.06 * bag)));
         // Wet through: hands in the pockets, or arms round the body.
         let tuck = smooth(0., 1., l.huddle) * (1. - bag) * (1. - run) * (1. - alarm);
@@ -203,7 +205,7 @@ fn pastime(what: Idle, s: f32, a: &Figure, clock: f64) -> Option<[Vec3; 3]> {
         Idle::Cross => target(Hold::Cross, s, a, clock),
         // The back of the left wrist comes up before the eyes.
         Idle::Watch if s < 0. => [v(0.03, 1.27, -0.27), v(0., -0.75, -0.5), v(0.7, -1., 0.15)],
-        Idle::Hips => [v(0.168, 1.0, -0.035), v(-0.9, 0., 0.4), v(1., 0., 0.45)],
+        Idle::Hips => [v(0.196 + a.look.colors[Fabric::Build as usize * 4 + 2], 1.0, -0.035), v(-0.9, 0., 0.4), v(1., 0., 0.45)],
         Idle::Hair if s > 0. => [v(0.085, 1.645, -0.045), v(-0.8, -0.3, 0.5), v(0.6, -0.8, -0.35)],
         _ => return None,
     })
@@ -213,17 +215,18 @@ fn pastime(what: Idle, s: f32, a: &Figure, clock: f64) -> Option<[Vec3; 3]> {
 
 /// Props and finger poses, as the shader's `ACT` entry wants them.
 #[derive(Clone, Copy, Default)]
-pub struct Holding { pub phone: bool, pub screen: f32, pub cup: bool, pub right: f32, pub left: f32, pub speech: f32 }
+pub struct Holding { pub phone: bool, pub screen: f32, pub cup: bool, pub right: f32, pub left: f32, /** How far each is round a shaft. */ pub round: [f32; 2] }
 fn holding(a: &Figure, l: &Life) -> Holding {
     let mut h = grips(a, life::hands(a, l).as_ref());
     // Fingers close round a shaft, and watch and hips want them straighter.
-    for (hand, s) in [(&mut h.left, -1.), (&mut h.right, 1.)] { *hand = mix(*hand, 1.45, smooth(0.1, 0.6, life::grasp(l, s))) }
+    h.round = [-1., 1.].map(|s| smooth(0.1, 0.6, life::grasp(l, s)));
+    for (hand, w) in [(&mut h.left, h.round[0]), (&mut h.right, h.round[1])] { *hand = mix(*hand, 1.45, w) }
     h
 }
 fn grips(a: &Figure, act: Option<&Activity>) -> Holding {
     let Some(s) = act else {
         let phone = a.look.phone;
-        return Holding { phone, screen: 0., cup: false, right: if phone { 0.06 } else { 0.3 }, left: 0.3, speech: 0. };
+        return Holding { phone, screen: 0., cup: false, right: if phone { 0.06 } else { 0.3 }, left: 0.3, round: [0.; 2] };
     };
     // A phone lies flat against the palm, so the fingers behind it stay nearly straight.
     let curl = |h: Hold| match h {
@@ -243,7 +246,7 @@ fn grips(a: &Figure, act: Option<&Activity>) -> Holding {
         cup: s.left.hold == Hold::Coffee && s.left.weight > 0.05,
         right: mix(0.3, curl(s.right.hold), r),
         left: mix(0.3, curl(s.left.hold), l),
-        speech: s.speech as f32,
+        round: [0.; 2],
     }
 }
 struct Nod { pitch: f32, yaw: f32, tilt: f32 }
@@ -296,8 +299,9 @@ fn target(hold: Hold, s: f32, a: &Figure, clock: f64) -> [Vec3; 3] {
             // The elbows come forward too, so the forearms lie across the belly and not through it.
             [v(-0.095, y, (if s > 0. { -0.185 } else { -0.205 }) - out), v(0., -0.12, 1.), v(0.8, -1., -0.1 - 5. * out)]
         }
+        // Below the hem of the top, in the trousers.
         Hold::Pocket => [
-            v(0.128 * (1. + 0.13 * heavy * 0.64), 0.985, -0.062 - 0.5 * front(0.985)), v(-0.7, 0.1, 0.6), v(0.75, -0.2, 0.85),
+            v(0.152 * (1. + 0.13 * heavy * 0.64), 0.925, -0.062 - 0.5 * front(0.985)), v(-0.7, 0.1, 0.6), v(0.75, -0.2, 0.85),
         ],
         Hold::Strap => [v(0.122, 1.315, -0.168 - front(1.315)), v(-0.35, 0., 1.), v(0.55, -1., 0.2)],
         Hold::Coffee => {
