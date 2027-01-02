@@ -89,6 +89,8 @@ fn feet_and_joints() {
 /// Nobody's canopy meets their own head, and the fist is round the shaft.
 #[test]
 fn umbrellas_clear_heads() {
+    // In the fist of the simpler body and in that of a close one.
+    for fine in [0., 1.] {
     let (mut nearest, mut off, mut shown, mut swing) = (9f32, 0f32, 0, 0f32);
     for seed in 0..300 {
         let mut a = someone(seed * 17);
@@ -105,7 +107,7 @@ fn umbrellas_clear_heads() {
             lives.begin(t);
             let how = lives.pose(&a, &Around { clock: t, rain: 1., taxi: None });
             let at = place(&how, &a);
-            lives.carry(&a, &how, at, 5., 0., None);
+            lives.carry(&a, &how, at, 5., fine, None);
             lives.part();
             if let Some(b) = lives.items.iter().find(|i| i.what == What::Bag) && i > 1 { swing = swing.max(b.at.transform_vector3(Vec3::Y).y.acos()) }
             let Some(u) = lives.items.iter().find(|i| i.what == What::Umbrella) else { continue };
@@ -124,6 +126,7 @@ fn umbrellas_clear_heads() {
     }
     println!("{shown} pictures of umbrellas, {nearest:.3} m over the head at least, shaft {:.3} m from the brow, bags swing {:.0} degrees", 0.12 - off, swing.to_degrees());
     assert!(shown > 20_000 && nearest > 0.02 && off < 0.08);
+    }
     let _ = pose::BONES;
 }
 
@@ -284,4 +287,66 @@ fn a_lost_umbrella() {
     }
     println!("it lay {:.1} s, {lowest:.2} m over the ground, and is {} again", lay as f64 * DT, if again { "up" } else { "not up" });
     assert!(lay > 200 && (0.03..0.08).contains(&lowest) && again);
+}
+
+/// Rain starts on two friends six metres away: nobody walks bareheaded beside
+/// an open umbrella for as long as they stay.
+#[test]
+fn friends_share() {
+    for away in [6f32, 50.] {
+        let (mut shared, mut bare, mut wet_hoods) = (0, 0, 0);
+        for k in 0..800u32 {
+            let mut pair = [0, 1].map(|i| { let mut a = someone(k * 34 + i * 17); a.party = 1; a.id = i as u64 + 1; a.pace = 1.1; a.x = i as f64 * 0.7; a });
+            let mut lives = Lives::default();
+            for i in 0..1500 {
+                let t = i as f64 * DT;
+                lives.begin(t);
+                for a in &mut pair {
+                    a.z -= a.pace * DT;
+                    let how = lives.pose(a, &Around { clock: t, rain: (t > 2.) as u8 as f32, taxi: None });
+                    lives.carry(a, &how, place(&how, a), away, 0., None);
+                }
+                lives.part();
+            }
+            let l = [1, 2].map(|id| lives.of(id).unwrap());
+            shared += l.iter().any(|l| l.under.is_some()) as u32;
+            wet_hoods += l.iter().any(|l| l.hood && l.under.is_some()) as u32;
+            bare += (0..2).any(|i| l[i].open > 0.9 && l[1 - i].open < 0.1 && l[1 - i].under.is_none() && !l[1 - i].hood) as u32;
+        }
+        println!("{away} m off: of 800 pairs {shared} share, in {bare} one walks bareheaded beside an umbrella, {wet_hoods} have a hood up under one");
+        assert!(shared > 400 && bare < 16 && wet_hoods == 0);
+    }
+}
+
+/// A bag hangs beside leg and coat, and not in them.
+#[test]
+fn bags_beside_legs() {
+    for (coat, least) in [(true, 0.186), (false, 0.150)] {
+        let (mut deepest, mut sum, mut n, mut inside, mut lean) = (9f32, 0f64, 0, 0, 0f32);
+        for a in (0..4000).map(|s| someone(s * 17)).filter(|a| a.look.habit == Habit::Bag && (a.look.colors[zuta_sim::look::Fabric::Drape as usize * 4 + 3] > 0.) == coat).take(40) {
+            let mut a = Figure { activity: Some(Activity { left: Hand { hold: Hold::Bag, weight: 1. }, ..Default::default() }), ..a };
+            let mut lives = Lives::default();
+            for i in 0..840 {
+                let t = i as f64 * DT;
+                if i > 0 { script(&mut a, t) }
+                lives.begin(t);
+                let how = lives.pose(&a, &Around { clock: t, rain: 0., taxi: None });
+                let at = place(&how, &a);
+                lives.carry(&a, &how, at, 5., 1., None);
+                lives.part();
+                let b = lives.items.iter().find(|i| i.what == What::Bag).unwrap();
+                // The inner edges of the bag, from the middle of the body, in its own size.
+                for y in [-0.1, -0.392] {
+                    let p = at.inverse().transform_point3(b.at.transform_point3(Vec3::new(0.054, y, 0.)));
+                    deepest = deepest.min(-p.x - least);
+                    sum += (-p.x - least) as f64;
+                    n += 1;
+                    inside += (-p.x < least - 0.01) as u32;
+                }
+                if i < 120 { lean = lean.max(b.at.transform_vector3(Vec3::Y).normalize().y.acos()) }
+            }
+        }
+        println!("coat {coat}: the bag is {:.3} m from the cloth on average, {deepest:.3} at least, over 1 cm in it {:.1}% of the time, and leans {:.0} degrees at most in the first steps", sum / n as f64, inside as f64 * 100. / n as f64, lean.to_degrees());
+        assert!((inside as f64) < 0.05 * n as f64);
+    }
 }

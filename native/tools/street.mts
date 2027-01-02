@@ -147,13 +147,27 @@ function hats(mesh:Mesh,female:boolean,f:Field){
     return smax(d,-ball(p,[0,1.497,.078],[.06,.04,.036]),.014)+.0022*sin(p[0]*70+p[1]*50)*ramp(.02,.08,p[2])
   }
   solid(mesh,{f:lying,lo:[-.15,1.33,-.13],hi:[.15,1.53,.18],cell:.0045,part:HOODIE,rig:fixed(CHEST)})
-  const up:Field=p=>{
-    const e=smin(ball(p,[0,1.667,.03],[.106,.116,.13]),smin(ball(p,[0,1.575,.014],[.1,.1,.112]),ball(p,[0,1.468,.014],[.115,.045,.105]),.05),.05)
-    const shell=abs(e+.005)-.0055+.0022*sin(p[1]*48+abs(p[0])*40)*ramp(-.06,0,p[2])
-    const gap=ball(p,[0,1.615,-.2],[.096,.134,.19])
-    return smax(shell,-gap,.01)
+  // Two halves sewn from the brow to the neck, with room over the crown, slack
+  // behind, and a turned rim round the face with a cord in it.
+  const loose:Field=p=>{
+    const a=atan2(p[0],p[2]),y=p[1]
+    let d=smin(ball(p,[0,1.676,.020],[.107,.126,.136]),ball(p,[0,1.738,.118],[.030,.034,.040]),.075)
+    d=smin(d,ball(p,[0,1.575,.014],[.097,.1,.112]),.05)
+    d=smin(d,ball(p,[0,1.468,.014],[.117,.047,.108]),.045)
+    // It sinks onto the collar in folds that run round the neck and up behind.
+    const neck=exp(-(((y-1.522)/.036)**2))*ramp(-.10,-.04,p[2])
+    const slack=exp(-(((y-1.60)/.06)**2))*ramp(.0,.08,p[2])
+    return d-.0045*neck*sin(y*175+1.6*cos(a*1.5)+.8*sin(a*3))-.0035*slack*sin(y*88-abs(p[0])*62+1)-.0025*exp(-((p[0]/.007)**2))*ramp(1.52,1.6,y)*ramp(-.1,-.07,p[2])
   }
-  solid(mesh,{f:up,lo:[-.14,1.42,-.14],hi:[.14,1.82,.17],cell:.0058,part:HOOD_UP,rig:p=>[HEAD,CHEST,ramp(1.60,1.48,p[1])]})
+  /** Above zero where the face looks out. */
+  const face_:Field=p=>smax(-.088+.018*exp(-(((p[1]-1.625)/.05)**2))-p[2],-ball(p,[0,1.598,-.165],[.066,.092,.118]),.02)
+  const up:Field=p=>{
+    const e=loose(p),out=face_(p)
+    return smin(smax(abs(e+.0045)-.0045,out,.006),hypot(e+.0035,out+.007)-.0078,.005)
+  }
+  // Of its inside only what can be seen past the face is kept.
+  solid(mesh,{f:up,lo:[-.14,1.42,-.15],hi:[.14,1.82,.19],cell:.0046,part:HOOD_UP,rig:p=>[HEAD,CHEST,ramp(1.60,1.48,p[1])],
+    keep:p=>loose(p)>-.0045||face_(p)>-mix(.03,.12,ramp(1.57,1.64,p[1]))&&p[1]>1.55,shade:p=>loose(p)<-.0045?.5:1-.28*exp(-(((face_(p)+.0165)/.003)**2))})
   // A scarf over the head, tied under the chin.
   const cloth:Field=p=>{
     const a=abs(about(p)),[x,y,z]=p
@@ -308,6 +322,27 @@ function neck(mesh:Mesh){
   if(dot(cross(sub(b.p,a.p),sub(c.p,a.p)),a.n)<0){const k=mesh.index.length-rim.length*around*6;for(let i=k;i<mesh.index.length;i+=3)[mesh.index[i+1],mesh.index[i+2]]=[mesh.index[i+2],mesh.index[i+1]]}
 }
 
+/** Bare wrists: the forearm sinks into the hand, and the hand takes on the
+ * forearm's shape and light before it ends, so that no edge shows. */
+function join(mesh:Mesh,female:boolean,wrist:number){
+  const size=female?.9:1
+  const arm=(c:Corner)=>c.part===SKIN&&c.kind===KIND.cloth&&c.rig[0]>=9
+  const axis=(p:V):V=>[sign(p[0])*(female?.205:.221),p[1],-.055]
+  for(const c of mesh.corners.slice(0,wrist))if(arm(c)&&c.p[1]<.97){
+    c.shade=mix(c.shade??1,.95,ramp(.97,.93,c.p[1]))
+    const o=axis(c.p),x=(c.p[0]-o[0])/(.0285*size),z=(c.p[2]-o[2])/(.0345*size),k=1/hypot(x,z),t=ramp(.93,.90,c.p[1])
+    c.p=[o[0]+(c.p[0]-o[0])*mix(1,k*.985,t),c.p[1],o[2]+(c.p[2]-o[2])*mix(1,k*.985,t)]
+  }
+  const skin:number[]=[];for(let i=0;i<mesh.index.length;i+=3)if(arm(mesh.corners[mesh.index[i]]))skin.push(...mesh.index.slice(i,i+3))
+  for(const c of mesh.corners.slice(wrist)){
+    c.shade=mix(c.shade??1,.95,ramp(.845,.9,c.p[1]))
+    const t=ramp(.885,.912,c.p[1]);if(!t)continue
+    const o=axis(c.p),d=unit([c.p[0]-o[0],0,c.p[2]-o[2]]),hit=ray(mesh,skin,o,d);if(!hit)continue
+    c.p=lerp(c.p,add(hit.p,d,.0004-.0024*ramp(.914,.926,c.p[1])),t)
+    c.n=unit(lerp(c.n,hit.n,t))
+  }
+}
+
 // ---- a pair of eyes' worth of everything ------------------------------------------------
 /** What is modelled above, or nobody wears any more. */
 const OURS=new Set([...LEFT_OUT].filter(k=>![DRAPE,SHOPPER,CUP,SCREEN].includes(k)).concat([BELT,SHOE,SOLE,HAT,BRIM,FOLD,HOODIE,44,45]))
@@ -321,10 +356,8 @@ export function street(female:boolean){
   head(all,female,false)
   // Badges lie flat.
   for(const c of all.corners)if(c.part===25&&c.kind===KIND.cloth){const hit=ray(all,cloth,[c.p[0],c.p[1],-.6],[0,0,1]);if(hit)c.p=[c.p[0],c.p[1],hit.p[2]-.0035+(c.p[2]>hit.p[2]-.001?.006:0)]}
-  // The wrist ends inside the forearm.
   const wrist=all.corners.length;hands(all,female)
-  for(const c of all.corners.slice(wrist))c.p=add(c.p,c.n,-.004*ramp(.893,.91,c.p[1]))
-  for(const c of all.corners)if(c.part===SKIN&&c.kind===KIND.cloth&&c.rig[0]>=9)c.p=add(c.p,c.n,.0008*ramp(.93,.91,c.p[1]))
+  join(all,female,wrist)
   hats(all,female,f)
   shoes(all,female)
   luggage(all,female,cloth)
@@ -344,14 +377,16 @@ export function street(female:boolean){
 // ---- how finely each is drawn -----------------------------------------------------------
 /** Triangles for the nearest few and for everybody else, by garment and kind. */
 const SHARE:Record<string,[number,number]>={
-  '0 0':[260,60],'0 1':[2300,190],'0 2':[3600,460],'0 7':[440,56],'6 0':[4700,880],'7 0':[1700,360],'8 0':[1300,140],'9 0':[1800,130],
+  '0 0':[460,60],'0 1':[2300,190],'0 2':[3600,460],'0 7':[440,56],'6 0':[4700,880],'7 0':[1700,360],'8 0':[1300,140],'9 0':[1800,130],
   '10 0':[90,20],'12 0':[60,16],'13 0':[700,120],'14 0':[700,100],'14 10':[1100,130],'21 10':[480,60],'15 0':[24,24],'16 0':[420,60],'17 0':[260,40],'18 0':[420,90],
   '19 6':[900,90],'20 0':[160,40],'21 0':[400,60],'22 0':[110,20],'23 0':[140,16],'25 0':[12,12],'26 0':[12,12],
   '31 0':[1000,190],'32 0':[520,80],'34 0':[520,90],'35 0':[640,90],'36 0':[460,90],'37 0':[420,90],'38 0':[300,64],'39 0':[84,48],'40 0':[200,40],'41 0':[12,12],
-  '50 0':[1300,190],'51 0':[1500,210],'52 0':[760,120],'53 0':[460,90],
+  '50 0':[2000,380],'51 0':[1500,210],'52 0':[760,120],'53 0':[460,90],
 }
 const care=(c:Corner)=>{
   if(c.part===BRIM)return 4
+  // Where forearm and hand meet.
+  if(c.part===SKIN&&c.rig[0]>=9&&c.p[1]>.88&&c.p[1]<.95)return 8
   // The hairline, above all over the face.
   if(c.kind===KIND.hull)return 1+(c.p[2]<-.02&&c.p[1]>1.6?7:1.5)*exp(-((c.mark![0]/.3)**2))
   // Hems are two sheets close together.
@@ -372,6 +407,8 @@ export function bodies(female:boolean){
     for(const k of [0,1]){
       if(!want[k])continue
       if(t.index.length/3>want[k])t=thin(t,want[k],care,k?1:.25)
+      // The two sheets of a hood lie close: its light comes from what is left.
+      if(key===HOOD_UP+' 0')relight(t,t.corners.map((_,i)=>i))
       const base=out[k].corners.length
       for(const c of t.corners)out[k].put(c)
       for(const i of t.index)out[k].index.push(base+i)

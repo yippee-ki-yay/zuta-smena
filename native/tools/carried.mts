@@ -59,14 +59,14 @@ function umbrella(level:number){
     for(let j=0;j<=rings;j++)for(let i=0;i<=n;i++){
       const s=max(.012,j/rings),f=i/n
       g.put(canopy(s,base+f*2*PI/RIBS),[0,1,0],[CLOTH,s,base,f],COLOR)
-      if(i&&j){const k=first+j*(n+1)+i,l=k-n-1;g.quad(l-1,k-1,k,l)}
+      if(i&&j){const k=first+j*(n+1)+i,l=k-n-1;/* The front is the top. */g.quad(l,k,k-1,l-1)}
     }
   }
   const line=(from:number,to:number,count:number):V[]=>Array.from({length:count+1},(_,i)=>[0,from+(to-from)*i/count,0])
   const shaft=(path:V[],r:(i:number)=>number,sides:number,made:number)=>g.tube(path,r,sides,made,()=>[RIGID,1,0,0],made===METAL)
   shaft(line(.05,TOP,1),()=>.0052,[8,5,3][level],METAL)
-  const handle=[.008,.0125,.0135,.0125,.0135,.0125,.0135,.012,.0075]
-  if(level<2)shaft(line(-.085,.07,level?2:8),i=>level?.013:handle[i],level?6:12,GRIP)
+  const handle=[.008,.0110,.0118,.0110,.0118,.0110,.0118,.0108,.0075]
+  if(level<2)shaft(line(-.085,.07,level?2:8),i=>level?.0115:handle[i],level?6:12,GRIP)
   if(level===0){
     shaft([[0,TOP,0],[0,TOP+.006,0],[0,TOP+.012,0],[0,TOP+.04,0]],i=>[.014,.013,.0055,.003][i],8,METAL)
     for(let r=0;r<RIBS;r++){
@@ -96,8 +96,10 @@ function bag(level:number){
     g.face([[0,bottom,s*d],[s*w,bottom,s*d],[s*w,top,s*d],[0,top,s*(d-fold)]],[.62,.78,.96,.55])
     // The turned-in rim.
     g.face([[s*w,top,s*-d],[s*w,top,s*d],[s*(w-.004),top-.06,s*d],[s*(w-.004),top-.06,s*-d]],[.6,.6,.2,.2])
-    const hold:V[]=level?[[s*.05,top-.01,-.05],[s*.008,-.006,-.035],[s*.008,-.006,.035],[s*.05,top-.01,.05]]:
-      Array.from({length:15},(_,i):V=>{const a=PI*i/14,up=sin(a)**.55;return [s*(.052-.044*up),top-.012+(.108-.012*abs(cos(a)))*up,-cos(a)*(.055-.014*up)]})
+    // Both cords meet where they lie across the fingers.
+    const half:V[]=level?[[.05,top-.01,.05],[.0032,0,.03]]:
+      [[.052,top-.012,.055],[.041,top+.016,.0525],[.029,top+.044,.0485],[.0175,top+.070,.0435],[.0085,top+.088,.038],[.0042,top+.097,.031],[.0032,0,.021],[.0032,.0005,.008]]
+    const hold:V[]=[...half.map(([x,y,z]):V=>[s*x,y,-z]),...half.reverse().map(([x,y,z]):V=>[s*x,y,z])]
     g.tube(hold,()=>.0031,level?3:6,CORD,()=>[RIGID,1,0,0],true)
   }
   g.face([[-w,bottom,-d],[w,bottom,-d],[w,bottom,d],[-w,bottom,d]],[.4,.4,.4,.4])

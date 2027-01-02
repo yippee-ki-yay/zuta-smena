@@ -271,7 +271,10 @@ impl Cloth {
         for p in self.0.iter().filter(wears) {
             let from = corners.len() as u32;
             corners.extend_from_slice(&p.corners);
-            index.extend(p.index.iter().map(|k| k + from));
+            // Under a hood only the hair at the forehead is left.
+            let hidden = |t: &[u32]| t.iter().all(|k| { let c = &p.corners[*k as usize]; f32::from_le_bytes([c[8], c[9], c[10], c[11]]) > -0.03 });
+            let hood = p.part >= person::CUTS && worn[person::HOOD_UP][3] > 0.;
+            index.extend(p.index.chunks_exact(3).filter(|t| !hood || !hidden(t)).flatten().map(|k| k + from));
         }
         sew(&corners, index)
     }
@@ -600,13 +603,13 @@ fn draw(
         (seat.bones, seat.frame) = (bones, now);
         let life = a.and_then(|a| lives.of(a.id));
         let mut worn = person::dress(look, a.is_none(), a.is_some_and(|a| a.delivery.is_some()), life.is_some_and(|l| l.hood));
-        worn[person::WEATHER][0] = life.map_or(1., |l| l.damp);
+        worn[person::WEATHER] = [life.map_or(1., |l| l.damp), how.face.blink, how.face.gaze.x, how.face.gaze.y];
         let wardrobe = &mut data[row + JOINTS * 2..row + ROW];
         wardrobe.copy_from_slice(&worn);
         for (k, bent) in [person::LEFT, person::RIGHT].into_iter().zip(person::bent(&how.bones)) { wardrobe[k][..3].copy_from_slice(&bent) }
         if a.is_some_and(|a| a.delivery.is_none()) {
             let h = how.holding;
-            wardrobe[Fabric::Act as usize] = [h.speech, h.right, h.left, h.screen];
+            wardrobe[Fabric::Act as usize] = [how.face.mouth, h.right, h.left, h.screen];
             wardrobe[Fabric::Phone as usize][3] = h.phone as u8 as f32;
             wardrobe[Fabric::Screen as usize][3] = (h.screen > 0.) as u8 as f32;
             wardrobe[Fabric::Cup as usize][3] = h.cup as u8 as f32;
@@ -688,12 +691,14 @@ fn draw(
                 own[..6].copy_from_slice(&hands);
                 own[6..12].copy_from_slice(if g.seen + 1 == now { &g.hands } else { &hands });
                 (g.hands, g.seen) = (hands, now);
-                let close = |curl: f32| if bar { 0.86 } else { ((curl - 0.3) / 1.2).clamp(-0.18, 1.) };
+                // A fist goes no tighter than the shaft in it.
+                let round = how.holding.round;
+                let close = |curl: f32, round: f32| if bar { person::ROUND } else { ((curl - 0.3) / 1.2).clamp(-0.18, 1. - (1. - person::ROUND) * round) };
                 // Few hold their eyes wide open, and old lids hang.
                 let hang = 0.07 + 0.16 * worn[person::AGE][0] + 0.1 * (look.seed.abs() * 0.381).fract() as f32;
                 let face = how.face;
                 own[12] = [face.mouth * 0.6, hang + (1. - hang) * face.blink, face.gaze.x, face.gaze.y];
-                own[13] = [close(act[1]), close(act[2]), 0., 0.];
+                own[13] = [close(act[1], round[1]), close(act[2], round[0]), 0., 0.];
                 own[14][0] = guest;
                 for (n, e) in stage.hosts[k].into_iter().enumerate() {
                     let Ok((mut t, _, mut seen, _)) = parts.get_mut(e) else { continue };

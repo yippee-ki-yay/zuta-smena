@@ -267,6 +267,14 @@ fn vertex(v: Vertex) -> Varyings {
     if like == HAIR {
         let press = max(f32(scalp > 1.5) * ramp(1.64, 1.672, v.position.y), wardrobe(row, RIGHT).w);
         fitted += v.mark.yzw * 0.05 * 0.94 * press;
+        // And behind the forehead it has to stay within the hood.
+        if part >= CUTS && wardrobe(row, HOOD_UP).a > 0.0 { fitted = mix(fitted, vec3(0.0, 1.66, 0.02), 0.14 * ramp(-0.06, -0.02, v.position.z)); }
+    }
+
+    @if(!DEFERRED_PREPASS) {
+        // As the shadow of a close body it keeps inside the sleeves, or a bent
+        // elbow would be scratched by it.
+        if like == TOP || like == SLEEVE { fitted -= v.normal.xyz * 0.017 * (1.0 - wardrobe(row, LEFT).w); }
     }
 
     var pose: Bone;
@@ -447,6 +455,12 @@ fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>
     let rise = wide.y + 0.0008;
     let front = step(at.z, -0.02);
     let shell = garb == TOP || garb == DRAPE;
+    if garb == HOODIE && at.y > 1.56 && at.z > -0.1 {
+        // A hood that is up is sewn of two halves, with a stitch beside the seam.
+        let soft = 0.45 * wide.x;
+        let seen = ramp(0.006, 0.002, wide.x);
+        cloth *= 1.0 - seen * (0.45 * ramp(0.0016 + soft, 0.0004, across) + 0.16 * ramp(0.0011 + soft, 0.0003, abs(across - 0.0065)));
+    }
     let cut = i32(style.x + 0.5);
     if shell || garb == SLEEVE {
         let stripe = wardrobe(row, PATTERN);
@@ -591,10 +605,14 @@ fn mask(start: vec3<f32>, at: vec3<f32>, n: vec3<f32>, above: f32, row: u32, pix
     let eye = vec2((u - 0.031) / (0.0155 + 0.3 * pixel), (at.y - 1.6378) / (0.0050 + soft));
     let socket = exp(-dot(eye, eye) * 0.55);
     color *= mix(vec3(1.0), vec3(0.74, 0.62, 0.60), 0.7 * socket);
-    let open = ramp(1.1, 0.7, length(eye));
-    let iris = ramp(0.0066 + pixel * 0.5, 0.0044, length(vec2(u - 0.031, at.y - 1.6385)));
+    // They blink and look about like those of the close bodies.
+    let alive = wardrobe(row, WEATHER);
+    let lid = mix(1.4, -1.2, alive.y);
+    let open = ramp(1.1, 0.7, length(eye)) * ramp(lid, lid - 0.3, eye.y);
+    let gaze = vec2(-alive.z * sign(at.x), alive.w) * 0.0108;
+    let iris = ramp(0.0066 + pixel * 0.5, 0.0044, length(vec2(u - 0.031, at.y - 1.6385) - gaze));
     color = mix(color, mix(vec3(0.27, 0.245, 0.225), wardrobe(row, IRIS).rgb * 0.5, iris), open * 0.9);
-    let lash = (at.y - 1.6455 + 9.0 * (u - 0.031) * (u - 0.031)) / (0.0009 + soft);
+    let lash = (at.y - 1.6455 + 0.0075 * alive.y + 9.0 * (u - 0.031) * (u - 0.031)) / (0.0009 + soft);
     color *= 1.0 - 0.75 * thin * exp(-lash * lash) * ramp(1.35, 1.0, abs(eye.x));
     // Lips and the line between them.
     let lips = vec2(u / 0.0235, (at.y - 1.5645 - 2.0 * u * u) / (0.0068 + soft));

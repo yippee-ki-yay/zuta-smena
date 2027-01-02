@@ -41,6 +41,7 @@ const LEG_CLOTH: u32 = 64u;
 const LEFT: u32 = 65u;
 const RIGHT: u32 = 66u;
 /// How wet the rain has got them, of what it could: less under an umbrella.
+/// Then for the painted eyes: how far shut, and where they look.
 const WEATHER: u32 = 67u;
 /// Garments from here on are haircuts. The first eight are for women.
 const CUTS: u32 = 64u;
