@@ -214,8 +214,33 @@ struct Body { vertices: usize, indices: usize, at: usize }
 /// The place someone keeps for as long as they are in the picture.
 struct Seat { slot: usize, frame: u64, hood: bool, bones: [[f32; 4]; JOINTS] }
 type Shape = (Handle<Mesh>, usize);
-struct Cloth { corners: Vec<[u8; 52]>, index: Vec<u32> }
+/// A fine mesh, sorted by garment and kind so that only what is worn is touched.
+struct Cloth(Vec<Piece>);
+struct Piece { part: usize, kind: i32, corners: Vec<[u8; 52]>, index: Vec<u32> }
 impl Cloth {
+    fn new(corners: &[[u8; 52]], index: &[u32]) -> Self {
+        let mut pieces: Vec<Piece> = vec![];
+        let mut renamed = vec![u32::MAX; corners.len()];
+        for t in index.chunks_exact(3) {
+            let v = &corners[t[0] as usize];
+            let (part, kind) = (v[23] as usize, (i16::from_le_bytes([v[18], v[19]]) as f32 / 32767. * 16.).round() as i32);
+            let k = pieces.iter().position(|p| (p.part, p.kind) == (part, kind)).unwrap_or_else(|| {
+                pieces.push(Piece { part, kind, corners: vec![], index: vec![] });
+                pieces.len() - 1
+            });
+            let p = &mut pieces[k];
+            for &c in t {
+                let to = &mut renamed[c as usize];
+                // A corner shared by two pieces is in both of them.
+                if p.corners.get(*to as usize) != Some(&corners[c as usize]) {
+                    *to = p.corners.len() as u32;
+                    p.corners.push(corners[c as usize]);
+                }
+                p.index.push(*to);
+            }
+        }
+        Self(pieces)
+    }
     /// Cut a mesh with only what somebody wears: the solid or the loose half.
     fn cut(&self, worn: &[[f32; 4]; person::WORN], loose: bool) -> Mesh {
         // The kinds of tools/rider.mts.
@@ -226,9 +251,7 @@ impl Cloth {
         const HULL: i32 = 9;
         let long = worn[Fabric::LongHair as usize];
         let veiled = long[3] > 0. && long[..3].iter().all(|c| *c > 0.8);
-        let wears = |k: u32| {
-            let v = &self.corners[k as usize];
-            let (part, kind) = (v[23] as usize, (i16::from_le_bytes([v[18], v[19]]) as f32 / 32767. * 16.).round() as i32);
+        let wears = |&&Piece { part, kind, .. }: &&Piece| {
             let hole = (STRAND..=CAP).contains(&kind) || kind == HULL || part == Fabric::Glasses as usize || part == Fabric::Lens as usize;
             let there = match kind {
                 BELT => true,
@@ -240,13 +263,11 @@ impl Cloth {
             };
             hole == loose && there
         };
-        let (mut renamed, mut corners, mut index) = (vec![u32::MAX; self.corners.len()], Vec::new(), Vec::new());
-        for t in self.index.chunks_exact(3).filter(|t| wears(t[0])) {
-            for &k in t {
-                let to = &mut renamed[k as usize];
-                if *to == u32::MAX { *to = corners.len() as u32; corners.push(self.corners[k as usize]) }
-                index.push(*to);
-            }
+        let (mut corners, mut index) = (Vec::new(), Vec::new());
+        for p in self.0.iter().filter(wears) {
+            let from = corners.len() as u32;
+            corners.extend_from_slice(&p.corners);
+            index.extend(p.index.iter().map(|k| k + from));
         }
         sew(&corners, index)
     }
@@ -366,7 +387,8 @@ fn setup(
     }).collect::<Vec<_>>();
     let [fine, close] = [&file.riders, &file.streets].map(|bodies| bodies.iter().map(|b| {
         let Indices::U32(list) = index(b, 52) else { unreachable!() };
-        Cloth { corners: data[b.at..b.at + b.vertices * 52].chunks_exact(52).map(|v| v.try_into().unwrap()).collect(), index: list }
+        let corners: Vec<[u8; 52]> = data[b.at..b.at + b.vertices * 52].chunks_exact(52).map(|v| v.try_into().unwrap()).collect();
+        Cloth::new(&corners, &list)
     }).collect::<Vec<_>>());
     let gear = file.gear.iter().map(|b| {
         let floats: Vec<f32> = data[b.at..b.at + b.vertices * 48].chunks_exact(4).map(float).collect();
@@ -387,7 +409,7 @@ fn setup(
     let cuts = [Cut::Solid, Cut::Loose].map(|cut| people.add(People { cut, crowd: buffer.clone(), cloths: cloths.clone() }));
     // Until the first rider comes, a triangle of no size has the graphics chip
     // get their shaders ready.
-    let speck = meshes.add(sew(&fine[0].corners[..1], vec![0, 0, 0]));
+    let speck = meshes.add(sew(&fine[0].0[0].corners[..1], vec![0, 0, 0]));
     let mut host = || cuts.clone().map(|cut| commands.spawn((
         Mesh3d(speck.clone()),
         MeshMaterial3d(cut),
@@ -517,7 +539,13 @@ fn draw(
     let has = |g: &[Guest; CLOSEST], id: u64| g.iter().any(|g| g.id == id);
     // Those behind are seen in the mirrors alone, where the simpler body will do.
     let before = |a: &Figure| Vec3::new(a.x as f32 - eye.x, 0., a.z as f32 - eye.z).dot(ahead) > -1.;
-    let mut nearest: Vec<_> = shown.iter().filter(|a| before(a)).map(|a| (away(a) - if has(&stage.guests, a.id) { 1.5 } else { 0. }, a.id)).filter(|(d, _)| *d < NEAR).collect();
+    // One who has it goes a good way before they lose it, but among too many the
+    // nearest have it.
+    let mut nearest: Vec<_> = shown.iter().filter(|a| before(a))
+        .map(|a| (away(a), has(&stage.guests, a.id), a.id))
+        .filter(|(d, has, _)| *d < if *has { NEAR + 1.5 } else { NEAR })
+        .map(|(d, has, id)| (d - if has { 0.3 } else { 0. }, id))
+        .collect();
     nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
     nearest.truncate(room);
     let (step, mut dressing) = (time.delta_secs() / TURN, 1);
@@ -631,7 +659,8 @@ fn draw(
             });
             if let Some(k) = g {
                 let g = &mut stage.guests[k];
-                guest = g.shown;
+                // The last few pixels all at once: alone they would look like specks.
+                guest = ((g.shown - 0.5) * 1.3 + 0.5).clamp(0., 1.);
                 data[row + JOINTS * 2 + person::IRIS][3] = (k + 1) as f32;
                 data[row + JOINTS * 2 + person::LEFT][3] = 1. - guest;
                 let act = data[row + JOINTS * 2 + Fabric::Act as usize];

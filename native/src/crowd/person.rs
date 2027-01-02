@@ -85,14 +85,20 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
     let age = if white { 0.72 + 0.28 * ask(1) } else if ask(1) < 0.16 { 0. } else { 0.08 + 0.62 * ask(2) * ask(2) };
     let (teen, old) = (age == 0., age > 0.6);
     let silver = if white || own { 0. } else if age > 0.34 { ((age - 0.3) * 2.2 * ask(3)).min(0.8) * if female { 0.35 } else { 1. } } else { 0. };
-    hair = pale(hair, 0.86);
+    if !own { hair = pale(hair, 0.86) }
     let style = w[at(F::Style)];
 
     // ---- hair ----
     let hat = w[at(F::Hat)][3] > 0.;
     let bald = w[at(F::Shape)][3] == 1.;
     let r = ask(4);
-    let mut cut = if own { BALD } else if courier { if bald { BALD } else if female { BOB } else { CROP } }
+    let long = w[at(F::LongHair)];
+    let mut cut = if own {
+            // Nearest to what their fine body wears, for when they are farther off.
+            if female { if long[3] > 0. { LONG } else if w[at(F::TiedHair)][3] > 0. { BUN } else { PIXIE } }
+            else if bald { BALD } else if long[3] > 0. { SWEPT } else { SIDE }
+        }
+        else if courier { if bald { BALD } else if female { BOB } else { CROP } }
         else if female {
             if old { if r < 0.55 { PIXIE } else if r < 0.8 { BOB } else { BUN } }
             else if w[at(F::TiedHair)][3] > 0. { if r < 0.42 { BUN } else { TAIL } }
@@ -138,9 +144,11 @@ pub fn dress(look: &Look, own: bool, courier: bool, hood: bool) -> [Four; WORN] 
     }
     w[at(F::Hair)] = hair;
     for f in [F::LongHair, F::TiedHair, F::Beard] { if !own { let a = w[at(f)][3]; w[at(f)] = [hair[0], hair[1], hair[2], a] } }
-    w[HAIRDO] = [hair[0], hair[1], hair[2], cut as f32];
+    // A bride's veil passes for white hair from there.
+    let shown = if own && long[3] > 0. { long } else { hair };
+    w[HAIRDO] = [shown[0], shown[1], shown[2], cut as f32];
     w[PLAIN_HAIR] = [far[0], far[1], far[2], 1.];
-    w[PLAIN_LONG] = [hair[0], hair[1], hair[2], ([LONG, BOB, CURLS, FRINGE].contains(&cut) && !courier || own && female && w[at(F::LongHair)][3] > 0.) as u8 as f32];
+    w[PLAIN_LONG] = [shown[0], shown[1], shown[2], ([LONG, BOB, CURLS, FRINGE].contains(&cut) && !courier || own && female && w[at(F::LongHair)][3] > 0.) as u8 as f32];
     let beard = if own || ask(11) < 0.5 { 1. } else if ask(12) < 0.45 { 2. } else { 3. };
     w[AGE] = [if own { age.min(0.35) } else { age }, beard, silver, female as u8 as f32];
 
@@ -223,6 +231,14 @@ mod tests {
         assert!((0.08..0.25).contains(&share(&|w| w[AGE][0] == 0.)) && (0.1..0.4).contains(&share(&|w| w[AGE][0] > 0.6)));
         // No two alike in face, age and hair.
         for (i, a) in all.iter().enumerate() { for b in &all[..i] { assert!(a.1[FACE] != b.1[FACE] || a.1[HAIRDO] != b.1[HAIRDO]) } }
+    }
+    #[test]
+    fn a_fare_is_not_bald_from_afar() {
+        for s in 0..400 {
+            let l = look(s as f64 * 37. + 5.);
+            let w = dress(&l, true, false, false);
+            assert_eq!(w[HAIRDO][3] == BALD as f32, l.colors[Fabric::Shape as usize * 4 + 3] == 1.);
+        }
     }
     #[test]
     fn the_same_person_again() {

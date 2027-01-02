@@ -54,6 +54,9 @@ export interface Corner{p:V;n:V;rig:[number,number,number];part:number;kind:numb
 export class Mesh{
   corners:Corner[]=[]
   index:number[]=[]
+  /** Of a top: the body without holes for the arms, and the edge at the neck. */
+  ribs?:Mesh
+  rim?:Corner[]
   put(c:Corner){return this.corners.push(c)-1}
   tri(a:number,b:number,c:number,flip=false){if(flip)this.index.push(a,c,b);else this.index.push(a,b,c)}
   /** Rows of corners that run around and close, or not. Faces look away from
@@ -181,10 +184,13 @@ export function thin(from:Mesh,want:number,care:(c:Corner)=>number=()=>1,soft=0)
   })
   // What bends with other bones, or carries another mark, is worth keeping.
   const limb=(k:number)=>{const c=corners[members[k][0]];return c.rig[0]===c.rig[1]?[c.rig[0],0]:[max(c.rig[0],c.rig[1]),c.rig[0]>c.rig[1]?1-c.rig[2]:c.rig[2]]}
+  // Of hair, how far inside its edge: the line has to stay where it is.
+  const edging=(k:number)=>{const c=corners[members[k][0]];return c.kind===9?c.mark![0]:0}
   const cost=(u:number,v:number)=>{
     const q=new Float64Array(10);for(let i=0;i<10;i++)q[i]=Q[u][i]+Q[v][i]
     const [a,s]=limb(u),[b,t]=limb(v),d=a===b?s-t:s+t,l=len(sub(where[u],where[v]))
-    return (max(0,miss(q,where[v]))+weight[u]*((d*.02)**2+(l*.045)**2))*care_[u]
+    const edge=edging(u)-edging(v)
+    return (max(0,miss(q,where[v]))+weight[u]*((d*.02)**2+(l*.045)**2+(edge*.012)**2))*care_[u]
   }
   // ---- a heap of what to give up, cheapest on top ----
   const heap:[number,number,number,number][]=[],age=new Int32Array(where.length)

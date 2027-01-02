@@ -204,6 +204,10 @@ function shirt(mesh:Mesh,[trunk,...arms]:{p:any[];edit:any}[],x0:number){
     c.p=add(c.p,c.n,f);c.shade=clamp(c.shade!*(1+f*38))
   })
   mesh.smooth(base)
+  mesh.ribs=new Mesh()
+  for(let k=0;k<rows.length*n;k++)mesh.ribs.put({...mesh.corners[base+k],rig:[HIPS,CHEST,0]})
+  for(let j=1;j<rows.length;j++)for(let i=0;i<n;i++){const q=[at(j-1,i),at(j,i),at(j,i+1),at(j-1,i+1)];mesh.ribs.tri(q[0],q[1],q[2]);mesh.ribs.tri(q[0],q[2],q[3])}
+  mesh.rim=Array.from({length:n},(_,i)=>mesh.corners[base+at(rows.length-1,i)])
   // Every hem turns in, so that no edge is as thin as paper.
   for(const [rim,way] of rims){
     let a=rim.map(k=>base+k)
@@ -669,7 +673,10 @@ export function straps(mesh:Mesh,cloth:number[],part:number,kind:number,half:num
   return (n:number,lie:number,way:(t:number)=>{at:V;out:V;side:V},ends:[V,V][])=>{
     const from=mesh.corners.length,lines=wide.map(u=>{
       const line=Array.from({length:n+1},(_,i)=>{
-        const {at,out,side}=way(i/n),to=add(at,side,u*half),hit=ray(mesh,cloth,add(to,out,.5),[-out[0],-out[1],-out[2]])
+        const {at,out,side}=way(i/n),to=add(at,side,u*half),from=add(to,out,.5),back:V=[-out[0],-out[1],-out[2]]
+        let hit=ray(mesh,cloth,from,back)
+        // Under a sleeve a strap lies on the body.
+        if(kind===KIND.strap&&mesh.ribs){const own=ray(mesh.ribs,mesh.ribs.index,from,back);if(own&&(!hit||hit.arm>.25||own.t-hit.t>.016))hit=own}
         return {p:add(hit?.p??to,out,lie),n:hit?.n??out,out,arm:hit?.arm??0}
       })
       // Pulled tight it spans hollows.
@@ -682,7 +689,7 @@ export function straps(mesh:Mesh,cloth:number[],part:number,kind:number,half:num
     const rows:number[][]=[],steps=9
     const row=(i:number,to?:[V,V],t=0)=>rows.push(wide.map((u,k)=>{
       const c=lines[k][i],flat=lines[2][i],p=add(c.p,c.out,abs(u)===1?-.22*lie:.5*max(0,dot(sub(flat.p,c.p),c.out)))
-      return mesh.put({p,n:unit(add(c.n,c.out)),swell:c.n,rig:p[1]>1.24?[CHEST,kind===KIND.strap&&p[0]<0?L_BICEP:L_BICEP+2,c.arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])],part,kind,
+      return mesh.put({p,n:unit(add(c.n,c.out)),swell:c.n,rig:p[1]>1.24?kind===KIND.strap?[CHEST,p[0]<0?L_BICEP:L_BICEP+2,min(.12,.3*flat.arm)*ramp(1.25,1.33,p[1])]:[CHEST,L_BICEP+2,c.arm]:[HIPS,CHEST,ramp(.97,1.24,p[1])],part,kind,
         bend:to?[...add(to[0],to[1],u),0]:[0,0,0,0],mark:[u,rows.length/80,0,t]})
     }))
     if(ends.length)for(let j=steps;j>0;j--)row(0,ends[0],j/steps)

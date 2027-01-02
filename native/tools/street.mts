@@ -4,8 +4,9 @@
 // and then drawn with fewer triangles, once for the nearest few and once for
 // everybody else, so that both have the same outline.
 import {ray,KIND,CUTS,LEFT_OUT,clothes,head,hands,hairline,skull,locks,straps} from './rider.mts'
-import {Mesh,wrap,open,thin,slope,settle,smin,smax,ball,rod,dice,clamp,mix,ramp,add,sub,dot,len,unit,lerp,sin,cos,abs,min,max,exp,sqrt,hypot,atan2,sign,PI,type Corner,type Field,type V} from './shape.mts'
+import {Mesh,wrap,open,thin,slope,settle,smin,smax,ball,rod,dice,clamp,mix,ramp,add,sub,dot,len,unit,lerp,sin,cos,abs,min,max,exp,sqrt,hypot,atan2,sign,PI,cross,spline,type Corner,type Field,type V} from './shape.mts'
 
+const ZIP=10,SHIRT=20,COLLAR=32
 const HIPS=0,CHEST=1,HEAD=2,L_THIGH=3,L_FOOT=5,R_FOOT=8
 const SKIN=0,TOP=6,TROUSERS=7,SHOE=8,SOLE=9,SLEEVE=11,HOODIE=13,PACK=14,BUCKLE=15,GLASSES=16,LENS=17,HAT=18,BAG=21,PHONE=22,BRIM=35,FOLD=36,TAG=26,DRAPE=31,SHOPPER=39,CUP=40,SCREEN=41,BELT=24,SCARF=34,BEARD=19
 /** What the web game does not know. src/crowd/person.rs has the same list. */
@@ -230,9 +231,15 @@ function luggage(mesh:Mesh,female:boolean,cloth:number[]){
   solid(mesh,{f:loop,lo:[-.04,1.41,.13],hi:[.04,1.46,.16],cell:.004,part:PACK,rig:fixed(CHEST)})
   for(const s of [-1,1]){
     // Over the shoulder and under the arm, round to the bottom of the pack.
-    straps(mesh,cloth,PACK,KIND.strap,.021)(34,.0105,t=>{
-      const a=mix(-1.15,1.95,t),c=cos(a),q=sin(a)
-      return {at:[s*mix(.098,.15,ramp(.45,1,t)),mix(1.4,1.13,ramp(.5,1,t))-(t<.3?.03*(1-t/.3):0),mix(.03,-.0,t)+(t>.85?.05*(t-.85)/.15:0)],out:unit([s*.25*ramp(.5,1,t),max(0,c),-q]),side:unit([1,0,-.25*s*ramp(.6,1,t)])}
+    const way=[
+      // Where it runs, and which way is out of the body there.
+      [.092,1.36,.03,0,.45,.9],[.096,1.40,.03,0,.85,.5],[.099,1.42,.02,.05,1,0],[.103,1.40,.0,.05,.8,-.6],[.108,1.35,0,.1,.25,-1],
+      [.115,1.28,0,.2,0,-1],[.112,1.215,0,.5,0,-.87],[.07,1.165,0,.9,0,-.44],[.05,1.13,.01,1,0,.1],[.05,1.10,.02,.85,0,.52],[.06,1.08,.02,.6,0,.8],
+    ]
+    straps(mesh,cloth,PACK,KIND.strap,.0195)(56,.0095,t=>{
+      const at=(t:number)=>{const k=spline(way,t),out=unit([k[3]*s,k[4],k[5]]),p:V=[k[0]*s,k[1],k[2]],hit=ray(mesh.ribs!,mesh.ribs!.index,add(p,out,.5),[-out[0],-out[1],-out[2]]);return {p:hit?.p??p,out}}
+      const {p,out}=at(t),go=sub(at(min(1,t+.03)).p,at(max(0,t-.03)).p)
+      return {at:p,out,side:unit(cross(go,out))}
     },[])
   }
   const q:Field=p=>{
@@ -250,6 +257,57 @@ function luggage(mesh:Mesh,female:boolean,cloth:number[]){
   solid(mesh,{f:p=>block(p,[x-.0145,.744,-.079],[.0042,.075,.0365],.004)+0*p[0],lo:[x-.03,.66,-.125],hi:[x,.83,-.035],cell:.0031,part:PHONE,rig:fixed(12)})
 }
 
+/** Normals of corners that have been moved, from the faces round them. */
+function relight(mesh:Mesh,list:number[]){
+  const sum=new Map(list.map(k=>[k,[0,0,0] as V]))
+  for(let i=0;i<mesh.index.length;i+=3){
+    const t=[0,1,2].map(k=>mesh.index[i+k]);if(!t.some(k=>sum.has(k)))continue
+    const [p,q,r]=t.map(k=>mesh.corners[k].p),n=cross(sub(q,p),sub(r,p))
+    for(const k of t)if(sum.has(k))sum.set(k,add(sum.get(k)!,n))
+  }
+  for(const [k,n] of sum){const c=mesh.corners[k];if(len(n)>0)c.n=c.swell=unit(n)}
+}
+/** Cloth hangs across the chest from side to side, and falls from it. */
+function bust(mesh:Mesh){
+  const more=(p:V)=>{
+    const u=abs(p[0]),y=p[1]-1.292,x=exp(-(((u-.064)/.05)**2)),h=exp(-((y/.052)**2))
+    return .031*clamp(-p[2]/.1)*(mix(x,1,u<.064?.72:0)*(y<0?exp(-((y/.095)**2)):h)-x*h)
+  }
+  const moved:number[]=[]
+  for(const m of [mesh,mesh.ribs!])m.corners.forEach((c,i)=>{
+    if(![TOP,ZIP,SCARF].includes(c.part)||c.p[2]>-.03||c.rig[0]>=9)return
+    const k=more(c.p);if(k<1e-5)return
+    c.p=[c.p[0],c.p[1],c.p[2]-k];if(m===mesh&&c.part===TOP)moved.push(i)
+  })
+  relight(mesh,moved)
+}
+/** A rolled rib round the neck of the top. Shirt and collar come up from inside
+ * it, so that two sheets never cross where one can see it. */
+function neck(mesh:Mesh){
+  const rim=mesh.rim!,cz=rim.reduce((s,c)=>s+c.p[2],0)/rim.length,turn=(p:V)=>atan2(p[0],-(p[2]-cz))
+  const line=rim.map(c=>({a:turn(c.p),y:c.p[1],r:hypot(c.p[0],c.p[2]-cz)})).sort((a,b)=>a.a-b.a)
+  const edge=(a:number)=>{
+    let i=0;while(i<line.length&&line[i].a<a)i++
+    const u=line[(i+line.length-1)%line.length],v=line[i%line.length],span=(v.a-u.a+2*PI)%(2*PI)||1,t=clamp(((a-u.a+2*PI)%(2*PI))/span)
+    return {y:mix(u.y,v.y,t),r:mix(u.r,v.r,t)}
+  }
+  const moved:number[]=[]
+  mesh.corners.forEach((c,i)=>{
+    if(c.part!==SHIRT&&c.part!==COLLAR)return
+    const e=edge(turn(c.p)),r=hypot(c.p[0],c.p[2]-cz),k=min(1,(e.r-.0052+1.1*max(0,c.p[1]-e.y-.001))/r)
+    c.p=[c.p[0]*k,c.p[1],cz+(c.p[2]-cz)*k];moved.push(i)
+  })
+  relight(mesh,moved)
+  const around=8,r=.0036,rows:number[][]=[]
+  for(let j=0;j<=around;j++)rows.push(rim.map(c=>{
+    const a=-j%around/around*2*PI,out=unit([c.p[0],0,c.p[2]-cz]),n=add(add([0,0,0],out,cos(a)),[0,1,0],-sin(a))
+    return mesh.put({...c,p:add(add(c.p,out,-.0016),n,r),n,bend:undefined,shade:mix(.72,1,ramp(-1,.2,n[1]*.6+dot(n,out)))})
+  }))
+  mesh.weave(rows)
+  const [a,b,c]=mesh.index.slice(-3).map(k=>mesh.corners[k])
+  if(dot(cross(sub(b.p,a.p),sub(c.p,a.p)),a.n)<0){const k=mesh.index.length-rim.length*around*6;for(let i=k;i<mesh.index.length;i+=3)[mesh.index[i+1],mesh.index[i+2]]=[mesh.index[i+2],mesh.index[i+1]]}
+}
+
 // ---- a pair of eyes' worth of everything ------------------------------------------------
 /** What is modelled above, or nobody wears any more. */
 const OURS=new Set([...LEFT_OUT].filter(k=>![DRAPE,SHOPPER,CUP,SCREEN].includes(k)).concat([BELT,SHOE,SOLE,HAT,BRIM,FOLD,HOODIE,44,45]))
@@ -257,6 +315,8 @@ export const PARTS={SKIN,TOP,TROUSERS,SHOE,SOLE,SLEEVE,HAT,BRIM,FOLD,HOODIE,HOOD
 export function street(female:boolean){
   const f=skull(female),all=new Mesh()
   const cloth=clothes(all,female,OURS)
+  if(female)bust(all)
+  neck(all)
   // The skirt's upper end is hidden, and its folds are coarse enough.
   head(all,female,false)
   // Badges lie flat.
@@ -284,7 +344,7 @@ export function street(female:boolean){
 // ---- how finely each is drawn -----------------------------------------------------------
 /** Triangles for the nearest few and for everybody else, by garment and kind. */
 const SHARE:Record<string,[number,number]>={
-  '0 0':[260,60],'0 1':[2300,190],'0 2':[3600,460],'0 7':[440,56],'6 0':[4300,820],'7 0':[1700,360],'8 0':[1300,140],'9 0':[1800,130],
+  '0 0':[260,60],'0 1':[2300,190],'0 2':[3600,460],'0 7':[440,56],'6 0':[4700,880],'7 0':[1700,360],'8 0':[1300,140],'9 0':[1800,130],
   '10 0':[90,20],'12 0':[60,16],'13 0':[700,120],'14 0':[700,100],'14 10':[1100,130],'21 10':[480,60],'15 0':[24,24],'16 0':[420,60],'17 0':[260,40],'18 0':[420,90],
   '19 6':[900,90],'20 0':[160,40],'21 0':[400,60],'22 0':[110,20],'23 0':[140,16],'25 0':[12,12],'26 0':[12,12],
   '31 0':[1000,190],'32 0':[520,80],'34 0':[520,90],'35 0':[640,90],'36 0':[460,90],'37 0':[420,90],'38 0':[300,64],'39 0':[84,48],'40 0':[200,40],'41 0':[12,12],
@@ -292,6 +352,8 @@ const SHARE:Record<string,[number,number]>={
 }
 const care=(c:Corner)=>{
   if(c.part===BRIM)return 4
+  // The hairline, above all over the face.
+  if(c.kind===KIND.hull)return 1+(c.p[2]<-.02&&c.p[1]>1.6?7:1.5)*exp(-((c.mark![0]/.3)**2))
   // Hems are two sheets close together.
   if(c.part===TOP&&c.kind===KIND.cloth)return 1+7*(abs(c.p[0])>.165&&c.rig[0]>=9?ramp(1.25,1.24,c.p[1]):ramp(1.045,1.02,c.p[1]))
   if(c.part===SLEEVE)return 1+7*max(ramp(.95,.93,c.p[1]),ramp(1.205,1.212,c.p[1]))
@@ -304,7 +366,7 @@ export function bodies(female:boolean){
   const groups=street(female),out=[new Mesh(),new Mesh()],list:string[]=[]
   for(const [key,m] of groups){
     const kind=Number(key.split(' ')[1]),hull=kind===KIND.hull,lock=kind===KIND.strand
-    const want=hull?[1500,200]:lock?[1e9,0]:SHARE[key]??[400,60]
+    const want=hull?[1600,330]:lock?[1e9,0]:SHARE[key]??[400,60]
     // The simple one is made of the fine one.
     let t=m
     for(const k of [0,1]){

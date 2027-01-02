@@ -8,7 +8,7 @@ import super::crowd_data::{
     CUTS, NO_CUT, ZIP, HAT, FOLD,
 };
 import super::crowd::{
-    Bone, move_point, tailor, paint, folds, cloths, cloth_sampler, shaved, repeats, soaks, mist, hash, sieve, finish, visage, drape, lapels, mane, ribs, bounce,
+    Bone, move_point, tailor, paint, folds, cloths, cloth_sampler, shaved, repeats, soaks, mist, hash, sieve, finish, visage, drape, lapels, mane, ribs, bounce, cool,
 };
 import super::cabin::shelter;
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
@@ -175,7 +175,7 @@ fn vertex(v: Vertex) -> Varyings {
     var rig = v.rig;
     if kind >= FACE && kind != BELT && kind < HULL { rig.x = HEAD; }
     if kind == BELT || kind == STRAP { rig.w = TOP; }
-    var p = tailor(v.position, row, rig, v.swell.xyz, vec4(0.0));
+    var p = tailor(v.position, row, rig, v.swell.xyz, vec4(0.0), mine == OWN);
     if kind == STRAP { p += v.swell.xyz * wardrobe(row, BUILD).z * 0.3; }
     if kind == BELT || ((kind == 0u || kind == STRAP) && v.rig.x <= CHEST && part != SHIRT) {
         let round = carry(row, p, v.position);
@@ -368,11 +368,13 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         let pupil = 1.0 - smoothstep(-sharp, sharp, r - mix(0.0021, 0.0029, world.w));
         let rays = mist(vec2(angle * 9.0, r * 260.0)) * 0.6 + mist(vec2(angle * 23.0, r * 90.0)) * 0.5;
         var iris = self_.yzw * (0.62 + 0.95 * rays);
-        iris = mix(iris, self_.yzw * vec3(1.9, 1.5, 1.0) + 0.004, 0.45 * ramp(0.0046, 0.0028, r));
+        // The one in the next seat is looked in the eye.
+        let star = f32(own(row) == OWN);
+        iris = mix(iris, self_.yzw * mix(vec3(1.9, 1.5, 1.0), vec3(2.1, 1.7, 1.1), star) + mix(0.004, 0.01, star), mix(0.45, 0.55, star) * ramp(0.0046, 0.0028, r));
         iris *= 1.0 - 0.82 * ramp(0.0046, 0.0061, r);
         // Light falls in from above and gathers at the far side.
         iris *= 0.8 + 0.75 * ramp(0.002, -0.004, q.y);
-        var white = mix(vec3(0.42, 0.385, 0.36), vec3(0.40, 0.21, 0.18), 0.75 * ramp(0.72, 1.0, abs(t)));
+        var white = mix(mix(vec3(0.42, 0.385, 0.36), vec3(0.47, 0.43, 0.40), star), vec3(0.40, 0.21, 0.18), 0.75 * ramp(0.72, 1.0, abs(t)));
         white *= 1.0 - 0.3 * ramp(0.25, 0.95, abs(t));
         var ball = mix(mix(white, iris, disc), vec3(0.003), disc * pupil);
         ball *= mix(0.34, 1.0, smoothstep(0.0, 0.0036, top - ey)) * mix(0.72, 1.0, smoothstep(0.0, 0.0012, ey - low));
@@ -384,7 +386,7 @@ fn face(start: Look, at: vec3<f32>, n: vec3<f32>, mark: vec4<f32>, row: u32, pix
         out.glow = vec3(0.92, 0.97, 1.0) * glint * open * world.y * 0.62 * (0.35 + 0.65 * sky);
         out.rough = mix(out.rough, 0.13, open);
         // Too small to tell, a mirrored sky would only bleach it.
-        let close = ramp(0.0016, 0.0006, pixel);
+        let close = max(star, ramp(0.0016, 0.0006, pixel));
         out.glow *= close;
         out.shine = mix(out.shine, mix(0.35, 1.15, close), open);
         out.ball = open;
@@ -649,6 +651,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
         look.color *= 1.0 - 0.05 * mist(at.zy * vec2(90.0, 30.0)) * ramp(0.0, 0.5, in.rest_normal.x * sign(at.x));
     }
 
+    if mine != OWN { look.color = cool(look.color, max(skin, 0.6 * hair) * (1.0 - look.ball)); }
     let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair) * ramp(0.2, 0.9, sky);
     look.color *= 1.0 - 0.42 * damp;
     let rough = clamp(look.rough - 0.2 * damp, 0.09, 1.0);
@@ -697,7 +700,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     let aboard = crowd[mine + 13u].z;
     let ahead = 0.5 + 0.5 * dot(in.rest_normal, vec3(0.0, -0.35, -0.94));
     let fill = aboard * ramp(0.98, 0.55, sky) * (1.0 - 0.6 * look.ball) * mix(vec3(0.17, 0.155, 0.14) * world.y, vec3(0.16, 0.135, 0.10) * ahead * ahead, world.w);
-    pbr.material.emissive = vec4(look.glow + max(in.glow, 0.0) * vec3(0.34, 0.44, 0.58) + look.color * (max(-in.glow, 0.0) * vec3(0.055, 0.075, 0.105) + fill + bounce(n, 1.0 - aboard) + skin * (1.0 - look.ball) * vec3(0.04, 0.012, 0.006) * world.y * sky), 0.0);
+    pbr.material.emissive = vec4(look.glow + max(in.glow, 0.0) * vec3(0.34, 0.44, 0.58) + look.color * (max(-in.glow, 0.0) * vec3(0.055, 0.075, 0.105) + fill + bounce(n, 1.0 - aboard, max(skin, 0.7 * hair) * (1.0 - look.ball)) + skin * (1.0 - look.ball) * vec3(0.04, 0.012, 0.006) * world.y * sky), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;
     pbr.diffuse_occlusion = vec3(sky);

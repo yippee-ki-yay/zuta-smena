@@ -42,7 +42,7 @@ const twill=(k:number,slub:number,seed:number):Height=>{
 }
 const layers:Height[]=[
   // Skin: pores, and the fine net between them.
-  (()=>{const c=cells(11,44),f=mist(12,96),w=mist(13,9);return (u,v)=>{const [d,id]=c(u,v);return [min(.45,d)*1.1+.22*f(u,v),.16*w(u,v)+.10*f(u,v)+(id>.9?-.10:0),.3*w(u,v)]}})(),
+  (()=>{const c=cells(11,44),f=mist(12,96),w=mist(13,9);return (u,v)=>{const [d]=c(u,v);return [min(.45,d)*1.1+.22*f(u,v),.16*w(u,v)+.10*f(u,v),.3*w(u,v)]}})(),
   // Hair, along v.
   (()=>{const a=mist(21,90,4),b=mist(22,128,7),c=mist(23,24,3);return (u,v)=>{const h=.55*a(u,v)+.35*b(u,v)+.3*c(u,v);return [h,h*.75]}})(),
   stitch(26,30,.12,31),

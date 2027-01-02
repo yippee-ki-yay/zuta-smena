@@ -107,16 +107,23 @@ fn visage(start: vec3<f32>, row: u32) -> vec3<f32> {
 
 /// Fit the shared mesh to one person: waist, trouser cut, jacket volume, face,
 /// hair length, relaxed or closed fingers, and the speaking jaw.
-fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec4<f32>) -> vec3<f32> {
+fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec4<f32>, rider: bool) -> vec3<f32> {
     var p = start;
     let part = rig.w;
     let build = wardrobe(row, BUILD);
+    let skirt = !rider && wardrobe(row, STYLE).w > 0.5 && wardrobe(row, DRAPE).a > 0.0;
     let torso = rig.x <= CHEST;
     if part == TROUSERS || part == CUFF {
         let leg = 1.0 - ramp(0.72, 0.92, p.y);
-        p += swell * build.y * leg * (1.0 + 0.8 * ramp(0.5, 0.1, p.y));
+        // Inside a boot they are slim.
+        let boot = f32(wardrobe(row, BOOT).a > 0.0) * ramp(0.285, 0.25, p.y);
+        p += swell * (build.y * leg * (1.0 + 0.8 * ramp(0.5, 0.1, p.y)) * (1.0 - boot) - 0.017 * boot);
+        // A raised thigh would come through a skirt or coat at the hip.
+        if !rider && wardrobe(row, DRAPE).a > 0.0 { p -= swell * 0.06 * ramp(0.72, 0.84, p.y); }
     } else if part == TOP || part == SLEEVE || part == DRAPE || part == COLLAR {
         var share = 1.0;
+        // However thick the jumper, a skirt's waistband draws it in.
+        if skirt && part == TOP { share = 1.0 - ramp(1.11, 1.055, p.y); }
         if part == COLLAR { share = 0.4; } else if part == SLEEVE { share = mix(0.66, 1.0, ramp(0.99, 1.12, p.y)); }
         p += swell * build.z * share * ramp(1.49, 1.40, p.y);
     } else if part == ZIP || part == HOODIE || part == CHEST_PATCH {
@@ -129,12 +136,22 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
     }
     if part == DRAPE { p.y = 1.045 - (1.045 - p.y) * build.w; }
     // Under a skirt, dress or coat tails the hem of the top is tucked in.
-    if part == TOP && p.y < 1.052 && wardrobe(row, DRAPE).a > 0.0 {
-        let tuck = 1.0 - 0.11 * ramp(1.052, 1.03, p.y);
+    // A skirt's waistband lies over it, and holds it in from a little above.
+    if part == TOP && p.y < 1.085 && wardrobe(row, DRAPE).a > 0.0 {
+        var tuck = 1.0 - 0.12 * ramp(1.045, 1.015, p.y);
+        if skirt { tuck = 1.0 - 0.01 * ramp(1.075, 1.05, p.y) - 0.15 * ramp(1.047, 1.01, p.y); }
+        if rider { tuck = 1.0 - 0.11 * ramp(1.052, 1.03, p.y); }
         p.x *= tuck;
         p.z *= tuck;
     }
-    if torso && p.y > 0.86 && p.y < 1.4 {
+    if part == DRAPE && skirt { p += vec3(swell.x, 0.0, swell.z) * 0.002 * ramp(1.0, 1.03, start.y); }
+    if part == TROUSERS && skirt && p.y > 0.97 {
+        let tuck = 1.0 - 0.22 * ramp(0.97, 1.01, p.y);
+        p.x *= tuck;
+        p.z *= tuck;
+    }
+    // The cloth of a skirt or coat hangs from the thighs, and is round the waist too.
+    if (torso || (part == DRAPE && !rider)) && p.y > 0.86 && p.y < 1.4 {
         let up = (p.y - 1.075) / 0.135;
         let girth = build.x * exp(-up * up);
         p.x *= 1.0 + 0.13 * girth;
@@ -240,7 +257,7 @@ fn vertex(v: Vertex) -> Varyings {
     var fitted = v.position;
     // Straps follow the cloth below them, see tools/rider.mts for the kinds.
     let strap = v.normal.w * 16.0 > 9.5;
-    if grip <= 0.0 { fitted = tailor(v.position, row, vec4(v.rig.xyz, select(part, TOP, strap)), v.swell.xyz, act); }
+    if grip <= 0.0 { fitted = tailor(v.position, row, vec4(v.rig.xyz, select(part, TOP, strap)), v.swell.xyz, act, false); }
     if strap { fitted += v.swell.xyz * wardrobe(row, BUILD).z * 0.3; }
     let scalp = wardrobe(row, SHAPE).w;
     let flex = select(wardrobe(row, LEFT), wardrobe(row, RIGHT), v.position.x > 0.0);
@@ -500,9 +517,18 @@ fn paint(start: vec3<f32>, row: u32, garb: u32, at: vec3<f32>, normal: vec3<f32>
     return cloth;
 }
 
-/// By night lamps and windows are thrown back at people from walls and paving.
-fn bounce(n: vec3<f32>, street: f32) -> vec3<f32> {
-    return vec3(0.062, 0.050, 0.037) * crowd[0].w * street * (0.75 - 0.25 * n.y);
+/// By night lamps and windows are thrown back at people from walls and paving,
+/// more from the side and below than from above, which gives a face its form.
+/// Skin and hair, which are small and looked at, get more of it than cloth.
+fn bounce(n: vec3<f32>, street: f32, flesh: f32) -> vec3<f32> {
+    let side = 0.5 + 0.5 * dot(n, vec3(0.74, -0.32, 0.59));
+    let other = 0.5 + 0.5 * dot(n, vec3(-0.80, -0.20, -0.56));
+    return vec3(0.096, 0.077, 0.057) * crowd[0].w * street * (0.30 + 1.05 * side * side + 0.45 * other * other) * (1.0 + 1.2 * flesh);
+}
+/// Low sun and lamps are yellow enough without the skin: less of its own red.
+fn cool(color: vec3<f32>, flesh: f32) -> vec3<f32> {
+    let light = dot(color, vec3(0.3, 0.55, 0.15));
+    return mix(color, mix(vec3(light), color, 0.72) * vec3(0.93, 1.0, 1.10), flesh * crowd[PEOPLE - 1u].x);
 }
 
 /// A beanie is knitted in ribs that run together at its top.
@@ -540,6 +566,12 @@ fn mask(start: vec3<f32>, at: vec3<f32>, n: vec3<f32>, above: f32, row: u32, pix
     let front = step(at.z, -0.045);
     // Hair shorn or grown thin darkens the scalp.
     color = mix(color, hair * 0.7 + skin * 0.3, ramp(0.0, 0.3, above) * 0.35);
+    // Under a full head of hair, whose own edge is too coarse to be seen.
+    let cut = u32(wardrobe(row, HAIRDO).a + 0.5);
+    if cut < 12u || cut == 14u {
+        let root = above + 0.10 * (mist(vec2(at.x * 420.0, at.z * 420.0)) - 0.5);
+        color = mix(color, wardrobe(row, HAIRDO).rgb * 0.72, smoothstep(-0.02, 0.10 + pixel * 12.0, root));
+    }
     // The shade of a razor.
     let bare = (1.0 - age.w) * front * ramp(1.582, 1.568, at.y - 0.035 * ramp(0.02, 0.055, u)) * ramp(1.5, 1.525, at.y);
     color = mix(color, hair * 0.5 + skin * 0.4, 0.26 * bare);
@@ -627,6 +659,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
         color = mask(color, at, in.rest_normal, in.flex.w, in.row, pixel);
     }
     let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair);
+    color = cool(color, max(skin, 0.6 * hair));
     color *= 1.0 - 0.42 * damp;
     rough = clamp(rough + 0.26 * ink.x - 0.2 * damp, 0.09, 1.0);
 
@@ -671,7 +704,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     pbr.material.base_color = vec4(max(color, vec3(0.0)), 1.0);
     // A phone lights its own screen and, faintly, the face above it.
     let glow = in.color.a;
-    pbr.material.emissive = vec4(max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * (vec3(0.055, 0.075, 0.105) * max(-glow, 0.0) + bounce(n, 1.0)), 0.0);
+    pbr.material.emissive = vec4(max(glow, 0.0) * vec3(0.34, 0.44, 0.58) + color * (vec3(0.055, 0.075, 0.105) * max(-glow, 0.0) + bounce(n, 1.0, max(skin, 0.7 * hair))), 0.0);
     pbr.material.perceptual_roughness = rough;
     pbr.material.metallic = in.finish.z;
     // Skin and cloth mirror less than the usual 4 percent.
