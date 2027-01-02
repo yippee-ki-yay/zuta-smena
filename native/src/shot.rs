@@ -94,6 +94,7 @@ pub fn take(
     film: Option<Res<Film>>,
     mut frame: Local<u32>,
     mut began: Local<Option<Instant>>,
+    mut film_step: Local<Option<u32>>,
     seen: Query<(&ViewVisibility, &crate::city::Weight, &GlobalTransform, &bevy::camera::primitives::Aabb, Has<bevy::light::NotShadowCaster>)>,
     eye: Single<&GlobalTransform, With<crate::sky::Eye>>,
     saved: Query<(), With<Screenshot>>,
@@ -127,8 +128,16 @@ pub fn take(
             info!("{name:14} {:?} casting {}", &row[..5].iter().map(|n| n / 1000).collect::<Vec<_>>(), row[5] / 1000);
         }
         commands
-            .spawn(film.map_or_else(Screenshot::primary_window, |f| f.picture()))
-            .observe(save_to_disk(path));
+            .spawn(film.as_ref().map_or_else(Screenshot::primary_window, |f| f.picture()))
+            .observe(save_to_disk(path.clone()));
+    }
+    // A film: one picture in every so many frames, once the first have settled.
+    let every = *film_step.get_or_insert_with(|| std::env::var("ZS_FILM").ok().and_then(|v| v.parse().ok()).unwrap_or(0u32));
+    let past = frame.saturating_sub(30);
+    if every > 0 && *frame < args.frames && past > 0 && past % every == 0 && let Some(film) = &film {
+        let mut name = std::path::PathBuf::from(&path);
+        name.set_extension(format!("{:04}.png", past / every));
+        commands.spawn(film.picture()).observe(save_to_disk(name));
     }
     // Saving runs beside the frames. Quit once the picture is there.
     if *frame > args.frames

@@ -137,6 +137,8 @@ still), `left`, `right`, `hazards`, `lights` or `flash`. A number turns the whee
 
 `ZS_WIND=20` starts the wind at so many seconds, `ZS_WIND=20,1` also sets how hard it
 blows from 0 to 1, and `ZS_WIND=20,1,0` holds that moment.
+`ZS_FILM=2` saves every second frame after the first 30 beside the picture, for a film
+of 30 frames a second: `ffmpeg -framerate 30 -i a.%04d.png a.mp4`.
 
 ```bash
 cargo run --release -- --shot shots/a.png --size 1920,1200 --time night --rain 1
