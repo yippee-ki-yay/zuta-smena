@@ -3,12 +3,12 @@
 /// The first entry is how wet clothes are, how bright the glint in an eye, the
 /// number of the frame and how dark it is. Then the finish of each garment
 /// (layer, roughness, metal, relief) and, in the last of the head, how low the
-/// sun is. Then 145 entries for each person: 13 bones of three rows, the same a
+/// sun is. Then 146 entries for each person: 13 bones of three rows, the same a
 /// frame ago, the wardrobe, and from MORE on what src/crowd/person.rs adds to
 /// it. Then the dark patches under feet, three entries each.
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<storage, read> crowd: array<vec4<f32>>;
 const PEOPLE: u32 = 48u;
-const ROW: u32 = 145u;
+const ROW: u32 = 146u;
 const PAST: u32 = 39u;
 const WARDROBE: u32 = 78u;
 const PATCHES: u32 = PEOPLE + ROW * 176u;
@@ -40,6 +40,8 @@ const LEG_CLOTH: u32 = 64u;
 /// simple body shows, and how far the head is pressed by a hood.
 const LEFT: u32 = 65u;
 const RIGHT: u32 = 66u;
+/// How wet the rain has got them, of what it could: less under an umbrella.
+const WEATHER: u32 = 67u;
 /// Garments from here on are haircuts. The first eight are for women.
 const CUTS: u32 = 64u;
 const NO_CUT: u32 = 31u;

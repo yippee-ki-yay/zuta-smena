@@ -81,12 +81,12 @@ come only from the streets that are.
   to 336 vehicles and `crowd.rs` up to 176 people, each with a single material.
   Within 17 m the taxi's own rider has a finer body, which `tools/rider.mts` models
   and `crowd_rider.wesl` gives eyes, lips, hair and a belt.
-- `rooms.rs` finds which panes of a landmark make one window or shop front.
-  `window.wesl` draws the room or shop behind all glass and the street in it.
-  Shops known by name sell the right things once they are listed in `KNOWN`.
   The nearest few of the street, within 9 m, have one made the same way in
   `tools/street.mts`, and everybody up to 43 m a simpler cut of it. `crowd/person.rs`
   says who they are: age, face, haircut and what their clothes are made of.
+- `rooms.rs` finds which panes of a landmark make one window or shop front.
+  `window.wesl` draws the room or shop behind all glass and the street in it.
+  Shops known by name sell the right things once they are listed in `KNOWN`.
 - `work.rs` plays the shift with the keys, `passenger.rs` the rider, `markers.rs`
   the stops on the road and `hud.rs` the phone. `cargo test --release` in `native/`
   drives a few fares from call to receipt and back from a wreck.
@@ -142,7 +142,9 @@ sets how finely the street is drawn in the window.
 
 For close looks, `ZS_EYE=x,y,z,x,y,z` holds the camera at one point, facing another.
 `ZS_FLEET=row` lines up every vehicle and `ZS_CROWD=row` a dozen people instead of
-the moving ones, `ZS_FLEET_TURN=0.75` turns each vehicle of the row by so many degrees.
+the moving ones. `ZS_CROWD=life` has people walk, stop, turn and carry things, `ZS_SIDE`
+metres to the right, and with it `ZS_POUR=1.2` has rain start after so many seconds, or stop
+with `-1.2`, and `ZS_KNOCK=2` someone fall. `ZS_FLEET_TURN=0.75` turns each vehicle of the row by so many degrees.
 `RUST_LOG=zuta_smena_native=debug` lists whom the taxi hits.
 
 `--shot x --probe all` times what each part of the picture costs, by switching

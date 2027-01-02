@@ -3,9 +3,13 @@
 //! From src/people/{ensemble,delivery-gear}.ts.
 //!
 //! Fill `Crowd` in `CrowdSet::Fill`, every frame, in the order they matter.
+mod carried;
+mod life;
 mod parade;
 mod person;
 mod pose;
+#[cfg(test)]
+mod trial;
 
 use crate::{city::{Weight, baked}, drive, sky::{Eye, Mood, Quality, Sun}};
 use bevy::{
@@ -27,7 +31,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use pose::{Pose, holding, pose, smooth};
+use pose::{Pose, smooth};
 pub use pose::{BONES, Bones, CHEST, HEAD, HIPS, L_BICEP, L_THIGH, R_BICEP, R_THIGH, euler};
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -96,7 +100,7 @@ const OWN_ROW: usize = 15;
 const TOTAL: usize = OWN + OWN_ROW * (CLOSEST + 1);
 /// Metres to where the rider is drawn as finely as they can be.
 const CLOSE: f32 = 17.;
-const _: () = assert!(ROW == 145);
+const _: () = assert!(ROW == 146);
 /// Shadow maps draw stand-ins on this layer, the next simpler model. The
 /// lights look at it, the camera does not.
 pub const STAND_INS: usize = 1;
@@ -212,7 +216,7 @@ struct File { people: Vec<Body>, streets: Vec<Body>, riders: Vec<Body>, finishes
 struct Body { vertices: usize, indices: usize, at: usize }
 
 /// The place someone keeps for as long as they are in the picture.
-struct Seat { slot: usize, frame: u64, hood: bool, bones: [[f32; 4]; JOINTS] }
+struct Seat { slot: usize, frame: u64, bones: [[f32; 4]; JOINTS] }
 type Shape = (Handle<Mesh>, usize);
 /// A fine mesh, sorted by garment and kind so that only what is worn is touched.
 struct Cloth(Vec<Piece>);
@@ -326,6 +330,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(Startup, setup)
         .add_systems(Update, (reach_stand_ins, draw.after(drive::watch)).chain().in_set(CrowdSet::Draw));
     parade::plugin(app);
+    carried::plugin(app);
 }
 
 /// A picture with its mips, as `bake-crowd.mts` writes it.
@@ -504,6 +509,7 @@ fn draw(
     mut parts: Query<Part, Without<Eye>>,
     mut tags: Query<&mut MeshTag>,
     (mood, sun, time, quality): (Res<Mood>, Single<&GlobalTransform, With<Sun>>, Res<Time>, Res<Quality>),
+    (mut lives, taxi, town): (ResMut<life::Lives>, Option<Res<drive::Taxi>>, Option<Res<drive::Town>>),
 ) {
     let stage = &mut *stage;
     stage.frame += 1;
@@ -515,6 +521,11 @@ fn draw(
     // Low sun and lamps are yellow enough without the skin.
     data[PEOPLE - 1][0] = (1. - mood.sun / 30.).clamp(0., 1.);
     data[1..=stage.finishes.len()].copy_from_slice(&stage.finishes);
+    let around = life::Around {
+        clock: crowd.clock, rain: crowd.wet as f32,
+        taxi: taxi.map(|t| Vec3::new(t.state.x as f32, t.state.y as f32, t.state.z as f32)),
+    };
+    lives.begin(crowd.clock);
     let mut patch = PATCHES;
     let mut close = false;
 
@@ -559,15 +570,17 @@ fn draw(
     // The fare is posed already and stands in their own frame.
     let own = crowd.rider.as_ref().map(|r| (r.id, &*r.look, Pose { bones: r.bones, ..default() }, r.at, None));
     let rest = shown.into_iter().map(|a| {
-        let how = pose(a, crowd.clock);
+        let how = lives.pose(a, &around);
         (a.id, &*a.look, how, stand(a, &how), Some(a))
     });
+    // All of them first: then everybody knows how the others stand.
+    let rest: Vec<_> = rest.collect();
     for (id, look, how, place, a) in own.into_iter().chain(rest) {
         // Two with one number would share a body: the first has it.
         let fresh = !stage.seats.contains_key(&id);
         if fresh {
             let Some(slot) = stage.free.pop_front() else { continue };
-            stage.seats.insert(id, Seat { slot, frame: 0, hood: crowd.wet > 0.35, bones: [[0.; 4]; JOINTS] });
+            stage.seats.insert(id, Seat { slot, frame: 0, bones: [[0.; 4]; JOINTS] });
         }
         let seat = stage.seats.get_mut(&id).unwrap();
         if seat.frame == now { continue }
@@ -585,18 +598,23 @@ fn draw(
         data[row..row + JOINTS].copy_from_slice(&bones);
         data[row + JOINTS..row + JOINTS * 2].copy_from_slice(if seat.frame + 1 == now { &seat.bones } else { &bones });
         (seat.bones, seat.frame) = (bones, now);
-        // Nobody changes clothes before your eyes.
-        if d > 32. { seat.hood = crowd.wet > 0.35 }
-        let worn = person::dress(look, a.is_none(), a.is_some_and(|a| a.delivery.is_some()), seat.hood);
+        let life = a.and_then(|a| lives.of(a.id));
+        let mut worn = person::dress(look, a.is_none(), a.is_some_and(|a| a.delivery.is_some()), life.is_some_and(|l| l.hood));
+        worn[person::WEATHER][0] = life.map_or(1., |l| l.damp);
         let wardrobe = &mut data[row + JOINTS * 2..row + ROW];
         wardrobe.copy_from_slice(&worn);
         for (k, bent) in [person::LEFT, person::RIGHT].into_iter().zip(person::bent(&how.bones)) { wardrobe[k][..3].copy_from_slice(&bent) }
-        if let Some(a) = a.filter(|a| a.delivery.is_none()) {
-            let h = holding(a);
+        if a.is_some_and(|a| a.delivery.is_none()) {
+            let h = how.holding;
             wardrobe[Fabric::Act as usize] = [h.speech, h.right, h.left, h.screen];
             wardrobe[Fabric::Phone as usize][3] = h.phone as u8 as f32;
             wardrobe[Fabric::Screen as usize][3] = (h.screen > 0.) as u8 as f32;
             wardrobe[Fabric::Cup as usize][3] = h.cup as u8 as f32;
+        }
+        if let Some(a) = a {
+            let finely = stage.guests.iter().find(|g| g.id == id).map_or(0., |g| g.shown);
+            // A bag that swings is drawn apart.
+            if lives.carry(a, &how, place.compute_affine(), d, finely, town.as_deref().map(|t| &t.walls as _)) { wardrobe[Fabric::Shopper as usize][3] = 0. }
         }
 
         let rider = crowd.rider.as_ref().filter(|r| r.id == id);
@@ -670,14 +688,11 @@ fn draw(
                 own[..6].copy_from_slice(&hands);
                 own[6..12].copy_from_slice(if g.seen + 1 == now { &g.hands } else { &hands });
                 (g.hands, g.seen) = (hands, now);
-                // They blink every few seconds, and look about.
-                let t = crowd.clock + look.seed.abs() % 97.;
-                let (beat, glance) = ((t * 0.29).fract() as f32 * 3.45, |r: f64| ((t * r).sin() * 2.5).clamp(-1., 1.) as f32);
                 let close = |curl: f32| if bar { 0.86 } else { ((curl - 0.3) / 1.2).clamp(-0.18, 1.) };
                 // Few hold their eyes wide open, and old lids hang.
                 let hang = 0.07 + 0.16 * worn[person::AGE][0] + 0.1 * (look.seed.abs() * 0.381).fract() as f32;
-                let blink = if beat < 0.16 { (beat / 0.16 * std::f32::consts::PI).sin() } else { 0. };
-                own[12] = [act[0] * 0.6, hang + (1. - hang) * blink, 0.16 * glance(0.61), 0.05 * glance(0.43)];
+                let face = how.face;
+                own[12] = [face.mouth * 0.6, hang + (1. - hang) * face.blink, face.gaze.x, face.gaze.y];
                 own[13] = [close(act[1]), close(act[2]), 0., 0.];
                 own[14][0] = guest;
                 for (n, e) in stage.hosts[k].into_iter().enumerate() {
@@ -724,6 +739,7 @@ fn draw(
             footprints(&mut data, &mut patch, a, &how, d);
         }
     }
+    lives.part();
     for (slot, _) in taken.iter().enumerate().filter(|(_, t)| !**t) {
         for e in [stage.bodies[slot], stage.stand_ins[slot]] {
             if let Ok((_, _, mut seen, _)) = parts.get_mut(e) { seen.set_if_neq(Visibility::Hidden); }
@@ -755,8 +771,8 @@ fn rows(bones: &[Affine3A; 2]) -> [[f32; 4]; 6] {
 /// Where the feet stand, and how the whole body is turned about them.
 fn stand(a: &Figure, how: &Pose) -> Transform {
     let look = &*a.look;
-    let (scale, heading) = (look.scale as f32, a.heading as f32);
-    let mut at = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    let (scale, heading) = (look.scale as f32, how.yaw);
+    let mut at = how.at;
     let mut pitch = a.delivery.map(|r| r.pitch).or(a.fall.map(|f| f.pitch)).unwrap_or(0.) as f32;
     if a.dodge.is_some() && a.fall.is_none() {
         pitch = how.pitch;
@@ -773,23 +789,23 @@ fn stand(a: &Figure, how: &Pose) -> Transform {
 /// lifted shoe leaves a fainter, wider one.
 fn footprints(data: &mut [[f32; 4]], patch: &mut usize, a: &Figure, how: &Pose, d: f32) {
     let (scale, width) = (a.look.scale as f32, a.look.width as f32);
-    let (sn, cs) = (a.heading as f32).sin_cos();
+    let (sn, cs) = how.yaw.sin_cos();
     let slope = a.slope as f32;
     let close = 1. - smooth(24. * 24., 35. * 35., d * d);
     let mut put = |at: Vec3, w: f32, l: f32, strength: f32| {
-        let turn = euler(slope, -a.heading as f32, 0.);
+        let turn = euler(slope, -how.yaw, 0.);
         data[*patch] = at.extend(strength).to_array();
         data[*patch + 1] = (turn * Vec3::X * w * 0.5).extend(0.).to_array();
         data[*patch + 2] = (turn * Vec3::Z * l * 0.5).extend(0.).to_array();
         *patch += 3;
     };
-    let feet = Vec3::new(a.x as f32, a.y as f32, a.z as f32);
+    let feet = Vec3::new(how.at.x, a.y as f32, how.at.z);
     put(feet + Vec3::Y * 0.022, 0.96, 1.09, 0.38 - 0.155 * close);
     if close > 0. {
         for (side, foot) in [(-1., pose::L_FOOT), (1., pose::R_FOOT)] {
             let p = how.bones[foot].transform_point3(Vec3::new(side * if a.look.female { 0.088 } else { 0.082 }, 0.011, -0.064));
             let (x, z) = (p.x * scale * width, p.z * scale);
-            let lift = ((p.y * scale + z * slope - 0.014) * 5.).clamp(0., 1.);
+            let lift = ((p.y * scale + how.at.y - feet.y + z * slope - 0.014) * 5.).clamp(0., 1.);
             let at = feet + Vec3::new(x * cs - z * sn, 0.017 - z * slope, z * cs + x * sn);
             put(at, 0.31 + 0.20 * lift, 0.55 + 0.14 * lift, close * (0.67 - 0.58 * lift));
         }

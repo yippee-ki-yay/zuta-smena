@@ -437,3 +437,40 @@ fn speed() {
             times.iter().sum::<f64>() / n as f64 * 1e3, times[n / 2] * 1e3, times[n * 99 / 100] * 1e3, times[n - 1] * 1e3);
     }
 }
+
+/// What the web game does not do: friends who stay together, threes, the old
+/// and the rain. They still walk, and through nobody.
+#[test]
+fn a_lively_street() {
+    let World { roads, town } = &*WORLD;
+    for rain in [0., 1.] {
+        for (x, z) in [(792., 204.), (400., -180.)] {
+            let s = VehicleState { x, z, y: roads.land.at(x, z), ..Default::default() };
+            let mut people = People::new();
+            (people.lively, people.rain) = (true, rain);
+            people.reset(roads, town, &s, &[]);
+            let (mut since, mut ages): (BTreeMap<u64, usize>, Vec<usize>) = Default::default();
+            let (mut moved, mut all, mut close, mut three, mut old, mut young) = (0., 0, 0, 0, (0., 0), (0., 0));
+            for frame in 0..14_400 {
+                people.update(1. / 60., roads, town, &s, &[], frame as f64 / 60., false, false);
+                if frame % 30 != 0 { continue }
+                let mut now: BTreeMap<u64, usize> = BTreeMap::new();
+                for (party, _) in people.parties() { *now.entry(party).or_default() += 1 }
+                three += now.values().any(|n| *n > 2) as usize;
+                for (party, n) in &mut since { if now.contains_key(party) { *n += 1 } else if *n > 0 { ages.push(*n); *n = 0 } }
+                for party in now.keys() { since.entry(*party).or_insert(1); }
+                let list: Vec<_> = people.figures().collect();
+                for (i, a) in list.iter().enumerate() {
+                    moved += a.pace; all += 1;
+                    if a.pace > 0.5 { let t = if a.look.elder { &mut old } else { &mut young }; t.0 += a.pace; t.1 += 1 }
+                    close += list[..i].iter().filter(|b| (a.x - b.x).hypot(a.z - b.z) < 0.4 && (a.y - b.y).abs() < 1.).count();
+                }
+            }
+            ages.extend(since.values().filter(|n| **n > 0));
+            let (mean, old, young) = (ages.iter().sum::<usize>() as f64 / 2. / ages.len().max(1) as f64, old.0 / old.1 as f64, young.0 / young.1 as f64);
+            println!("{x}, {z}, rain {rain}: {} parties for {mean:.0} s on average, threes in {three} of 480 pictures, {:.2} m/s, the old {old:.2} and the others {young:.2}, {close} of {all} too close",
+                ages.len(), moved / all as f64);
+            assert!(mean > 25. && three > 100 && old < young - 0.2 && moved / all as f64 > 0.6 && close * 200 < all);
+        }
+    }
+}

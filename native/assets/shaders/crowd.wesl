@@ -3,7 +3,7 @@
 import super::crowd_data::{
     crowd, wardrobe, garment, alike, ramp, PEOPLE, ROW, PAST, SKIN, LIPS, HAIR, TOP, TROUSERS, ZIP, SLEEVE, HOODIE, BEARD, BACKPACK, BUCKLE,
     SHIRT, BAG, CHEST_PATCH, TAG, LONG_HAIR, PATTERN, GLOVE, DRAPE, COLLAR, LAPEL, CUFF, SCREEN, TIE, BUILD, SHAPE, STYLE, ACT,
-    FOLD, HAT, SHOE, BOOT, HOOD_UP, KERCHIEF, CUTS, HAIRDO, AGE, FACE_A, FACE_B, IRIS, TOP_CLOTH, LEG_CLOTH, LEFT, RIGHT,
+    FOLD, HAT, SHOE, BOOT, HOOD_UP, KERCHIEF, CUTS, HAIRDO, AGE, FACE_A, FACE_B, IRIS, TOP_CLOTH, LEG_CLOTH, LEFT, RIGHT, WEATHER,
 };
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_previous_world_from_local, mesh_normal_local_to_world, get_tag};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
@@ -169,13 +169,15 @@ fn tailor(start: vec3<f32>, row: u32, rig: vec4<u32>, swell: vec3<f32>, act: vec
             p.y -= act.x * 0.0105 * ramp(1.589, 1.558, p.y) * ramp(0.08, 0.02, abs(p.x)) * step(p.y, 1.5655);
         }
     } else if part == SKIN && p.y < 0.788 && rig.x >= L_BICEP {
-        // Fingers bend at the knuckles.
+        // Fingers roll up from the knuckles, evenly along their length, and a
+        // fist goes no tighter than what it holds.
         let side = sign(p.x);
         let t = 0.788 - p.y;
-        let a = min(t * 15.0, 1.5) * select(act.z, act.y, side > 0.0);
-        let dx = p.x - side * 0.213;
-        p.x = side * 0.213 + dx * cos(a) - side * t * sin(a);
-        p.y = 0.788 - t * cos(a) - side * dx * sin(a);
+        let bend = clamp(30.0 * select(act.z, act.y, side > 0.0), 0.01, 42.0);
+        let a = bend * t;
+        let dx = side * p.x - 0.213;
+        p.x = side * (0.213 + dx * cos(a) - (1.0 - cos(a)) / bend);
+        p.y = 0.788 - sin(a) / bend - dx * sin(a);
     }
     return p;
 }
@@ -658,7 +660,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     } else if layer == 0 && at.y > 1.47 {
         color = mask(color, at, in.rest_normal, in.flex.w, in.row, pixel);
     }
-    let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair);
+    let damp = crowd[0].x * wardrobe(in.row, WEATHER).x * (0.94 * fabric + 0.64 * hair);
     color = cool(color, max(skin, 0.6 * hair));
     color *= 1.0 - 0.42 * damp;
     rough = clamp(rough + 0.26 * ink.x - 0.2 * damp, 0.09, 1.0);

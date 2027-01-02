@@ -4,7 +4,7 @@
 // painted here, where they lie in the standing pose.
 import super::crowd_data::{
     crowd, wardrobe, garment, alike, ramp, PEOPLE, ROW, PAST, OWN, OWN_ROW, SKIN, LIPS, HAIR, TOP, TROUSERS, SLEEVE, CUFF, COLLAR, LAPEL,
-    SHIRT, GLASSES, LENS, BEARD, LONG_HAIR, TIED_HAIR, BUILD, SHAPE, STYLE, DRAPE, GLOVE, HOODIE, ACT, SCREEN, IRIS, AGE, LEFT, RIGHT, HAIRDO,
+    SHIRT, GLASSES, LENS, BEARD, LONG_HAIR, TIED_HAIR, BUILD, SHAPE, STYLE, DRAPE, GLOVE, HOODIE, ACT, SCREEN, IRIS, AGE, LEFT, RIGHT, WEATHER, HAIRDO,
     CUTS, NO_CUT, ZIP, HAT, FOLD,
 };
 import super::crowd::{
@@ -652,7 +652,7 @@ fn fragment(in: Varyings) -> FragmentOutput {
     }
 
     if mine != OWN { look.color = cool(look.color, max(skin, 0.6 * hair) * (1.0 - look.ball)); }
-    let damp = crowd[0].x * (0.94 * fabric + 0.64 * hair) * ramp(0.2, 0.9, sky);
+    let damp = crowd[0].x * wardrobe(in.row, WEATHER).x * (0.94 * fabric + 0.64 * hair) * ramp(0.2, 0.9, sky);
     look.color *= 1.0 - 0.42 * damp;
     let rough = clamp(look.rough - 0.2 * damp, 0.09, 1.0);
 

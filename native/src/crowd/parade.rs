@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use std::sync::Arc;
 use zuta_sim::{
     Surface,
-    figure::{Activity, Dodge, Figure, Hand, Hold, Look, Ride},
+    figure::{Activity, Dodge, Figure, Habit, Hand, Hold, Look, Ride},
     look::{courier, look},
     tumble::Thrown,
 };
@@ -29,9 +29,12 @@ fn who(from: u32, fits: impl Fn(&Look) -> bool) -> Arc<Look> {
 fn march(time: Res<Time>, args: Res<Args>, mood: Res<Mood>, town: Res<Town>, mut parade: ResMut<Parade>, mut crowd: ResMut<Crowd>) {
     let dt = time.delta_secs_f64();
     crowd.clock += dt;
-    crowd.wet = mood.rain as f64;
+    // ZS_POUR=1.2 has the rain start, or with -1.2 stop, so many seconds in.
+    let pour: f64 = std::env::var("ZS_POUR").ok().and_then(|v| v.parse().ok()).unwrap_or(0.);
+    crowd.wet = if pour == 0. { mood.rain as f64 } else { ((crowd.clock > pour.abs()) == (pour > 0.)) as u8 as f64 };
     let people = parade.0.get_or_insert_with(|| {
         let mode = std::env::var("ZS_CROWD").unwrap_or_default();
+        if mode == "life" { return alive(&args, &town) }
         let count = if mode == "street" { Some(88) } else { mode.parse().ok() };
         count.map_or_else(|| row(&args, &town), |n| street(&args, &town, n))
     });
@@ -39,16 +42,30 @@ fn march(time: Res<Time>, args: Res<Args>, mood: Res<Mood>, town: Res<Town>, mut
         a.phase += a.pace * dt / a.look.stride;
         a.x += a.heading.sin() * a.pace * dt;
         a.z -= a.heading.cos() * a.pace * dt;
-        // Back and forth, eight seconds a way.
-        if a.pace > 0. && (crowd.clock / 8.).floor() != ((crowd.clock - dt) / 8.).floor() { a.heading += std::f64::consts::PI }
+        // Back and forth, eight seconds a way: they stop, turn and walk off again.
+        let (t, was) = ((crowd.clock + 1.5) % 8., (crowd.clock + 1.5 - dt) % 8.);
+        if a.cruise() > 0. {
+            if t < was { a.pace = 0.; a.heading += std::f64::consts::PI }
+            a.pace = if t < 1. { 0. } else { (a.pace + dt * 3.1).min(a.cruise()) };
+        }
         if a.delivery.is_none_or(|r| r.thrown.is_none()) { a.y = town.roads.ground(a.x, a.z, a.y).y }
         if let Some(s) = &mut a.activity
             && s.right.hold == Hold::Talk { s.speech = 0.5 + 0.5 * (crowd.clock * 8.7 + a.look.seed).sin() }
         if let Some(d) = &mut a.dodge { d.age = 0.3 }
     }
+    // ZS_KNOCK=2 has someone in the line-up of ZS_CROWD=life fall after so many seconds.
+    if let Some(age) = std::env::var("ZS_KNOCK").ok().and_then(|v| v.parse::<f64>().ok()).map(|t| crowd.clock - t).filter(|t| *t > 0.)
+        && let Some(a) = people.iter_mut().find(|a| a.id == 18) {
+        a.pace = 0.;
+        a.activity = holds(Hold::Free, Hold::Free);
+        a.fall = Some(Thrown { age, pitch: 1.45 * (age * 2.).min(1.), flat: (age * 2.).min(1.), ..default() });
+    }
     crowd.figures.clone_from(people);
 }
 
+trait Cruise { fn cruise(&self) -> f64; }
+/// The parade keeps the speed someone walks at where nobody else looks.
+impl Cruise for Figure { fn cruise(&self) -> f64 { self.activity.map_or(0., |s| s.timer) } }
 fn holds(right: Hold, left: Hold) -> Option<Activity> {
     Some(Activity { right: Hand { hold: right, weight: 1. }, left: Hand { hold: left, weight: 1. }, ..default() })
 }
@@ -88,8 +105,8 @@ fn row(args: &Args, town: &Town) -> Vec<Figure> {
     add(4.8, 0.6, -100., who(200, |l| l.habit == zuta_sim::figure::Habit::Bag), &|a| a.activity = holds(Hold::Call, Hold::Bag));
     add(5.7, 0.6, -90., who(240, |l| !l.female && l.colors[14 * 4 + 3] > 0.), &|a| a.activity = holds(Hold::Strap, Hold::Free));
     add(6.6, 0.6, -90., who(290, |l| l.habit == zuta_sim::figure::Habit::Pocket), &|a| a.activity = holds(Hold::Pocket, Hold::Pocket));
-    add(1.2, 2., 0., who(330, anyone), &|a| a.pace = 1.2);
-    add(5.2, 2.4, 180., who(371, anyone), &|a| (a.pace, a.phase) = (1.35, 0.3));
+    add(1.2, 2., 0., who(330, anyone), &|a| walks(a, 1.2));
+    add(5.2, 2.4, 180., who(371, anyone), &|a| { walks(a, 1.35); a.phase = 0.3 });
     add(7.8, 0., -90., who(400, |l| !l.female), &|a| a.dodge = Some(Dodge { roll: false, age: 0.3, ..default() }));
     add(9., 1.4, 90., who(440, anyone), &|a| {
         a.fall = Some(Thrown { age: 2., pitch: 1.45, flat: 1., ..default() });
@@ -116,6 +133,54 @@ fn row(args: &Args, town: &Town) -> Vec<Figure> {
     out
 }
 
+fn walks(a: &mut Figure, pace: f64) {
+    a.pace = pace;
+    if let Some(s) = &mut a.activity { s.timer = pace }
+}
+/// For a look at how they move: eight who walk by at all speeds, and eight who
+/// stand about with what they carry, in front of the pavement's wall.
+fn alive(args: &Args, town: &Town) -> Vec<Figure> {
+    let given = |name: &str, or: f64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (side, forward) = (given("ZS_SIDE", 7.), (args.at.z as f64).to_radians());
+    let mut out: Vec<Figure> = vec![];
+    for i in 0..16u32 {
+        let walker = i < 8;
+        let look = who(700 + 60 * i, |l| match i {
+            0 => l.habit == Habit::Bag, 1 => l.elder && l.habit == Habit::None, 2 => l.habit == Habit::Coffee, 3 => l.habit == Habit::Text,
+            4 | 9 => l.colors[13 * 4 + 3] > 0. && l.habit == Habit::None, 5 | 10 => l.colors[31 * 4 + 3] > 0., 6 => l.elder && l.habit == Habit::Bag,
+            8 => l.habit == Habit::Bag, 11 => l.habit == Habit::Call, 12 => l.habit == Habit::Text,
+            _ => l.habit == Habit::None,
+        });
+        let (ahead, off) = if walker { (1.3 * i as f64, if i % 2 == 0 { 0. } else { 1. }) } else { (1.25 * (i - 8) as f64, 3.) };
+        let (x, y, z) = beside(args, town, ahead, side + off);
+        let habit = look.habit;
+        let mut a = Figure {
+            id: i as u64 + 1, x, y, z, look,
+            heading: forward + if walker { std::f64::consts::PI * (i % 2) as f64 } else { -1.57 + 0.5 * (i as f64).sin() },
+            phase: i as f64 * 0.17, ..default()
+        };
+        a.activity = match habit {
+            Habit::Bag => holds(Hold::Free, Hold::Bag), Habit::Coffee => holds(Hold::Free, Hold::Coffee),
+            Habit::Text => holds(Hold::Text, Hold::Free), Habit::Call => holds(Hold::Call, Hold::Free), _ => holds(Hold::Free, Hold::Free),
+        };
+        if walker { walks(&mut a, [1.25, 0.8, 1.35, 1.1, 1.6, 1.2, 0.85, 2.6][i as usize]) }
+        out.push(a);
+    }
+    // Two friends who walk, and two who talk.
+    for i in 0..4u32 {
+        let (second, talk) = (i % 2, i > 1);
+        let look = who(1700 + 60 * i, |l| l.habit == Habit::None && l.colors[13 * 4 + 3] == 0.);
+        let (ahead, off) = if talk { (11. + 0.8 * second as f64, 3.) } else { (11., 0.67 * second as f64) };
+        let (x, y, z) = beside(args, town, ahead, side + off);
+        let heading = forward + std::f64::consts::PI * if talk { second as f64 } else { 1. };
+        let mut a = Figure { id: i as u64 + 17, party: 1 + i as u64 / 2, x, y, z, look, heading, phase: 0.3 * i as f64, ..default() };
+        a.activity = holds(if i == 2 { Hold::Talk } else { Hold::Free }, Hold::Free);
+        if !talk { walks(&mut a, 1.15) }
+        out.push(a);
+    }
+    out
+}
+
 fn street(args: &Args, town: &Town, count: usize) -> Vec<Figure> {
     let mut out = vec![];
     let step = [0.7548776662, 0.5698402910, 0.3819660113];
@@ -130,13 +195,14 @@ fn street(args: &Args, town: &Town, count: usize) -> Vec<Figure> {
         let walks = i % 4 != 0;
         let way = (args.at.z as f64).to_radians() + if r[2] < 0.5 { 0. } else { std::f64::consts::PI };
         let holding = [Hold::Free, Hold::Text, Hold::Call, Hold::Talk][i as usize / 4 % 4];
+        let pace = if walks { 0.95 + 0.6 * r[2] } else { 0. };
         out.push(Figure {
             id: i as u64 + 1, x, y, z,
             heading: if walks { way } else { r[2] * 6.28 },
             phase: r[1] * 5.,
-            pace: if walks { 0.95 + 0.6 * r[2] } else { 0. },
+            pace,
             look,
-            activity: holds(holding, Hold::Free),
+            activity: holds(holding, Hold::Free).map(|s| Activity { timer: pace, ..s }),
             ..default()
         });
     }

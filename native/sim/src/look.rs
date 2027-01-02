@@ -268,7 +268,7 @@ pub fn look(seed: f64) -> Look {
     data.four(F::Act, [0., 0.3, 0.3, 0.]);
     data.set(F::Tip, 0xb0141d, 1., false);
     data.set(F::Bobble, 0xf4f1ea, 1., false);
-    Look { seed, female, scale, width, stride: 1.32 * scale, phone, habit, colors: data.0 }
+    Look { seed, female, scale, width, stride: 1.32 * scale, phone, habit, elder, colors: data.0 }
 }
 
 /// Dress someone as a courier: Wolt blue on a scooter, Glovo yellow on a bicycle.

@@ -72,6 +72,7 @@ fn live(
     *reply = traffic.update(dt, roads, walls, s, afoot, Signals { horn: work.horn, flash: switches.flashed(), waiting: *settled, ..default() });
     people.glances.clear();
     people.glances.extend(traffic.cars().iter().enumerate().map(|(i, a)| (a.id, traffic.glance(i))).filter(|g| g.1 != 0.));
+    (people.lively, people.rain) = (true, mood.rain as f64);
     people.update(dt, roads, walls, s, traffic.cars(), traffic.clock, work.horn, switches.flashed());
 
     clock.0 = traffic.clock;

@@ -9,11 +9,13 @@ import {KIND,rider} from './rider.mts'
 import {fork} from 'node:child_process'
 import {cloth,SIZE} from './cloth.mts'
 import {Mesh,type Corner} from './shape.mts'
+import {carried} from './carried.mts'
 const {crowdMesh}=await import('../../src/people/model.ts')
 const {outfitSurfaces}=await import('../../src/people/surfaces.ts')
 const {DeliveryGear,deliveryPrint}=await import('../../src/people/delivery-gear.ts')
 
 const out=join(root,'native/baked/crowd');mkdirSync(out,{recursive:true})
+carried(out)
 const chunks:Buffer[]=[];let size=0
 const put=(b:Buffer)=>{const at=size;chunks.push(b);size+=b.length;return at}
 const indices=(list:number[])=>Buffer.from(Uint32Array.from(list).buffer)

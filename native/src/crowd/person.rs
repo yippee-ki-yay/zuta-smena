@@ -7,7 +7,7 @@ use zuta_sim::{figure::Look, look::{FABRICS, Fabric, linear}};
 
 type Four = [f32; 4];
 /// Entries of the wardrobe with those added here, as in crowd_data.wesl.
-pub const WORN: usize = 67;
+pub const WORN: usize = 68;
 // New garments. The simplest body has its own shoes and hair.
 const HOOD_UP: usize = 50;
 const KERCHIEF: usize = 51;
@@ -26,6 +26,8 @@ const TOP_CLOTH: usize = 63;
 const LEG_CLOTH: usize = 64;
 pub const LEFT: usize = 65;
 pub const RIGHT: usize = 66;
+/// How wet the rain has got them, of what it could.
+pub const WEATHER: usize = 67;
 /// Garments from here on are haircuts.
 pub const CUTS: usize = 64;
 const BALD: u32 = 31;

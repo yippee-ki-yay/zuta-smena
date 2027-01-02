@@ -31,6 +31,8 @@ pub struct Ride {
 pub struct Look {
     pub seed: f64, pub female: bool, pub scale: f64, pub width: f64, pub stride: f64,
     pub phone: bool, pub habit: Habit,
+    /// Bent and slower. The web game only turns their hair grey.
+    pub elder: bool,
     /// Four numbers for every `Fabric` of src/people/model.ts, linear colour and amount.
     pub colors: Vec<f32>,
 }
@@ -47,4 +49,6 @@ pub struct Figure {
     pub delivery: Option<Ride>,
     pub fall: Option<Thrown>,
     pub dodge: Option<Dodge>,
+    /// Everyone who belongs together has one number, from 1. Only in a lively street.
+    pub party: u64,
 }
